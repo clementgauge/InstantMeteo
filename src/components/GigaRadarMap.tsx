@@ -93,7 +93,7 @@ interface StormCell {
   hailRiskPercent: number;
 }
 
-type BaseMapId = 'meteo_light' | 'dark' | 'topo' | 'hybrid';
+type BaseMapId = 'topo' | 'hybrid';
 
 function escapeHtml(raw: string | undefined | null): string {
   if (!raw) return '';
@@ -196,7 +196,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
   const radarTileLayersPoolRef = useRef<Map<number, L.TileLayer>>(new Map());
 
   // Core View & Layer State
-  const [baseMap, setBaseMap] = useState<BaseMapId>('meteo_light');
+  const [baseMap, setBaseMap] = useState<BaseMapId>('topo');
   const [activeLayerMode, setActiveLayerMode] = useState<WeatherLayerMode>('radar');
   const [activeModel, setActiveModel] = useState<WeatherModelId>('meteofrance_seamless');
   const [precipSource, setPrecipSource] = useState<'live' | 'model'>('live');
@@ -674,16 +674,6 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     }
 
     const configs: Record<BaseMapId, { url: string; maxNativeZoom: number; subdomains?: string }> = {
-      meteo_light: {
-        url: 'https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',
-        maxNativeZoom: 18,
-        subdomains: 'abcd'
-      },
-      dark: {
-        url: 'https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png',
-        maxNativeZoom: 18,
-        subdomains: 'abcd'
-      },
       topo: {
         url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
         maxNativeZoom: 19,
@@ -702,18 +692,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       subdomains: (cfg.subdomains as any) || 'abc'
     }).addTo(map);
 
-    // Subtle city labels layer above borders
-    if (baseMap === 'meteo_light') {
-      labelsLayerRef.current = L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png',
-        { maxNativeZoom: 18, maxZoom: 18, subdomains: 'abcd', pane: 'bordersPane', opacity: 0.72 }
-      ).addTo(map);
-    } else if (baseMap === 'dark') {
-      labelsLayerRef.current = L.tileLayer(
-        'https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png',
-        { maxNativeZoom: 18, maxZoom: 18, subdomains: 'abcd', pane: 'bordersPane', opacity: 0.78 }
-      ).addTo(map);
-    } else if (baseMap === 'hybrid') {
+    if (baseMap === 'hybrid') {
       labelsLayerRef.current = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
         { maxNativeZoom: 16, maxZoom: 18, pane: 'bordersPane', opacity: 0.85 }
@@ -728,7 +707,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     group.clearLayers();
     if (!showBorders) return;
 
-    const isDarkSurface = baseMap === 'dark' || baseMap === 'hybrid';
+    const isDarkSurface = baseMap === 'hybrid';
     const countryStroke = isDarkSurface ? 'rgba(226, 232, 240, 0.55)' : 'rgba(15, 23, 42, 0.65)';
     const deptStroke = isDarkSurface ? 'rgba(203, 213, 225, 0.42)' : 'rgba(30, 41, 59, 0.48)';
 
@@ -789,7 +768,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       showIsolines: enableIsolines,
       showGraticule,
       showWindParticles: enableWindParticles,
-      darkBasemap: baseMap === 'dark' || baseMap === 'hybrid'
+      darkBasemap: baseMap === 'hybrid'
     });
   }, [
     spatialGrid,
@@ -1264,8 +1243,6 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
           <div className="radar-hud-panel flex items-center rounded-lg border p-1 text-[11px] font-semibold">
             {(
               [
-                { id: 'meteo_light', label: 'Épurée' },
-                { id: 'dark', label: 'Sombre' },
                 { id: 'topo', label: 'Topo' },
                 { id: 'hybrid', label: 'Sat HD' }
               ] as { id: BaseMapId; label: string }[]

@@ -290,7 +290,7 @@ export const LiveMiniRadarMapCard: React.FC<LiveMiniRadarMapCardProps> = ({
             }`}
           >
             <Layers className="w-2.5 h-2.5" />
-            <span className="capitalize">{mapEngine}</span>
+            <span>{mapEngine === 'satellite' ? 'Sat HD' : 'Topo'}</span>
           </button>
 
           {/* Scope Switcher */}
