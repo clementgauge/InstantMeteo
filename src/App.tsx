@@ -99,8 +99,6 @@ const InstallAppModal = React.lazy(() => import('./components/InstallAppModal').
 const CloudNephologyObservatoryCard = React.lazy(() => import('./components/CloudNephologyObservatoryCard').then((m) => ({ default: m.CloudNephologyObservatoryCard })));
 const HistoricalTrendsAndRealtimeView = React.lazy(() => import('./views/HistoricalTrendsAndRealtimeView').then((m) => ({ default: m.HistoricalTrendsAndRealtimeView })));
 const WorldDisastersView = React.lazy(() => import('./views/WorldDisastersView').then((m) => ({ default: m.WorldDisastersView })));
-const EmergencyModeView = React.lazy(() => import('./views/EmergencyModeView').then((m) => ({ default: m.EmergencyModeView })));
-const HeatwaveAndColdRiskView = React.lazy(() => import('./views/HeatwaveAndColdRiskView').then((m) => ({ default: m.HeatwaveAndColdRiskView })));
 const CompetitiveGamingView = React.lazy(() => import('./views/CompetitiveGamingView').then((m) => ({ default: m.CompetitiveGamingView })));
 const DiscussionGroupView = React.lazy(() => import('./views/DiscussionGroupView').then((m) => ({ default: m.DiscussionGroupView })));
 const TerritoriesAndNatureHubView = React.lazy(() => import('./views/TerritoriesAndNatureHubView').then((m) => ({ default: m.TerritoriesAndNatureHubView })));
@@ -109,7 +107,6 @@ const AdminPanelModal = React.lazy(() => import('./components/AdminPanelModal').
 const CommunityWeatherMap = React.lazy(() => import('./components/CommunityWeatherMap').then((m) => ({ default: m.CommunityWeatherMap })));
 const CertifiedLiveSiteStatsCard = React.lazy(() => import('./components/CertifiedLiveSiteStatsCard').then((m) => ({ default: m.CertifiedLiveSiteStatsCard })));
 const ShareAndQrCodeModal = React.lazy(() => import('./components/ShareAndQrCodeModal').then((m) => ({ default: m.ShareAndQrCodeModal })));
-import type { EuropeanMountainRegion } from './services/mountainWeatherService';
 
 const LazyViewFallback = () => (
   <div className="flex flex-col items-center justify-center py-20">
@@ -273,7 +270,7 @@ function WeatherApp() {
     if (['/plages', '/plage', '/littoral', '/mer', '/marees', '/meteo-des-plages'].includes(clean)) {
       return 'beaches';
     }
-    if (['/secheresse-incendie', '/vigi-secheresse-incendie', '/secheresse', '/incendie', '/feux', '/qualite-air', '/risque-incendie-secheresse'].includes(clean)) {
+    if (['/secheresse-incendie', '/vigi-secheresse-incendie', '/secheresse', '/incendie', '/feux', '/qualite-air'].includes(clean)) {
       return 'droughtFire';
     }
     if (['/cours-d-eau', '/vigicrues', '/crues', '/rivieres'].includes(clean)) {
@@ -282,25 +279,12 @@ function WeatherApp() {
     return 'mountain';
   };
 
-  const getMountainRegionFromPath = (rawPathname: string): 'ALL' | 'LOCAL' | EuropeanMountainRegion | undefined => {
-    const { path: clean } = stripLocalePrefix(rawPathname || '/');
-    if (clean === '/risque-avalanche-alpes') return 'FRANCE_ALPES_NORD';
-    if (clean === '/enneigement-pyrenees') return 'FRANCE_PYRENEES';
-    return undefined;
-  };
-
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [territorySection, setTerritorySection] = useState<TerritorySectionId>(() => {
     if (typeof window !== 'undefined') {
       return getTerritorySectionFromPath(window.location.pathname);
     }
     return 'mountain';
-  });
-  const [mountainRegionPreset, setMountainRegionPreset] = useState<'ALL' | 'LOCAL' | EuropeanMountainRegion | undefined>(() => {
-    if (typeof window !== 'undefined') {
-      return getMountainRegionFromPath(window.location.pathname);
-    }
-    return undefined;
   });
   const [activeTab, setActiveTab] = useState<NavTabId>(() => {
     if (typeof window !== 'undefined') {
@@ -411,7 +395,6 @@ function WeatherApp() {
       if (tabFromPath) {
         if (tabFromPath === 'natureTerritories') {
           setTerritorySection(getTerritorySectionFromPath(p));
-          setMountainRegionPreset(getMountainRegionFromPath(p));
         }
         setActiveTab(tabFromPath);
         if (tabFromPath === 'realtime') {
@@ -1126,17 +1109,8 @@ function WeatherApp() {
       ) : activeTab === 'worldDisasters' ? (
         <Suspense fallback={<LazyViewFallback />}>
           <WorldDisastersView
-            station={currentStation}
-            weather={weather}
             seniorMode={seniorMode}
             simplifiedMode={simplifiedMode}
-            tempUnit={tempUnit}
-            isLightMode={themeMode === 'light'}
-            onOpenEmergencyMode={() => {
-              setNotFoundRoute(false);
-              setActiveTab('emergencyMode');
-              scrollToTopInstant();
-            }}
           />
         </Suspense>
       ) : activeTab === 'scenarios14d' ? (
@@ -1372,7 +1346,7 @@ function WeatherApp() {
               />
             )}
 
-            {(activeTab === 'realtime' || !['skymap', 'cloudNephology', 'vigilance', 'scenarios14d', 'bulletin', 'eightMonths', 'radar', 'historicalTrends', 'worldDisasters', 'weatherArchive', 'competitive', 'discussionGroup', 'natureTerritories', 'communityReports', 'emergencyMode', 'coldRisk', 'heatwaveRisk'].includes(activeTab)) && (
+            {(activeTab === 'realtime' || !['skymap', 'cloudNephology', 'vigilance', 'scenarios14d', 'bulletin', 'eightMonths', 'radar', 'historicalTrends', 'worldDisasters', 'weatherArchive', 'competitive', 'discussionGroup', 'natureTerritories', 'communityReports'].includes(activeTab)) && (
               <div className="space-y-4">
                 <RealtimeView
                   station={currentStation}
@@ -1543,64 +1517,6 @@ function WeatherApp() {
                   isLightMode={themeMode === 'light'}
                   activeSection={territorySection}
                   onSectionChange={setTerritorySection}
-                  initialMountainRegion={mountainRegionPreset}
-                  onNavigateTab={(tabId) => {
-                    setNotFoundRoute(false);
-                    setActiveTab(tabId);
-                    scrollToTopInstant();
-                  }}
-                />
-              </Suspense>
-            )}
-
-            {activeTab === 'emergencyMode' && (
-              <Suspense fallback={<LazyViewFallback />}>
-                <EmergencyModeView
-                  station={currentStation}
-                  isLightMode={themeMode === 'light'}
-                  onBackToRealtime={() => {
-                    setNotFoundRoute(false);
-                    setActiveTab('realtime');
-                    scrollToTopInstant();
-                  }}
-                />
-              </Suspense>
-            )}
-
-            {activeTab === 'coldRisk' && (
-              <Suspense fallback={<LazyViewFallback />}>
-                <HeatwaveAndColdRiskView
-                  mode="cold"
-                  station={currentStation}
-                  weather={weather}
-                  dailyForecast={daily}
-                  seniorMode={seniorMode}
-                  tempUnit={tempUnit}
-                  isLightMode={themeMode === 'light'}
-                  onOpenEmergencyMode={() => {
-                    setNotFoundRoute(false);
-                    setActiveTab('emergencyMode');
-                    scrollToTopInstant();
-                  }}
-                />
-              </Suspense>
-            )}
-
-            {activeTab === 'heatwaveRisk' && (
-              <Suspense fallback={<LazyViewFallback />}>
-                <HeatwaveAndColdRiskView
-                  mode="heatwave"
-                  station={currentStation}
-                  weather={weather}
-                  dailyForecast={daily}
-                  seniorMode={seniorMode}
-                  tempUnit={tempUnit}
-                  isLightMode={themeMode === 'light'}
-                  onOpenEmergencyMode={() => {
-                    setNotFoundRoute(false);
-                    setActiveTab('emergencyMode');
-                    scrollToTopInstant();
-                  }}
                 />
               </Suspense>
             )}
@@ -1841,13 +1757,6 @@ function WeatherApp() {
                   { basePath: '/bulletins', tabId: 'bulletin', labelFr: 'Bulletins & 4 Semaines', labelEn: 'Bulletins & 4 Weeks', colorClass: 'text-violet-400 hover:text-violet-300' },
                   { basePath: '/archives', tabId: 'historicalTrends', labelFr: 'Évolution 2000 & Archives', labelEn: 'Archives & Normals', colorClass: 'text-amber-300 hover:text-amber-200' },
                   { basePath: '/monde-catastrophes', tabId: 'worldDisasters', labelFr: 'Catastrophes Monde', labelEn: 'World Disasters', colorClass: 'text-red-400 hover:text-red-300' },
-                  { basePath: '/catastrophes-direct', tabId: 'worldDisasters', labelFr: 'Catastrophes en Direct', labelEn: 'Live Disasters', colorClass: 'text-red-400 hover:text-red-300' },
-                  { basePath: '/mode-urgence', tabId: 'emergencyMode', labelFr: 'Mode Urgence (112/18/15)', labelEn: 'Offline Emergency Mode', colorClass: 'text-rose-400 hover:text-rose-300' },
-                  { basePath: '/risque-avalanche-alpes', tabId: 'natureTerritories', labelFr: 'Risque Avalanche Alpes', labelEn: 'Alps Avalanche Risk', colorClass: 'text-sky-300 hover:text-sky-200' },
-                  { basePath: '/enneigement-pyrenees', tabId: 'natureTerritories', labelFr: 'Enneigement Pyrénées', labelEn: 'Pyrenees Snow Depth', colorClass: 'text-sky-300 hover:text-sky-200' },
-                  { basePath: '/risque-incendie-secheresse', tabId: 'natureTerritories', labelFr: 'Risque Incendie & Sécheresse', labelEn: 'Wildfire & Drought Risk', colorClass: 'text-orange-400 hover:text-orange-300' },
-                  { basePath: '/risque-grand-froid', tabId: 'coldRisk', labelFr: 'Risque Grand Froid', labelEn: 'Extreme Cold Risk', colorClass: 'text-cyan-400 hover:text-cyan-300' },
-                  { basePath: '/risque-canicule', tabId: 'heatwaveRisk', labelFr: 'Risque Canicule', labelEn: 'Heatwave Risk', colorClass: 'text-amber-400 hover:text-amber-300' },
                   { basePath: '/communaute', tabId: 'discussionGroup', labelFr: 'Salon Météo', labelEn: 'Weather Community', colorClass: 'text-sky-300 hover:text-sky-200' },
                   { basePath: '/competition', tabId: 'competitive', labelFr: 'Arène Compétitive', labelEn: 'Quiz & Challenges', colorClass: 'text-yellow-400 hover:text-yellow-300' },
                 ];
@@ -1866,10 +1775,6 @@ function WeatherApp() {
                           }
                           setNotFoundRoute(false);
                           setCurrentPath(href);
-                          if (r.tabId === 'natureTerritories') {
-                            setTerritorySection(getTerritorySectionFromPath(r.basePath));
-                            setMountainRegionPreset(getMountainRegionFromPath(r.basePath));
-                          }
                           setActiveTab(r.tabId);
                           window.history.pushState(null, '', href);
                           updateDocumentSeo(href, false);

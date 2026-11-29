@@ -133,7 +133,7 @@ export const SeoPageGuideCard: React.FC<SeoPageGuideCardProps> = ({
               {seoData.faq.map((item, idx) => (
                 <div
                   key={idx}
-                  className="rounded-xl border border-sky-500/40 bg-slate-950/60 p-4 space-y-1.5"
+                  className="rounded-xl border-l-4 border-sky-500 bg-slate-950/60 p-4 space-y-1.5"
                 >
                   <h4 className="text-sm font-bold text-white leading-snug">
                     {item.question}

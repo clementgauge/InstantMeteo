@@ -33,10 +33,7 @@ import {
   Info,
   SlidersHorizontal,
   Moon,
-  Download,
-  PhoneCall,
-  Snowflake,
-  Flame
+  Download
 } from 'lucide-react';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
 import { LocationPoint } from '../types/weather';
@@ -58,10 +55,7 @@ export type NavTabId =
   | 'bulletin'
   | 'competitive'
   | 'discussionGroup'
-  | 'communityReports'
-  | 'emergencyMode'
-  | 'coldRisk'
-  | 'heatwaveRisk';
+  | 'communityReports';
 
 interface BottomNavigationDockProps {
   activeTab: NavTabId;
@@ -171,13 +165,10 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
     { id: 'natureTerritories', label: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", shortLabel: 'Montagne & Nature', icon: Mountain },
     { id: 'eightMonths', label: '8 Mois', shortLabel: '8 Mois', icon: Globe2 },
     { id: 'historicalTrends', label: 'Évolution & Archives', shortLabel: 'Évolution & Archives', icon: History, badge: '2000+' },
-    { id: 'worldDisasters', label: 'Catastrophes en Direct', shortLabel: 'Catastrophes', icon: Radio },
-    { id: 'emergencyMode', label: 'Mode Urgence (112/18/15)', shortLabel: 'Urgence', icon: PhoneCall, badge: 'SOS' },
-    { id: 'coldRisk', label: 'Risque Grand Froid & Verglas', shortLabel: 'Grand Froid', icon: Snowflake },
-    { id: 'heatwaveRisk', label: 'Risque Canicule & ICU', shortLabel: 'Canicule', icon: Flame },
+    { id: 'worldDisasters', label: 'Atlas des catastrophes', shortLabel: 'Catastrophes', icon: Radio },
     { id: 'bulletin', label: 'Bulletins', shortLabel: 'Bulletins', icon: FileText },
-    { id: 'competitive', label: 'Compétitif & Classement', shortLabel: 'Défis', icon: Trophy },
-    { id: 'discussionGroup', label: 'Groupe de Discussion', shortLabel: 'Salon', icon: MessageSquare, badge: 'Direct' },
+    { id: 'competitive', label: 'Compétitif & Classement', shortLabel: 'Défis 🏆', icon: Trophy, badge: '🔥 +Pts' },
+    { id: 'discussionGroup', label: 'Groupe de Discussion', shortLabel: 'Salon 💬', icon: MessageSquare, badge: 'Direct' },
   ];
 
   const primaryDockItems = allDockItems.filter(item => isPageVisible(item.id));
@@ -185,7 +176,7 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
   // Thematic Groups for Full Drawer Hub (filtrés dynamiquement)
   const rawHubCategories = [
     {
-      categoryName: 'Direct, Alertes & Précipitations',
+      categoryName: '⚡ Direct, Alertes & Précipitations',
       items: [
         { id: 'realtime', label: '1. Temps Réel & Observatoire Direct', icon: Sun, desc: 'Conditions actuelles, thermo-hygrométrie, vent et relevé de la station' },
         { id: 'skymap', label: 'SkyMap 3D — Navigation, Ciel & Relief', icon: Compass, desc: 'Carte 3D vectorielle interactive, météo en direct, guidage GPS, relief et itinéraires' },
@@ -195,7 +186,7 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
       ]
     },
     {
-      categoryName: 'Prévisions & Scénarios Probabilistes',
+      categoryName: '⏱️ Prévisions & Scénarios Probabilistes',
       items: [
         { id: 'scenarios14d', label: '5. Tendances & Scénarios 14 Jours', icon: Split, desc: 'Ensembles probabilistes, faisceaux de scénarios et indices de confiance' },
         { id: 'eightMonths', label: '6. Tendances 8 Mois (Département / Région / Pays)', icon: Globe2, desc: '24 Décades spatialisées par département (101), région (13) et pays' },
@@ -203,26 +194,23 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
       ]
     },
     {
-      categoryName: "Montagne, Plage, Sécheresse & Cours d'eau",
+      categoryName: "🏔️ Montagne, Plage, Sécheresse & Cours d'eau",
       items: [
         { id: 'natureTerritories', label: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", icon: Mountain, desc: "Montagne & Neige (BERA), Plage & Mer (SHOM), Sécheresse & Feux (VigiEau) et Cours d'eau (Vigicrues)" },
       ]
     },
     {
-      categoryName: 'Catastrophes, Urgence & Risques Thermiques',
+      categoryName: '🗺️ Analyses Territoriales, Monde & Histoire',
       items: [
-        { id: 'worldDisasters', label: '8. Catastrophes en Direct (USGS, NASA, GDACS, NHC, Vigicrues)', icon: Radio, desc: 'Carte interactive temps réel, alertes autour de vous, trajectoires cycloniques et statistiques' },
-        { id: 'emergencyMode', label: '9. Mode Urgence Hors-Ligne (112, 18, 15, 115)', icon: PhoneCall, desc: 'Numéros vitaux et consignes de survie accessibles même sans connexion internet' },
-        { id: 'coldRisk', label: '10. Risque Grand Froid, Verglas & Plan 115', icon: Snowflake, desc: 'Vigilance Grand Froid, refroidissement éolien, verglas routier et protection hypothermie' },
-        { id: 'heatwaveRisk', label: '11. Risque Canicule, Nuits Tropicales & ICU', icon: Flame, desc: 'Vigilance canicule, îlot de chaleur urbain nocturne et suivi des nuits >= 20 °C' },
-        { id: 'bulletin', label: '12. Bulletins Météo J+1 à J+7 & 4 Semaines', icon: FileText, desc: 'Synthèse textuelle rédigée pour la commune, département et pays' },
+        { id: 'worldDisasters', label: '8. Atlas des catastrophes (Monde en temps réel)', icon: Radio, desc: 'Carte mondiale en direct (NASA EONET, USGS, GDACS, NASA Black Marble, RainViewer & records météo)' },
+        { id: 'bulletin', label: '9. Bulletins Météo J+1 à J+7 & 4 Semaines', icon: FileText, desc: 'Synthèse textuelle rédigée pour la commune, département et pays' },
       ]
     },
     {
-      categoryName: 'Communauté, Compétition & Discussion',
+      categoryName: '🏆 Communauté, Compétition & Discussion',
       items: [
-        { id: 'competitive', label: '13. Mode Compétitif, Flammes & Classement', icon: Trophy, desc: 'Gagnez des points par géolocalisation, météos rencontrées, séries de flammes (x2, x3, x10) et carte collaborative' },
-        { id: 'discussionGroup', label: '14. Groupe de Discussion & Salon Météo', icon: MessageSquare, desc: 'Échangez en direct avec la communauté météo, partagez vos relevés et discutez des alertes' },
+        { id: 'competitive', label: '10. Mode Compétitif, Flammes & Classement', icon: Trophy, desc: 'Gagnez des points par géolocalisation, météos rencontrées, séries de flammes (x2, x3, x10) et carte collaborative' },
+        { id: 'discussionGroup', label: '11. Groupe de Discussion & Salon Météo', icon: MessageSquare, desc: 'Échangez en direct avec la communauté météo, partagez vos relevés et discutez des alertes' },
       ]
     }
   ];
