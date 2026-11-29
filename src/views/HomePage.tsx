@@ -319,6 +319,60 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
           </div>
         </section>
 
+        {/* Aperçu SkyMap 3D : carte interactive temps réel, couches synoptiques et trajets */}
+        <section className="py-6">
+          <div className="rounded-[10px] border border-slate-700 bg-slate-900 p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-4">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0284C7]">
+                  <MapPinned className="h-4 w-4" />
+                  <span>Aperçu SkyMap 3D</span>
+                </div>
+                <h2 className="text-xl font-bold text-white">
+                  Cartographie météo synoptique et itinéraires commentés
+                </h2>
+              </div>
+              <a
+                href="/skymap"
+                className="shrink-0 inline-flex items-center gap-2 rounded-lg bg-[#0284C7] hover:bg-[#0369a1] px-4 py-2 text-xs font-bold text-white transition active:scale-95"
+              >
+                <span>Ouvrir SkyMap 3D</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <Wind className="h-4 w-4 text-[#0284C7]" />
+                  <span>Flux de vent &amp; isobares</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Lignes de courant animées, isobares H/B, point de rosée, CAPE et échéance horaire sur 48 h.
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <ShieldCheck className="h-4 w-4 text-[#0284C7]" />
+                  <span>Vigilance &amp; radar +2 h</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Vigilances départementales Météo-France, impacts de foudre, extrapolation pluie et vue comparée.
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-white">
+                  <CloudRain className="h-4 w-4 text-[#0284C7]" />
+                  <span>Trajets météo &amp; trafic</span>
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Météo prévue à l&apos;heure de passage, détection verglas/aquaplaning, dénivelé vélo et trafic en direct.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Bannière finale simple */}
         <section className="mt-8 rounded-[10px] border border-slate-700 bg-slate-900 p-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="space-y-1">
