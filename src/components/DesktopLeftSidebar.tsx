@@ -25,6 +25,9 @@ import {
   MessageSquare,
   Layers,
   X,
+  PhoneCall,
+  Snowflake,
+  Flame,
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
@@ -154,6 +157,8 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
   }, [isFavoritesOpen]);
 
   const extendedModuleIds: NavTabId[] = [
+    'coldRisk',
+    'heatwaveRisk',
     'eightMonths',
     'bulletin',
     'competitive',
@@ -265,11 +270,22 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
     {
       id: 'worldDisasters',
       tabId: 'worldDisasters',
-      title: 'Catastrophes',
-      subtitle: 'Atlas monde temps réel',
+      title: 'Catastrophes Direct',
+      subtitle: 'USGS, NASA, GDACS & NHC',
       icon: Radio,
       iconColorClass: 'text-rose-400',
       visibleCheckId: 'worldDisasters',
+    },
+    {
+      id: 'emergencyMode',
+      tabId: 'emergencyMode',
+      title: 'Mode Urgence',
+      subtitle: '112 / 18 / 15 hors ligne',
+      icon: PhoneCall,
+      iconColorClass: 'text-red-400',
+      badgeText: 'SOS',
+      badgeVariant: 'amber',
+      visibleCheckId: 'emergencyMode',
     },
     {
       id: 'historicalTrends',
@@ -309,6 +325,24 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
   const primaryItems = rawPrimaryItems.filter((item) => !item.visibleCheckId || isPageVisible(item.visibleCheckId));
 
   const rawExtraMapModules: SidebarRowDef[] = [
+    {
+      id: 'coldRisk',
+      tabId: 'coldRisk',
+      title: 'Risque Grand Froid',
+      subtitle: 'Verglas, gel & Plan 115',
+      icon: Snowflake,
+      iconColorClass: 'text-cyan-400',
+      visibleCheckId: 'coldRisk',
+    },
+    {
+      id: 'heatwaveRisk',
+      tabId: 'heatwaveRisk',
+      title: 'Risque Canicule',
+      subtitle: 'Nuits tropicales & ICU',
+      icon: Flame,
+      iconColorClass: 'text-orange-400',
+      visibleCheckId: 'heatwaveRisk',
+    },
     {
       id: 'eightMonths',
       tabId: 'eightMonths',

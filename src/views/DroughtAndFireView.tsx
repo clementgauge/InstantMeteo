@@ -13,7 +13,9 @@ import {
   Clock,
   Search,
   Sparkles,
-  TrendingUp
+  TrendingUp,
+  MapPin,
+  Gauge
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
 import {
@@ -22,6 +24,38 @@ import {
   computeRealtimeFireWeather,
   fetchLiveDroughtFireProfileForLocality
 } from '../services/droughtFireService';
+import { DataProvenanceBadge } from '../components/DataProvenanceBadge';
+
+interface FranceHazardStatus {
+  updatedAt: string;
+  vigiEau: {
+    available: boolean;
+    provenance: 'Officiel' | 'Calculé' | 'Estimé';
+    source: string;
+    updatedAt?: string;
+    highestLevel: string;
+    zones: Array<{ nom: string; type: string; niveau: string; arreteRef: string | null; dateDebut: string | null }>;
+  };
+  piezometrie: {
+    available: boolean;
+    provenance: 'Officiel' | 'Calculé' | 'Estimé';
+    source: string;
+    updatedAt?: string;
+    stations: Array<{ codeBss: string; commune: string; nappe: string; profondeur: number | null; niveauNgz: number | null; dateMesure: string | null }>;
+  };
+  airQuality: {
+    available: boolean;
+    provenance: 'Officiel' | 'Calculé' | 'Estimé';
+    source: string;
+    updatedAt?: string;
+    pm25: number | null;
+    pm10: number | null;
+    co: number | null;
+    no2: number | null;
+    o3: number | null;
+    europeanAqi: number | null;
+  };
+}
 
 interface DroughtAndFireViewProps {
   station: LocationPoint;
@@ -39,6 +73,7 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
   const [selectedZoneId, setSelectedZoneId] = useState<string>(DROUGHT_FIRE_ZONES[0].id);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isSearching, setIsSearching] = useState<boolean>(false);
+  const [officialFranceStatus, setOfficialFranceStatus] = useState<FranceHazardStatus | null>(null);
 
   // Charge automatiquement le profil Pyro-Météo & Hydrique de la localité active (station)
   useEffect(() => {
@@ -55,6 +90,14 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
         setSelectedZoneId(zone.id);
       }
     });
+    fetch(`/api/hazards/france-status?lat=${station.latitude}&lon=${station.longitude}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (isMounted && json?.success) {
+          setOfficialFranceStatus(json);
+        }
+      })
+      .catch(() => {});
     return () => {
       isMounted = false;
     };
@@ -257,8 +300,14 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
               >
                 <div>
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 truncate">
-                      {z.isLiveLocal ? '📍 Ma Commune' : `Dép. ${z.departmentCode}`}
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 truncate inline-flex items-center gap-1">
+                      {z.isLiveLocal ? (
+                        <>
+                          <MapPin className="w-3 h-3 shrink-0" /> Ma Commune
+                        </>
+                      ) : (
+                        `Dép. ${z.departmentCode}`
+                      )}
                     </span>
                     <span className={`w-2 h-2 rounded-full shrink-0 ${vStyle.dot}`} title={z.vigiEauLabel} />
                   </div>
@@ -268,7 +317,9 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
                 </div>
                 <div className="mt-2 pt-1.5 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
                   <span>SWI {z.soilWetnessIndexSwi}</span>
-                  <span className="font-bold text-amber-300">🔥 FWI {z.fwiScore}</span>
+                  <span className="font-bold text-amber-300 inline-flex items-center gap-1">
+                    <Flame className="w-3 h-3" /> FWI {z.fwiScore}
+                  </span>
                 </div>
               </button>
             );
@@ -282,7 +333,13 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
         <div className="lg:col-span-7 space-y-6">
           <div className="p-5 sm:p-6 rounded-2xl bg-[#0F172A] border border-slate-800 shadow-lg space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-              <div>
+              <div className="space-y-1">
+                <DataProvenanceBadge
+                  provenance={officialFranceStatus?.vigiEau?.available ? 'Officiel' : 'Calculé'}
+                  source={officialFranceStatus?.vigiEau?.available ? officialFranceStatus.vigiEau.source : 'Modèle Hydrique & Sols Open-Meteo'}
+                  updatedAt={officialFranceStatus?.updatedAt}
+                  isLightMode={isLightMode}
+                />
                 <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
                   {liveData.region} • {liveData.prefecturalDecreeDate}
                 </div>
@@ -291,11 +348,80 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
                 </h3>
               </div>
 
-              <div className={`px-3.5 py-1.5 rounded-full border text-xs font-black uppercase tracking-wider flex items-center gap-2 ${vigiEauStyle.bg}`}>
+              <div className={`px-3.5 py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center gap-2 ${vigiEauStyle.bg}`}>
                 <Droplets className="w-4 h-4" />
                 <span>{liveData.vigiEauLabel}</span>
               </div>
             </div>
+
+            {/* Flux Officiels France : VigiEau / Propluvia + Piézométrie BRGM + Fumées / Qualité Air */}
+            {officialFranceStatus && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-sky-300">Arrêtés VigiEau</span>
+                    <DataProvenanceBadge provenance={officialFranceStatus.vigiEau.provenance} compact />
+                  </div>
+                  {officialFranceStatus.vigiEau.available && officialFranceStatus.vigiEau.zones.length > 0 ? (
+                    <div className="text-xs space-y-1">
+                      <div className="font-black text-amber-300">Niveau : {officialFranceStatus.vigiEau.highestLevel}</div>
+                      <div className="text-[11px] text-slate-300 truncate">{officialFranceStatus.vigiEau.zones[0].nom}</div>
+                      {officialFranceStatus.vigiEau.zones[0].arreteRef && (
+                        <div className="text-[10px] font-mono text-slate-400">Réf. {officialFranceStatus.vigiEau.zones[0].arreteRef}</div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">
+                      {officialFranceStatus.vigiEau.available ? 'Aucune restriction préfectorale active sur ces coordonnées.' : 'Zone hors périmètre métropole VigiEau.'}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-emerald-300">Piézométrie BRGM</span>
+                    <DataProvenanceBadge provenance={officialFranceStatus.piezometrie.provenance} compact />
+                  </div>
+                  {officialFranceStatus.piezometrie.available && officialFranceStatus.piezometrie.stations.length > 0 ? (
+                    <div className="text-xs space-y-0.5">
+                      <div className="font-bold text-white truncate">{officialFranceStatus.piezometrie.stations[0].commune}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{officialFranceStatus.piezometrie.stations[0].nappe}</div>
+                      <div className="text-[11px] font-mono text-emerald-300">
+                        {officialFranceStatus.piezometrie.stations[0].profondeur !== null
+                          ? `Profondeur nappe : ${officialFranceStatus.piezometrie.stations[0].profondeur} m`
+                          : `Station ${officialFranceStatus.piezometrie.stations[0].codeBss}`}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">Piézomètre BRGM non détecté à &lt; 40 km.</div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1">
+                      <Gauge className="w-3 h-3" /> Fumées &amp; Air (CAMS)
+                    </span>
+                    <DataProvenanceBadge provenance={officialFranceStatus.airQuality.provenance} compact />
+                  </div>
+                  {officialFranceStatus.airQuality.available ? (
+                    <div className="text-xs space-y-0.5 font-mono tabular-nums">
+                      <div className="font-bold text-white">
+                        AQI Europe : {officialFranceStatus.airQuality.europeanAqi ?? '--'}
+                      </div>
+                      <div className="text-[11px] text-slate-300">
+                        PM2.5: {officialFranceStatus.airQuality.pm25 ?? '--'} µg/m³ · PM10: {officialFranceStatus.airQuality.pm10 ?? '--'}
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-sans">
+                        Dispersion fumée vers {((weather.windDirection + 180) % 360)}° ({weather.windSpeed} km/h)
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-slate-400">Données qualité de l&apos;air en attente.</div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* 5-Stage VigiEau Official Escalation Bar */}
             <div className="space-y-2">

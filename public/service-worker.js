@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v13';
+const CACHE_NAME = 'instant-meteo-v14';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -8,6 +8,8 @@ const MAX_RAW_API_AGE_MS = 2 * 60 * 60 * 1000;
 
 const STATIC_ASSETS = [
   '/',
+  '/mode-urgence',
+  '/catastrophes-direct',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/favicon.ico',

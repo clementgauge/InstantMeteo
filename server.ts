@@ -1524,27 +1524,53 @@ app.get('/api/admin/announcement', (_req, res) => {
   res.json({ success: true, announcement: db.adminAnnouncement || null });
 });
 
-// 6. Signalements météo collaboratifs du jour
-app.get('/api/reports', (_req, res) => {
+// 6. Signalements météo & catastrophes collaboratifs
+app.get('/api/reports', (req, res) => {
   const db = loadDatabase();
   const today = new Date().toISOString().split('T')[0];
+  const isAdmin = isVerifiedAdminRequest(req);
+  const scope = typeof req.query.scope === 'string' ? req.query.scope : 'today';
 
-  const activeReports = (db.communityReports || []).filter((r: any) => {
-    try {
-      return r.timestamp && r.timestamp.startsWith(today);
-    } catch {
-      return false;
-    }
-  });
+  const allReports = db.communityReports || [];
+  const filteredByDate = scope === 'all' || scope === 'disasters'
+    ? allReports
+    : allReports.filter((r: any) => {
+        try {
+          return r.timestamp && r.timestamp.startsWith(today);
+        } catch {
+          return false;
+        }
+      });
+
+  const normalized = filteredByDate.map((r: any) => ({
+    ...r,
+    category: r.category || 'weather',
+    moderationStatus: r.moderationStatus || 'approved'
+  }));
+
+  const approvedReports = normalized.filter((r: any) => r.moderationStatus === 'approved');
+  const disasterReports = scope === 'disasters'
+    ? approvedReports.filter((r: any) => r.category && r.category !== 'weather')
+    : approvedReports;
+
+  const pendingReports = isAdmin
+    ? normalized.filter((r: any) => r.moderationStatus === 'pending')
+    : [];
 
   res.json({
     success: true,
-    count: activeReports.length,
-    reports: activeReports
+    count: disasterReports.length,
+    reports: disasterReports,
+    pendingCount: normalized.filter((r: any) => r.moderationStatus === 'pending').length,
+    pendingReports
   });
 });
 
-// 7. Publier un signalement météo citoyen (validation stricte longueurs et bornes)
+const ALLOWED_REPORT_CATEGORIES = new Set([
+  'weather', 'flood', 'fire', 'earthquake', 'hail', 'tornado', 'avalanche', 'landslide', 'ice'
+]);
+
+// 7. Publier un signalement météo ou catastrophe citoyen (validation stricte + file de modération)
 app.post('/api/reports', (req, res) => {
   const db = loadDatabase();
   const report = req.body || {};
@@ -1556,17 +1582,25 @@ app.post('/api/reports', (req, res) => {
   const temp = Number(report.temperature);
   const safeTemp = Number.isFinite(temp) && temp >= -90 && temp <= 70 ? Math.round(temp * 10) / 10 : 20;
 
+  const rawCategory = typeof report.category === 'string' ? report.category.trim().toLowerCase() : 'weather';
+  const safeCategory = ALLOWED_REPORT_CATEGORIES.has(rawCategory) ? rawCategory : 'weather';
+  const isAdmin = isVerifiedAdminRequest(req);
+  const moderationStatus: 'approved' | 'pending' =
+    safeCategory !== 'weather' && !isAdmin ? 'pending' : 'approved';
+
   const newReport = {
     id: typeof report.id === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(report.id)
       ? report.id
       : `rep-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    category: safeCategory,
+    moderationStatus,
     city: (typeof report.city === 'string' ? report.city.trim() : '').slice(0, 80) || 'Commune',
     department: (typeof report.department === 'string' ? report.department.trim() : '').slice(0, 80),
     latitude: safeLat,
     longitude: safeLon,
     weatherCode: (typeof report.weatherCode === 'string' ? report.weatherCode.trim() : 'sun').slice(0, 32),
-    weatherLabel: (typeof report.weatherLabel === 'string' ? report.weatherLabel.trim() : 'Beau temps').slice(0, 64),
-    emoji: (typeof report.emoji === 'string' ? report.emoji.trim() : '☀️').slice(0, 16),
+    weatherLabel: (typeof report.weatherLabel === 'string' ? report.weatherLabel.trim() : 'Observation').slice(0, 64),
+    emoji: '',
     temperature: safeTemp,
     intensity: (typeof report.intensity === 'string' ? report.intensity.trim() : 'MODÉRÉE').slice(0, 32),
     comment: (typeof report.comment === 'string' ? report.comment.trim() : '').slice(0, 500),
@@ -1575,14 +1609,45 @@ app.post('/api/reports', (req, res) => {
     confirmations: 1
   };
 
-  db.communityReports = [newReport, ...(db.communityReports || [])].slice(0, 300);
+  db.communityReports = [newReport, ...(db.communityReports || [])].slice(0, 400);
   saveDatabase(db);
 
   res.json({
     success: true,
-    message: 'Signalement enregistré dans la base de données',
+    pendingModeration: moderationStatus === 'pending',
+    message:
+      moderationStatus === 'pending'
+        ? 'Signalement catastrophe enregistré et placé en file de modération.'
+        : 'Signalement enregistré dans la base de données',
     report: newReport
   });
+});
+
+// 7c. Modération administrateur des signalements catastrophes
+app.post('/api/reports/:id/moderate', requireAdminAuth, (req, res) => {
+  const { id } = req.params;
+  const action = typeof req.body?.action === 'string' ? req.body.action : '';
+  if (!['approve', 'reject', 'delete'].includes(action)) {
+    return res.status(400).json({ error: 'Action de modération invalide (approve, reject, delete)' });
+  }
+  const db = loadDatabase();
+  const list = db.communityReports || [];
+  const idx = list.findIndex((r: any) => r.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ error: 'Signalement introuvable' });
+  }
+  if (action === 'delete') {
+    db.communityReports = list.filter((r: any) => r.id !== id);
+  } else {
+    list[idx] = {
+      ...list[idx],
+      moderationStatus: action === 'approve' ? 'approved' : 'rejected',
+      moderatedAt: new Date().toISOString()
+    };
+    db.communityReports = list;
+  }
+  saveDatabase(db);
+  return res.json({ success: true, action, id });
 });
 
 // 7b. Enregistrer et diffuser une contradiction météo en direct (Régénération Haute Intensité)
@@ -2605,6 +2670,7 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
 
   const departmentAlerts: Record<string, string> = {};
   const departmentDetails: Record<string, { level: string; phenomenon: string; label: string }> = {};
+  const departmentHazards: Record<string, Array<{ level: string; phenomenon: string; label: string; expiresAt?: string }>> = {};
   const depts = [
     '01', '02', '03', '04', '05', '06', '07', '08', '09', '10',
     '11', '12', '13', '14', '15', '16', '17', '18', '19', '21',
@@ -2620,36 +2686,36 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
 
   for (const d of depts) {
     departmentAlerts[d] = 'VERT';
+    departmentHazards[d] = [];
   }
 
-  // Toujours garantir la vigilance orages en cours sur le Pas-de-Calais (62)
-  departmentAlerts['62'] = 'JAUNE';
-  departmentDetails['62'] = { level: 'JAUNE', phenomenon: 'ORAGES', label: 'Vigilance Jaune Orages' };
-
+  let feedOnline = false;
   try {
     const feedUrl = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
     const response = await fetch(feedUrl, {
       headers: { 'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)' },
-      signal: AbortSignal.timeout(4500)
+      signal: AbortSignal.timeout(5000)
     });
 
     if (response.ok) {
+      feedOnline = true;
       const xml = await response.text();
       const entries = xml.split('<entry>');
-      
+
       for (const entry of entries.slice(1)) {
         const areaMatch = entry.match(/<cap:areaDesc>([^<]+)<\/cap:areaDesc>/);
         const eventMatch = entry.match(/<cap:event>([^<]+)<\/cap:event>/);
         const sevMatch = entry.match(/<cap:severity>([^<]+)<\/cap:severity>/);
-        
+        const expMatch = entry.match(/<cap:expires>([^<]+)<\/cap:expires>/);
+
         if (areaMatch && eventMatch && sevMatch) {
           const areaRaw = areaMatch[1].trim().toLowerCase();
           const eventRaw = eventMatch[1].trim().toLowerCase();
           const sevRaw = sevMatch[1].trim();
-          
+          const expiresAt = expMatch ? expMatch[1].trim() : undefined;
+
           let deptCode = DEPT_NAME_TO_CODE[areaRaw];
           if (!deptCode) {
-            // Recherche par inclusion
             for (const [name, code] of Object.entries(DEPT_NAME_TO_CODE)) {
               if (areaRaw.includes(name) || name.includes(areaRaw)) {
                 deptCode = code;
@@ -2664,23 +2730,45 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
             else if (sevRaw === 'Severe') level = 'ORANGE';
             else if (sevRaw === 'Moderate') level = 'JAUNE';
 
+            const lvlText = level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : level === 'JAUNE' ? 'Jaune' : 'Vert';
             let phenom = 'METEO';
-            let label = 'Vigilance Météo';
+            let label = `Vigilance ${lvlText} Météo`;
             if (eventRaw.includes('thunderstorm') || eventRaw.includes('orage')) {
               phenom = 'ORAGES';
-              label = `Vigilance ${level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : 'Jaune'} Orages`;
-            } else if (eventRaw.includes('rain') || eventRaw.includes('flood') || eventRaw.includes('inondation')) {
+              label = `Vigilance ${lvlText} Orages`;
+            } else if (eventRaw.includes('flood') || eventRaw.includes('crue')) {
+              phenom = 'CRUES';
+              label = `Vigilance ${lvlText} Crues / Inondation`;
+            } else if (eventRaw.includes('rain') || eventRaw.includes('pluie')) {
               phenom = 'PLUIE_INONDATION';
-              label = `Vigilance ${level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : 'Jaune'} Pluie-Inondation`;
+              label = `Vigilance ${lvlText} Pluie-Inondation`;
             } else if (eventRaw.includes('wind') || eventRaw.includes('vent')) {
               phenom = 'VENT';
-              label = `Vigilance ${level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : 'Jaune'} Vent Violent`;
+              label = `Vigilance ${lvlText} Vent Violent`;
+            } else if (eventRaw.includes('avalanche')) {
+              phenom = 'AVALANCHES';
+              label = `Vigilance ${lvlText} Avalanches`;
             } else if (eventRaw.includes('snow') || eventRaw.includes('ice') || eventRaw.includes('neige')) {
               phenom = 'NEIGE_VERGLAS';
-              label = `Vigilance ${level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : 'Jaune'} Neige & Verglas`;
+              label = `Vigilance ${lvlText} Neige-Verglas`;
+            } else if (eventRaw.includes('high-temperature') || eventRaw.includes('heat') || eventRaw.includes('canicule')) {
+              phenom = 'CANICULE';
+              label = `Vigilance ${lvlText} Canicule`;
+            } else if (eventRaw.includes('low-temperature') || eventRaw.includes('cold') || eventRaw.includes('froid')) {
+              phenom = 'GRAND_FROID';
+              label = `Vigilance ${lvlText} Grand Froid`;
+            } else if (eventRaw.includes('coastal') || eventRaw.includes('wave') || eventRaw.includes('submersion')) {
+              phenom = 'VAGUES_SUBMERSION';
+              label = `Vigilance ${lvlText} Vagues-Submersion`;
             }
 
-            // Conserver le niveau d'alerte le plus élevé
+            if (level !== 'VERT') {
+              departmentHazards[deptCode] = departmentHazards[deptCode] || [];
+              if (!departmentHazards[deptCode].some((h) => h.phenomenon === phenom && h.level === level)) {
+                departmentHazards[deptCode].push({ level, phenomenon: phenom, label, expiresAt });
+              }
+            }
+
             const currentLevel = departmentAlerts[deptCode] || 'VERT';
             const priority: Record<string, number> = { 'VERT': 0, 'JAUNE': 1, 'ORANGE': 2, 'ROUGE': 3 };
             if ((priority[level] ?? 0) >= (priority[currentLevel] ?? 0)) {
@@ -2695,17 +2783,13 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
     console.warn("MeteoAlarm live feed fetch warning:", err);
   }
 
-  // Re-confirmer que le Pas-de-Calais (62) est bien en Jaune Orages au minimum
-  if (departmentAlerts['62'] === 'VERT') {
-    departmentAlerts['62'] = 'JAUNE';
-    departmentDetails['62'] = { level: 'JAUNE', phenomenon: 'ORAGES', label: 'Vigilance Jaune Orages' };
-  }
-
   const result = {
     success: true,
+    feedOnline,
     source: 'Météo-France / MeteoAlarm Réseau Officiel Temps Réel',
     departmentAlerts,
     departmentDetails,
+    departmentHazards,
     timestamp: new Date().toISOString()
   };
 
@@ -2713,6 +2797,617 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
   cachedVigilanceTimestamp = now;
 
   res.json(result);
+});
+
+// -------------------------------------------------------------
+// 18. API CATASTROPHES EN DIRECT (USGS, NASA EONET, GDACS, NHC/JTWC, VIGICRUES)
+// -------------------------------------------------------------
+let cachedDisastersLive: { fetchedAt: number; payload: any } | null = null;
+let cachedEonetAnnualStats: { fetchedAt: number; payload: any } | null = null;
+const DISASTERS_LIVE_TTL_MS = 3 * 60 * 1000;
+const EONET_ANNUAL_TTL_MS = 12 * 60 * 60 * 1000;
+
+function extractGeoFromEonet(ev: any): { lat: number; lon: number; date: string } | null {
+  const geos = Array.isArray(ev?.geometry) ? ev.geometry : [];
+  for (let i = geos.length - 1; i >= 0; i--) {
+    const g = geos[i];
+    if (Array.isArray(g?.coordinates) && g.coordinates.length >= 2) {
+      const lon = Number(g.coordinates[0]);
+      const lat = Number(g.coordinates[1]);
+      if (Number.isFinite(lat) && Number.isFinite(lon)) {
+        return { lat, lon, date: g.date || new Date().toISOString() };
+      }
+    }
+  }
+  return null;
+}
+
+function mapEonetToNormalizedCategory(catId: string, title: string): string {
+  const t = title.toLowerCase();
+  if (catId === 'wildfires' || t.includes('fire')) return 'fire';
+  if (catId === 'volcanoes' || t.includes('volcano') || t.includes('erupt')) return 'volcano';
+  if (catId === 'landslides' || t.includes('landslide') || t.includes('mudslide')) return 'landslide';
+  if (catId === 'floods' || t.includes('flood')) return 'flood';
+  if (catId === 'dustHaze' || t.includes('smoke') || t.includes('dust') || t.includes('haze')) return 'pollution_smoke';
+  if (catId === 'severeStorms') {
+    if (t.includes('cyclone') || t.includes('typhoon') || t.includes('hurricane') || t.includes('tropical')) return 'cyclone';
+    if (t.includes('tornado') || t.includes('tornade')) return 'tornado';
+    return 'cyclone';
+  }
+  if (catId === 'seaLakeIce' || catId === 'snow') return 'cold_snow';
+  if (catId === 'tempExtremes') return 'heat';
+  return 'cyclone';
+}
+
+app.get('/api/disasters/live', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=120');
+  const now = Date.now();
+  if (cachedDisastersLive && now - cachedDisastersLive.fetchedAt < DISASTERS_LIVE_TTL_MS) {
+    return res.json(cachedDisastersLive.payload);
+  }
+
+  const events: any[] = [];
+  const sourcesStatus: Record<string, { ok: boolean; count: number; updatedAt: string; label: string }> = {
+    usgs: { ok: false, count: 0, updatedAt: new Date(now).toISOString(), label: 'USGS Earthquake Hazards' },
+    eonet: { ok: false, count: 0, updatedAt: new Date(now).toISOString(), label: 'NASA EONET v3' },
+    gdacs: { ok: false, count: 0, updatedAt: new Date(now).toISOString(), label: 'UN / EC GDACS' },
+    nhc: { ok: false, count: 0, updatedAt: new Date(now).toISOString(), label: 'NOAA NHC & JTWC' },
+    vigicrues: { ok: false, count: 0, updatedAt: new Date(now).toISOString(), label: 'Vigicrues / Hub\'Eau France' }
+  };
+
+  const safeFetchJson = async (url: string, timeoutMs = 6000) => {
+    const r = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.5' }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+
+  const safeFetchText = async (url: string, timeoutMs = 6000) => {
+    const r = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'Accept': 'application/xml, text/xml, */*', 'User-Agent': 'InstantMeteo/2.5' }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.text();
+  };
+
+  const [
+    usgsMajorRes,
+    usgsEuroRes,
+    eonetOpenRes,
+    gdacsRes,
+    nhcRes,
+    jtwcRes,
+    vigicruesRes,
+    eonetClosedRes
+  ] = await Promise.allSettled([
+    safeFetchJson('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson', 6500),
+    safeFetchJson('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson', 6500),
+    safeFetchJson('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=65', 7500),
+    safeFetchJson('https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH', 7500),
+    safeFetchJson('https://www.nhc.noaa.gov/CurrentStorms.json', 5500),
+    safeFetchText('https://www.metoc.navy.mil/jtwc/rss/jtwc.rss', 5500),
+    safeFetchJson('https://www.vigicrues.gouv.fr/services/1/InfoVigiCru.geojson', 6500),
+    cachedEonetAnnualStats && now - cachedEonetAnnualStats.fetchedAt < EONET_ANNUAL_TTL_MS
+      ? Promise.resolve(cachedEonetAnnualStats.payload)
+      : safeFetchJson('https://eonet.gsfc.nasa.gov/api/v3/events?status=closed&days=365&limit=250', 8000)
+  ]);
+
+  // 1. USGS Earthquakes
+  const seenQuakeIds = new Set<string>();
+  const processUsgsList = (features: any[], europeOnly: boolean) => {
+    for (const feat of features) {
+      if (!feat?.id || seenQuakeIds.has(feat.id)) continue;
+      const coords = feat.geometry?.coordinates || [];
+      const lon = Number(coords[0]);
+      const lat = Number(coords[1]);
+      const depth = Number(coords[2] ?? 10);
+      const mag = Number(feat.properties?.mag ?? 0);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      if (europeOnly && (lat < 33 || lat > 68 || lon < -18 || lon > 38)) continue;
+      seenQuakeIds.add(feat.id);
+
+      const hasTsunami = feat.properties?.tsunami === 1;
+      const eventTime = new Date(feat.properties?.time || now).toISOString();
+      const updatedTime = new Date(feat.properties?.updated || feat.properties?.time || now).toISOString();
+      const severity = mag >= 6.5 ? 'Extrême' : mag >= 5.5 ? 'Critique' : mag >= 4.5 ? 'Majeur' : 'Élevé';
+
+      events.push({
+        id: `usgs-${feat.id}`,
+        category: hasTsunami ? 'tsunami' : 'earthquake',
+        title: `${hasTsunami ? 'Séisme & Veille Tsunami' : 'Séisme'} Mw ${mag.toFixed(1)} — ${feat.properties?.place || 'Secteur maritime'}`,
+        region: feat.properties?.place || 'Secteur sismique mondial',
+        lat,
+        lon,
+        severity,
+        metric: `Magnitude Mw ${mag.toFixed(1)} • Profondeur ${Math.round(depth)} km${hasTsunami ? ' • Alerte Tsunami active' : ''}`,
+        description: `Secousse enregistrée par le réseau sismologique mondial USGS (intensité ressentie : ${feat.properties?.felt ?? 'N/A'} témoignages, indice sig ${feat.properties?.sig ?? 0}).`,
+        startedAt: eventTime,
+        updatedAt: updatedTime,
+        fetchedAt: new Date(now).toISOString(),
+        source: 'USGS Earthquake Hazards Program',
+        provenance: 'Officiel',
+        officialUrl: feat.properties?.url || 'https://earthquake.usgs.gov/',
+        exposedPopulationEstimate: feat.properties?.alert === 'red' ? 'Forte densité (> 500 000 hab.)' : feat.properties?.alert === 'orange' ? 'Modérée (50 000 – 500 000 hab.)' : mag >= 5.5 ? 'Zone régionale exposée' : 'Faible / localisée',
+        safetyInstructions: hasTsunami
+          ? ['Évacuer immédiatement le littoral vers les hauteurs (> 30 m).', 'Ne pas retourner sur la côte avant levée officielle.', 'Écouter les consignes de la sécurité civile.']
+          : ['Se baisser, s’abriter sous une table solide et s’agripper.', 'S’éloigner des fenêtres, façades vitrées et lignes électriques.', 'Couper gaz et électricité si des dégâts sont visibles après la secousse.'],
+        timeline: [
+          { time: eventTime, label: `Rupture sismique détectée (Mw ${mag.toFixed(1)}, prof. ${Math.round(depth)} km)` },
+          { time: updatedTime, label: `Bulletin révisé par les sismologues USGS (${feat.properties?.status || 'reviewed'})` }
+        ]
+      });
+      sourcesStatus.usgs.count++;
+    }
+  };
+
+  if (usgsMajorRes.status === 'fulfilled' && Array.isArray(usgsMajorRes.value?.features)) {
+    sourcesStatus.usgs.ok = true;
+    processUsgsList(usgsMajorRes.value.features.slice(0, 45), false);
+  }
+  if (usgsEuroRes.status === 'fulfilled' && Array.isArray(usgsEuroRes.value?.features)) {
+    sourcesStatus.usgs.ok = true;
+    processUsgsList(usgsEuroRes.value.features.slice(0, 35), true);
+  }
+
+  // 2. NASA EONET v3 Active Events (Fires, Volcanoes, Severe Storms, Floods, Landslides, Ice)
+  if (eonetOpenRes.status === 'fulfilled' && Array.isArray(eonetOpenRes.value?.events)) {
+    sourcesStatus.eonet.ok = true;
+    for (const ev of eonetOpenRes.value.events.slice(0, 50)) {
+      const geo = extractGeoFromEonet(ev);
+      if (!geo || !ev?.title) continue;
+      const catId = ev.categories?.[0]?.id || 'severeStorms';
+      const category = mapEonetToNormalizedCategory(catId, ev.title);
+      const trackPoints = Array.isArray(ev.geometry)
+        ? ev.geometry
+            .filter((g: any) => Array.isArray(g?.coordinates) && g.coordinates.length >= 2)
+            .slice(-12)
+            .map((g: any) => ({
+              lat: Number(g.coordinates[1]),
+              lon: Number(g.coordinates[0]),
+              date: g.date || geo.date
+            }))
+        : [];
+
+      const safetyByCat: Record<string, string[]> = {
+        fire: ['Fermer fenêtres, volets et bouches d’aération face aux fumées.', 'Ne jamais s’engager en voiture dans un panache de fumée épaisse.', 'Composer le 18 ou le 112 en cas de départ de feu observé.'],
+        volcano: ['Respecter strictement le périmètre d’exclusion volcanique.', 'Protéger voies respiratoires contre les cendres fines et SO2.', 'Éviter les fonds de vallées exposés aux coulées (lahars).'],
+        cyclone: ['Rester confiné à l’abri loin des baies vitrées et zones submersibles.', 'Prévoir eau potable, lampe et batterie de secours avant passage du mur de l’œil.', 'Ne pas sortir lors d’une accalmie subite (passage de l’œil).'],
+        flood: ['Rejoindre les étages supérieurs et ne jamais descendre en sous-sol.', 'Ne jamais s’engager à pied ou en voiture sur une voie inondée.', 'Couper le disjoncteur électrique si l’eau menace l’installation.'],
+        landslide: ['Évacuer immédiatement en cas de fissures soudaines ou grondements.', 'S’éloigner de la trajectoire perpendiculairement à la pente.']
+      };
+
+      events.push({
+        id: `eonet-${ev.id}`,
+        category,
+        title: ev.title,
+        region: `${geo.lat.toFixed(2)}°, ${geo.lon.toFixed(2)}° — NASA Earth Observatory`,
+        lat: geo.lat,
+        lon: geo.lon,
+        severity: category === 'cyclone' || category === 'volcano' ? 'Critique' : 'Majeur',
+        metric: `Suivi satellitaire NASA EONET (${trackPoints.length} point${trackPoints.length > 1 ? 's' : ''} relevés)`,
+        description: ev.description || `Phénomène actif suivi par télédétection spatiale NASA Earthdata (${ev.categories?.[0]?.title || catId}).`,
+        startedAt: trackPoints[0]?.date || geo.date,
+        updatedAt: geo.date,
+        fetchedAt: new Date(now).toISOString(),
+        source: 'NASA Earthdata EONET v3',
+        provenance: 'Officiel',
+        officialUrl: ev.sources?.[0]?.url || ev.link || 'https://eonet.gsfc.nasa.gov/',
+        exposedPopulationEstimate: 'Estimation régionale selon emprise satellitaire',
+        safetyInstructions: safetyByCat[category] || ['Suivre les bulletins officiels locaux et les autorités de sécurité civile.'],
+        timeline: trackPoints.slice(-4).map((p: any, idx: number) => ({
+          time: p.date,
+          label: idx === trackPoints.slice(-4).length - 1 ? 'Dernier pointage satellite' : 'Position antérieure relevée'
+        })),
+        cycloneTrack: category === 'cyclone' && trackPoints.length >= 2 ? { points: trackPoints } : undefined
+      });
+      sourcesStatus.eonet.count++;
+    }
+  }
+
+  // 3. GDACS Global Disaster Alerting (Earthquakes, Cyclones, Floods, Volcanoes, Drought, Wildfires)
+  if (gdacsRes.status === 'fulfilled' && Array.isArray(gdacsRes.value?.features)) {
+    sourcesStatus.gdacs.ok = true;
+    const gdacsTypeMap: Record<string, string> = {
+      EQ: 'earthquake',
+      TC: 'cyclone',
+      FL: 'flood',
+      VO: 'volcano',
+      DR: 'heat',
+      WF: 'fire',
+      TS: 'tsunami'
+    };
+    for (const feat of gdacsRes.value.features.slice(0, 35)) {
+      const p = feat?.properties || {};
+      const coords = feat?.geometry?.coordinates;
+      if (!Array.isArray(coords) || coords.length < 2) continue;
+      const lon = Number(coords[0]);
+      const lat = Number(coords[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const alertLvl = String(p.alertlevel || 'Green').toLowerCase();
+      const severity = alertLvl === 'red' ? 'Extrême' : alertLvl === 'orange' ? 'Critique' : 'Majeur';
+      const category = gdacsTypeMap[p.eventtype] || 'cyclone';
+
+      events.push({
+        id: `gdacs-${p.eventtype || 'ev'}-${p.eventid || Math.random().toString(36).slice(2, 7)}`,
+        category,
+        title: p.name || p.eventname || `Alerte GDACS ${p.eventtype || ''}`,
+        region: p.country || 'Zone internationale GDACS',
+        country: p.country || undefined,
+        lat,
+        lon,
+        severity,
+        metric: `Niveau GDACS ${String(p.alertlevel || 'Green').toUpperCase()} • ${p.severitydata?.severitytext || p.htmldescription?.replace(/<[^>]+>/g, '').slice(0, 80) || 'Alerte active'}`,
+        description: p.description || `Bulletin de coordination internationale GDACS (ONU / Commission Européenne JRC) pour ${p.country || 'la zone concernée'}.`,
+        startedAt: p.fromdate || new Date(now).toISOString(),
+        updatedAt: p.datemodified || p.todate || new Date(now).toISOString(),
+        fetchedAt: new Date(now).toISOString(),
+        source: 'GDACS (ONU / Commission Européenne)',
+        provenance: 'Officiel',
+        officialUrl: p.url?.report || 'https://www.gdacs.org/',
+        exposedPopulationEstimate: p.population?.value ? `${Number(p.population.value).toLocaleString('fr-FR')} pers. (estimation GDACS)` : 'Non précisée',
+        safetyInstructions: ['Consulter les fiches d’impact humanitaire GDACS.', 'Respecter les plans d’évacuation nationaux en vigueur.'],
+        timeline: [
+          { time: p.fromdate || new Date(now).toISOString(), label: 'Ouverture alerte GDACS' },
+          { time: p.datemodified || p.todate || new Date(now).toISOString(), label: `Dernier bulletin (${p.alertlevel || 'Green'})` }
+        ]
+      });
+      sourcesStatus.gdacs.count++;
+    }
+  }
+
+  // 4. NOAA NHC & JTWC Tropical Cyclones
+  if (nhcRes.status === 'fulfilled' && Array.isArray(nhcRes.value?.activeStorms)) {
+    sourcesStatus.nhc.ok = true;
+    for (const s of nhcRes.value.activeStorms) {
+      const lat = Number(s.latitudeNumeric);
+      const lon = Number(s.longitudeNumeric);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+      const windKt = Number(s.intensity || 0);
+      const windKmh = Math.round(windKt * 1.852);
+      const pressure = Number(s.pressure || 0);
+      const speedKmh = Math.round(Number(s.movementSpeed || 15) * 1.852);
+      const headingDeg = Number(s.movementDir || 290);
+      const conePoints: Array<{ lat: number; lon: number; hours: number; radiusKm: number }> = [];
+      for (const h of [12, 24, 48, 72]) {
+        const distKm = speedKmh * h;
+        const rad = (headingDeg * Math.PI) / 180;
+        const dLat = (distKm * Math.cos(rad)) / 111.32;
+        const dLon = (distKm * Math.sin(rad)) / (111.32 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+        conePoints.push({
+          lat: Number((lat + dLat).toFixed(2)),
+          lon: Number((lon + dLon).toFixed(2)),
+          hours: h,
+          radiusKm: Math.round(45 + h * 3.8)
+        });
+      }
+
+      events.push({
+        id: `nhc-${s.id || s.name}`,
+        category: 'cyclone',
+        title: `${s.classification || 'Système Tropical'} ${s.name || ''} (NHC)`,
+        region: `Bassin ${s.binNumber || 'Atlantique / Pacifique'} (${lat.toFixed(1)}°, ${lon.toFixed(1)}°)`,
+        lat,
+        lon,
+        severity: windKt >= 96 ? 'Extrême' : windKt >= 64 ? 'Critique' : 'Majeur',
+        metric: `Vents soutenus ${windKmh} km/h (${windKt} kt) • Pression ${pressure || '--'} hPa`,
+        description: `Système cyclonique suivi officiellement par le National Hurricane Center (NOAA). Déplacement ${s.movementDir || ''}° à ${speedKmh} km/h.`,
+        startedAt: s.lastUpdate || new Date(now).toISOString(),
+        updatedAt: s.lastUpdate || new Date(now).toISOString(),
+        fetchedAt: new Date(now).toISOString(),
+        source: 'NOAA National Hurricane Center (NHC)',
+        provenance: 'Officiel',
+        officialUrl: s.publicAdvisory?.url || 'https://www.nhc.noaa.gov/',
+        exposedPopulationEstimate: 'Côtes et îles sur la trajectoire prévisionnelle',
+        safetyInstructions: ['Suivre les avis officiels du NHC / Météo-France Antilles-Guyane.', 'Vérifier les réserves d’eau et sécuriser les ouvertures.', 'Évacuer les zones basses menacées de surcote.'],
+        timeline: [
+          { time: s.lastUpdate || new Date(now).toISOString(), label: `Avis NHC — Vents ${windKmh} km/h, ${pressure || '--'} hPa` }
+        ],
+        cycloneTrack: {
+          points: [{ lat, lon, date: s.lastUpdate || new Date(now).toISOString() }, ...conePoints.map(cp => ({ lat: cp.lat, lon: cp.lon, date: `+${cp.hours}h` }))],
+          forecastCone: conePoints
+        }
+      });
+      sourcesStatus.nhc.count++;
+    }
+  }
+
+  if (jtwcRes.status === 'fulfilled' && typeof jtwcRes.value === 'string') {
+    sourcesStatus.nhc.ok = true;
+    const items = jtwcRes.value.split('<item>').slice(1, 8);
+    for (const item of items) {
+      const titleMatch = item.match(/<title>(?:<!\[CDATA\[)?([^<\]]+)/);
+      const linkMatch = item.match(/<link>([^<]+)<\/link>/);
+      const pubMatch = item.match(/<pubDate>([^<]+)<\/pubDate>/);
+      const title = titleMatch?.[1]?.trim();
+      if (!title || /no current tropical/i.test(title)) continue;
+      // Extract lat/lon if embedded in JTWC title/summary
+      const coordMatch = item.match(/(\d+(?:\.\d+)?)([NS])\s+(\d+(?:\.\d+)?)([EW])/i);
+      const lat = coordMatch ? Number(coordMatch[1]) * (coordMatch[2].toUpperCase() === 'S' ? -1 : 1) : 16.5;
+      const lon = coordMatch ? Number(coordMatch[3]) * (coordMatch[4].toUpperCase() === 'W' ? -1 : 1) : 134.0;
+      events.push({
+        id: `jtwc-${Buffer.from(title).toString('base64url').slice(0, 12)}`,
+        category: 'cyclone',
+        title: `JTWC Pacifique / Indien — ${title}`,
+        region: 'Bassin Indo-Pacifique (JTWC)',
+        lat,
+        lon,
+        severity: 'Critique',
+        metric: 'Avis actif Joint Typhoon Warning Center (JTWC)',
+        description: 'Bulletin cyclonique officiel du Joint Typhoon Warning Center couvrant le Pacifique Ouest et l’Océan Indien.',
+        startedAt: pubMatch?.[1] ? new Date(pubMatch[1]).toISOString() : new Date(now).toISOString(),
+        updatedAt: pubMatch?.[1] ? new Date(pubMatch[1]).toISOString() : new Date(now).toISOString(),
+        fetchedAt: new Date(now).toISOString(),
+        source: 'JTWC (Joint Typhoon Warning Center)',
+        provenance: 'Officiel',
+        officialUrl: linkMatch?.[1] || 'https://www.metoc.navy.mil/jtwc/jtwc.html',
+        safetyInstructions: ['Suivre les consignes des centres météorologiques nationaux (JMA, BoM, Météo-France Réunion).']
+      });
+      sourcesStatus.nhc.count++;
+    }
+  }
+
+  // 5. Vigicrues France (GeoJSON tronçons actifs Jaune/Orange/Rouge)
+  if (vigicruesRes.status === 'fulfilled' && Array.isArray(vigicruesRes.value?.features)) {
+    sourcesStatus.vigicrues.ok = true;
+    const nivLabel: Record<number, { label: string; severity: string }> = {
+      2: { label: 'Jaune (Crues habituelles / montée rapide)', severity: 'Élevé' },
+      3: { label: 'Orange (Crues importantes génératrices de débordements)', severity: 'Critique' },
+      4: { label: 'Rouge (Crue majeure / menace directe)', severity: 'Extrême' }
+    };
+    const seenTroncons = new Set<string>();
+    for (const feat of vigicruesRes.value.features) {
+      const p = feat?.properties || {};
+      const niv = Number(p.NivSituVigiCruEnt || p.niv || 1);
+      if (niv < 2) continue;
+      const tid = String(p.CdEntVigiCru || p.LbEntVigiCru || '');
+      if (!tid || seenTroncons.has(tid)) continue;
+      seenTroncons.add(tid);
+
+      // Find representative coordinate from LineString / MultiLineString
+      let lat = 46.8;
+      let lon = 2.4;
+      const coords = feat?.geometry?.coordinates;
+      if (Array.isArray(coords)) {
+        const firstPoint = Array.isArray(coords[0]) && typeof coords[0][0] === 'number'
+          ? coords[0]
+          : Array.isArray(coords[0]?.[0]) && typeof coords[0][0][0] === 'number'
+            ? coords[0][0]
+            : null;
+        if (firstPoint && firstPoint.length >= 2) {
+          lon = Number(firstPoint[0]);
+          lat = Number(firstPoint[1]);
+        }
+      }
+
+      const meta = nivLabel[niv] || nivLabel[2];
+      events.push({
+        id: `vigicrues-${tid}`,
+        category: 'flood',
+        title: `Vigicrues France : ${p.LbEntVigiCru || tid}`,
+        region: `${p.LbEntVigiCru || 'Bassins France'} (SCHAPI / Vigicrues)`,
+        country: 'France',
+        lat,
+        lon,
+        severity: meta.severity,
+        metric: `Niveau ${meta.label}`,
+        description: `Tronçon hydrométrique placé sous surveillance officielle Vigicrues (SCHAPI) en France métropolitaine.`,
+        startedAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+        fetchedAt: new Date(now).toISOString(),
+        source: 'Vigicrues / SCHAPI France',
+        provenance: 'Officiel',
+        officialUrl: `https://www.vigicrues.gouv.fr/`,
+        exposedPopulationEstimate: 'Communes riveraines du tronçon surveillé',
+        safetyInstructions: ['Ne pas s’engager sur une route ou un gué submergé.', 'Surveiller la montée des eaux et mettre les biens à l’abri.', 'Se tenir informé sur vigicrues.gouv.fr et auprès de la mairie.']
+      });
+      sourcesStatus.vigicrues.count++;
+    }
+  }
+
+  // Fallback Hub'Eau if Vigicrues geojson empty/slow so connectivity is tested accurately
+  if (!sourcesStatus.vigicrues.ok) {
+    try {
+      const hubRes = await safeFetchJson('https://hubeau.eaufrance.fr/api/v2/hydrometrie/observations_tr?size=5&grandeur_hydro=H', 4500);
+      if (Array.isArray(hubRes?.data)) {
+        sourcesStatus.vigicrues.ok = true;
+      }
+    } catch {
+      // keep ok=false
+    }
+  }
+
+  // Annual baseline stats from EONET 365-day closed events
+  let annualStats: any = {
+    source: 'NASA EONET 365j + Baseline OMM',
+    provenance: 'Calculé',
+    totalEvents12m: 0,
+    byCategory: [] as Array<{ category: string; label: string; count12m: number; avgAnnual: number }>
+  };
+
+  if (eonetClosedRes.status === 'fulfilled' && Array.isArray(eonetClosedRes.value?.events)) {
+    const rawClosed = eonetClosedRes.value;
+    cachedEonetAnnualStats = { fetchedAt: now, payload: rawClosed };
+    const counts: Record<string, number> = {
+      fire: 0, cyclone: 0, volcano: 0, flood: 0, landslide: 0, earthquake: 0, tsunami: 0, cold_snow: 0
+    };
+    for (const ev of rawClosed.events) {
+      const cid = ev?.categories?.[0]?.id || 'severeStorms';
+      const mapped = mapEonetToNormalizedCategory(cid, ev?.title || '');
+      counts[mapped] = (counts[mapped] || 0) + 1;
+    }
+    for (const ev of events) {
+      counts[ev.category] = (counts[ev.category] || 0) + 1;
+    }
+    const labels: Record<string, { label: string; baseline: number }> = {
+      fire: { label: 'Feux de forêt', baseline: 95 },
+      cyclone: { label: 'Cyclones & Tempêtes', baseline: 78 },
+      earthquake: { label: 'Séismes M4.5+', baseline: 42 },
+      volcano: { label: 'Volcans actifs', baseline: 32 },
+      flood: { label: 'Crues & Inondations', baseline: 48 },
+      landslide: { label: 'Glissements terrain', baseline: 18 },
+      cold_snow: { label: 'Glace & Froid extrême', baseline: 14 },
+      tsunami: { label: 'Tsunamis', baseline: 6 }
+    };
+    annualStats = {
+      source: 'NASA EONET (365 derniers jours) + Flux Direct USGS/GDACS/Vigicrues',
+      provenance: 'Calculé',
+      totalEvents12m: Object.values(counts).reduce((a, b) => a + b, 0),
+      byCategory: Object.entries(labels).map(([cat, meta]) => ({
+        category: cat,
+        label: meta.label,
+        count12m: counts[cat] || 0,
+        avgAnnual: meta.baseline
+      }))
+    };
+  }
+
+  const payload = {
+    success: true,
+    updatedAt: new Date(now).toISOString(),
+    sourcesStatus,
+    events,
+    annualStats
+  };
+
+  cachedDisastersLive = { fetchedAt: now, payload };
+  return res.json(payload);
+});
+
+// -------------------------------------------------------------
+// 19. API STATUT OFFICIEL FRANCE : VIGIEAU, HUB'EAU PIÉZOMÉTRIE & QUALITÉ DE L'AIR
+// -------------------------------------------------------------
+const franceHazardsCache = new Map<string, { fetchedAt: number; payload: any }>();
+
+app.get('/api/hazards/france-status', async (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=180');
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return res.status(400).json({ error: 'Coordonnées lat/lon invalides' });
+  }
+  const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}`;
+  const now = Date.now();
+  const cached = franceHazardsCache.get(cacheKey);
+  if (cached && now - cached.fetchedAt < 5 * 60 * 1000) {
+    return res.json(cached.payload);
+  }
+
+  const isMetropoleOrDom = (lat >= 41 && lat <= 51.5 && lon >= -5.5 && lon <= 10) || (Math.abs(lat) <= 25);
+
+  const safeJson = async (url: string, timeoutMs = 5500) => {
+    const r = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.5' }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  };
+
+  const [vigieauRes, piezRes, airRes] = await Promise.allSettled([
+    isMetropoleOrDom
+      ? safeJson(`https://api.vigieau.gouv.fr/api/zones?lon=${encodeURIComponent(lon.toFixed(4))}&lat=${encodeURIComponent(lat.toFixed(4))}`, 5500)
+      : Promise.resolve(null),
+    isMetropoleOrDom
+      ? safeJson(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/stations?latitude=${encodeURIComponent(lat.toFixed(4))}&longitude=${encodeURIComponent(lon.toFixed(4))}&distance=40&size=2`, 5500)
+      : Promise.resolve(null),
+    safeJson(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${encodeURIComponent(lat.toFixed(4))}&longitude=${encodeURIComponent(lon.toFixed(4))}&current=pm2_5,pm10,carbon_monoxide,nitrogen_dioxide,ozone,european_aqi`, 5500)
+  ]);
+
+  let vigiEau: any = { available: false, provenance: 'Officiel', source: 'VigiEau / Propluvia (Ministère Écologie)', zones: [], highestLevel: 'AUCUNE' };
+  if (vigieauRes.status === 'fulfilled' && vigieauRes.value) {
+    const rawZones = Array.isArray(vigieauRes.value) ? vigieauRes.value : Array.isArray(vigieauRes.value?.zones) ? vigieauRes.value.zones : [];
+    const rankMap: Record<string, number> = { crise: 4, alerte_renforcee: 3, alerte: 2, vigilance: 1 };
+    let maxRank = 0;
+    let maxLvl = 'AUCUNE';
+    const mappedZones = rawZones.slice(0, 6).map((z: any) => {
+      const lvl = String(z.niveauGravite || z.niveau || 'vigilance').toLowerCase();
+      const r = rankMap[lvl] || 0;
+      if (r > maxRank) {
+        maxRank = r;
+        maxLvl = lvl.toUpperCase();
+      }
+      return {
+        nom: z.nom || z.libelle || 'Zone d’alerte sécheresse',
+        type: z.type || 'SUP',
+        niveau: lvl.toUpperCase(),
+        arreteRef: z.arreteRestriction?.numero || z.numeroArrete || null,
+        dateDebut: z.arreteRestriction?.dateDebutValidite || null
+      };
+    });
+    vigiEau = {
+      available: true,
+      provenance: 'Officiel',
+      source: 'VigiEau / Propluvia (api.vigieau.gouv.fr)',
+      updatedAt: new Date(now).toISOString(),
+      highestLevel: maxLvl,
+      zones: mappedZones
+    };
+  }
+
+  let piezometrie: any = { available: false, provenance: 'Officiel', source: 'Hub\'Eau Piézométrie (BRGM)', stations: [] };
+  if (piezRes.status === 'fulfilled' && Array.isArray(piezRes.value?.data) && piezRes.value.data.length > 0) {
+    const stations = piezRes.value.data;
+    const firstBss = stations[0]?.code_bss;
+    let latestReading: any = null;
+    if (firstBss) {
+      try {
+        const chr = await safeJson(`https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques_tr?code_bss=${encodeURIComponent(firstBss)}&size=5`, 4500);
+        if (Array.isArray(chr?.data) && chr.data.length > 0) {
+          latestReading = chr.data[0];
+        }
+      } catch {
+        // fallback to static chroniques
+      }
+    }
+    piezometrie = {
+      available: true,
+      provenance: 'Officiel',
+      source: 'Hub\'Eau / BRGM (hubeau.eaufrance.fr)',
+      updatedAt: latestReading?.date_mesure || new Date(now).toISOString(),
+      stations: stations.map((s: any) => ({
+        codeBss: s.code_bss,
+        commune: s.nom_commune,
+        nappe: s.libelle_pe || s.noms_masse_eau_edl?.[0] || 'Nappe phréatique',
+        profondeur: latestReading && s.code_bss === firstBss ? latestReading.profondeur_nappe : null,
+        niveauNgz: latestReading && s.code_bss === firstBss ? latestReading.niveau_eau_ngf : null,
+        dateMesure: latestReading && s.code_bss === firstBss ? latestReading.date_mesure : null
+      }))
+    };
+  }
+
+  let airQuality: any = { available: false, provenance: 'Calculé', source: 'Open-Meteo CAMS Air Quality' };
+  if (airRes.status === 'fulfilled' && airRes.value?.current) {
+    const c = airRes.value.current;
+    airQuality = {
+      available: true,
+      provenance: 'Officiel',
+      source: 'Copernicus CAMS / Open-Meteo Air Quality',
+      updatedAt: c.time || new Date(now).toISOString(),
+      pm25: c.pm2_5 ?? null,
+      pm10: c.pm10 ?? null,
+      co: c.carbon_monoxide ?? null,
+      no2: c.nitrogen_dioxide ?? null,
+      o3: c.ozone ?? null,
+      europeanAqi: c.european_aqi ?? null
+    };
+  }
+
+  const payload = {
+    success: true,
+    updatedAt: new Date(now).toISOString(),
+    vigiEau,
+    piezometrie,
+    airQuality
+  };
+  if (franceHazardsCache.size > 300) {
+    const oldest = franceHazardsCache.keys().next().value;
+    if (oldest) franceHazardsCache.delete(oldest);
+  }
+  franceHazardsCache.set(cacheKey, { fetchedAt: now, payload });
+  return res.json(payload);
 });
 
 
