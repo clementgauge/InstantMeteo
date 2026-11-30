@@ -72,7 +72,7 @@ export function getNasaFirmsMapConfig(): NasaFirmsMapConfig {
     wmtsTileUrl: 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_Thermal_Anomalies_375m_All/default/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
     // NASA True Color Satellite Imagery (VIIRS Corrected Reflectance)
     trueColorSatelliteUrl: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${dateStr}/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg`,
-    attribution: '🔥 Données & Imagerie : NASA FIRMS / Earthdata GIBS (VIIRS 375m & MODIS NRT Worldwide)',
+    attribution: 'Données & Imagerie Satellite : NASA FIRMS / Earthdata GIBS (VIIRS 375m & MODIS NRT)',
     dateStr
   };
 }

@@ -19,7 +19,7 @@ import {
   samplePointTelemetry,
   findCurrentHourIndex
 } from '../services/radarGridService';
-import { COLOR_SCALES, getScaleCssGradient } from '../utils/weatherColorScales';
+import { COLOR_SCALES, getAccessibleScaleSpec, getScaleCssGradient } from '../utils/weatherColorScales';
 import { WeatherScientificCanvasEngine } from '../utils/weatherContourCanvasLayer';
 import {
   Play,
@@ -48,7 +48,13 @@ import {
   SkipBack,
   SkipForward,
   RefreshCw,
-  Grid
+  Grid,
+  Droplets,
+  Eye,
+  EyeOff,
+  ShieldAlert,
+  SplitSquareHorizontal,
+  Mountain
 } from 'lucide-react';
 
 interface GigaRadarMapProps {
@@ -160,12 +166,18 @@ const LAYER_MENU: {
   accentClass: string;
 }[] = [
   { id: 'radar', label: 'Précipitations & Radar', shortDesc: 'Doppler HD + cumuls mm/h', icon: CloudRain, accentClass: 'text-sky-400' },
+  { id: 'vigilance', label: 'Vigilance Météo-France', shortDesc: 'Départements & alertes (Officiel)', icon: ShieldAlert, accentClass: 'text-amber-400' },
   { id: 'temperatures', label: 'Températures 2 m', shortDesc: 'Champ lissé + isothermes', icon: Thermometer, accentClass: 'text-amber-400' },
   { id: 'temp850', label: 'Masse d’Air 850 hPa', shortDesc: 'Altitude ~1500 m (ECMWF)', icon: Sun, accentClass: 'text-orange-400' },
-  { id: 'wind', label: 'Vent & Flux Animés', shortDesc: 'Particules + rafales km/h', icon: Wind, accentClass: 'text-teal-400' },
+  { id: 'wind', label: 'Vent & Flux Animés', shortDesc: 'Particules + direction 10 m', icon: Wind, accentClass: 'text-teal-400' },
+  { id: 'gusts', label: 'Rafales de Vent', shortDesc: 'Pointes max km/h à 10 m', icon: Wind, accentClass: 'text-cyan-400' },
   { id: 'pressure', label: 'Pression & Isobares', shortDesc: 'MSLP hPa + centres D / A', icon: Gauge, accentClass: 'text-indigo-400' },
+  { id: 'dewpoint', label: 'Point de Rosée 2 m', shortDesc: 'Humidité & masse d’air °C', icon: Droplets, accentClass: 'text-emerald-400' },
+  { id: 'visibility', label: 'Visibilité & Brouillard', shortDesc: 'Portée horizontale en km', icon: Eye, accentClass: 'text-violet-400' },
+  { id: 'uv', label: 'Indice UV Solaire', shortDesc: 'Rayonnement solaire OMS', icon: Sun, accentClass: 'text-yellow-300' },
   { id: 'lightning', label: 'Orages (CAPE) & Foudre', shortDesc: 'Instabilité J/kg + éclairs', icon: Zap, accentClass: 'text-yellow-400' },
-  { id: 'snow', label: 'Neige & Massifs', shortDesc: 'Chutes cm/h + LPN', icon: Snowflake, accentClass: 'text-cyan-300' },
+  { id: 'snow', label: 'Neige & Massifs', shortDesc: 'Chutes cm/h en direct', icon: Snowflake, accentClass: 'text-cyan-300' },
+  { id: 'lpn', label: 'Limite Pluie-Neige', shortDesc: 'Altitude LPN & Iso 0°C (m)', icon: Mountain, accentClass: 'text-sky-300' },
   { id: 'satellite', label: 'Nébulosité Satellite', shortDesc: 'Couverture nuageuse %', icon: Globe2, accentClass: 'text-slate-300' }
 ];
 
@@ -193,6 +205,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
   const probeMarkerRef = useRef<L.Marker | null>(null);
   const windStationsGroupRef = useRef<L.LayerGroup | null>(null);
   const snowGroupRef = useRef<L.LayerGroup | null>(null);
+  const vigilanceGroupRef = useRef<L.LayerGroup | null>(null);
   const radarTileLayersPoolRef = useRef<Map<number, L.TileLayer>>(new Map());
 
   // Core View & Layer State
@@ -212,7 +225,29 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
   const [showStations, setShowStations] = useState<boolean>(true);
   const [showGraticule, setShowGraticule] = useState<boolean>(false);
   const [showDistanceRings, setShowDistanceRings] = useState<boolean>(false);
+  const [showVigilanceOverlay, setShowVigilanceOverlay] = useState<boolean>(false);
+  const [colorblindMode, setColorblindMode] = useState<boolean>(false);
+  const [minimalUiMode, setMinimalUiMode] = useState<boolean>(false);
   const [overlayOpacity, setOverlayOpacity] = useState<number>(0.82);
+
+  // Split Compare Mode (Double carte avant/après ou double couche)
+  const [compareMode, setCompareMode] = useState<boolean>(false);
+  const [compareOffsetH, setCompareOffsetH] = useState<number>(6);
+  const [compareLayerMode, setCompareLayerMode] = useState<WeatherLayerMode>('radar');
+  const [compareSplitPct, setCompareSplitPct] = useState<number>(50);
+  const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false);
+
+  // Live Vigilance & Rain-in-X-min Countdown
+  const [vigilanceData, setVigilanceData] = useState<{
+    departmentAlerts: Record<string, string>;
+    departmentDetails: Record<string, { level: string; phenomenon: string; label: string }>;
+    departmentHazards?: Record<string, Array<{ level: string; phenomenon: string; label: string }>>;
+    timestamp?: string;
+  } | null>(null);
+  const [rainCountdown, setRainCountdown] = useState<{
+    status: 'raining' | 'soon' | 'dry';
+    label: string;
+  } | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [currentZoomLevel, setCurrentZoomLevel] = useState<number>(6.5);
@@ -284,6 +319,33 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     currentStationRef.current = currentStation;
   }, [currentStation]);
 
+  // Smooth window-level drag handler for Split Compare divider
+  useEffect(() => {
+    if (!isDraggingSplit) return;
+    const map = mapInstanceRef.current;
+    map?.dragging.disable();
+    const updateFromX = (clientX: number) => {
+      if (!fullscreenWrapperRef.current) return;
+      const rect = fullscreenWrapperRef.current.getBoundingClientRect();
+      const pct = Math.max(10, Math.min(90, Math.round(((clientX - rect.left) / rect.width) * 100)));
+      setCompareSplitPct(pct);
+    };
+    const onMove = (e: MouseEvent) => updateFromX(e.clientX);
+    const onTouchMove = (e: TouchEvent) => { if (e.touches[0]) updateFromX(e.touches[0].clientX); };
+    const onUp = () => setIsDraggingSplit(false);
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onUp);
+    return () => {
+      map?.dragging.enable();
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onUp);
+    };
+  }, [isDraggingSplit]);
+
   // 1. Load local static GeoJSON boundaries once for crisp Meteociel borders
   useEffect(() => {
     let active = true;
@@ -305,6 +367,77 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       active = false;
     };
   }, []);
+
+  // 1b. Fetch Official Météo-France Vigilance by Department
+  useEffect(() => {
+    let active = true;
+    const loadVig = async () => {
+      try {
+        const res = await fetch('/api/vigilance-meteofrance');
+        if (!res.ok) return;
+        const json = await res.json();
+        if (active && json?.departmentAlerts) {
+          setVigilanceData(json);
+        }
+      } catch {
+        // silent fallback
+      }
+    };
+    loadVig();
+    const timer = setInterval(loadVig, 180000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  // 1c. Fetch 15-min Nowcast Precipitation for "Pluie dans X min" countdown at active station
+  useEffect(() => {
+    let active = true;
+    const loadMinutelyRain = async () => {
+      try {
+        const res = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${currentStation.latitude.toFixed(4)}&longitude=${currentStation.longitude.toFixed(4)}&minutely_15=precipitation&forecast_days=1&timezone=auto`
+        );
+        if (!res.ok) return;
+        const json = await res.json();
+        const arr: number[] = json?.minutely_15?.precipitation || [];
+        if (!active || !Array.isArray(arr) || arr.length === 0) return;
+
+        const slice2h = arr.slice(0, 8);
+        const nowRain = Number(slice2h[0] || 0);
+        if (nowRain >= 0.1) {
+          const dryIdx = slice2h.findIndex((v, i) => i > 0 && Number(v || 0) < 0.08);
+          setRainCountdown({
+            status: 'raining',
+            label:
+              dryIdx > 0
+                ? `Pluie en cours (${nowRain.toFixed(1)} mm/h · accalmie ~${dryIdx * 15} min)`
+                : `Pluie en cours (${nowRain.toFixed(1)} mm/h)`
+          });
+        } else {
+          const nextIdx = slice2h.findIndex((v) => Number(v || 0) >= 0.08);
+          if (nextIdx > 0) {
+            setRainCountdown({
+              status: 'soon',
+              label: `Pluie dans ${nextIdx * 15} min (~${Number(slice2h[nextIdx]).toFixed(1)} mm/h)`
+            });
+          } else {
+            setRainCountdown({
+              status: 'dry',
+              label: 'Pas de pluie prévue (2h)'
+            });
+          }
+        }
+      } catch {
+        // silent fallback
+      }
+    };
+    loadMinutelyRain();
+    return () => {
+      active = false;
+    };
+  }, [currentStation.latitude, currentStation.longitude]);
 
   // 2. Fetch RainViewer Live Doppler Frames
   const fetchRainViewer = useCallback(async () => {
@@ -529,6 +662,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     bordersPane.style.pointerEvents = 'none';
 
     bordersGroupRef.current = L.layerGroup().addTo(map);
+    vigilanceGroupRef.current = L.layerGroup().addTo(map);
     markerGroupRef.current = L.layerGroup().addTo(map);
     snowGroupRef.current = L.layerGroup().addTo(map);
     windStationsGroupRef.current = L.layerGroup().addTo(map);
@@ -738,26 +872,93 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     }
   }, [showBorders, franceGeoJson, worldGeoJson, baseMap]);
 
-  // 9. Sync Native Scientific Canvas Engine with Active Mode / Grid / Isolines / Wind Particles
+  // 8b. Render Official Météo-France Vigilance Colored Departments
+  useEffect(() => {
+    const group = vigilanceGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+
+    const isVigLayer = activeLayerMode === 'vigilance';
+    if ((!isVigLayer && !showVigilanceOverlay) || !franceGeoJson || !vigilanceData) return;
+
+    const palette: Record<string, { fill: string; stroke: string; opacity: number; weight: number; dash?: string }> = {
+      ROUGE: { fill: '#dc2626', stroke: '#991b1b', opacity: 0.62, weight: 2.2 },
+      ORANGE: { fill: '#f97316', stroke: '#c2410c', opacity: 0.5, weight: 1.8, dash: colorblindMode ? '6 3' : undefined },
+      JAUNE: { fill: '#eab308', stroke: '#a16207', opacity: 0.36, weight: 1.3, dash: colorblindMode ? '2 3' : undefined },
+      VERT: { fill: '#22c55e', stroke: '#15803d', opacity: isVigLayer ? 0.18 : 0, weight: 0.8 }
+    };
+
+    const vigLayer = L.geoJSON(franceGeoJson, {
+      pane: 'bordersPane',
+      style: (feature) => {
+        const code = String(feature?.properties?.code || '');
+        const lvl = vigilanceData.departmentAlerts?.[code] || 'VERT';
+        const sty = palette[lvl] || palette.VERT;
+        return {
+          color: sty.stroke,
+          weight: sty.weight,
+          dashArray: sty.dash,
+          fillColor: sty.fill,
+          fillOpacity: sty.opacity
+        };
+      },
+      onEachFeature: (feature, layer) => {
+        const code = String(feature?.properties?.code || '');
+        const name = String(feature?.properties?.nom || code);
+        const lvl = vigilanceData.departmentAlerts?.[code] || 'VERT';
+        const hazards = vigilanceData.departmentHazards?.[code] || [];
+        const detail = vigilanceData.departmentDetails?.[code];
+        const hazardLines =
+          hazards.length > 0
+            ? hazards.map((h) => `<div>• ${escapeHtml(h.label)}</div>`).join('')
+            : detail?.label
+              ? `<div>${escapeHtml(detail.label)}</div>`
+              : '<div>Aucune alerte particulière</div>';
+        layer.bindTooltip(
+          `<div class="p-1.5 text-xs"><div class="font-bold">${escapeHtml(name)} (${escapeHtml(code)}) · Vigilance ${escapeHtml(lvl)}</div>${hazardLines}<div class="text-[10px] opacity-75 mt-0.5">Officiel · Météo-France / Meteoalarm</div></div>`,
+          { sticky: true }
+        );
+      }
+    });
+
+    const pane = mapInstanceRef.current?.getPane('bordersPane');
+    if (pane) pane.style.pointerEvents = 'auto';
+    group.addLayer(vigLayer);
+
+    return () => {
+      if (pane) pane.style.pointerEvents = 'none';
+    };
+  }, [activeLayerMode, showVigilanceOverlay, franceGeoJson, vigilanceData, colorblindMode]);
+
+  // 9. Sync Native Scientific Canvas Engine with Active Mode / Grid / Isolines / Wind Particles / Split Compare
   useEffect(() => {
     if (!canvasEngineRef.current) return;
-    const scale = COLOR_SCALES[activeLayerMode];
+    const baseScale = COLOR_SCALES[activeLayerMode];
+    const scale = getAccessibleScaleSpec(baseScale, colorblindMode);
 
     // In live Doppler mode on 'radar', RainViewer tiles provide crisp observed echoes on top,
     // while in 'model' mode (or any other layer) our bicubic continuous contour field draws smoothly!
+    const isVigOnly = activeLayerMode === 'vigilance';
     const renderModelColorField =
-      showColorField && (activeLayerMode !== 'radar' || precipSource === 'model');
+      !isVigOnly && showColorField && (activeLayerMode !== 'radar' || precipSource === 'model');
 
     const enableWindParticles =
-      showWindParticles || activeLayerMode === 'wind';
+      showWindParticles || activeLayerMode === 'wind' || activeLayerMode === 'gusts';
 
     const enableIsolines =
+      !isVigOnly &&
       showIsolines &&
       (activeLayerMode === 'temperatures' ||
         activeLayerMode === 'temp850' ||
         activeLayerMode === 'pressure' ||
+        activeLayerMode === 'dewpoint' ||
+        activeLayerMode === 'lpn' ||
         activeLayerMode === 'lightning' ||
         (activeLayerMode === 'radar' && precipSource === 'model'));
+
+    const maxHour = Math.max(0, (spatialGrid?.times?.length || 1) - 1);
+    const compareHourIdx = Math.max(0, Math.min(maxHour, gridHourIndex + compareOffsetH));
+    const compareScale = getAccessibleScaleSpec(COLOR_SCALES[compareLayerMode], colorblindMode);
 
     canvasEngineRef.current.updateConfig({
       grid: spatialGrid,
@@ -768,7 +969,15 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       showIsolines: enableIsolines,
       showGraticule,
       showWindParticles: enableWindParticles,
-      darkBasemap: baseMap === 'hybrid'
+      darkBasemap: baseMap === 'hybrid',
+      compareConfig:
+        compareMode && !isVigOnly
+          ? {
+              hourIndex: compareHourIdx,
+              scale: compareScale,
+              splitRatio: compareSplitPct / 100
+            }
+          : null
     });
   }, [
     spatialGrid,
@@ -780,7 +989,12 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     showWindParticles,
     showGraticule,
     overlayOpacity,
-    baseMap
+    baseMap,
+    colorblindMode,
+    compareMode,
+    compareOffsetH,
+    compareLayerMode,
+    compareSplitPct
   ]);
 
   // 10. RainViewer Live Doppler Tiles Pool (Active only when on 'radar' + 'live')
@@ -898,8 +1112,13 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       } else if (g) {
         const telem = samplePointTelemetry(g, gridHourIndex, st.latitude, st.longitude);
         if (activeLayerMode === 'wind') displayVal = `${telem.windSpeed} km/h`;
+        else if (activeLayerMode === 'gusts') displayVal = `${telem.windGust} km/h`;
         else if (activeLayerMode === 'pressure') displayVal = `${telem.pressure}`;
         else if (activeLayerMode === 'temp850') displayVal = `${telem.temp850.toFixed(0)}°`;
+        else if (activeLayerMode === 'dewpoint') displayVal = `${telem.dewPoint.toFixed(0)}°`;
+        else if (activeLayerMode === 'visibility') displayVal = `${telem.visibilityKm} km`;
+        else if (activeLayerMode === 'uv') displayVal = `UV ${telem.uvIndex}`;
+        else if (activeLayerMode === 'lpn') displayVal = `${telem.lpnMeters}m`;
         else if (activeLayerMode === 'radar') displayVal = telem.precip > 0.1 ? `${telem.precip}mm` : '';
       }
 
@@ -942,7 +1161,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
 
     liveStrikes.forEach((strike) => {
       const icon = L.divIcon({
-        html: `<div class="h-5 w-5 rounded-full bg-yellow-400 border border-white shadow-lg flex items-center justify-center text-slate-950 text-[10px] font-black">⚡</div>`,
+        html: `<div class="h-5 w-5 rounded-full bg-yellow-400 border border-white shadow-lg flex items-center justify-center text-slate-950"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg></div>`,
         className: 'lightning-icon',
         iconSize: [20, 20],
         iconAnchor: [10, 10]
@@ -1072,7 +1291,10 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
   };
 
   // Active Scale, Gradient & Timeline Readouts
-  const activeScale = COLOR_SCALES[activeLayerMode];
+  const activeScale = useMemo(
+    () => getAccessibleScaleSpec(COLOR_SCALES[activeLayerMode], colorblindMode),
+    [activeLayerMode, colorblindMode]
+  );
   const colorbarGradient = useMemo(() => getScaleCssGradient(activeScale), [activeScale]);
   const activeModelMeta = WEATHER_MODELS.find((m) => m.id === activeModel) || WEATHER_MODELS[0];
 
@@ -1143,6 +1365,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       }`}
     >
       {/* 1. TOP METEOCIEL + SKYMAP FLOATING HEADER BAR */}
+      {!minimalUiMode && (
       <div className="absolute top-2.5 left-2.5 right-2.5 z-30 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         {/* Left: Model Switcher & Synoptic Run Timestamp */}
         <div className="radar-hud-panel flex items-center gap-2 rounded-lg border px-2.5 py-1.5 shadow-lg pointer-events-auto max-w-full overflow-x-auto no-scrollbar">
@@ -1179,9 +1402,9 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
           </div>
         </div>
 
-        {/* Center: Quick Locality Search */}
-        <div className="relative flex-1 max-w-xs hidden xl:block pointer-events-auto">
-          <div className="radar-hud-panel relative rounded-lg border">
+        {/* Center: Quick Locality Search & Rain-in-X-min Alert */}
+        <div className="relative flex-1 max-w-xs hidden xl:flex items-center gap-2 pointer-events-auto">
+          <div className="radar-hud-panel relative rounded-lg border flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             <input
               type="text"
@@ -1229,9 +1452,43 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
           )}
         </div>
 
-        {/* Right: Actualisation, Basemap Style & Fullscreen */}
+        {/* Right: Rain Countdown, Compare, Actualisation, Basemap Style & Fullscreen */}
         <div className="flex items-center gap-1.5 pointer-events-auto">
-          <div className="radar-hud-panel hidden md:flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-mono tabular-nums text-slate-300">
+          {rainCountdown && (
+            <div
+              className={`radar-hud-panel hidden lg:flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold whitespace-nowrap ${
+                rainCountdown.status === 'raining'
+                  ? 'border-sky-500/60 text-sky-200'
+                  : rainCountdown.status === 'soon'
+                    ? 'border-amber-500/60 text-amber-200'
+                    : 'border-slate-700 text-slate-300'
+              }`}
+              title={`Prévision 15 min pour ${currentStation.name}`}
+            >
+              <CloudRain className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span>{rainCountdown.label}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              if (!compareMode && activeLayerMode === 'radar' && precipSource === 'live') {
+                setPrecipSource('model');
+              }
+              if (!compareMode) setCompareLayerMode(activeLayerMode === 'vigilance' ? 'radar' : activeLayerMode);
+              setCompareMode(!compareMode);
+            }}
+            className={`radar-hud-panel flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+              compareMode ? '!bg-sky-600 border-sky-400 text-white' : 'text-slate-200 hover:text-white'
+            }`}
+            title="Mode comparaison double carte (glissière avant/après)"
+          >
+            <SplitSquareHorizontal className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Comparer</span>
+          </button>
+
+          <div className="radar-hud-panel hidden 2xl:flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-mono tabular-nums text-slate-300">
             {isGridLoading ? (
               <RefreshCw className="h-3 w-3 text-sky-400 animate-spin" />
             ) : (
@@ -1273,8 +1530,95 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
           </button>
         </div>
       </div>
+      )}
+
+      {/* Minimal Mode Exit Button */}
+      {minimalUiMode && (
+        <button
+          type="button"
+          onClick={() => setMinimalUiMode(false)}
+          className="radar-hud-panel absolute top-3 right-3 z-40 flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold text-white shadow-xl cursor-pointer"
+        >
+          <Eye className="h-4 w-4 text-sky-400" />
+          <span>Afficher l&apos;interface</span>
+        </button>
+      )}
+
+      {/* Split Compare Interactive Overlay & Controls */}
+      {!minimalUiMode && compareMode && (
+        <>
+          <div
+            className="absolute inset-y-0 z-10 pointer-events-none"
+            style={{ left: `${compareSplitPct}%` }}
+          >
+            <div className="h-full w-0.5 bg-sky-400 shadow-[0_0_10px_rgba(56,189,248,0.85)]" />
+            <div
+              role="slider"
+              aria-label="Glissière de comparaison"
+              aria-valuemin={10}
+              aria-valuemax={90}
+              aria-valuenow={compareSplitPct}
+              tabIndex={0}
+              onMouseDown={(e) => { e.stopPropagation(); e.preventDefault(); setIsDraggingSplit(true); }}
+              onTouchStart={(e) => { e.stopPropagation(); setIsDraggingSplit(true); }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') setCompareSplitPct((p) => Math.max(10, p - 5));
+                if (e.key === 'ArrowRight') setCompareSplitPct((p) => Math.min(90, p + 5));
+              }}
+              className="pointer-events-auto absolute top-1/2 -translate-x-1/2 -translate-y-1/2 h-9 w-9 rounded-lg bg-slate-950 border-2 border-sky-400 text-white flex items-center justify-center shadow-xl cursor-ew-resize"
+            >
+              <SplitSquareHorizontal className="h-4 w-4 text-sky-300" />
+            </div>
+          </div>
+
+          <div className="radar-hud-panel absolute top-14 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5 text-[11px] text-white shadow-xl pointer-events-auto">
+            <span className="font-semibold text-sky-300">Gauche :</span>
+            <span>{COLOR_SCALES[activeLayerMode].title.split(' ')[0]} ({offsetHoursLabel})</span>
+            <span aria-hidden="true" className="text-slate-500">|</span>
+            <span className="font-semibold text-amber-300">Droite :</span>
+            <select
+              value={compareLayerMode}
+              onChange={(e) => setCompareLayerMode(e.target.value as WeatherLayerMode)}
+              className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[11px] text-white"
+            >
+              {LAYER_MENU.filter((l) => l.id !== 'vigilance' && l.id !== 'satellite').map((l) => (
+                <option key={l.id} value={l.id}>{l.label}</option>
+              ))}
+            </select>
+            <select
+              value={compareOffsetH}
+              onChange={(e) => setCompareOffsetH(parseInt(e.target.value, 10))}
+              className="rounded bg-slate-900 border border-slate-700 px-1.5 py-0.5 text-[11px] text-white font-mono"
+            >
+              <option value={0}>Même heure</option>
+              <option value={3}>+3h</option>
+              <option value={6}>+6h</option>
+              <option value={12}>+12h</option>
+              <option value={24}>+24h</option>
+              <option value={48}>+48h</option>
+            </select>
+            <input
+              type="range"
+              min={10}
+              max={90}
+              value={compareSplitPct}
+              onChange={(e) => setCompareSplitPct(parseInt(e.target.value, 10))}
+              className="w-16 accent-sky-400 cursor-pointer"
+              title="Position de la glissière"
+            />
+            <button
+              type="button"
+              onClick={() => setCompareMode(false)}
+              className="rounded bg-rose-600/80 hover:bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
+            >
+              Fermer
+            </button>
+          </div>
+        </>
+      )}
 
       {/* 2. LEFT FLOATING SKYMAP INSPECTOR & LAYER DRAWER */}
+      {!minimalUiMode && (
       <div
         className={`absolute left-2.5 top-14 z-20 transition-transform duration-200 pointer-events-none ${
           isDrawerOpen ? 'translate-x-0' : '-translate-x-[115%]'
@@ -1394,6 +1738,26 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
               >
                 Nappes couleur
               </button>
+              <button
+                type="button"
+                onClick={() => setShowVigilanceOverlay(!showVigilanceOverlay)}
+                className={`px-2 py-1.5 rounded text-left font-medium transition cursor-pointer ${
+                  showVigilanceOverlay || activeLayerMode === 'vigilance'
+                    ? 'bg-amber-600/30 text-amber-200 border border-amber-500/50'
+                    : 'bg-slate-900 text-slate-400 border border-slate-800'
+                }`}
+              >
+                Vigilance MF
+              </button>
+              <button
+                type="button"
+                onClick={() => setColorblindMode(!colorblindMode)}
+                className={`px-2 py-1.5 rounded text-left font-medium transition cursor-pointer ${
+                  colorblindMode ? 'bg-indigo-600/30 text-indigo-200 border border-indigo-500/50' : 'bg-slate-900 text-slate-400 border border-slate-800'
+                }`}
+              >
+                Daltonien
+              </button>
             </div>
           </div>
 
@@ -1459,14 +1823,31 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
                   <span className="text-slate-400 font-sans">Nuages</span>
                   <span className="font-bold text-slate-200">{activeSondeTelemetry.data.clouds}%</span>
                 </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400 font-sans">Pt Rosée</span>
+                  <span className="font-bold text-emerald-300">{activeSondeTelemetry.data.dewPoint}°C</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400 font-sans">Visibilité</span>
+                  <span className="font-bold text-violet-300">{activeSondeTelemetry.data.visibilityKm} km</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400 font-sans">Indice UV</span>
+                  <span className="font-bold text-amber-300">{activeSondeTelemetry.data.uvIndex}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-400 font-sans">LPN</span>
+                  <span className="font-bold text-cyan-300">{activeSondeTelemetry.data.lpnMeters} m</span>
+                </div>
               </div>
             </div>
           )}
         </div>
       </div>
+      )}
 
       {/* Collapsed Drawer Re-open Trigger */}
-      {!isDrawerOpen && (
+      {!minimalUiMode && !isDrawerOpen && (
         <button
           type="button"
           onClick={() => setIsDrawerOpen(true)}
@@ -1479,6 +1860,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       )}
 
       {/* 3. RIGHT FLOATING SKYMAP CONTROL RAIL */}
+      {!minimalUiMode && (
       <div className="absolute right-2.5 top-16 z-20 flex flex-col gap-1.5 pointer-events-auto">
         <div className="radar-hud-panel flex flex-col rounded-lg border overflow-hidden shadow-lg">
           <button
@@ -1560,7 +1942,18 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
         >
           <Grid className="h-4 w-4" />
         </button>
+
+        <button
+          type="button"
+          onClick={() => setMinimalUiMode(true)}
+          className="radar-hud-panel rounded-lg border p-2 text-slate-300 hover:text-white shadow-lg transition cursor-pointer"
+          title="Mode minimal (masquer les panneaux)"
+          aria-label="Activer le mode minimal"
+        >
+          <EyeOff className="h-4 w-4" />
+        </button>
       </div>
+      )}
 
       {/* GPS Warning Toast if denied */}
       {userLocationError && (
@@ -1570,9 +1963,28 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
       )}
 
       {/* 4. MAIN LEAFLET MAP CANVAS STAGE */}
-      <div ref={mapContainerRef} className="flex-1 w-full h-full z-0 cursor-crosshair" />
+      <div
+        ref={mapContainerRef}
+        onMouseMove={(e) => {
+          if (!isDraggingSplit || !fullscreenWrapperRef.current) return;
+          const rect = fullscreenWrapperRef.current.getBoundingClientRect();
+          const pct = Math.max(10, Math.min(90, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+          setCompareSplitPct(pct);
+        }}
+        onMouseUp={() => { if (isDraggingSplit) setIsDraggingSplit(false); }}
+        onMouseLeave={() => { if (isDraggingSplit) setIsDraggingSplit(false); }}
+        onTouchMove={(e) => {
+          if (!isDraggingSplit || !fullscreenWrapperRef.current || !e.touches[0]) return;
+          const rect = fullscreenWrapperRef.current.getBoundingClientRect();
+          const pct = Math.max(10, Math.min(90, Math.round(((e.touches[0].clientX - rect.left) / rect.width) * 100)));
+          setCompareSplitPct(pct);
+        }}
+        onTouchEnd={() => { if (isDraggingSplit) setIsDraggingSplit(false); }}
+        className="flex-1 w-full h-full z-0 cursor-crosshair"
+      />
 
       {/* 5. BOTTOM TIMELINE PLAYER + METEOCIEL CONTINUOUS GRADUATED COLORBAR */}
+      {!minimalUiMode && (
       <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 pointer-events-none">
         <div className="radar-hud-panel mx-auto max-w-5xl rounded-xl border px-3 py-2.5 shadow-2xl pointer-events-auto space-y-2">
           {/* Top Timeline Strip */}
@@ -1747,6 +2159,7 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };

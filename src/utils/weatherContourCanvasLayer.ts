@@ -17,6 +17,11 @@ export interface WeatherCanvasRenderConfig {
   showGraticule: boolean;
   showWindParticles: boolean;
   darkBasemap: boolean;
+  compareConfig?: {
+    hourIndex: number;
+    scale: ColorScaleSpec;
+    splitRatio: number; // 0..1
+  } | null;
 }
 
 interface PlacedLabel {
@@ -136,18 +141,28 @@ export class WeatherScientificCanvasEngine {
     const prevGraticule = this.config.showGraticule;
     const prevOpacity = this.config.opacity;
     const prevDark = this.config.darkBasemap;
+    const prevLut = this.config.scale.lut;
+    const prevCmp = this.config.compareConfig;
 
     this.config = next;
+
+    const cmpChanged =
+      prevCmp?.hourIndex !== next.compareConfig?.hourIndex ||
+      prevCmp?.scale.mode !== next.compareConfig?.scale.mode ||
+      prevCmp?.scale.lut !== next.compareConfig?.scale.lut ||
+      prevCmp?.splitRatio !== next.compareConfig?.splitRatio;
 
     const staticChanged =
       prevGrid !== next.grid ||
       prevHour !== next.hourIndex ||
       prevMode !== next.scale.mode ||
+      prevLut !== next.scale.lut ||
       prevShowField !== next.showColorField ||
       prevIsolines !== next.showIsolines ||
       prevGraticule !== next.showGraticule ||
       prevOpacity !== next.opacity ||
-      prevDark !== next.darkBasemap;
+      prevDark !== next.darkBasemap ||
+      cmpChanged;
 
     if (staticChanged) {
       this.redrawStaticLayers();
@@ -230,11 +245,22 @@ export class WeatherScientificCanvasEngine {
 
     const imgData = this.offscreenCtx.createImageData(sw, sh);
     const pixels = imgData.data;
-    const lut = scale.lut;
-    const min = scale.min;
-    const invRange = 255 / Math.max(1e-6, scale.max - min);
-    const fieldKey = scale.field;
-    const clampZero = !!scale.clampMinZero;
+    const cmp = this.config.compareConfig;
+    const splitCol = cmp ? Math.round(sw * Math.max(0.05, Math.min(0.95, cmp.splitRatio))) : sw + 1;
+
+    const lutL = scale.lut;
+    const minL = scale.min;
+    const invRangeL = 255 / Math.max(1e-6, scale.max - minL);
+    const fieldKeyL = scale.field;
+    const clampZeroL = !!scale.clampMinZero;
+
+    const scaleR = cmp ? cmp.scale : scale;
+    const hourR = cmp ? cmp.hourIndex : hourIndex;
+    const lutR = scaleR.lut;
+    const minR = scaleR.min;
+    const invRangeR = 255 / Math.max(1e-6, scaleR.max - minR);
+    const fieldKeyR = scaleR.field;
+    const clampZeroR = !!scaleR.clampMinZero;
 
     for (let cy = 0; cy < sh; cy++) {
       const lat = rowLats[cy];
@@ -247,7 +273,18 @@ export class WeatherScientificCanvasEngine {
           continue;
         }
 
-        const val = sampleGridBicubic(grid, hourIndex, fieldKey, lat, lon, clampZero);
+        const useRight = cmp && cx >= splitCol;
+        const val = sampleGridBicubic(
+          grid,
+          useRight ? hourR : hourIndex,
+          useRight ? fieldKeyR : fieldKeyL,
+          lat,
+          lon,
+          useRight ? clampZeroR : clampZeroL
+        );
+        const lut = useRight ? lutR : lutL;
+        const min = useRight ? minR : minL;
+        const invRange = useRight ? invRangeR : invRangeL;
         const lutIdx = Math.max(0, Math.min(255, Math.round((val - min) * invRange))) * 4;
 
         pixels[pIdx] = lut[lutIdx];

@@ -9,10 +9,16 @@ export type WeatherLayerMode =
   | 'temperatures'
   | 'temp850'
   | 'wind'
+  | 'gusts'
   | 'pressure'
+  | 'dewpoint'
+  | 'visibility'
+  | 'uv'
   | 'lightning'
   | 'snow'
-  | 'satellite';
+  | 'lpn'
+  | 'satellite'
+  | 'vigilance';
 
 export type SpatialFieldKey =
   | 'precip'
@@ -26,7 +32,11 @@ export type SpatialFieldKey =
   | 'pressure'
   | 'cape'
   | 'clouds'
-  | 'snow';
+  | 'snow'
+  | 'dewPoint'
+  | 'visibility'
+  | 'uv'
+  | 'lpn';
 
 export interface WeatherModelMeta {
   id: WeatherModelId;
@@ -95,6 +105,10 @@ export interface PointTelemetry {
   cape: number;
   clouds: number;
   snow: number;
+  dewPoint: number;
+  visibilityKm: number;
+  uvIndex: number;
+  lpnMeters: number;
 }
 
 interface CacheEntry {
@@ -189,7 +203,11 @@ export async function fetchSpatialWeatherGrid(
       'cloud_cover',
       'cape',
       'snowfall',
-      'temperature_850hPa'
+      'temperature_850hPa',
+      'dew_point_2m',
+      'visibility',
+      'uv_index',
+      'freezing_level_height'
     ].join(',');
 
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${reqLats.join(',')}&longitude=${reqLons.join(',')}&hourly=${hourlyVars}&forecast_days=3&timezone=GMT&models=${modelId}`;
@@ -220,7 +238,11 @@ export async function fetchSpatialWeatherGrid(
         'pressure',
         'cape',
         'clouds',
-        'snow'
+        'snow',
+        'dewPoint',
+        'visibility',
+        'uv',
+        'lpn'
       ];
 
       const fields = {} as Record<SpatialFieldKey, Float32Array[]>;
@@ -242,6 +264,10 @@ export async function fetchSpatialWeatherGrid(
         const cld = h.cloud_cover || [];
         const cape = h.cape || [];
         const snow = h.snowfall || [];
+        const dew = h.dew_point_2m || [];
+        const vis = h.visibility || [];
+        const uv = h.uv_index || [];
+        const flh = h.freezing_level_height || [];
 
         for (let hr = 0; hr < numHours; hr++) {
           const temp2mVal = typeof t2m[hr] === 'number' ? t2m[hr] : 10;
@@ -255,6 +281,11 @@ export async function fetchSpatialWeatherGrid(
           const cldVal = typeof cld[hr] === 'number' ? cld[hr] : 25;
           const capeVal = typeof cape[hr] === 'number' ? cape[hr] : 0;
           const snowVal = typeof snow[hr] === 'number' ? snow[hr] : 0;
+          const dewVal = typeof dew[hr] === 'number' ? dew[hr] : temp2mVal - 3.5;
+          const visKmVal = typeof vis[hr] === 'number' ? Math.max(0.1, vis[hr] / 1000) : 20;
+          const uvVal = typeof uv[hr] === 'number' ? Math.max(0, uv[hr]) : 0;
+          const iso0Val = typeof flh[hr] === 'number' ? flh[hr] : Math.max(0, temp2mVal * 155);
+          const lpnVal = Math.max(0, iso0Val - 250);
 
           // Meteorological wind direction is where wind blows FROM; vector (U, V) points WHERE wind blows TO
           const toRad = ((dirVal + 180) * Math.PI) / 180;
@@ -273,6 +304,10 @@ export async function fetchSpatialWeatherGrid(
           fields.cape[hr][idx] = capeVal;
           fields.clouds[hr][idx] = cldVal;
           fields.snow[hr][idx] = snowVal;
+          fields.dewPoint[hr][idx] = dewVal;
+          fields.visibility[hr][idx] = visKmVal;
+          fields.uv[hr][idx] = uvVal;
+          fields.lpn[hr][idx] = lpnVal;
         }
       }
 
@@ -420,6 +455,10 @@ export function samplePointTelemetry(
   const cape = Math.round(Math.max(0, sampleGridBilinear(grid, hourIndex, 'cape', lat, lon)));
   const clouds = Math.round(Math.min(100, Math.max(0, sampleGridBilinear(grid, hourIndex, 'clouds', lat, lon))));
   const snow = Number(Math.max(0, sampleGridBilinear(grid, hourIndex, 'snow', lat, lon)).toFixed(1));
+  const dewPoint = Number(sampleGridBilinear(grid, hourIndex, 'dewPoint', lat, lon).toFixed(1));
+  const visibilityKm = Number(Math.max(0.1, sampleGridBilinear(grid, hourIndex, 'visibility', lat, lon)).toFixed(1));
+  const uvIndex = Number(Math.max(0, sampleGridBilinear(grid, hourIndex, 'uv', lat, lon)).toFixed(1));
+  const lpnMeters = Math.round(Math.max(0, sampleGridBilinear(grid, hourIndex, 'lpn', lat, lon)));
 
   let dbz = 0;
   if (precip >= 0.05) {
@@ -438,7 +477,11 @@ export function samplePointTelemetry(
     pressure,
     cape,
     clouds,
-    snow
+    snow,
+    dewPoint,
+    visibilityKm,
+    uvIndex,
+    lpnMeters
   };
 }
 

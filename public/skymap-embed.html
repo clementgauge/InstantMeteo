@@ -785,6 +785,84 @@
   .car-incident-picker{left:auto;right:56px;top:calc(env(safe-area-inset-top) + 122px);transform:none}
   .car-reroute-offer{top:calc(env(safe-area-inset-top) + 170px);left:10px;right:10px;width:auto}
 }
+
+/* ===================== NOUVEAUX MODULES : DÉPART, RISQUES SEGMENT, VITESSE/RADARS, BATTERIE, PARTAGE, VÉLO/RANDO ===================== */
+.route-depart-opt{margin:10px 0 12px;padding:10px 11px;border-radius:13px;background:rgba(128,176,225,0.08);border:1px solid rgba(180,214,248,0.2);display:flex;flex-direction:column;gap:8px}
+.route-depart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:#e6f3ff}
+.route-depart-head .ic{width:14px;height:14px;color:#7dd3fc}
+.route-depart-chips{display:flex;gap:5px;flex-wrap:wrap}
+.route-depart-chip{border:1px solid rgba(176,213,249,0.24);background:rgba(12,28,46,0.72);color:#cfe4f7;border-radius:999px;padding:4px 9px;font-size:10px;font-weight:650;cursor:pointer;white-space:nowrap}
+.route-depart-chip.on{background:rgba(56,189,248,0.24);border-color:rgba(125,211,252,0.75);color:#ffffff}
+.route-depart-row{display:flex;align-items:center;gap:8px}
+.route-depart-input{flex:1;min-width:0;height:34px;border-radius:10px;border:1px solid rgba(186,220,250,0.3);background:rgba(234,243,252,0.95);color:#17344d;font-size:11.5px;font-weight:600;padding:0 10px;font-variant-numeric:tabular-nums}
+.route-depart-hint{font-size:9.5px;color:#9fc2e3;line-height:1.35}
+
+.route-compare-banner{margin:10px 0 6px;padding:10px 12px;border-radius:13px;background:linear-gradient(125deg,rgba(14,165,233,0.16),rgba(16,185,129,0.14));border:1px solid rgba(110,231,183,0.4);display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:#ecfdf5;line-height:1.35}
+.route-compare-banner.warn{background:linear-gradient(125deg,rgba(245,158,11,0.18),rgba(239,68,68,0.14));border-color:rgba(251,191,36,0.48);color:#fef3c7}
+.route-compare-banner button{flex:none;border:0;border-radius:9px;padding:6px 10px;background:rgba(255,255,255,0.18);color:#fff;font-size:10.5px;font-weight:750;white-space:nowrap}
+.route-compare-banner button:hover{background:rgba(255,255,255,0.28)}
+
+.route-best-slot{margin:8px 0;padding:10px 12px;border-radius:13px;background:rgba(13,34,56,0.82);border:1px solid rgba(125,211,252,0.32);display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#e0f2fe;line-height:1.35}
+.route-best-slot.urgent{background:rgba(120,53,15,0.35);border-color:rgba(251,191,36,0.55);color:#fef3c7}
+.route-best-slot button{flex:none;border:0;border-radius:9px;padding:6px 10px;background:linear-gradient(135deg,#38bdf8,#0ea5e9);color:#082036;font-size:10.5px;font-weight:800;white-space:nowrap}
+.route-best-slot.urgent button{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1f1202}
+
+.route-hazards-strip{margin:8px 0;display:flex;flex-wrap:wrap;gap:6px}
+.wx-haz-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:9px;font-size:10px;font-weight:750;border:1px solid transparent;cursor:pointer;font-variant-numeric:tabular-nums}
+.wx-haz-chip.lvl-1{background:rgba(249,115,22,0.16);border-color:rgba(249,115,22,0.48);color:#fed7aa}
+.wx-haz-chip.lvl-2{background:rgba(239,68,68,0.18);border-color:rgba(239,68,68,0.52);color:#fecaca}
+.wx-haz-chip.lvl-3{background:rgba(185,28,28,0.26);border-color:rgba(248,113,113,0.72);color:#fee2e2}
+.wx-hazard-marker{z-index:23;pointer-events:auto}
+.wx-hazard-pin{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;color:#fff;border:1.5px solid rgba(255,255,255,0.88);box-shadow:0 5px 14px rgba(0,0,0,0.45);white-space:nowrap;cursor:pointer}
+.wx-hazard-pin.lvl-1{background:rgba(234,88,12,0.94)}
+.wx-hazard-pin.lvl-2{background:rgba(220,38,38,0.95)}
+.wx-hazard-pin.lvl-3{background:rgba(153,27,27,0.98)}
+
+.route-elev-card{margin:10px 0 8px;padding:11px 12px;border-radius:14px;background:rgba(11,27,45,0.78);border:1px solid rgba(94,234,212,0.3);display:flex;flex-direction:column;gap:8px;font-variant-numeric:tabular-nums}
+.elev-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.elev-title{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:750;color:#ccfbf1}
+.elev-title .ic{width:15px;height:15px;color:#5eead4}
+.elev-kpis{display:flex;flex-wrap:wrap;gap:6px}
+.elev-kpi{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:8px;background:rgba(15,38,60,0.82);border:1px solid rgba(176,213,249,0.2);font-size:10.5px;font-weight:700;color:#e6f4ff}
+.elev-kpi.wind-head{border-color:rgba(248,113,113,0.45);color:#fecaca;background:rgba(127,29,29,0.25)}
+.elev-kpi.wind-tail{border-color:rgba(52,211,153,0.45);color:#a7f3d0;background:rgba(6,78,59,0.25)}
+.elev-kpi.wind-cross{border-color:rgba(251,191,36,0.45);color:#fde68a;background:rgba(120,53,15,0.25)}
+.elev-svg-wrap{position:relative;width:100%;height:112px;border-radius:10px;background:rgba(7,19,33,0.75);border:1px solid rgba(176,213,249,0.14);overflow:hidden;touch-action:pan-y}
+.elev-svg-wrap svg{display:block;width:100%;height:100%}
+.elev-tooltip{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#b8d7ee;min-height:16px}
+.elev-tooltip b{color:#ffffff}
+
+.car-speed-widget{position:absolute;left:18px;bottom:calc(env(safe-area-inset-bottom) + 92px);z-index:12;display:flex;align-items:center;gap:9px;padding:7px 11px;border-radius:18px;pointer-events:auto;font-variant-numeric:tabular-nums}
+.car-speed-widget[hidden]{display:none!important}
+.car-speed-limit{width:44px;height:44px;border-radius:50%;background:#ffffff;border:4.5px solid #dc2626;color:#111827;font-size:15px;font-weight:900;letter-spacing:-0.6px;display:grid;place-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.42);flex:none}
+.car-speed-limit.unknown{border-color:#64748b;color:#334155;font-size:13px}
+.car-speed-live{display:flex;flex-direction:column;line-height:1}
+.car-speed-live strong{font-size:22px;font-weight:850;color:#ffffff;letter-spacing:-0.7px}
+.car-speed-live small{font-size:9.5px;font-weight:700;color:#9cc2df;margin-top:2px}
+.car-speed-widget.overspeed{border-color:rgba(248,113,113,0.75);background:linear-gradient(155deg,rgba(127,29,29,0.88),rgba(69,10,10,0.92))}
+.car-speed-widget.overspeed .car-speed-live strong{color:#fecaca}
+.car-radar-alert{display:flex;align-items:center;gap:8px;padding:7px 14px;background:rgba(220,38,38,0.28);border-top:1px solid rgba(252,165,165,0.48);color:#fee2e2;font-size:12px;font-weight:750}
+.car-radar-alert[hidden]{display:none}
+.car-radar-alert .ic{width:16px;height:16px;color:#fca5a5;flex:none}
+
+.car-dock button#carDockBattery.active{background:linear-gradient(135deg,#10b981,#047857)!important;border-color:rgba(110,231,183,0.65)!important;color:#ecfdf5!important}
+.car-battery-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.48);color:#a7f3d0;font-size:10px;font-weight:750}
+.car-battery-badge[hidden]{display:none!important}
+#app.battery-saver #skyWxCanvas{display:none!important}
+#app.battery-saver *{animation-duration:0s!important;transition-duration:0.05s!important}
+
+.shared-banner{position:absolute;top:calc(env(safe-area-inset-top) + 190px);left:16px;right:16px;z-index:1160;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(14,116,144,0.95),rgba(30,58,138,0.95));border:1px solid rgba(165,243,252,0.52);color:#ecfeff;font-size:11.5px;line-height:1.35;box-shadow:0 12px 28px rgba(2,12,26,0.52);backdrop-filter:blur(16px)}
+.shared-banner[hidden]{display:none!important}
+.shared-banner strong{display:block;font-size:12px;color:#ffffff}
+.shared-banner button{border:0;background:rgba(255,255,255,0.16);color:#fff;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none}
+@media(min-width:900px){
+  .shared-banner{left:50%;right:auto;width:min(460px,calc(100vw - 540px));transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 18px);bottom:auto}
+}
+@media(max-width:899px){
+  .car-speed-widget{left:10px;bottom:calc(env(safe-area-inset-bottom) + 114px);padding:5px 9px;border-radius:15px}
+  .car-speed-limit{width:38px;height:38px;border-width:4px;font-size:13px}
+  .car-speed-live strong{font-size:18px}
+}
 </style>
 <!-- MapLibre GL JS license
 Copyright (c) 2023, MapLibre contributors
@@ -912,7 +990,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 <symbol id="weather-partly" viewBox="0 0 100 100"><use href="#weather-sun" x="32" width="67" height="67"/><use href="#weather-cloud" y="19" width="90" height="80"/></symbol>
 <symbol id="weather-moon" viewBox="0 0 100 100"><path d="M69 14a35 35 0 1 0 18 56 37 37 0 0 1-18-56Z" fill="#dee9ff" stroke="#eef5ff" stroke-width="2"/><path d="m77 25 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill="#9cb7f8"/></symbol>
 <symbol id="weather-snow" viewBox="0 0 100 100"><use href="#weather-cloud" width="100" height="88"/><g fill="#b6ecff"><circle cx="26" cy="77" r="4"/><circle cx="49" cy="83" r="4"/><circle cx="72" cy="77" r="4"/></g></symbol>
-<symbol id="weather-storm" viewBox="0 0 100 100"><use href="#weather-cloud" width="100" height="88"/><path d="m49 59-13 20h13l-7 17 25-24H53l9-13Z" fill="#ffdb5b"/></symbol><symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h9a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h9"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4"/></symbol><symbol id="i-car" viewBox="0 0 24 24"><path d="m4 9 2-6h12l2 6M3 9h18v10H3V9Zm1 10v3m16-3v3M6 13h2m8 0h2M8 17h8"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="m5.5 17.5 4.2-8h5.1l3.7 8M9.7 9.5 12 17.5M14.8 9.5 13.5 6h2.7M7.8 7h3"/></symbol><symbol id="i-foot" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="m10 21 2-6.5 2.5 2V21M9 12l2.5-3.5L15 11l3 1.5M8.5 15.5 11 12"/></symbol><symbol id="i-toll" viewBox="0 0 24 24"><path d="M3 20h10M4 20V8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v12M12 10l9-3M6 10h4M6 14h4"/></symbol></svg>
+<symbol id="weather-storm" viewBox="0 0 100 100"><use href="#weather-cloud" width="100" height="88"/><path d="m49 59-13 20h13l-7 17 25-24H53l9-13Z" fill="#ffdb5b"/></symbol><symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M7 5h9a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h9"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 3v18m-4-4 4 4 4-4M17 21V3m-4 4 4-4 4 4"/></symbol><symbol id="i-car" viewBox="0 0 24 24"><path d="m4 9 2-6h12l2 6M3 9h18v10H3V9Zm1 10v3m16-3v3M6 13h2m8 0h2M8 17h8"/></symbol><symbol id="i-bike" viewBox="0 0 24 24"><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="m5.5 17.5 4.2-8h5.1l3.7 8M9.7 9.5 12 17.5M14.8 9.5 13.5 6h2.7M7.8 7h3"/></symbol><symbol id="i-foot" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="2"/><path d="m10 21 2-6.5 2.5 2V21M9 12l2.5-3.5L15 11l3 1.5M8.5 15.5 11 12"/></symbol><symbol id="i-toll" viewBox="0 0 24 24"><path d="M3 20h10M4 20V8a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v12M12 10l9-3M6 10h4M6 14h4"/></symbol><symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M11 9.5l-2 3h3l-1 2.5"/></symbol><symbol id="i-mountain" viewBox="0 0 24 24"><path d="m3 19 6.5-11 4 6.5 2.5-3.5L21 19H3Z"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-2h6l2 2h3v11H4V8Z"/><circle cx="12" cy="13.5" r="3.2"/></symbol></svg>
 <main id="app" data-state="peek">
   <div id="map" aria-label="Carte interactive en 3D"></div>
   <div class="map-vignette" aria-hidden="true"></div>
@@ -990,6 +1068,10 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
   <button id="activeTrip" class="active-trip" hidden aria-label="Revoir mon trajet"></button>
   <div id="pickHint" hidden><span id="pickHintText"></span><button id="cancelPick">Annuler</button></div>
+  <div id="sharedBanner" class="shared-banner" hidden role="status" aria-live="polite">
+    <div><strong id="sharedBannerTitle">Lien partagé</strong><span id="sharedBannerText"></span></div>
+    <button type="button" id="sharedBannerClose" aria-label="Fermer l’info de partage">✕</button>
+  </div>
   <section id="routePanel" class="route-panel editing" hidden aria-label="Préparer un itinéraire">
     <div class="route-heading"><div><span class="eyebrow" id="routeEyebrow">EXPLORER · EN VOITURE</span><h2>Votre prochain trajet.</h2></div><button id="closeRoute" class="mini" aria-label="Fermer le panneau trajet"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="route-mode-switch" id="routeModeSwitch" role="group" aria-label="Mode de déplacement">
@@ -1002,6 +1084,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <div class="route-between"><button id="useMyPosition"><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg>Ma position</button><button id="swapRoute" aria-label="Inverser le départ et l’arrivée"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Inverser</button></div>
       <div class="route-field"><label for="routeTo"><span class="waypoint-letter destination">B</span> Arrivée</label><div class="route-input"><input id="routeTo" placeholder="Où souhaitez-vous aller ?" autocomplete="off" aria-controls="routeSearchResults"><button id="searchTo" aria-label="Rechercher la destination"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button><button id="pickTo" aria-label="Choisir l’arrivée sur la carte"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg></button></div></div>
       <div id="routeSearchResults" role="listbox" aria-label="Adresses trouvées" hidden></div>
+      <div class="route-depart-opt" id="routeDepartWrap">
+        <div class="route-depart-head"><span><svg class="ic" style="vertical-align:-2px;margin-right:5px" aria-hidden="true"><use href="#i-clock"/></svg>Heure de départ</span><span id="routeDepartBadge" class="route-depart-hint">Maintenant</span></div>
+        <div class="route-depart-chips" id="routeDepartChips" role="group" aria-label="Raccourcis d’heure de départ">
+          <button type="button" class="route-depart-chip on" data-dep="now">Maintenant</button>
+          <button type="button" class="route-depart-chip" data-dep="1h">+1 h</button>
+          <button type="button" class="route-depart-chip" data-dep="2h">+2 h</button>
+          <button type="button" class="route-depart-chip" data-dep="tom8">Demain 8 h</button>
+        </div>
+        <div class="route-depart-row"><input type="datetime-local" id="routeDepartInput" class="route-depart-input" aria-label="Choisir la date et l’heure de départ"></div>
+        <div class="route-depart-hint">Météo, trafic et alertes sont prévus à l’heure de passage sur chaque tronçon.</div>
+      </div>
       <p class="route-help">Saisissez une adresse puis appuyez sur Entrée, ou choisissez un point sur la carte.</p>
       <button id="routeCalculate" class="route-primary"><svg class="ic" aria-hidden="true"><use href="#i-route"/></svg>Calculer le trajet</button>
     </div>
@@ -1011,12 +1104,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     </div>
     <p id="routeMessage" role="status" aria-live="polite"></p>
     <div id="routeResults" hidden>
-      <div class="route-summary"><div><strong id="routeDuration"></strong><span id="routeDistance"></span><p id="routeArrival"></p><div id="routeSummaryToll" class="route-summary-badges" hidden><span class="toll-badge"><svg class="ic" aria-hidden="true"><use href="#i-toll"/></svg>Péages</span><span class="toll-note">Trajet avec péages</span></div></div><button id="routeFit" aria-label="Afficher tout le trajet"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg></button></div>
+      <div class="route-summary"><div><strong id="routeDuration"></strong><span id="routeDistance"></span><p id="routeArrival"></p><button type="button" id="routeDepartQuickBtn" class="route-depart-chip" style="margin-top:5px" title="Changer l’heure de départ">🕒 <span id="routeDepartQuickLbl">Départ maintenant</span> · Modifier</button><div id="routeSummaryToll" class="route-summary-badges" hidden><span class="toll-badge"><svg class="ic" aria-hidden="true"><use href="#i-toll"/></svg>Péages</span><span class="toll-note">Trajet avec péages</span></div></div><button id="routeFit" aria-label="Afficher tout le trajet"><svg class="ic" aria-hidden="true"><use href="#i-map"/></svg></button></div>
       <div id="routeAlternatives" aria-label="Itinéraires proposés"></div>
+      <div id="routeCompareBanner" class="route-compare-banner" hidden></div>
+      <div id="routeBestSlot" class="route-best-slot" hidden></div>
+      <div id="routeElevationCard" class="route-elev-card" hidden></div>
       <div id="routeGraphSummary" class="route-graph-card" hidden></div>
       <div id="routeIncidentForm" class="route-inc-form" hidden></div>
-      <p id="routeWeather" role="status">Météo du trajet : analyse en attente.</p><p id="routeDisclaimer"></p>
-      <div class="route-result-actions"><button id="startDriving" class="drive-start">▶ Démarrer</button><button id="routeEdit">Modifier</button><button id="routeStepsBtn" aria-expanded="false" aria-controls="routeSteps">Étapes</button><button id="routeStepWeatherBtn" class="step-weather-btn" type="button" aria-expanded="false" aria-controls="routeStepWeather"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span>Météo étape par étape</span></button><button id="clearRoute">Effacer</button></div>
+      <p id="routeWeather" role="status">Météo du trajet : analyse en attente.</p>
+      <div id="routeHazardsStrip" class="route-hazards-strip" hidden></div>
+      <p id="routeDisclaimer"></p>
+      <div class="route-result-actions"><button id="startDriving" class="drive-start">▶ Démarrer</button><button id="routeEdit">Modifier</button><button id="routeStepsBtn" aria-expanded="false" aria-controls="routeSteps">Étapes</button><button id="routeStepWeatherBtn" class="step-weather-btn" type="button" aria-expanded="false" aria-controls="routeStepWeather"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span>Météo étape par étape</span></button><button id="routeShareBtn" type="button" title="Partager ce trajet et l’heure d’arrivée"><svg class="ic" style="width:13px;height:13px" aria-hidden="true"><use href="#i-share"/></svg><span>Partager</span></button><button id="clearRoute">Effacer</button></div>
       <div id="routeSteps" hidden></div>
       <div id="routeStepWeather" hidden></div>
     </div>
@@ -1069,6 +1167,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <button id="carDockRadar" class="active" type="button" aria-label="Afficher ou masquer le radar pluie" aria-pressed="true" title="Radar pluie"><svg aria-hidden="true"><use href="#i-rain"/></svg></button>
       <button id="carDockFav" type="button" aria-label="Mes lieux favoris" title="Mes lieux favoris"><svg aria-hidden="true"><use href="#i-star"/></svg></button>
       <button id="carDockIncident" type="button" aria-label="Signaler un incident routier" title="Signaler un incident"><svg aria-hidden="true"><use href="#i-alert"/></svg></button>
+      <button id="carDockBattery" type="button" aria-label="Mode économie de batterie" aria-pressed="false" title="Mode économie de batterie"><svg aria-hidden="true"><use href="#i-battery"/></svg></button>
+      <button id="carDockShare" type="button" aria-label="Partager le trajet ou la position" title="Partager trajet / position"><svg aria-hidden="true"><use href="#i-share"/></svg></button>
       <button id="carDockSettings" type="button" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82 1 1.48 1.04H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.96Z"/></svg></button>
     </nav>
     <div id="carIncidentPicker" class="car-incident-picker car-cockpit-glass" hidden role="dialog" aria-label="Signaler un incident">
@@ -1078,6 +1178,11 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <button type="button" class="cip-btn" data-inc-type="accident">⚠️ Accident</button>
       <button type="button" class="cip-btn" data-inc-type="closure">⛔ Route fermée</button>
       <button type="button" class="cip-btn" data-inc-type="weather">🌧️ Danger chaussée</button>
+    </div>
+
+    <div id="carSpeedWidget" class="car-speed-widget car-cockpit-glass" hidden aria-label="Vitesse et limitation">
+      <div class="car-speed-limit" id="carSpeedLimit" title="Limitation de vitesse estimée">--</div>
+      <div class="car-speed-live"><strong id="carSpeedVal">0</strong><small>km/h</small></div>
     </div>
 
     <div class="car-maneuver" id="carManeuver" role="status" aria-live="polite">
@@ -1099,6 +1204,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         <button type="button" id="carChooseDestBtn" class="car-pick-dest-btn">+ Choisir une destination</button>
       </div>
       <div id="carTollAlert" class="car-toll-alert" hidden role="status"><svg class="ic" aria-hidden="true"><use href="#i-toll"/></svg><span id="carTollAlertText">Péage dans 2 km</span></div>
+      <div id="carRadarAlert" class="car-radar-alert" hidden role="status"><svg class="ic" aria-hidden="true"><use href="#i-camera"/></svg><span id="carRadarAlertText">Radar à 500 m</span></div>
     </div>
     <div id="carRerouteOffer" class="car-reroute-offer" hidden role="status" aria-live="polite">
       <div class="cro-head">
@@ -1417,17 +1523,32 @@ function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.style.display=
 
 
 /* =====================  RÉGLAGES  ===================== */
-const cfg = Object.assign({ temp:'C', wind:'kmh', theme:'dark', notif:false, base:0, layer:'cloud', pills:true, opacity:65, mode3d:true, wxFx:true, showMapWeather:true, showTraffic:true, reduceAnim:false, travelMode:'car', avoidTolls:false, schema:0 }, store.get('cfg', {}));
+const cfg = Object.assign({ temp:'C', wind:'kmh', theme:'dark', notif:false, base:0, layer:'cloud', pills:true, opacity:65, mode3d:true, wxFx:true, showMapWeather:true, showTraffic:true, reduceAnim:false, batterySaver:false, travelMode:'car', avoidTolls:false, schema:0 }, store.get('cfg', {}));
 if(!['car','bike','foot'].includes(cfg.travelMode))cfg.travelMode='car';
 if(typeof cfg.wxFx!=='boolean')cfg.wxFx=true;
 if(typeof cfg.showMapWeather!=='boolean')cfg.showMapWeather=true;
 if(typeof cfg.showTraffic!=='boolean')cfg.showTraffic=true;
 if(typeof cfg.reduceAnim!=='boolean')cfg.reduceAnim=false;
+if(typeof cfg.batterySaver!=='boolean')cfg.batterySaver=false;
 if(typeof cfg.avoidTolls!=='boolean')cfg.avoidTolls=false;
 const isMapWeatherOn = () => cfg.showMapWeather !== false;
 const isTrafficVisible = () => cfg.showTraffic !== false;
-const isWxFxOn = () => isMapWeatherOn() && !!cfg.wxFx;
-const isReducedAnim = () => reducedMotion || !!cfg.reduceAnim;
+const isBatterySaver = () => !!cfg.batterySaver;
+const isWxFxOn = () => !isBatterySaver() && isMapWeatherOn() && !!cfg.wxFx;
+const isReducedAnim = () => reducedMotion || !!cfg.reduceAnim || isBatterySaver();
+function applyBatterySaverState(notify=false){
+  const on=isBatterySaver();
+  if($('app'))$('app').classList.toggle('battery-saver',on);
+  const btn=$('carDockBattery');
+  if(btn){btn.classList.toggle('active',on);btn.setAttribute('aria-pressed',String(on));btn.title=on?'Désactiver l’économie de batterie':'Activer l’économie de batterie';}
+  const sw=$('swBatterySaver');
+  if(sw){sw.classList.toggle('on',on);sw.setAttribute('aria-checked',String(on));}
+  if(on&&typeof RAD!=='undefined'&&RAD.playing)try{togglePlay();}catch(_){}
+  if(typeof apply3D==='function'&&typeof MAP!=='undefined'&&MAP.ready)try{apply3D();}catch(_){}
+  if(typeof CAR3D!=='undefined')try{CAR3D.trigger();}catch(_){}
+  if(typeof WXFX!=='undefined')try{WXFX.sync();}catch(_){}
+  if(notify)toast(on?'Mode économie de batterie activé (3D, effets météo & GPS allégés)':'Mode économie de batterie désactivé',2800);
+}
 const upgrading=cfg.schema<4; if(upgrading){cfg.base=0;cfg.layer='cloud';cfg.mode3d=true;cfg.pills=true;cfg.schema=4;}
 if(!Number.isInteger(cfg.base)||cfg.base<0||cfg.base>3)cfg.base=0;
 const saveCfg = () => store.set('cfg', cfg);saveCfg();
@@ -1495,7 +1616,52 @@ if (!sel || !Number.isFinite(+sel.lat) || !Number.isFinite(+sel.lon) || Math.abs
 const storedZoom = +store.get('zoom', 15.2);
 let startZoom=upgrading?15.2:clamp(Number.isFinite(storedZoom)?storedZoom:15.2,3,19);
 (function fromHash(){
-  const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(\d+(?:\.\d+)?)(?:,(.*))?$/.exec(location.hash||'');
+  const rawHash = location.hash || '';
+  if (rawHash.startsWith('#trip?') || rawHash.startsWith('#pos?')) {
+    const qIdx = rawHash.indexOf('?');
+    const params = new URLSearchParams(qIdx >= 0 ? rawHash.slice(qIdx + 1) : '');
+    if (rawHash.startsWith('#trip?')) {
+      const fl = parseFloat(params.get('fl')), fg = parseFloat(params.get('fg'));
+      const tl = parseFloat(params.get('tl')), tg = parseFloat(params.get('tg'));
+      if ([fl, fg, tl, tg].every(Number.isFinite) && Math.abs(fl)<=90 && Math.abs(tl)<=90 && Math.abs(fg)<=180 && Math.abs(tg)<=180) {
+        const depRaw = parseInt(params.get('dep') || '', 10);
+        const etaRaw = parseInt(params.get('eta') || '', 10);
+        const riRaw = parseInt(params.get('ri') || '0', 10);
+        const mRaw = params.get('m');
+        window.__SKYMAP_SHARED = {
+          kind: 'trip',
+          from: { lat: fl, lon: fg, name: params.get('fn') || 'Départ' },
+          to: { lat: tl, lon: tg, name: params.get('tn') || 'Arrivée' },
+          mode: ['car','bike','foot'].includes(mRaw) ? mRaw : 'car',
+          departAt: Number.isFinite(depRaw) && depRaw > Date.now() - 3600000 ? depRaw : null,
+          avoidTolls: params.get('toll') === '1',
+          routeIdx: Number.isFinite(riRaw) ? Math.max(0, riRaw) : 0,
+          etaMs: Number.isFinite(etaRaw) ? etaRaw : null,
+          durS: parseInt(params.get('dur') || '0', 10) || 0,
+          distM: parseInt(params.get('dist') || '0', 10) || 0
+        };
+        sel = { lat: fl, lon: fg, name: window.__SKYMAP_SHARED.from.name };
+        startZoom = 12.5;
+        return;
+      }
+    } else {
+      const lat = parseFloat(params.get('lat')), lon = parseFloat(params.get('lon'));
+      if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat)<=90 && Math.abs(lon)<=180) {
+        const etaRaw = parseInt(params.get('eta') || '', 10);
+        window.__SKYMAP_SHARED = {
+          kind: 'pos',
+          lat, lon,
+          name: params.get('n') || 'Position partagée',
+          etaMs: Number.isFinite(etaRaw) ? etaRaw : null,
+          dest: params.get('dest') || ''
+        };
+        sel = { lat, lon, name: window.__SKYMAP_SHARED.name };
+        startZoom = 15.5;
+        return;
+      }
+    }
+  }
+  const m = /^#(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(\d+(?:\.\d+)?)(?:,(.*))?$/.exec(rawHash);
   if (m && Number.isFinite(+m[1]) && Number.isFinite(+m[2]) && Math.abs(+m[1])<=90 && Math.abs(+m[2])<=180){
     sel = { lat:+m[1], lon:+m[2], name: m[4] ? decodeURIComponent(m[4]) : 'Lieu partagé' };
     if (Number.isFinite(+m[3])) startZoom = clamp(+m[3],3,19);
@@ -1662,16 +1828,17 @@ function apply3D(){
     try{map.addSource('sky-vector',{type:'vector',url:'https://tiles.openfreemap.org/planet'});}catch(_){}
   }
   const bldLayer=source==='protomaps'?'buildings':'building';
+  const show3d=!!cfg.mode3d&&!isBatterySaver();
   const extrusions=(map.getStyle()?.layers||[]).filter(l=>l.type==='fill-extrusion');
   if(map.getSource(source)){
     if(!extrusions.length){putLayer({id:'sky-buildings',type:'fill-extrusion',source,'source-layer':bldLayer,minzoom:14,filter:['!=',['get','hide_3d'],true],paint:{'fill-extrusion-height':['coalesce',['get','render_height'],6],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-color':cfg.base===1?'#3b5570':'#cbd0ca','fill-extrusion-opacity':.88}});}
-    (map.getStyle()?.layers||[]).filter(l=>l.type==='fill-extrusion').forEach(l=>map.setLayoutProperty(l.id,'visibility',cfg.mode3d?'visible':'none'));
+    (map.getStyle()?.layers||[]).filter(l=>l.type==='fill-extrusion').forEach(l=>map.setLayoutProperty(l.id,'visibility',show3d?'visible':'none'));
     putLayer({id:'sky-flat-buildings',type:'fill',source,'source-layer':bldLayer,minzoom:14,paint:{'fill-color':cfg.base===1?'#374759':'#d8d4cc','fill-opacity':.8}});
-    map.setLayoutProperty('sky-flat-buildings','visibility',cfg.mode3d?'none':'visible');
+    map.setLayoutProperty('sky-flat-buildings','visibility',show3d?'none':'visible');
   }
   // Maintenir setTerrain(null) évite les pannes de drapage WebGL/FBO et les crashs _updateElevation tout en conservant la perspective 3D, les bâtiments extrudés et la voiture 3D.
   try{if(map.getTerrain())map.setTerrain(null);}catch(_){}
-  $('mode3d').classList.toggle('active',cfg.mode3d);$('mode3d').setAttribute('aria-pressed',String(cfg.mode3d));
+  $('mode3d').classList.toggle('active',show3d);$('mode3d').setAttribute('aria-pressed',String(show3d));
   $('pitch').value=map.getPitch();$('pitchValue').textContent=Math.round(map.getPitch())+'°';
 }
 function toggle3D(){if(!map)return;cfg.mode3d=!cfg.mode3d;saveCfg();apply3D();map.easeTo({pitch:cfg.mode3d?55:0,bearing:cfg.mode3d?map.getBearing()||-18:0,duration:reducedMotion?0:850});}
@@ -2026,6 +2193,7 @@ function setLayer(name){
 
 /* ===================== RADAR OBSERVÉ & LISSAGE ===================== */
 const RADAR_REFRESH_MS=10*60*1000;
+const getRadarRefreshMs=()=>isBatterySaver()?20*60*1000:RADAR_REFRESH_MS;
 const RAD={frames:[],host:'',idx:0,cur:null,pending:null,playing:false,speed:1,ver:0,cancel:null,fetchedAt:0,loading:null,lastToast:0,seq:0,reqTimes:[],tileCache:new Map()};
 const hmFromTs=t=>new Date(t*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const isRadarVisible=()=>isMapWeatherOn()&&(DRIVE.active?!!DRIVE.radar:cfg.layer==='radar');
@@ -2095,7 +2263,7 @@ if(typeof maplibregl!=='undefined'&&typeof maplibregl.addProtocol==='function'){
 }
 async function loadRadar(force=false){
   if(RAD.loading)return RAD.loading;
-  const fresh=RAD.frames.length&&(Date.now()-RAD.fetchedAt)<RADAR_REFRESH_MS-5000;
+  const fresh=RAD.frames.length&&(Date.now()-RAD.fetchedAt)<getRadarRefreshMs()-5000;
   if(!force&&fresh){
     const targetIdx=DRIVE.active?RAD.frames.length-1:RAD.idx;
     if(isRadarVisible())await showFrame(targetIdx);
@@ -2632,7 +2800,7 @@ const CAR3D=(function(){
   function clearPose(){pose.lon=null;pose.lat=null;pose.heading=null;}
   function syncMarkerClass(){
     const el=GPS.marker?.getElement();
-    if(el)el.classList.toggle('has-3d-car',!!(DRIVE.active&&(TR.mode||'car')==='car'&&ready&&!failed));
+    if(el)el.classList.toggle('has-3d-car',!!(DRIVE.active&&!isBatterySaver()&&(TR.mode||'car')==='car'&&ready&&!failed));
   }
   function detectSoftwareGl(gl){
     try{
@@ -2880,7 +3048,7 @@ const CAR3D=(function(){
       }
     },
     render(gl,options){
-      if(!DRIVE.active||(TR.mode||'car')!=='car'||!GPS.fix)return;
+      if(!DRIVE.active||isBatterySaver()||(TR.mode||'car')!=='car'||!GPS.fix)return;
       const pLon=Number.isFinite(pose.lon)?pose.lon:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[0]:GPS.fix.lon);
       const pLat=Number.isFinite(pose.lat)?pose.lat:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[1]:GPS.fix.lat);
       if(!Number.isFinite(pLon)||!Number.isFinite(pLat))return;
@@ -3101,7 +3269,7 @@ function startGPS(followOnStart=true,forceZoom=false){
         const msg=error.code===3?'Position lente à répondre · réessayez':'Signal GPS indisponible · estimation réseau.';
         if(GPS.fix)gpsStatus('Position mémorisée · '+msg,false);
         else gpsStatus(msg,false);
-      },{enableHighAccuracy:highAcc,maximumAge:highAcc?10000:30000,timeout:highAcc?12000:20000});
+      },{enableHighAccuracy:!isBatterySaver()&&highAcc,maximumAge:isBatterySaver()?25000:(highAcc?10000:30000),timeout:highAcc?12000:20000});
     };
     startWatch(true);
   }catch(e){fallbackIPLocate(session);return true;}
@@ -3117,7 +3285,95 @@ function freshPosition(){
 function locate(){GPS.zoomedAccurate=false;return startGPS(true,true);}
 
 /* ===================== ITINÉRAIRES MULTI-MODES & MAP MATCHING ===================== */
-const TR={from:null,to:null,fromGPS:false,mode:cfg.travelMode||'car',avoidTolls:!!cfg.avoidTolls,provider:'Valhalla',routes:[],rawRoutes:[],index:0,waypoints:[],markers:[],tollMarkers:[],incidentMarkers:[],tollAnnounced:new Set(),weatherPoints:[],req:0,searchReq:0,pick:null,steps:false,stepWeather:false,stepWeatherReq:0,busyToken:null,weatherReady:false};
+const TR={from:null,to:null,fromGPS:false,mode:cfg.travelMode||'car',avoidTolls:!!cfg.avoidTolls,departAt:null,provider:'Valhalla',routes:[],rawRoutes:[],index:0,waypoints:[],markers:[],tollMarkers:[],incidentMarkers:[],hazardMarkers:[],tollAnnounced:new Set(),radarAnnounced:new Set(),weatherPoints:[],elevationCache:new WeakMap(),_hourlySlots:null,_compareCallout:null,_bestSlot:null,req:0,searchReq:0,pick:null,steps:false,stepWeather:false,stepWeatherReq:0,busyToken:null,weatherReady:false};
+function getDepartMs(){
+  return (Number.isFinite(TR.departAt)&&TR.departAt>Date.now()+60000)?TR.departAt:Date.now();
+}
+function isFutureDeparture(){
+  return Number.isFinite(TR.departAt)&&TR.departAt>Date.now()+90000;
+}
+function toLocalDateTimeInputValue(ms){
+  const d=new Date(ms),pad=n=>String(n).padStart(2,'0');
+  return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+}
+function formatDepartBadge(ms){
+  if(!Number.isFinite(ms)||ms<=Date.now()+90000)return 'Maintenant';
+  const d=new Date(ms),now=new Date();
+  const sameDay=d.toDateString()===now.toDateString();
+  const tom=new Date(now);tom.setDate(tom.getDate()+1);
+  const hStr=d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  if(sameDay)return 'Aujourd’hui '+hStr;
+  if(d.toDateString()===tom.toDateString())return 'Demain '+hStr;
+  return d.toLocaleDateString('fr-FR',{weekday:'short',day:'numeric'})+' '+hStr;
+}
+function syncDepartUi(){
+  const ms=getDepartMs(),future=isFutureDeparture(),badgeTxt=formatDepartBadge(TR.departAt);
+  if($('routeDepartBadge'))$('routeDepartBadge').textContent=badgeTxt;
+  if($('routeDepartQuickLbl'))$('routeDepartQuickLbl').textContent=future?('Départ '+badgeTxt):'Départ maintenant';
+  const inp=$('routeDepartInput');
+  if(inp){
+    inp.min=toLocalDateTimeInputValue(Date.now());
+    inp.max=toLocalDateTimeInputValue(Date.now()+72*3600*1000);
+    inp.value=toLocalDateTimeInputValue(ms);
+  }
+  const chips=$('routeDepartChips');
+  if(chips){
+    chips.querySelectorAll('[data-dep]').forEach(btn=>{
+      const k=btn.dataset.dep;
+      let on=false;
+      if(k==='now')on=!future;
+      else if(k==='1h')on=future&&Math.abs(ms-(Date.now()+3600000))<600000;
+      else if(k==='2h')on=future&&Math.abs(ms-(Date.now()+7200000))<600000;
+      else if(k==='tom8'){
+        const t8=new Date();t8.setDate(t8.getDate()+1);t8.setHours(8,0,0,0);
+        on=future&&Math.abs(ms-t8.getTime())<600000;
+      }
+      btn.classList.toggle('on',on);
+    });
+  }
+}
+async function setDepartAt(ms,{recompute=true}={}){
+  TR.departAt=(Number.isFinite(ms)&&ms>Date.now()+90000)?ms:null;
+  syncDepartUi();
+  if(recompute&&TR.rawRoutes?.length){
+    await GRAPH_ROUTER.recomputeTR({preserveCurrent:true});
+    assessRouteWeather(TR.req);
+    if(TR.stepWeather)openOrRenderStepWeather();
+  }
+}
+function historicalProfileForTime(hour,dayOfWeek){
+  const isWeekend=dayOfWeek===0||dayOfWeek===6;
+  let motorwayFactor=1.0,trunkPrimaryFactor=1.0,urbanFactor=1.05,label='Fluide (profil normal)';
+  if(!isWeekend){
+    if(hour>=7&&hour<=9){
+      motorwayFactor=dayOfWeek===1?1.24:1.18;
+      trunkPrimaryFactor=dayOfWeek===1?1.32:1.25;
+      urbanFactor=1.38;
+      label=dayOfWeek===1?'Pointe du lundi matin':'Pointe matinale';
+    }else if(hour>=16&&hour<=19){
+      motorwayFactor=dayOfWeek===5?1.34:1.22;
+      trunkPrimaryFactor=dayOfWeek===5?1.40:1.28;
+      urbanFactor=dayOfWeek===5?1.45:1.36;
+      label=dayOfWeek===5?'Départs vendredi soir':'Pointe du soir';
+    }else if(hour>=12&&hour<=14){
+      motorwayFactor=1.04;trunkPrimaryFactor=1.09;urbanFactor=1.14;
+      label='Circulation modérée (midi)';
+    }else if(hour>=22||hour<=5){
+      motorwayFactor=0.96;trunkPrimaryFactor=0.97;urbanFactor=0.96;
+      label='Voies dégagées (nuit)';
+    }
+  }else if(dayOfWeek===6&&hour>=10&&hour<=13){
+    motorwayFactor=1.12;trunkPrimaryFactor=1.18;urbanFactor=1.22;label='Activité samedi matin';
+  }else if(dayOfWeek===0&&hour>=17&&hour<=21){
+    motorwayFactor=1.26;trunkPrimaryFactor=1.22;urbanFactor=1.16;label='Retours dimanche soir';
+  }
+  return {hour,dayOfWeek,motorwayFactor,trunkPrimaryFactor,urbanFactor,label};
+}
+function bearingBetweenPts(a,b){
+  const r=Math.PI/180,lat1=a[1]*r,lat2=b[1]*r,dlon=(b[0]-a[0])*r;
+  const y=Math.sin(dlon)*Math.cos(lat2),x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dlon);
+  return (Math.atan2(y,x)*180/Math.PI+360)%360;
+}
 function updateModeUi(){
   const mode=TR.mode||'car',mCfg=TRAVEL_MODES[mode]||TRAVEL_MODES.car;
   document.querySelectorAll('#routeModeSwitch [data-mode], #carModeSwitch [data-mode]').forEach(btn=>{
@@ -3138,7 +3394,7 @@ function routeMessage(text,error=false){$('routeMessage').textContent=text;$('ro
 function syncRouteFields(){
   $('routeFrom').value=TR.fromGPS?'Ma position':TR.from?.name||'';$('routeTo').value=TR.to?.name||'';
   $('routeFrom').dataset.resolved=String(!!TR.from||TR.fromGPS);$('routeTo').dataset.resolved=String(!!TR.to);$('useMyPosition').classList.toggle('on',TR.fromGPS);
-  updateModeUi();
+  updateModeUi();syncDepartUi();
 }
 function openRoute(toSelected=false){
   closeLayers();if(toSelected){invalidateRoute();TR.fromGPS=true;TR.from=null;TR.to={...sel};}
@@ -3169,19 +3425,29 @@ function clearIncidentMarkers(){
   TR.incidentMarkers.forEach(m=>{try{m.remove();}catch(_){}});
   TR.incidentMarkers=[];
 }
+function clearHazardMarkers(){
+  TR.hazardMarkers.forEach(m=>{try{m.remove();}catch(_){}});
+  TR.hazardMarkers=[];
+}
 function clearTrip(){
-  if(DRIVE.active)stopDriving();TR.weatherReady=false;TR.weatherPoints=[];TR.tollAnnounced.clear();
-  resetDriveMatching();clearTollMarkers();
+  if(DRIVE.active)stopDriving();TR.weatherReady=false;TR.weatherPoints=[];TR._hourlySlots=null;TR._compareCallout=null;TR._bestSlot=null;TR.tollAnnounced.clear();TR.radarAnnounced.clear();
+  resetDriveMatching();clearTollMarkers();clearHazardMarkers();
   ++TR.req;++TR.stepWeatherReq;TR.busyToken=null;$('routeCalculate').disabled=false;$('routeCalculate').innerHTML=icon('route')+' Calculer le trajet';TR.routes=[];TR.rawRoutes=[];TR.waypoints=[];TR.index=0;TR.steps=false;TR.stepWeather=false;
   routeNativeHasGeometry=false;TR.markers.forEach(m=>m.remove());TR.markers=[];setGeo('sky-route',empty());setGeo('sky-route-alt',empty());drawRouteOverlay();
   $('routeResults').hidden=true;$('routePanel').classList.remove('has-route','step-weather-open');$('routePanel').classList.add('editing');$('activeTrip').hidden=true;$('app').classList.remove('route-active');$('routeSteps').hidden=true;$('routeStepsBtn').setAttribute('aria-expanded','false');
   if($('routeGraphSummary')){$('routeGraphSummary').hidden=true;$('routeGraphSummary').innerHTML='';}
   if($('routeIncidentForm')){$('routeIncidentForm').hidden=true;$('routeIncidentForm').innerHTML='';}
+  if($('routeCompareBanner')){$('routeCompareBanner').hidden=true;$('routeCompareBanner').innerHTML='';}
+  if($('routeBestSlot')){$('routeBestSlot').hidden=true;$('routeBestSlot').innerHTML='';}
+  if($('routeElevationCard')){$('routeElevationCard').hidden=true;$('routeElevationCard').innerHTML='';}
+  if($('routeHazardsStrip')){$('routeHazardsStrip').hidden=true;$('routeHazardsStrip').innerHTML='';}
   if($('routeStepWeather')){$('routeStepWeather').hidden=true;$('routeStepWeather').innerHTML='';}
   if($('routeStepWeatherBtn'))$('routeStepWeatherBtn').setAttribute('aria-expanded','false');
   if($('routeSummaryToll'))$('routeSummaryToll').hidden=true;
   if($('carTripTollBadge'))$('carTripTollBadge').hidden=true;
   if($('carTollAlert'))$('carTollAlert').hidden=true;
+  if($('carRadarAlert'))$('carRadarAlert').hidden=true;
+  if($('carSpeedWidget'))$('carSpeedWidget').hidden=true;
   if($('carRerouteOffer'))$('carRerouteOffer').hidden=true;
   renderIncidentMarkers();
   renderTrafficJamsLayer();
@@ -3534,10 +3800,10 @@ function mergeCorridorIncidents(serverList){
 }
 
 async function fetchTrafficCorridor(box){
-  const now=new Date();
+  const depDate=new Date(getDepartMs());
   const q=new URLSearchParams({
     south:String(box.s),west:String(box.w),north:String(box.n),east:String(box.e),
-    hour:String(now.getHours()),day:String(now.getDay())
+    hour:String(depDate.getHours()),day:String(depDate.getDay())
   });
   try{
     const data=await getJSON('/api/traffic/corridor?'+q.toString());
@@ -3726,11 +3992,13 @@ const GRAPH_ROUTER=(function(){
       return id;
     }
 
+    const departMs=getDepartMs();
+    const isNowDepart=Math.abs(departMs-Date.now())<25*60*1000;
     rawRoutes.forEach((route,rIdx)=>{
       const polyMeta=slicePolylineByDist(route.geometry?.coordinates||[],route.distance);
       const steps=(route.legs||[]).flatMap(l=>l.steps||[]);
       const safeSteps=steps.length?steps:[{distance:route.distance,duration:route.duration,name:'Itinéraire',maneuver:{type:'depart',location:polyMeta.coords[0]},isToll:!!route.hasToll}];
-      let cursorDist=0;
+      let cursorDist=0,elapsedS=0;
       const ratioScale=polyMeta.total/Math.max(1,safeSteps.reduce((s,st)=>s+(Number(st.distance)||0),0)||polyMeta.total);
       let prevNodeId=ensureNode(polyMeta.coords[0][0],polyMeta.coords[0][1],'endpoint',startKey);
 
@@ -3755,20 +4023,23 @@ const GRAPH_ROUTER=(function(){
 
           const subDist=stepDist/chunks;
           const baseTimeS=stepDur/chunks;
+          const segEtaDate=new Date(departMs+elapsedS*1000);
+          const segHist=historicalProfileForTime(segEtaDate.getHours(),segEtaDate.getDay());
           let histFactor=1.0;
           if(mode==='car'){
-            histFactor=roadClass==='motorway'?(hist.motorwayFactor||1):(roadClass==='trunk'||roadClass==='primary')?(hist.trunkPrimaryFactor||1):(hist.urbanFactor||1.04);
+            histFactor=roadClass==='motorway'?(segHist.motorwayFactor||1):(roadClass==='trunk'||roadClass==='primary')?(segHist.trunkPrimaryFactor||1):(segHist.urbanFactor||1.04);
           }
           const mid=subCoords[Math.floor(subCoords.length/2)];
           let liveRatio=1.0;
-          if(mode==='car'&&liveCells.length){
+          if(mode==='car'&&liveCells.length&&(isNowDepart||elapsedS<3600)){
+            const liveDecay=isNowDepart?Math.max(0.25,1-(elapsedS/5400)):0.35;
             let bestCell=null,bestD=650;
             for(const cell of liveCells){
               if(cell.mode&&cell.mode!==mode)continue;
               const dc=C.distance({lat:mid[1],lon:mid[0]},cell);
               if(dc<bestD){bestD=dc;bestCell=cell;}
             }
-            if(bestCell&&Number.isFinite(bestCell.ratio))liveRatio=Math.max(1,bestCell.ratio);
+            if(bestCell&&Number.isFinite(bestCell.ratio))liveRatio=1+Math.max(0,bestCell.ratio-1)*liveDecay;
           }
           let incidentDelayS=0,blocked=false,incidentHit=null;
           for(const inc of allIncidents){
@@ -3778,7 +4049,7 @@ const GRAPH_ROUTER=(function(){
               if(inc.type==='closure'||Number(inc.delaySec)>=50000){
                 blocked=true;
                 incidentHit=inc;
-              }else{
+              }else if(isNowDepart||inc.source==='osm'||elapsedS<5400){
                 const edgeShare=Math.min(1,Math.max(0.35,subDist/Math.max(400,rad*2)));
                 incidentDelayS+=Math.round((Number(inc.delaySec)||240)*edgeShare);
                 incidentHit=inc;
@@ -3786,6 +4057,7 @@ const GRAPH_ROUTER=(function(){
             }
           }
           const weightS=Math.max(0.5,baseTimeS*histFactor*liveRatio+incidentDelayS+(blocked?28800:0));
+          elapsedS+=Math.min(weightS,baseTimeS*2.5);
           const edge={
             id:edges.length,
             from:prevNodeId,
@@ -3814,7 +4086,8 @@ const GRAPH_ROUTER=(function(){
       });
     });
 
-    return {nodes,adj,edges,startId:startKey,endId:endKey,histLabel:hist.label||'Fluide'};
+    const depHist=historicalProfileForTime(new Date(departMs).getHours(),new Date(departMs).getDay());
+    return {nodes,adj,edges,startId:startKey,endId:endKey,histLabel:isFutureDeparture()?('Prévision '+formatDepartBadge(departMs)+' · '+depHist.label):(hist.label||'Fluide')};
   }
 
   function solveShortestPath(graph,opts={}){
@@ -3980,7 +4253,16 @@ const GRAPH_ROUTER=(function(){
     const corridor=await fetchTrafficCorridor(box);
     const solved=evaluateRoutes(TR.rawRoutes,TR.mode||'car',corridor,TRAFFIC_STATE.osmHazards,TRAFFIC_STATE.algo);
     if(!solved.length)return;
+    const prevRoutesSnapshot=TR.routes.slice();
     TR.routes=solved;
+    TR.routes.forEach((r,idx)=>{
+      const matched=prevRoutesSnapshot.find(pr=>routesNearlySame(r,pr))||prevRoutesSnapshot[idx];
+      if(matched){
+        ['weatherSegments','weatherLabel','weatherPenalty','weatherSeverity','weatherScore','_midHourlyData','speedCameras','speedWays','elevationProfile'].forEach(k=>{
+          if(matched[k]!==undefined)r[k]=matched[k];
+        });
+      }
+    });
     TR.index=0;
     if(prevRoute){
       const matchIdx=TR.routes.findIndex(r=>routesNearlySame(r,prevRoute));
@@ -3992,6 +4274,7 @@ const GRAPH_ROUTER=(function(){
     renderIncidentMarkers();
     renderRouteResult();
     renderRoute();
+    if(TR.routes[TR.index])renderWeatherHazardMarkers(TR.routes[TR.index]);
     if(DRIVE.active)renderCarCockpit();
   }
 
@@ -4084,48 +4367,318 @@ async function calculateRoute(){
     routeMessage('Pondération trafic, historique & incidents…');
     const res=await fetchRoutesForMode(start,end,mode,null);
     if(token!==TR.req)return;
-    TR.from=start;TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;TR.tollAnnounced.clear();resetDriveMatching();pauseFollow();
+    TR.from=start;TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR._userPickedRoute=false;TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;TR.tollAnnounced.clear();TR.radarAnnounced.clear();resetDriveMatching();pauseFollow();
     $('routePanel').classList.add('has-route');$('routePanel').classList.remove('editing');$('app').classList.add('route-active');$('routeResults').hidden=false;
     renderIncidentMarkers();renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();$('activeTrip').hidden=!$('routePanel').hidden;routeMessage('');
     assessRouteWeather(token);
     fetchTollBoothsForRoutes(token);
+    if(typeof SAFETY_NET!=='undefined')SAFETY_NET.fetchForRoutes(token);
   }catch(e){if(token!==TR.req)return;clearTrip();routeMessage(e.message.startsWith('HTTP')||e.name==='AbortError'?'Service de trajet indisponible. Réessayez dans un instant.':e.message,true);}
   finally{if(TR.busyToken===token){TR.busyToken=null;$('routeCalculate').disabled=false;$('routeCalculate').innerHTML=icon('route')+' Calculer le trajet';}}
 }
-/* La météo pondère les routes proposées selon le mode ; aucune donnée de trafic temps réel. */
+
+function classifySegmentWeatherRisk(w,segBearing,mode){
+  const temp=w.temp,hum=w.hum,pr=w.pr,prob=w.prob,vis=w.vis,ws=w.ws,wd=w.wd,gust=w.gust,code=w.code,dp=w.dp;
+  const crossRatio=Number.isFinite(segBearing)?Math.abs(Math.sin(((wd-segBearing)*Math.PI)/180)):0.7;
+  const effCross=crossRatio*Math.max(ws,gust*0.85);
+  const candidates=[];
+  // 1. Verglas / Neige / Chaussée gelée
+  const freezeRain=[56,57,66,67].includes(code);
+  const snowCode=[71,73,75,77,85,86].includes(code);
+  if(freezeRain||(temp<=0.8&&(pr>0.05||hum>=84))||(snowCode&&temp<=2.5)){
+    candidates.push({type:'verglas',level:3,icon:'❄️',label:'Verglas',detail:'Chaussée gelée ('+Math.round(temp)+'°C)',penalty:28});
+  }else if(temp<=2.5&&(hum>=82||pr>0||(Number.isFinite(dp)&&dp>=temp-1.5))){
+    candidates.push({type:'verglas',level:2,icon:'❄️',label:'Risque de verglas',detail:'Température proche de 0°C ('+temp.toFixed(1)+'°C)',penalty:15});
+  }else if(snowCode){
+    candidates.push({type:'neige',level:2,icon:'🌨️',label:'Neige',detail:'Précipitations neigeuses',penalty:16});
+  }
+  // 2. Orage
+  if(code>=95){
+    candidates.push({type:'orage',level:code>=96?3:2,icon:'⛈️',label:'Orage',detail:'Orages sur ce secteur',penalty:code>=96?30:22});
+  }
+  // 3. Aquaplaning
+  if(pr>=4.5||(pr>=2.8&&prob>=80)){
+    candidates.push({type:'aquaplaning',level:3,icon:'🌊',label:'Aquaplaning',detail:'Pluie intense ('+pr.toFixed(1)+' mm/h)',penalty:20});
+  }else if(pr>=2.0){
+    candidates.push({type:'aquaplaning',level:2,icon:'🌊',label:'Risque aquaplaning',detail:'Pluie soutenue ('+pr.toFixed(1)+' mm/h)',penalty:12});
+  }else if(pr>=0.8&&mode==='car'){
+    candidates.push({type:'pluie',level:1,icon:'🌧️',label:'Chaussée mouillée',detail:'Pluie ('+pr.toFixed(1)+' mm/h)',penalty:5});
+  }
+  // 4. Brouillard
+  if(vis<350||code===48){
+    candidates.push({type:'brouillard',level:3,icon:'🌫️',label:'Brouillard dense',detail:'Visibilité '+Math.round(vis)+' m',penalty:22});
+  }else if(vis<900||code===45){
+    candidates.push({type:'brouillard',level:2,icon:'🌫️',label:'Brouillard',detail:'Visibilité ~'+Math.max(100,Math.round(vis/50)*50)+' m',penalty:12});
+  }else if(vis<1600){
+    candidates.push({type:'brouillard',level:1,icon:'🌫️',label:'Brume / visibilité réduite',detail:'Visibilité '+(vis/1000).toFixed(1)+' km',penalty:5});
+  }
+  // 5. Vent latéral fort
+  const th3=mode==='bike'?42:mode==='foot'?55:65;
+  const th2=mode==='bike'?30:mode==='foot'?42:50;
+  const th1=mode==='bike'?20:mode==='foot'?30:36;
+  if(effCross>=th3){
+    candidates.push({type:'vent',level:3,icon:'💨',label:'Vent latéral violent',detail:'Composante latérale '+Math.round(effCross)+' km/h',penalty:18});
+  }else if(effCross>=th2){
+    candidates.push({type:'vent',level:2,icon:'💨',label:'Vent latéral fort',detail:'Composante latérale '+Math.round(effCross)+' km/h',penalty:11});
+  }else if(effCross>=th1){
+    candidates.push({type:'vent',level:1,icon:'💨',label:'Vent latéral sensible',detail:'Rafales '+Math.round(gust)+' km/h',penalty:4});
+  }
+  candidates.sort((a,b)=>b.level-a.level||b.penalty-a.penalty);
+  const top=candidates[0]||null;
+  const totalPen=candidates.reduce((s,c)=>s+c.penalty,0);
+  return {top,candidates,level:top?top.level:0,penalty:totalPen,crossWindKmh:Math.round(effCross)};
+}
+function hourlyAtTargetMs(data,targetMs){
+  const times=data?.hourly?.time||[];
+  if(!times.length)return null;
+  const utcOffMs=(Number(data.utc_offset_seconds)||0)*1000;
+  let bestIdx=0,bestDiff=Infinity;
+  for(let k=0;k<times.length;k++){
+    const tMs=Date.parse(times[k]+'Z')-utcOffMs;
+    if(!Number.isFinite(tMs))continue;
+    const diff=Math.abs(tMs-targetMs);
+    if(diff<bestDiff){bestDiff=diff;bestIdx=k;}
+  }
+  const h=data.hourly;
+  return {
+    idx:bestIdx,
+    timeMs:Date.parse(times[bestIdx]+'Z')-utcOffMs,
+    temp:Number(h.temperature_2m?.[bestIdx]??14),
+    feels:Number(h.apparent_temperature?.[bestIdx]??h.temperature_2m?.[bestIdx]??14),
+    hum:Number(h.relative_humidity_2m?.[bestIdx]??65),
+    prob:Number(h.precipitation_probability?.[bestIdx]??0),
+    pr:Math.max(0,Number(h.precipitation?.[bestIdx]??0)),
+    code:Number(h.weather_code?.[bestIdx]??0),
+    cl:clamp(Number(h.cloud_cover?.[bestIdx]??0),0,100),
+    ws:Math.max(0,Number(h.wind_speed_10m?.[bestIdx]??0)),
+    wd:Number.isFinite(Number(h.wind_direction_10m?.[bestIdx]))?Number(h.wind_direction_10m[bestIdx]):240,
+    gust:Math.max(0,Number(h.wind_gusts_10m?.[bestIdx]??h.wind_speed_10m?.[bestIdx]??0)),
+    vis:Number.isFinite(Number(h.visibility?.[bestIdx]))?Number(h.visibility[bestIdx]):20000,
+    dp:Number(h.dew_point_2m?.[bestIdx]??8),
+    day:Number(h.is_day?.[bestIdx]??1)
+  };
+}
+function renderWeatherHazardMarkers(route){
+  clearHazardMarkers();
+  const strip=$('routeHazardsStrip');
+  if(strip){strip.innerHTML='';strip.hidden=true;}
+  const segs=(route?.weatherSegments||[]).filter(s=>s.level>=1&&s.hazard);
+  if(!segs.length)return;
+  const shown=[];
+  const seenKey=new Set();
+  for(const s of segs){
+    const key=s.hazard.type+':'+s.level;
+    if(!seenKey.has(key)){seenKey.add(key);shown.push(s);}
+  }
+  if(strip&&shown.length){
+    strip.hidden=false;
+    strip.innerHTML=shown.map((s,idx)=>
+      '<button type="button" class="wx-haz-chip lvl-'+s.level+'" data-haz-idx="'+idx+'" title="'+esc(s.hazard.detail)+' · vers '+esc(s.etaLabel)+'">'+
+        '<span>'+s.hazard.icon+'</span><span>'+esc(s.hazard.label)+' ('+esc(s.etaLabel)+')</span>'+
+      '</button>'
+    ).join('');
+    strip.onclick=e=>{
+      const b=e.target.closest('[data-haz-idx]');if(!b)return;
+      const seg=shown[+b.dataset.hazIdx];
+      if(seg){focusMap(seg.lat,seg.lon,13.5);toast(seg.hazard.icon+' '+seg.hazard.label+' · '+seg.hazard.detail+' (prévu à '+seg.etaLabel+')',3400);}
+    };
+  }
+  if(map&&isMapWeatherOn()){
+    segs.forEach(s=>{
+      const el=document.createElement('button');
+      el.type='button';
+      el.className='wx-hazard-marker';
+      el.setAttribute('aria-label',s.hazard.label+' : '+s.hazard.detail);
+      el.innerHTML='<span class="wx-hazard-pin lvl-'+s.level+'">'+s.hazard.icon+' '+esc(s.hazard.label)+' · '+esc(s.etaLabel)+'</span>';
+      el.onclick=e=>{e.stopPropagation();focusMap(s.lat,s.lon,14);toast(s.hazard.icon+' '+s.hazard.label+' · '+s.hazard.detail+' · passage '+s.etaLabel,3400);};
+      TR.hazardMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([s.lon,s.lat]).addTo(map));
+    });
+  }
+}
+function compareRoutesWeather(){
+  const box=$('routeCompareBanner');
+  if(!box)return;
+  if(!TR.weatherReady||TR.routes.length<2){box.hidden=true;box.innerHTML='';TR._compareCallout=null;return;}
+  const letters=['A','B','C'];
+  const curIdx=TR.index;
+  const fastestIdx=TR.routes.reduce((b,r,i)=>r.duration<TR.routes[b].duration?i:b,0);
+  const refIdx=curIdx;
+  const ref=TR.routes[refIdx];
+  const badWord=r=>{
+    if(r.weatherLabel.includes('Orage'))return 'l’orage';
+    if(r.weatherLabel.includes('Verglas'))return 'le verglas';
+    if(r.weatherLabel.includes('Brouillard'))return 'le brouillard';
+    if(r.weatherLabel.includes('Neige'))return 'la neige';
+    if(r.weatherLabel.includes('Aquaplaning')||r.weatherLabel.includes('Pluie forte'))return 'la pluie forte';
+    if(r.weatherLabel.includes('Vent latéral'))return 'le vent latéral fort';
+    return 'les intempéries';
+  };
+  let bestAltIdx=-1,bestGain=0;
+  TR.routes.forEach((r,i)=>{
+    if(i===refIdx||r.blockedByClosure)return;
+    const gain=(ref.weatherPenalty||0)-(r.weatherPenalty||0);
+    if(gain>=8&&gain>bestGain){bestGain=gain;bestAltIdx=i;}
+  });
+  let fastAltIdx=-1;
+  if(bestAltIdx<0&&refIdx!==fastestIdx&&((TR.routes[fastestIdx].weatherPenalty||0)-(ref.weatherPenalty||0)>=8)){
+    fastAltIdx=fastestIdx;
+  }
+  if(bestAltIdx>=0){
+    const alt=TR.routes[bestAltIdx],diffMin=Math.round((alt.duration-ref.duration)/60);
+    const diffTxt=diffMin>=1?('est '+diffMin+' min plus long mais évite '+badWord(ref)):(diffMin<=-1?('est '+Math.abs(diffMin)+' min plus rapide et plus sûr'):'offre une météo plus clémente');
+    const txt='Trajet '+letters[bestAltIdx]+' '+diffTxt+' ('+alt.weatherLabel+').';
+    box.hidden=false;box.classList.add('warn');
+    box.innerHTML='<span>🌦️ <b>Comparatif météo :</b> '+esc(txt)+'</span><button type="button" data-pick-alt="'+bestAltIdx+'">Choisir '+letters[bestAltIdx]+'</button>';
+    box.querySelector('[data-pick-alt]').onclick=()=>{
+      if(DRIVE.active)stopDriving();
+      TR.index=bestAltIdx;renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();if(TR.stepWeather)openOrRenderStepWeather();
+    };
+    return;
+  }
+  if(fastAltIdx>=0){
+    const alt=TR.routes[fastAltIdx],savedMin=Math.max(1,Math.round((ref.duration-alt.duration)/60));
+    const txt='Trajet '+letters[refIdx]+' ('+savedMin+' min plus long que '+letters[fastAltIdx]+') évite '+badWord(alt)+'.';
+    box.hidden=false;box.classList.remove('warn');
+    box.innerHTML='<span>✅ <b>Trajet protégé :</b> '+esc(txt)+'</span><button type="button" data-pick-alt="'+fastAltIdx+'">Voir '+letters[fastAltIdx]+'</button>';
+    box.querySelector('[data-pick-alt]').onclick=()=>{
+      if(DRIVE.active)stopDriving();
+      TR.index=fastAltIdx;renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();if(TR.stepWeather)openOrRenderStepWeather();
+    };
+    return;
+  }
+  // Mention subtle difference between fastest vs calmer even if gap smaller
+  const sortedByWx=[...TR.routes.map((r,i)=>({r,i}))].sort((a,b)=>(a.r.weatherPenalty||0)-(b.r.weatherPenalty||0));
+  if(sortedByWx[0].i!==fastestIdx&&(TR.routes[fastestIdx].weatherPenalty||0)>=(sortedByWx[0].r.weatherPenalty||0)+4){
+    const b=sortedByWx[0],f=TR.routes[fastestIdx],dm=Math.max(1,Math.round((b.r.duration-f.duration)/60));
+    box.hidden=false;box.classList.remove('warn');
+    box.innerHTML='<span>🌤️ Le trajet '+letters[b.i]+' est '+dm+' min plus long que '+letters[fastestIdx]+' avec une météo plus douce ('+esc(b.r.weatherLabel)+').</span>'+(TR.index!==b.i?'<button type="button" data-pick-alt="'+b.i+'">Choisir '+letters[b.i]+'</button>':'');
+    const btn=box.querySelector('[data-pick-alt]');
+    if(btn)btn.onclick=()=>{if(DRIVE.active)stopDriving();TR.index=b.i;renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();};
+    return;
+  }
+  box.hidden=true;box.innerHTML='';
+}
+function computeBestDepartureSlot(midHourlyData,routeDurS){
+  const box=$('routeBestSlot');
+  if(!box)return;
+  const times=midHourlyData?.hourly?.time;
+  if(!Array.isArray(times)||!times.length){box.hidden=true;box.innerHTML='';return;}
+  const utcOffMs=(Number(midHourlyData.utc_offset_seconds)||0)*1000;
+  const curDepMs=getDepartMs(),nowMs=Date.now();
+  const mode=TR.mode||'car';
+  const scoreSlot=(slotDepMs)=>{
+    const arrivalMidMs=slotDepMs+Math.round(routeDurS*0.55)*1000;
+    const w=hourlyAtTargetMs(midHourlyData,arrivalMidMs);
+    if(!w)return {pen:99,w:null,trafficPen:0};
+    const cls=classifySegmentWeatherRisk(w,NaN,mode);
+    const arrD=new Date(slotDepMs);
+    const hp=historicalProfileForTime(arrD.getHours(),arrD.getDay());
+    const tPen=mode==='car'?Math.max(0,(hp.urbanFactor-1)*24):0;
+    return {pen:cls.penalty+tPen,wxPen:cls.penalty,w,top:cls.top,hour:new Date(slotDepMs).getHours()};
+  };
+  const curEval=scoreSlot(curDepMs);
+  const candidates=[];
+  for(let hOff=0;hOff<=24;hOff++){
+    const candMs=Math.ceil((nowMs+hOff*3600000)/1800000)*1800000;
+    const ev=scoreSlot(candMs);
+    candidates.push({ms:candMs,hOff,...ev});
+  }
+  const best=candidates.reduce((a,b)=>b.pen<a.pen?b:a,candidates[0]);
+  // Check if departing BEFORE an upcoming bad spell in next 1..6h is better!
+  const upcomingBad=candidates.find(c=>c.hOff>=1&&c.hOff<=6&&c.wxPen>=12&&curEval.wxPen<10);
+  if(upcomingBad){
+    const badH=new Date(upcomingBad.ms).getHours();
+    const badDesc=upcomingBad.top?.label==='Aquaplaning'||upcomingBad.w?.pr>=2?'la pluie forte':upcomingBad.top?.label==='Orage'?'l’orage':upcomingBad.top?.label==='Brouillard'?'le brouillard':upcomingBad.top?.label==='Verglas'?'le verglas':'les intempéries';
+    const curIsLater=curDepMs>upcomingBad.ms-3600000;
+    box.hidden=false;box.classList.add('urgent');
+    box.innerHTML='<span>⏰ <b>Meilleur créneau :</b> partez avant '+badH+' h pour éviter '+badDesc+'.</span>'+(curIsLater?'<button type="button" id="applyBestSlotBtn">Partir maintenant</button>':'');
+    if($('applyBestSlotBtn'))$('applyBestSlotBtn').onclick=()=>setDepartAt(null,{recompute:true});
+    return;
+  }
+  if(curEval.pen-best.pen>=7&&Math.abs(best.ms-curDepMs)>=2700000){
+    const bestDate=new Date(best.ms);
+    const sameDay=bestDate.toDateString()===new Date(nowMs).toDateString();
+    const hTxt=bestDate.getHours()+' h'+(bestDate.getMinutes()?String(bestDate.getMinutes()).padStart(2,'0'):'');
+    const dayTxt=sameDay?'à ':'demain ';
+    const curBad=curEval.top?.label==='Aquaplaning'||(curEval.w?.pr||0)>=2?'la pluie forte':curEval.top?.label==='Orage'?'l’orage':curEval.top?.label==='Verglas'?'le verglas':curEval.top?.label==='Brouillard'?'le brouillard':'la dégradation et le trafic';
+    box.hidden=false;box.classList.toggle('urgent',curEval.wxPen>=12);
+    box.innerHTML='<span>⏰ <b>Meilleur créneau :</b> partez '+dayTxt+hTxt+' pour éviter '+curBad+'.</span><button type="button" id="applyBestSlotBtn">Choisir '+hTxt+'</button>';
+    if($('applyBestSlotBtn'))$('applyBestSlotBtn').onclick=()=>setDepartAt(best.ms,{recompute:true});
+    return;
+  }
+  box.hidden=true;box.innerHTML='';
+}
 async function assessRouteWeather(token){
-  const el=$('routeWeather');el.classList.remove('warning');el.textContent='🌦 Analyse de la pluie, des orages, de la neige et du vent le long des trajets…';
-  const mode=TR.mode||'car',wxMul=(mode==='bike'||mode==='foot')?1.8:1.0;
+  const el=$('routeWeather');el.classList.remove('warning');el.textContent='🌦 Prévision météo et risques sur chaque tronçon à l’heure de passage…';
+  const mode=TR.mode||'car',wxMul=(mode==='bike'||mode==='foot')?1.7:1.0;
+  const departMs=getDepartMs();
   try{
+    const fracs=[0.05,0.25,0.5,0.75,0.95];
     const locations=[],mapping=[];
     TR.routes.forEach((r,i)=>{
+      const meta=MAP_MATCH.metaFor(r);
       const c=r.geometry.coordinates,n=c.length;
-      [0.15,0.5,0.85].forEach(f=>{const a=c[Math.min(n-1,Math.round((n-1)*f))];locations.push(a);mapping.push(i);});
+      fracs.forEach(f=>{
+        const idx=Math.min(n-1,Math.round((n-1)*f));
+        const a=c[idx];
+        const prev=c[Math.max(0,idx-1)],nxt=c[Math.min(n-1,idx+1)];
+        const segBearing=(prev&&nxt&&prev!==nxt)?bearingBetweenPts(prev,nxt):0;
+        locations.push({lon:a[0],lat:a[1],frac:f,segBearing,etaMs:departMs+Math.round((r.duration||60)*f*1000),totalDist:meta?.total||r.distance||0});
+        mapping.push(i);
+      });
     });
-    const qRoute='latitude='+locations.map(c=>c[1].toFixed(4)).join(',')+'&longitude='+locations.map(c=>c[0].toFixed(4)).join(',')+'&current=precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&forecast_days=1';
+    const qRoute='latitude='+locations.map(c=>c.lat.toFixed(4)).join(',')+'&longitude='+locations.map(c=>c.lon.toFixed(4)).join(',')+'&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility,dew_point_2m,is_day&wind_speed_unit=kmh&timezone=auto&forecast_days=4';
     let raw=await fetchOpenMeteoForecast(qRoute);if(token!==TR.req||!TR.routes.length)return;
     if(!Array.isArray(raw))raw=[raw];if(raw.length!==locations.length)throw new Error('Prévisions incomplètes');
-    const sums=TR.routes.map(()=>({rain:0,wind:0,storm:0,snow:0,score:0}));
+    const sums=TR.routes.map(()=>({rain:0,wind:0,storm:0,snow:0,ice:0,fog:0,aqua:0,crosswind:0,maxLvl:0,score:0,segs:[],rawSamples:[]}));
     const pts=[];
-    raw.forEach((d,j)=>{const a=sums[mapping[j]],w=d?.current;if(!w)return;
-      const rain=Math.max(0,Number(w.precipitation)||0)*(3600/(Number(w.interval)||900)),wind=Math.max(Number(w.wind_gusts_10m)||0,Number(w.wind_speed_10m)||0),code=Number(w.weather_code)||0;
-      const cl=clamp(Number(w.cloud_cover)||0,0,100),ws=Math.max(0,Number(w.wind_speed_10m)||0),wd=Number.isFinite(Number(w.wind_direction_10m))?Number(w.wind_direction_10m):240,gust=Math.max(0,Number(w.wind_gusts_10m)||0);
-      pts.push({lat:locations[j][1],lon:locations[j][0],routeIdx:mapping[j],pr:rain,cl,ws,wd,gust,code});
-      a.rain=Math.max(a.rain,rain);a.wind=Math.max(a.wind,wind);if(code>=95)a.storm++;if([71,73,75,77,85,86].includes(code))a.snow++;
-      const windPenalty=(mode==='bike'&&wind>35)?10:(wind>55?8:wind>35?3:0);
-      a.score+=(Math.min(12,rain*3)+windPenalty+(code>=95?18:0)+([71,73,75,77,85,86].includes(code)?12:0))*wxMul;
+    raw.forEach((d,j)=>{
+      const rIdx=mapping[j],a=sums[rIdx],loc=locations[j];
+      const w=hourlyAtTargetMs(d,loc.etaMs);
+      if(!w)return;
+      if(Math.abs(loc.frac-0.5)<0.05)a.midData=d;
+      const risk=classifySegmentWeatherRisk(w,loc.segBearing,mode);
+      const startM=Math.max(0,(loc.frac-0.125)*loc.totalDist),endM=Math.min(loc.totalDist,(loc.frac+0.125)*loc.totalDist);
+      const etaLabel=new Date(loc.etaMs).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+      pts.push({lat:loc.lat,lon:loc.lon,routeIdx:rIdx,pr:w.pr,cl:w.cl,ws:w.ws,wd:w.wd,gust:w.gust,code:w.code,temp:w.temp,vis:w.vis,etaMs:loc.etaMs,level:risk.level});
+      a.segs.push({startM,endM,lat:loc.lat,lon:loc.lon,frac:loc.frac,etaMs:loc.etaMs,etaLabel,level:risk.level,hazard:risk.top,windDir:w.wd,windSpeed:w.ws,windGust:w.gust,temp:w.temp,pr:w.pr,visKm:Math.round(w.vis/100)/10,code:w.code,crossWindKmh:risk.crossWindKmh});
+      a.rain=Math.max(a.rain,w.pr);a.wind=Math.max(a.wind,Math.max(w.ws,w.gust));a.maxLvl=Math.max(a.maxLvl,risk.level);
+      if(w.code>=95)a.storm++;
+      if(risk.top?.type==='verglas')a.ice++;
+      if(risk.top?.type==='neige')a.snow++;
+      if(risk.top?.type==='brouillard')a.fog++;
+      if(risk.top?.type==='aquaplaning')a.aqua++;
+      if(risk.top?.type==='vent')a.crosswind++;
+      a.score+=risk.penalty*wxMul;
     });
     TR.weatherPoints=pts;
     const fastest=Math.min(...TR.routes.map(r=>r.duration));
-    TR.routes.forEach((r,i)=>{const a=sums[i];r.weatherScore=a.score;r.weatherLabel=a.storm?'⚠ Orages':a.snow?'⚠ Neige':a.rain>=2?'🌧 Pluie forte':a.rain>0?'🌦 Pluie':(mode==='bike'?a.wind>=35:a.wind>=55)?'💨 Vent fort':'☀ Météo calme';r.combinedScore=r.duration/60+Math.min(a.score,75)*1.7;});
+    TR.routes.forEach((r,i)=>{
+      const a=sums[i];
+      r.weatherSegments=a.segs;
+      r.weatherPenalty=Math.round(a.score);
+      r.weatherSeverity=a.maxLvl;
+      r.weatherScore=a.score;
+      r._midHourlyData=a.midData||null;
+      r.weatherLabel=a.ice?'❄️ Verglas':a.storm?'⛈️ Orages':a.snow?'🌨️ Neige':a.aqua?'🌊 Aquaplaning':a.fog?'🌫️ Brouillard':a.crosswind?'💨 Vent latéral':a.rain>=1.5?'🌧 Pluie':a.rain>0?'🌦 Averses':(mode==='bike'?a.wind>=30:a.wind>=50)?'💨 Vent fort':'☀️ Météo calme';
+      r.combinedScore=r.duration/60+Math.min(a.score,85)*1.2;
+    });
     TR.weatherReady=true;
     let candidates=TR.routes.map((r,i)=>i);
     if(TR.avoidTolls&&TR.routes.some(r=>!r.hasToll))candidates=candidates.filter(i=>!TR.routes[i].hasToll);
-    const chosen=candidates.reduce((best,i)=>TR.routes[i].combinedScore<TR.routes[best].combinedScore?i:best,candidates[0]||0);
-    TR.index=chosen;const r=TR.routes[chosen],a=sums[chosen];
-    el.classList.toggle('warning',!!(a.storm||a.snow||a.rain>=2||(mode==='bike'?a.wind>=35:a.wind>=55)));
-    el.textContent='🌦 Choix météo ('+(TRAVEL_MODES[mode]||TRAVEL_MODES.car).label.toLowerCase()+') : '+r.weatherLabel+' · '+(r.duration-fastest>=60?'+'+Math.round((r.duration-fastest)/60)+' min face au plus rapide. ':'')+'Conditions actuelles indicatives (Open-Meteo).';
+    if(!TR._userPickedRoute){
+      const chosen=candidates.reduce((best,i)=>TR.routes[i].combinedScore<TR.routes[best].combinedScore?i:best,candidates[0]||0);
+      TR.index=chosen;
+    }
+    const r=TR.routes[TR.index]||TR.routes[0],a=sums[TR.index]||sums[0];
+    el.classList.toggle('warning',a.maxLvl>=2||a.storm>0);
+    const hazCount=r.weatherSegments.filter(s=>s.level>=1).length;
+    el.textContent='🌦 Prévision au passage ('+(TRAVEL_MODES[mode]||TRAVEL_MODES.car).label.toLowerCase()+') : '+r.weatherLabel+(hazCount?' · '+hazCount+' tronçon'+(hazCount>1?'s':'')+' avec vigilance':'')+(r.duration-fastest>=60?' · +'+(Math.round((r.duration-fastest)/60))+' min face au plus rapide':'')+'.';
+    compareRoutesWeather();
+    computeBestDepartureSlot(r._midHourlyData,r.duration);
+    renderWeatherHazardMarkers(r);
     renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();else renderCarCockpit();
+    if((mode==='bike'||mode==='foot')&&typeof ELEV_WIND!=='undefined')ELEV_WIND.loadForRoute(r,token);
     if(typeof WXFX!=='undefined')WXFX.sync();
   }catch(e){if(token!==TR.req)return;TR.weatherReady=false;TR.weatherPoints=[];el.textContent='🌦 Prévisions du parcours indisponibles : itinéraire choisi selon la durée.';}
 }
@@ -4240,13 +4793,14 @@ async function recalculateDrivingRoute(p){
     const res=await fetchRoutesForMode({lat:p.lat,lon:p.lon,name:'Position actuelle'},destination,mode,heading);
     if(id!==DRIVE.rerouteId||!DRIVE.active||tripRequest!==TR.req)return;
     TR.from={lat:p.lat,lon:p.lon,name:'Position actuelle'};TR.fromGPS=true;
-    TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;TR.tollAnnounced.clear();
+    TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR._userPickedRoute=false;TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;TR.tollAnnounced.clear();TR.radarAnnounced.clear();
     DRIVE.lastProgress=0;DRIVE.snapped=false;DRIVE.uturnCount=0;
     renderIncidentMarkers();renderRouteResult();renderRoute();
     $('driveInstruction').textContent='✓ Nouveau parcours trouvé · suivez la ligne bleue';
     updateDriving(GPS.fix||p,null);
     assessRouteWeather(tripRequest);
     fetchTollBoothsForRoutes(tripRequest);
+    if(typeof SAFETY_NET!=='undefined')SAFETY_NET.fetchForRoutes(tripRequest);
   }catch(e){
     if(id===DRIVE.rerouteId&&DRIVE.active){
       $('driveInstruction').textContent=e?.message&&e.message.includes('essayez un autre mode')?e.message:'Nouveau trajet indisponible · nouvel essai automatique bientôt';
@@ -4463,7 +5017,8 @@ function centerDriving(p,instant=false){
   };
   if(!DRIVE.userZoomed){
     opts.zoom=targetZoom;
-    opts.pitch=mobile?mCfg.pitchMob:mCfg.pitchDesk;
+    const rawPitch=mobile?mCfg.pitchMob:mCfg.pitchDesk;
+    opts.pitch=isBatterySaver()?Math.min(rawPitch,28):rawPitch;
   }
   // Si le véhicule sort du cadre visible, recentrer immédiatement sans animation
   let offScreen=false;
@@ -4544,6 +5099,457 @@ function nextUpcomingToll(route,progress,matchPoint){
   }
   return null;
 }
+/* ===================== LIMITATIONS DE VITESSE, RADARS, PROFIL DÉNIVELÉ/VENT & PARTAGE ===================== */
+const SAFETY_NET=(function(){
+  const cache=new Map();
+  let lastLocalAt=0,lastLocalWays=[],lastLocalCams=[];
+  function parseMaxSpeedTag(val,highway){
+    if(val){
+      const s=String(val).trim();
+      const m=/^(\d{2,3})/.exec(s);
+      if(m)return clamp(parseInt(m[1],10),10,130);
+      if(/urban/i.test(s))return 50;
+      if(/rural/i.test(s))return 80;
+      if(/motorway/i.test(s))return 130;
+      if(/living_street/i.test(s))return 20;
+    }
+    if(highway==='motorway'||highway==='motorway_link')return 130;
+    if(highway==='trunk'||highway==='trunk_link')return 110;
+    if(highway==='primary'||highway==='primary_link')return 80;
+    if(highway==='secondary'||highway==='tertiary')return 80;
+    if(highway==='residential'||highway==='unclassified')return 50;
+    if(highway==='living_street')return 20;
+    return null;
+  }
+  function bboxForRouteOrPos(route,pt){
+    const pts=route?.geometry?.coordinates;
+    if(Array.isArray(pts)&&pts.length>=2){
+      const c0=pt?[pt.lon,pt.lat]:pts[0];
+      let s=90,n=-90,w=180,e=-180;
+      for(let i=0;i<pts.length;i++){
+        const p=pts[i];
+        // Limiter la requête Overpass à ~45 km autour du départ/position si trajet très long
+        if(C.distance({lat:c0[1],lon:c0[0]},{lat:p[1],lon:p[0]})>45000)continue;
+        if(p[1]<s)s=p[1];if(p[1]>n)n=p[1];if(p[0]<w)w=p[0];if(p[0]>e)e=p[0];
+      }
+      if(s<=n&&w<=e){
+        const pad=0.015;
+        return {s:s-pad,w:w-pad,n:n+pad,e:e+pad,key:(s-pad).toFixed(2)+':'+(w-pad).toFixed(2)+':'+(n+pad).toFixed(2)+':'+(e+pad).toFixed(2)};
+      }
+    }
+    const lat=pt?.lat||sel.lat,lon=pt?.lon||sel.lon,pad=0.035;
+    return {s:lat-pad,w:lon-pad,n:lat+pad,e:lon+pad,key:lat.toFixed(2)+':'+lon.toFixed(2)};
+  }
+  function attachCamerasToRoute(route,cameras){
+    if(!route||!cameras?.length){if(route)route.speedCameras=[];return;}
+    const meta=MAP_MATCH.metaFor(route);
+    const coords=meta?.coords||route.geometry?.coordinates||[];
+    if(coords.length<2){route.speedCameras=[];return;}
+    const matched=[];
+    for(const cam of cameras){
+      let bestD=Infinity,bestProg=0;
+      for(let i=0;i<coords.length-1;i++){
+        const a=coords[i],b=coords[i+1];
+        const rad=Math.PI/180,sx=111320*Math.max(.1,Math.cos(cam.lat*rad)),sy=111195;
+        const ax=(a[0]-cam.lon)*sx,ay=(a[1]-cam.lat)*sy;
+        const bx=(b[0]-cam.lon)*sx,by=(b[1]-cam.lat)*sy;
+        const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
+        const t=den?clamp(-(ax*dx+ay*dy)/den,0,1):0;
+        const d=Math.hypot(ax+t*dx,ay+t*dy);
+        if(d<bestD){
+          bestD=d;
+          const segLen=(meta?.cum?.[i+1]??0)-(meta?.cum?.[i]??0);
+          bestProg=(meta?.cum?.[i]??0)+segLen*t;
+        }
+      }
+      if(bestD<=110){
+        matched.push({...cam,progress:bestProg,distToRoute:Math.round(bestD)});
+      }
+    }
+    matched.sort((a,b)=>a.progress-b.progress);
+    route.speedCameras=matched;
+  }
+  async function queryOverpassSafety(box){
+    const now=Date.now();
+    const hit=cache.get(box.key);
+    if(hit&&(now-hit.ts)<1800000)return hit;
+    const ql='[out:json][timeout:10];(node["highway"="speed_camera"]('+box.s+','+box.w+','+box.n+','+box.e+');way["highway"]["maxspeed"]('+box.s+','+box.w+','+box.n+','+box.e+'););out geom 180;';
+    const ctrl=new AbortController(),tm=setTimeout(()=>ctrl.abort(),10000);
+    try{
+      const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:'data='+encodeURIComponent(ql),signal:ctrl.signal});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      const cams=[],ways=[];
+      for(const el of (d?.elements||[])){
+        if(el.type==='node'&&el.tags?.highway==='speed_camera'){
+          const spd=parseMaxSpeedTag(el.tags.maxspeed);
+          cams.push({id:'cam-'+el.id,lat:Number(el.lat),lon:Number(el.lon),maxspeed:spd,name:el.tags.name||'Radar fixe'});
+        }else if(el.type==='way'&&Array.isArray(el.geometry)&&el.geometry.length>=2){
+          const spd=parseMaxSpeedTag(el.tags?.maxspeed,el.tags?.highway);
+          if(spd){
+            ways.push({id:el.id,maxspeed:spd,pts:el.geometry.map(g=>[Number(g.lon),Number(g.lat)])});
+          }
+        }
+      }
+      const res={ts:Date.now(),cams,ways};
+      if(cache.size>=20){const fk=cache.keys().next().value;if(fk)cache.delete(fk);}
+      cache.set(box.key,res);
+      lastLocalWays=ways;lastLocalCams=cams;lastLocalAt=Date.now();
+      return res;
+    }catch(_){
+      return hit||{ts:0,cams:lastLocalCams,ways:lastLocalWays};
+    }finally{clearTimeout(tm);}
+  }
+  async function fetchForRoutes(token){
+    if((TR.mode||'car')==='foot')return;
+    const r0=TR.routes[TR.index]||TR.routes[0];
+    const box=bboxForRouteOrPos(r0,GPS.fix||TR.from||sel);
+    const data=await queryOverpassSafety(box);
+    if(token&&token!==TR.req)return;
+    TR.routes.forEach(r=>{
+      r.speedWays=data.ways||[];
+      attachCamerasToRoute(r,data.cams||[]);
+    });
+    if(DRIVE.active)updateSpeedHud(GPS.fix,TR.routes[TR.index],null);
+  }
+  function matchSpeedLimit(pt,route,step){
+    const mode=TR.mode||'car';
+    if(mode==='foot')return 6;
+    if(mode==='bike')return 25;
+    const ways=route?.speedWays?.length?route.speedWays:lastLocalWays;
+    if(pt&&ways?.length){
+      const rad=Math.PI/180,sx=111320*Math.max(.1,Math.cos(pt.lat*rad)),sy=111195;
+      let bestD=58,bestSpd=null;
+      for(const w of ways){
+        for(let i=0;i<w.pts.length-1;i++){
+          const a=w.pts[i],b=w.pts[i+1];
+          const ax=(a[0]-pt.lon)*sx,ay=(a[1]-pt.lat)*sy;
+          const bx=(b[0]-pt.lon)*sx,by=(b[1]-pt.lat)*sy;
+          const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
+          const t=den?clamp(-(ax*dx+ay*dy)/den,0,1):0;
+          const d=Math.hypot(ax+t*dx,ay+t*dy);
+          if(d<bestD){bestD=d;bestSpd=w.maxspeed;}
+        }
+      }
+      if(bestSpd)return bestSpd;
+    }
+    const name=String(step?.name||'').trim();
+    const cls=(step?.intersections||[]).flatMap(ix=>ix.classes||[]);
+    if(cls.includes('motorway')||/^A\s?\d{1,3}\b/i.test(name)||/\bautoroute\b/i.test(name))return 130;
+    if(cls.includes('trunk')||/^N\s?\d{1,4}\b/i.test(name)||/\b(p[ée]riph[ée]rique|rocade|voie\s+rapide|voie\s+express)\b/i.test(name))return 90;
+    if(/^D\s?\d{1,4}\b/i.test(name)||/\b(nationale|d[ée]partementale)\b/i.test(name))return 80;
+    return 50;
+  }
+  function updateSpeedHud(p,route,matched,nxtStep){
+    const w=$('carSpeedWidget'),limEl=$('carSpeedLimit'),valEl=$('carSpeedVal');
+    if(!w||!limEl||!valEl)return;
+    if(!DRIVE.active){w.hidden=true;return;}
+    w.hidden=false;
+    const rawSpd=Number.isFinite(p?.speed)&&p.speed>=0?Math.round(p.speed*3.6):0;
+    const pt=matched?.snapped?{lat:matched.lat,lon:matched.lon}:(p||sel);
+    const lim=matchSpeedLimit(pt,route,nxtStep?.step);
+    valEl.textContent=String(rawSpd);
+    if(lim){
+      limEl.textContent=String(lim);
+      limEl.classList.remove('unknown');
+      w.classList.toggle('overspeed',rawSpd>lim+3);
+    }else{
+      limEl.textContent='--';
+      limEl.classList.add('unknown');
+      w.classList.remove('overspeed');
+    }
+    // Check upcoming speed cameras in car mode
+    const radBox=$('carRadarAlert'),radTxt=$('carRadarAlertText');
+    if(radBox&&radTxt){
+      const cams=route?.speedCameras||[];
+      const prog=matched?.progress??DRIVE.lastProgress??0;
+      const upcoming=cams.find(c=>c.progress>=prog-35&&c.progress<=prog+1200);
+      if(upcoming&&(TR.mode||'car')==='car'){
+        const distM=Math.max(20,Math.round((upcoming.progress-prog)/10)*10);
+        const spdTxt=upcoming.maxspeed?(' · '+upcoming.maxspeed+' km/h'):'';
+        const msg='Radar fixe'+spdTxt+(distM>30?' · dans '+distM+' m':' · à proximité');
+        radTxt.textContent=msg;
+        radBox.hidden=false;
+        if(distM<=650&&!TR.radarAnnounced.has(upcoming.id)){
+          TR.radarAnnounced.add(upcoming.id);
+          toast('📷 '+msg,3600);
+        }
+      }else{
+        radBox.hidden=true;
+      }
+    }
+    // Periodic free-roam local Overpass refresh when no route loaded
+    if(!route&&pt&&(TR.mode||'car')==='car'&&(Date.now()-lastLocalAt)>120000){
+      lastLocalAt=Date.now();
+      queryOverpassSafety(bboxForRouteOrPos(null,pt));
+    }
+  }
+  return {fetchForRoutes,updateSpeedHud};
+})();
+
+const ELEV_WIND=(function(){
+  function relWindLabel(windDirDeg,segBearing){
+    if(!Number.isFinite(windDirDeg)||!Number.isFinite(segBearing))return {kind:'cross',label:'Vent latéral'};
+    const cos=Math.cos(((windDirDeg-segBearing)*Math.PI)/180);
+    if(cos>=0.38)return {kind:'head',label:'Vent de face'};
+    if(cos<=-0.38)return {kind:'tail',label:'Vent de dos'};
+    return {kind:'cross',label:'Vent latéral'};
+  }
+  function interpWindAtFrac(route,frac){
+    const segs=route?.weatherSegments;
+    if(Array.isArray(segs)&&segs.length){
+      let best=segs[0],bestD=Infinity;
+      for(const s of segs){
+        const d=Math.abs((s.frac??0.5)-frac);
+        if(d<bestD){bestD=d;best=s;}
+      }
+      return {ws:best.windSpeed||0,wd:best.windDir??240};
+    }
+    return {ws:S.w?.cur?.wind||0,wd:S.w?.cur?.wd??240};
+  }
+  async function loadForRoute(route,token){
+    const box=$('routeElevationCard');
+    if(!box||!route?.geometry?.coordinates?.length){if(box)box.hidden=true;return;}
+    const mode=TR.mode||'car';
+    if(mode!=='bike'&&mode!=='foot'){box.hidden=true;return;}
+    if(TR.elevationCache.has(route)){
+      render(route,TR.elevationCache.get(route));
+      return;
+    }
+    box.hidden=false;
+    box.innerHTML='<div class="elev-head"><span class="elev-title">'+icon('mountain')+'Profil d’altitude &amp; vent…</span></div>';
+    try{
+      const meta=MAP_MATCH.metaFor(route);
+      const coords=meta?.coords||route.geometry.coordinates;
+      const totalM=Math.max(1,meta?.total||route.distance||1);
+      const count=clamp(Math.round(totalM/800),14,34);
+      const pts=[];
+      for(let i=0;i<count;i++){
+        const f=i/(count-1);
+        const sp=sampleRoutePointByDistance(route,f)||{lon:coords[0][0],lat:coords[0][1],distM:totalM*f};
+        const idx=Math.min(coords.length-1,Math.max(0,Math.round(f*(coords.length-1))));
+        const prev=coords[Math.max(0,idx-1)],nxt=coords[Math.min(coords.length-1,idx+1)];
+        const brg=(prev&&nxt&&prev!==nxt)?bearingBetweenPts(prev,nxt):0;
+        const w=interpWindAtFrac(route,f);
+        const rel=relWindLabel(w.wd,brg);
+        pts.push({f,distM:sp.distM,lat:sp.lat,lon:sp.lon,brg,windSpeed:Math.round(w.ws),windDir:w.wd,rel});
+      }
+      const q='latitude='+pts.map(p=>p.lat.toFixed(4)).join(',')+'&longitude='+pts.map(p=>p.lon.toFixed(4)).join(',');
+      const res=await getJSON('https://api.open-meteo.com/v1/elevation?'+q);
+      if(token&&token!==TR.req)return;
+      const rawElev=Array.isArray(res?.elevation)?res.elevation:[];
+      if(rawElev.length!==pts.length)throw new Error('Relief indisponible');
+      // Light 3-point smoothing to filter DEM spikes
+      const smooth=rawElev.map((v,i)=>{
+        const a=rawElev[Math.max(0,i-1)],b=v,c=rawElev[Math.min(rawElev.length-1,i+1)];
+        return Math.round((a+b*2+c)/4);
+      });
+      let gain=0,loss=0,minE=Infinity,maxE=-Infinity,maxSlope=0;
+      const windCounts={head:0,tail:0,cross:0};
+      pts.forEach((p,i)=>{
+        p.ele=smooth[i];
+        if(p.ele<minE)minE=p.ele;
+        if(p.ele>maxE)maxE=p.ele;
+        if(i>0){
+          const diff=p.ele-pts[i-1].ele;
+          if(diff>0)gain+=diff;else loss+=Math.abs(diff);
+          const dd=Math.max(20,p.distM-pts[i-1].distM);
+          p.slopePct=Math.round((diff/dd)*1000)/10;
+          maxSlope=Math.max(maxSlope,Math.abs(p.slopePct));
+        }else p.slopePct=0;
+        windCounts[p.rel.kind]++;
+      });
+      const domKind=windCounts.head>=windCounts.tail&&windCounts.head>=windCounts.cross?'head':windCounts.tail>=windCounts.cross?'tail':'cross';
+      const domLabel=domKind==='head'?'Vent de face majoritaire':domKind==='tail'?'Vent de dos favorable':'Vent latéral dominant';
+      const avgWind=Math.round(pts.reduce((s,p)=>s+p.windSpeed,0)/pts.length);
+      const data={pts,gain:Math.round(gain),loss:Math.round(loss),minE:Math.round(minE),maxE:Math.round(maxE),maxSlope,domKind,domLabel,avgWind,totalM};
+      TR.elevationCache.set(route,data);
+      if(TR.routes[TR.index]===route)render(route,data);
+    }catch(_){
+      if(box&&(!token||token===TR.req)){box.hidden=true;box.innerHTML='';}
+    }
+  }
+  function render(route,data){
+    const box=$('routeElevationCard');
+    if(!box)return;
+    const mode=TR.mode||'car';
+    if((mode!=='bike'&&mode!=='foot')||!route){box.hidden=true;return;}
+    if(!data)data=TR.elevationCache.get(route);
+    if(!data){loadForRoute(route,TR.req);return;}
+    const {pts,gain,loss,minE,maxE,maxSlope,domKind,domLabel,avgWind,totalM}=data;
+    const W=340,H=96,padX=6,padT=10,padB=14;
+    const spanE=Math.max(12,maxE-minE);
+    const coordsXY=pts.map((p,i)=>{
+      const x=padX+(i/(pts.length-1))*(W-padX*2);
+      const y=H-padB-((p.ele-minE)/spanE)*(H-padT-padB);
+      return {x,y,p};
+    });
+    const lineD=coordsXY.map((c,i)=>(i===0?'M':'L')+c.x.toFixed(1)+','+c.y.toFixed(1)).join(' ');
+    const areaD=lineD+' L'+coordsXY[coordsXY.length-1].x.toFixed(1)+','+(H-padB)+' L'+coordsXY[0].x.toFixed(1)+','+(H-padB)+' Z';
+    box.hidden=false;
+    box.innerHTML=
+      '<div class="elev-head">'+
+        '<span class="elev-title">'+icon('mountain')+'Profil d’altitude &amp; Vent</span>'+
+        '<div class="elev-kpis">'+
+          '<span class="elev-kpi">↗ D+ '+gain+' m</span>'+
+          '<span class="elev-kpi">↘ D− '+loss+' m</span>'+
+          '<span class="elev-kpi">⛰ '+minE+'–'+maxE+' m</span>'+
+          '<span class="elev-kpi wind-'+domKind+'">💨 '+esc(domLabel)+' ('+avgWind+' km/h)</span>'+
+        '</div>'+
+      '</div>'+
+      '<div class="elev-svg-wrap" id="elevSvgWrap">'+
+        '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" aria-label="Courbe du profil d’altitude">'+
+          '<defs><linearGradient id="elevFillGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.48"/><stop offset="100%" stop-color="#0f766e" stop-opacity="0.06"/></linearGradient></defs>'+
+          '<path d="'+areaD+'" fill="url(#elevFillGrad)"/>'+
+          '<path d="'+lineD+'" fill="none" stroke="#5eead4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'+
+          '<line id="elevCursorLine" x1="-10" y1="'+padT+'" x2="-10" y2="'+(H-padB)+'" stroke="rgba(255,255,255,0.55)" stroke-dasharray="2 2"/>'+
+          '<circle id="elevCursorDot" cx="-10" cy="-10" r="3.8" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>'+
+        '</svg>'+
+      '</div>'+
+      '<div class="elev-tooltip" id="elevTooltip"><span>Pente max ~'+maxSlope+'% · Survolez ou touchez le profil</span><span>'+(Math.round(totalM/100)/10)+' km</span></div>';
+    const wrap=$('elevSvgWrap'),line=$('elevCursorLine'),dot=$('elevCursorDot'),tip=$('elevTooltip');
+    if(wrap&&line&&dot&&tip){
+      const inspectAt=(clientX,clickZoom=false)=>{
+        const r=wrap.getBoundingClientRect();
+        const frac=clamp((clientX-r.left)/Math.max(1,r.width),0,1);
+        const idx=Math.min(coordsXY.length-1,Math.max(0,Math.round(frac*(coordsXY.length-1))));
+        const item=coordsXY[idx];if(!item)return;
+        line.setAttribute('x1',item.x.toFixed(1));line.setAttribute('x2',item.x.toFixed(1));
+        dot.setAttribute('cx',item.x.toFixed(1));dot.setAttribute('cy',item.y.toFixed(1));
+        const kmStr=(item.p.distM/1000).toFixed(1).replace('.',',')+' km';
+        const slp=(item.p.slopePct>0?'+':'')+item.p.slopePct+'%';
+        tip.innerHTML='<b>'+kmStr+' · '+item.p.ele+' m ('+slp+')</b><span>'+esc(item.p.rel.label)+' · '+item.p.windSpeed+' km/h</span>';
+        if(clickZoom)focusMap(item.p.lat,item.p.lon,14.5);
+      };
+      wrap.onpointermove=e=>inspectAt(e.clientX,false);
+      wrap.onclick=e=>inspectAt(e.clientX,true);
+    }
+  }
+  return {loadForRoute,render,relWindLabel};
+})();
+
+const SHARE_TRIP=(function(){
+  function buildTripShareUrl(route){
+    const r=route||TR.routes[TR.index];
+    if(!r||!TR.from||!TR.to)return null;
+    const departMs=getDepartMs();
+    const etaMs=departMs+Math.round((r.duration||0)*1000);
+    const q=new URLSearchParams({
+      fl:TR.from.lat.toFixed(5),
+      fg:TR.from.lon.toFixed(5),
+      fn:(TR.from.name||'Départ').slice(0,48),
+      tl:TR.to.lat.toFixed(5),
+      tg:TR.to.lon.toFixed(5),
+      tn:(TR.to.name||'Arrivée').slice(0,48),
+      m:TR.mode||'car',
+      dep:String(Math.round(departMs)),
+      toll:TR.avoidTolls?'1':'0',
+      ri:String(TR.index||0),
+      eta:String(etaMs),
+      dur:String(Math.round(r.duration||0)),
+      dist:String(Math.round(r.distance||0))
+    });
+    return location.origin+location.pathname+'#trip?'+q.toString();
+  }
+  function buildPosShareUrl(){
+    const pt=GPS.fix||sel;
+    const r=TR.routes[TR.index];
+    let etaMs=null,dest='';
+    if(r&&DRIVE.active){
+      const remSec=r.duration*Math.min(1,Math.max(0,(drivingDistance(pt).remaining||r.distance)/Math.max(1,r.distance)));
+      etaMs=Date.now()+Math.round(remSec*1000);
+      dest=TR.to?.name||'';
+    }else if(r){
+      etaMs=getDepartMs()+Math.round(r.duration*1000);
+      dest=TR.to?.name||'';
+    }
+    const q=new URLSearchParams({
+      lat:pt.lat.toFixed(5),
+      lon:pt.lon.toFixed(5),
+      n:(GPS.street||pt.name||sel.name||'Ma position').slice(0,48)
+    });
+    if(etaMs)q.set('eta',String(etaMs));
+    if(dest)q.set('dest',dest.slice(0,48));
+    return location.origin+location.pathname+'#pos?'+q.toString();
+  }
+  async function copyOrNativeShare(url,text){
+    try{
+      if(navigator.share){await navigator.share({title:'SkyMap · Partage',text,url});return;}
+      await navigator.clipboard.writeText(text+'\n'+url);
+      toast('Lien copié dans le presse-papiers !',2800);
+    }catch(_){
+      try{await navigator.clipboard.writeText(url);toast('Lien copié dans le presse-papiers !',2800);}
+      catch(__){toast('Impossible de copier automatiquement',2400);}
+    }
+  }
+  function openShareDialog(){
+    const r=TR.routes[TR.index];
+    const tripUrl=r?buildTripShareUrl(r):null;
+    const posUrl=buildPosShareUrl();
+    const etaStr=r?new Date((DRIVE.active?Date.now():getDepartMs())+r.duration*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):null;
+    const fromN=TR.from?.name||'Départ',toN=TR.to?.name||'Arrivée';
+    openModal(
+      '<div class="mhead"><h2>🔗 Partager trajet ou position</h2><button class="mini" data-close aria-label="Fermer">✕</button></div>'+
+      (tripUrl?'<div class="note" style="margin-bottom:10px"><b>'+esc(fromN)+' → '+esc(toN)+'</b> · Arrivée estimée à <b>'+esc(etaStr)+'</b> ('+C.formatDuration(r.duration)+', '+C.formatDistance(r.distance)+')</div>':'<div class="note" style="margin-bottom:10px">Partagez votre position actuelle sur la carte'+(etaStr?' avec votre heure d’arrivée estimée ('+esc(etaStr)+')':'')+'.</div>')+
+      '<div style="display:flex;flex-direction:column;gap:8px">'+
+        (tripUrl?'<button type="button" class="btn" id="shareTripGoBtn">🧭 Partager le trajet + heure d’arrivée ('+esc(etaStr)+')</button>':'')+
+        '<button type="button" class="btn ghost" id="sharePosGoBtn">📍 Partager ma position'+(etaStr?' + arrivée ~'+esc(etaStr):'')+'</button>'+
+      '</div>',
+      ()=>{
+        if($('shareTripGoBtn')&&tripUrl){
+          $('shareTripGoBtn').onclick=async()=>{
+            closeModal();
+            await copyOrNativeShare(tripUrl,'Trajet SkyMap : '+fromN+' → '+toN+' · Arrivée estimée à '+etaStr);
+          };
+        }
+        if($('sharePosGoBtn')){
+          $('sharePosGoBtn').onclick=async()=>{
+            closeModal();
+            await copyOrNativeShare(posUrl,'Ma position SkyMap'+(etaStr?' · Arrivée estimée à '+etaStr:''));
+          };
+        }
+      }
+    );
+  }
+  function hydrate(){
+    const sh=window.__SKYMAP_SHARED;
+    if(!sh)return;
+    const banner=$('sharedBanner'),title=$('sharedBannerTitle'),txt=$('sharedBannerText');
+    if(sh.kind==='pos'){
+      if(banner&&title&&txt){
+        title.textContent='📍 Position partagée : '+sh.name;
+        const etaTxt=sh.etaMs?(' · Arrivée estimée à '+new Date(sh.etaMs).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})+(sh.dest?' ('+sh.dest+')':'')):'';
+        txt.textContent=sh.lat.toFixed(4)+', '+sh.lon.toFixed(4)+etaTxt;
+        banner.hidden=false;
+      }
+      select(sh.lat,sh.lon,sh.name,true,false);
+      focusMap(sh.lat,sh.lon,15.5);
+      return;
+    }
+    if(sh.kind==='trip'){
+      TR.from=sh.from;TR.to=sh.to;TR.fromGPS=false;
+      TR.mode=sh.mode||'car';cfg.travelMode=TR.mode;
+      TR.avoidTolls=!!sh.avoidTolls;cfg.avoidTolls=TR.avoidTolls;
+      TR.departAt=sh.departAt||null;
+      saveCfg();
+      if(banner&&title&&txt){
+        const etaStr=sh.etaMs?new Date(sh.etaMs).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'--:--';
+        title.textContent='🧭 Trajet partagé : '+sh.from.name+' → '+sh.to.name;
+        txt.textContent='Arrivée estimée à '+etaStr+(sh.durS?' · '+C.formatDuration(sh.durS):'')+(sh.distM?' ('+C.formatDistance(sh.distM)+')':'');
+        banner.hidden=false;
+      }
+      openRoute();
+      calculateRoute().then(()=>{
+        if(Number.isFinite(sh.routeIdx)&&TR.routes[sh.routeIdx]){
+          TR.index=sh.routeIdx;TR._userPickedRoute=true;
+          renderRouteResult();renderRoute();if(!DRIVE.active)fitRoute();
+        }
+      }).catch(()=>{});
+    }
+  }
+  return {openShareDialog,hydrate};
+})();
+
 function updateDriving(p,old){
   if(!DRIVE.active)return;
   const mode=TR.mode||'car',mCfg=TRAVEL_MODES[mode]||TRAVEL_MODES.car;
@@ -4551,6 +5557,7 @@ function updateDriving(p,old){
   else if(old&&C.distance(old,p)>3){const y=Math.sin((p.lon-old.lon)*Math.PI/180)*Math.cos(p.lat*Math.PI/180),x=Math.cos(old.lat*Math.PI/180)*Math.sin(p.lat*Math.PI/180)-Math.sin(old.lat*Math.PI/180)*Math.cos(p.lat*Math.PI/180)*Math.cos((p.lon-old.lon)*Math.PI/180);DRIVE.heading=(Math.atan2(y,x)*180/Math.PI+360)%360;}
   const r=TR.routes[TR.index];
   let matched={lon:p.lon,lat:p.lat,heading:DRIVE.heading,dist:Infinity,snapped:false,remaining:0,progress:DRIVE.lastProgress||0};
+  let nxt=null;
   if(r){
     matched=MAP_MATCH.match(p,DRIVE.heading);
     const matchPoint={lat:matched.lat,lon:matched.lon,heading:matched.heading,speed:p.speed,accuracy:p.accuracy,time:p.time};
@@ -4568,7 +5575,7 @@ function updateDriving(p,old){
     $('carDurRemain').textContent=C.formatDuration(remSec);
     $('carDistRemain').textContent=distKmText;
     $('driveRemaining').textContent=distKmText+' restants · '+C.formatDuration(remSec);
-    const nxt=nextRouteStep(matchPoint);
+    nxt=nextRouteStep(matchPoint);
     if(nxt&&!DRIVE.rerouting){
       const dStep=Math.max(0,nxt.dist);
       $('carStepDist').textContent=dStep>=1000?(dStep/1000).toFixed(1).replace('.',',')+' km':Math.round(dStep/10)*10+' m';
@@ -4607,10 +5614,12 @@ function updateDriving(p,old){
     const cur=S.w?.cur;
     $('carTripWeather').innerHTML=(cur?weatherIcon(cur.code,cur.day):'')+'<span class="car-trip-mode">'+icon(mode==='bike'?'bike':mode==='foot'?'foot':'car')+'</span><span>'+esc(mCfg.label)+'</span>';
   }
+  SAFETY_NET.updateSpeedHud(p,r,matched,nxt);
   checkModeSpeedSuggestion(p);
   renderCarCockpit();
   if(typeof WXFX!=='undefined')WXFX.sync();
-  if(GPS.follow&&!DRIVE.draggingNow&&Date.now()-DRIVE.lastCamera>320){centerDriving(p);DRIVE.lastCamera=Date.now();}
+  const camDelay=isBatterySaver()?1500:320;
+  if(GPS.follow&&!DRIVE.draggingNow&&Date.now()-DRIVE.lastCamera>camDelay){centerDriving(p);DRIVE.lastCamera=Date.now();}
 }
 function setCarSimBtnUI(playing){
   const b=$('carSimBtn');if(!b)return;
@@ -4706,7 +5715,7 @@ function updateMiniMapRadarLayer(){
   if($('carWeatherPanel')?.classList.contains('collapsed'))return;
   syncMiniRadarEmptyNotice();
   const now=Date.now();
-  if(!RAD.frames.length||(now-RAD.fetchedAt)>=RADAR_REFRESH_MS){
+  if(!RAD.frames.length||(now-RAD.fetchedAt)>=getRadarRefreshMs()){
     if(!RAD.loading&&(now-RAD.lastToast)>=8000)loadRadar();
     if(!RAD.frames.length)return;
   }
@@ -4714,7 +5723,7 @@ function updateMiniMapRadarLayer(){
   if(!frame||!RAD.host)return;
   const tilePath=RAD.host+frame.path;
   if(MINI_RADAR.framePath===tilePath&&mm.getLayer('car-mini-radar'))return;
-  if(MINI_RADAR.framePath&&(now-MINI_RADAR.radarAt)<RADAR_REFRESH_MS)return;
+  if(MINI_RADAR.framePath&&(now-MINI_RADAR.radarAt)<getRadarRefreshMs())return;
   try{
     if(mm.getLayer('car-mini-radar'))mm.removeLayer('car-mini-radar');
     if(mm.getSource('car-mini-radar'))mm.removeSource('car-mini-radar');
@@ -4895,7 +5904,9 @@ async function startDriving(freeRoam=false){
   syncCarRadarBtn();
   if($('startDriving')){$('startDriving').textContent='Navigation en cours';$('startDriving').disabled=true;}
   $('routePanel').hidden=true;$('activeTrip').hidden=true;closeLayers();
-  if(!cfg.mode3d){cfg.mode3d=true;saveCfg();try{apply3D();}catch(_){}}
+  if(!cfg.mode3d&&!isBatterySaver()){cfg.mode3d=true;saveCfg();try{apply3D();}catch(_){}}
+  applyBatterySaverState(false);
+  if(TR.routes.length&&!TR.routes[TR.index]?.speedWays?.length)SAFETY_NET.fetchForRoutes(TR.req);
   if(MAP.ready)try{reapplyMapSurfaceTheme();}catch(_){}
   if(MAP.ready)renderPills();
   applyRadarVisibility();
@@ -4923,7 +5934,7 @@ async function startDriving(freeRoam=false){
   if(!focusPt)focusPt=GPS.fix||(TR.routes.length&&TR.from?{lat:TR.from.lat,lon:TR.from.lon,accuracy:15,time:Date.now()}:null);
   const mCfg=activeModeCfg();
   if(focusPt){GPS.zoomPending=false;updateDriving(focusPt,null);drawGPS();centerDriving(focusPt,true);}
-  else if(map){map.easeTo({pitch:isDesk()?mCfg.pitchDesk:mCfg.pitchMob,zoom:mCfg.zoomCity,duration:600,essential:true});}
+  else if(map){map.easeTo({pitch:isBatterySaver()?25:(isDesk()?mCfg.pitchDesk:mCfg.pitchMob),zoom:mCfg.zoomCity,duration:isReducedAnim()?0:600,essential:true});}
   if(typeof WXFX!=='undefined')WXFX.sync();
   startGPS(true,!focusPt);
 }
@@ -4939,6 +5950,8 @@ function stopDriving(){
   TRAFFIC_STATE.rerouteOffer=null;TRAFFIC_STATE.dynBusy=false;
   if($('carIncidentPicker'))$('carIncidentPicker').hidden=true;
   if($('carRerouteOffer'))$('carRerouteOffer').hidden=true;
+  if($('carSpeedWidget'))$('carSpeedWidget').hidden=true;
+  if($('carRadarAlert'))$('carRadarAlert').hidden=true;
   if(typeof CAR3D!=='undefined')CAR3D.clearPose();
   syncCarRadarBtn();
   $('app').classList.remove('driving-mode','driving-night','driving-day');$('driveHUD').hidden=true;$('driveHUD').classList.remove('mobile-search-open');
@@ -5396,17 +6409,28 @@ function renderTrafficJamsLayer(){
 }
 function buildRouteTrafficFeatures(coords){
   if(!Array.isArray(coords)||coords.length<2)return [];
-  if(!isTrafficVisible()){
-    return [C.feature({type:'LineString',coordinates:coords},{...ROUTE_TRAFFIC_PALETTE[0]})];
-  }
-  const allIncidents=[...mergeCorridorIncidents(TRAFFIC_STATE.corridor?.incidents||[]),...(TRAFFIC_STATE.osmHazards||[])].filter(x=>x&&Number.isFinite(x.lat)&&Number.isFinite(x.lon));
+  const activeRoute=TR.routes[TR.index];
+  const wxSegs=(isMapWeatherOn()&&Array.isArray(activeRoute?.weatherSegments))?activeRoute.weatherSegments.filter(s=>s.level>=1):[];
+  const allIncidents=isTrafficVisible()?[...mergeCorridorIncidents(TRAFFIC_STATE.corridor?.incidents||[]),...(TRAFFIC_STATE.osmHazards||[])].filter(x=>x&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)):[];
   const mode=TR.mode||'car';
-  const slowCells=(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.35&&(!c.mode||c.mode===mode));
-  if(!allIncidents.length&&!slowCells.length){
+  const slowCells=isTrafficVisible()?(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.35&&(!c.mode||c.mode===mode)):[];
+  if(!allIncidents.length&&!slowCells.length&&!wxSegs.length){
     return [C.feature({type:'LineString',coordinates:coords},{...ROUTE_TRAFFIC_PALETTE[0]})];
   }
-  const evalSubSegment=(p0,p1)=>{
+  const cum=[0];let activeTotal=0;
+  for(let i=0;i<coords.length-1;i++){
+    activeTotal+=C.distance({lat:coords[i][1],lon:coords[i][0]},{lat:coords[i+1][1],lon:coords[i+1][0]});
+    cum.push(activeTotal);
+  }
+  const routeTotal=MAP_MATCH.metaFor(activeRoute)?.total||activeRoute?.distance||activeTotal;
+  const distOffset=Math.max(0,routeTotal-activeTotal);
+  const evalSubSegment=(p0,p1,midDistM)=>{
     let lvl=0;
+    for(const ws of wxSegs){
+      if(midDistM>=ws.startM&&midDistM<=ws.endM){
+        lvl=Math.max(lvl,ws.level||0);
+      }
+    }
     for(const inc of allIncidents){
       const rad=Math.max(220,Number(inc.radiusM)||450);
       const d=pointToPairDistM(inc,p0,p1);
@@ -5445,19 +6469,22 @@ function buildRouteTrafficFeatures(coords){
   };
   for(let i=0;i<coords.length-1;i++){
     const a=coords[i],b=coords[i+1];
+    const dA=distOffset+cum[i],dB=distOffset+cum[i+1];
     const hasNearInc=allIncidents.some(inc=>pointToPairDistM(inc,a,b)<=Math.max(400,(Number(inc.radiusM)||450)+150));
     const hasNearCell=slowCells.some(cell=>pointToPairDistM(cell,a,b)<=600);
-    if(!hasNearInc&&!hasNearCell){
+    const hasNearWx=wxSegs.some(ws=>dB>=ws.startM&&dA<=ws.endM);
+    if(!hasNearInc&&!hasNearCell&&!hasNearWx){
       pushRun(0,a,b);
       continue;
     }
-    const segM=C.distance({lat:a[1],lon:a[0]},{lat:b[1],lon:b[0]});
-    const steps=clamp(Math.ceil(segM/95),1,36);
+    const segM=Math.max(1,cum[i+1]-cum[i]);
+    const steps=clamp(Math.ceil(segM/120),1,36);
     for(let s=0;s<steps;s++){
       const t0=s/steps,t1=(s+1)/steps;
       const p0=s===0?a:[a[0]+(b[0]-a[0])*t0,a[1]+(b[1]-a[1])*t0];
       const p1=s===steps-1?b:[a[0]+(b[0]-a[0])*t1,a[1]+(b[1]-a[1])*t1];
-      pushRun(evalSubSegment(p0,p1),p0,p1);
+      const midDistM=dA+segM*((t0+t1)/2);
+      pushRun(evalSubSegment(p0,p1,midDistM),p0,p1);
     }
   }
   if(curCoords.length>=2)runs.push(C.feature({type:'LineString',coordinates:curCoords},{...ROUTE_TRAFFIC_PALETTE[curLvl]}));
@@ -5512,12 +6539,14 @@ function startTrafficLiveSync(){
   }
   setTimeout(()=>{if(!document.hidden)syncTrafficCorridorNow();},650);
   setInterval(()=>{
-    if(!document.hidden&&(TR.routes.length||DRIVE.active||(map&&map.getZoom()>=8.5)))syncTrafficCorridorNow();
+    if(document.hidden)return;
+    if(isBatterySaver()&&Date.now()-(TRAFFIC_STATE.corridor?.fetchedAt||0)<65000)return;
+    if(TR.routes.length||DRIVE.active||(map&&map.getZoom()>=8.5))syncTrafficCorridorNow();
   },24000);
 }
 function renderRoute(){
   const route=TR.routes[TR.index];
-  if(!route?.geometry?.coordinates?.length){routeNativeHasGeometry=false;clearTollMarkers();setGeo('sky-route-past',empty());drawRouteOverlay();renderIncidentMarkers();renderTrafficJamsLayer();return;}
+  if(!route?.geometry?.coordinates?.length){routeNativeHasGeometry=false;clearTollMarkers();clearHazardMarkers();setGeo('sky-route-past',empty());drawRouteOverlay();renderIncidentMarkers();renderTrafficJamsLayer();return;}
   routeNativeHasGeometry=false;
   if(!MAP.ready&&map?.isStyleLoaded()){try{initMapLayers();}catch(_){}}
   if(MAP.ready && map){
@@ -5653,30 +6682,45 @@ function renderRouteGraphSummary(route){
 function renderRouteResult(){
   const r=TR.routes[TR.index];if(!r)return;
   const mode=TR.mode||'car',mCfg=TRAVEL_MODES[mode]||TRAVEL_MODES.car;
-  updateModeUi();
+  const letters=['A','B','C'];
+  updateModeUi();syncDepartUi();
+  const depMs=getDepartMs();
+  const arrStr=new Date(depMs+r.duration*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  const depStr=new Date(depMs).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
   $('routeDuration').textContent=C.formatDuration(r.duration);$('routeDistance').textContent=C.formatDistance(r.distance);
-  $('routeArrival').textContent='Arrivée estimée à '+new Date(Date.now()+r.duration*1000).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+  $('routeArrival').textContent=isFutureDeparture()?('Départ '+depStr+' · Arrivée estimée à '+arrStr):('Arrivée estimée à '+arrStr);
   if($('routeSummaryToll'))$('routeSummaryToll').hidden=!r.hasToll;
   if($('carTripTollBadge'))$('carTripTollBadge').hidden=!r.hasToll;
   const hasTollCompare=TR.routes.some(x=>x.tollRole==='fastest-toll')&&TR.routes.some(x=>x.tollRole==='no-toll');
   const altBox=$('routeAlternatives');
   altBox.classList.toggle('toll-compare',hasTollCompare);
   altBox.innerHTML=TR.routes.map((x,i)=>{
+    const tag='Trajet '+(letters[i]||i+1);
     let sub='';
     if(x.tollRole==='fastest-toll'){
-      sub='<span class="toll-compare-title">Le plus rapide (avec péages)</span><span class="toll-badge">'+icon('toll')+'Péages</span>'+(Number.isFinite(x.tollDiffDur)?'<span class="toll-diff">Trajet avec péages · '+esc(formatSignedTollDelta(x.tollDiffDur,x.tollDiffDist))+'</span>':'<span class="toll-diff">Trajet avec péages</span>');
+      sub='<span class="toll-compare-title">'+tag+' · Le plus rapide</span><span class="toll-badge">'+icon('toll')+'Péages</span>'+(Number.isFinite(x.tollDiffDur)?'<span class="toll-diff">'+esc(formatSignedTollDelta(x.tollDiffDur,x.tollDiffDist))+'</span>':'<span class="toll-diff">Trajet avec péages</span>')+(TR.weatherReady&&x.weatherLabel?'<span class="toll-diff">'+esc(x.weatherLabel)+'</span>':'');
     }else if(x.tollRole==='no-toll'){
-      sub='<span class="toll-compare-title">'+(x.hasToll?'Péages minimisés':'Sans péage')+'</span>'+(Number.isFinite(x.tollDiffDur)?'<span class="toll-diff">'+esc(formatSignedTollDelta(x.tollDiffDur,x.tollDiffDist))+'</span>':'');
+      sub='<span class="toll-compare-title">'+tag+' · '+(x.hasToll?'Péages minimisés':'Sans péage')+'</span>'+(Number.isFinite(x.tollDiffDur)?'<span class="toll-diff">'+esc(formatSignedTollDelta(x.tollDiffDur,x.tollDiffDist))+'</span>':'')+(TR.weatherReady&&x.weatherLabel?'<span class="toll-diff">'+esc(x.weatherLabel)+'</span>':'');
     }else if(x.hasToll){
-      sub='<span class="toll-badge">'+icon('toll')+'Péages</span> Trajet avec péages'+(TR.weatherReady&&x.weatherLabel?' · '+esc(x.weatherLabel):'');
+      sub=tag+' · <span class="toll-badge">'+icon('toll')+'Péages</span>'+(TR.weatherReady&&x.weatherLabel?' · '+esc(x.weatherLabel):'');
     }else{
-      sub=esc(TR.weatherReady?(x.weatherLabel||'Météo calme'):(i===0?'Le plus rapide':'Alternative '+i));
+      sub=esc(tag+' · '+(TR.weatherReady?(x.weatherLabel||'Météo calme'):(i===0?'Le plus rapide':'Alternative '+i)));
     }
     const delayMin=Math.round(((x.trafficDelayS||0)+(x.incidentDelayS||0))/60);
     const trafficTag=x.blockedByClosure?'<span class="alt-traffic-delta">⛔ Route fermée</span>':(delayMin>=1?'<span class="alt-traffic-delta">+'+delayMin+' min trafic</span>':'');
     return '<button class="route-alternative '+(i===TR.index?'selected':'')+'" data-route="'+i+'" aria-pressed="'+(i===TR.index)+'"><b>'+C.formatDuration(x.duration)+'</b><span>'+C.formatDistance(x.distance)+'</span><small>'+sub+'</small>'+trafficTag+'</button>';
   }).join('');
   renderRouteGraphSummary(r);
+  if(TR.weatherReady){
+    compareRoutesWeather();
+    computeBestDepartureSlot(r._midHourlyData,r.duration);
+    renderWeatherHazardMarkers(r);
+  }
+  if((mode==='bike'||mode==='foot')&&typeof ELEV_WIND!=='undefined'){
+    ELEV_WIND.render(r);
+  }else if($('routeElevationCard')){
+    $('routeElevationCard').hidden=true;
+  }
   const tollChip=r.hasToll?'<span class="toll-badge">'+icon('toll')+'Péages</span>':'';
   $('activeTrip').innerHTML=icon(mode==='bike'?'bike':mode==='foot'?'foot':'route')+'<span>'+esc(mCfg.label)+' · '+C.formatDuration(r.duration)+' · '+C.formatDistance(r.distance)+'</span>'+tollChip+icon('chevron');
   const snap=Math.max(...TR.waypoints.map(p=>p.distance||0),0);
@@ -5749,18 +6793,23 @@ async function reverseLocalityLabel(lat,lon){
   }catch(_){return '';}
 }
 async function fetchRouteStepWeather(route,mode,token){
-  if(route._stepWeatherData&&route._stepWeatherData.mode===mode&&(Date.now()-route._stepWeatherData.createdAt)<600000){
+  const departMs=getDepartMs();
+  if(route._stepWeatherData&&route._stepWeatherData.mode===mode&&Math.abs((route._stepWeatherData.departMs||0)-departMs)<120000&&(Date.now()-route._stepWeatherData.createdAt)<600000){
     return route._stepWeatherData;
   }
-  const now=new Date();
+  const now=new Date(departMs);
   const fractions=[0,0.25,0.5,0.75,1.0];
   const fromName=TR.from?.name||(TR.fromGPS?'Ma position':'Départ');
   const toName=TR.to?.name||'Arrivée';
+  const coords=route.geometry?.coordinates||[];
   const totalDistM=Math.max(route.distance||0,MAP_MATCH.metaFor(route)?.total||0);
   const totalDurS=Math.max(60,route.duration||0);
   const rawSteps=fractions.map((f,idx)=>{
     const pt=sampleRoutePointByDistance(route,f)||{lat:TR.from?.lat||sel.lat,lon:TR.from?.lon||sel.lon,distM:totalDistM*f};
-    const etaMs=now.getTime()+totalDurS*f*1000;
+    const cIdx=Math.min(coords.length-1,Math.max(0,Math.round(f*(coords.length-1))));
+    const prev=coords[Math.max(0,cIdx-1)],nxt=coords[Math.min(coords.length-1,cIdx+1)];
+    const segBearing=(prev&&nxt&&prev!==nxt)?bearingBetweenPts(prev,nxt):0;
+    const etaMs=departMs+totalDurS*f*1000;
     const etaDate=new Date(etaMs);
     const roadHint=idx===0?fromName:idx===4?toName:inferStepRoadLabel(route,pt.distM,idx);
     return {
@@ -5770,6 +6819,7 @@ async function fetchRouteStepWeather(route,mode,token){
       name:roadHint,
       lat:pt.lat,
       lon:pt.lon,
+      segBearing,
       distKm:Math.round((totalDistM*f)/1000),
       etaMs,
       etaLabel:etaDate.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})
@@ -5777,47 +6827,49 @@ async function fetchRouteStepWeather(route,mode,token){
   });
   const lats=rawSteps.map(s=>s.lat.toFixed(4)).join(',');
   const lons=rawSteps.map(s=>s.lon.toFixed(4)).join(',');
-  const stepQ='latitude='+lats+'&longitude='+lons+'&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,uv_index,is_day&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_gusts_10m,visibility&wind_speed_unit=kmh&timezone=auto&forecast_days=2';
+  const stepQ='latitude='+lats+'&longitude='+lons+'&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,is_day&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,visibility&wind_speed_unit=kmh&timezone=auto&forecast_days=4';
   let raw=await fetchOpenMeteoForecast(stepQ);
   if(token!==TR.stepWeatherReq)return null;
   if(!Array.isArray(raw))raw=[raw];
   const hasRealWx=(d)=>!!(d&&!d.error&&(Number.isFinite(Number(d.current?.temperature_2m))||(Array.isArray(d.hourly?.temperature_2m)&&d.hourly.temperature_2m.some(v=>v!==null&&Number.isFinite(Number(v))))));
   const validRaw=raw.filter(hasRealWx);
   if(!validRaw.length)throw new Error('Données météo étape invalides');
+  const futureDep=isFutureDeparture();
   const waypoints=rawSteps.map((st,i)=>{
     const data=hasRealWx(raw[i])?raw[i]:validRaw[Math.min(i,validRaw.length-1)];
     const times=data.hourly?.time||[];
-    const curParsedMs=data.current?.time?Date.parse(data.current.time):NaN;
-    const tzDeltaMs=Number.isFinite(curParsedMs)?Math.round((curParsedMs-Date.now())/1800000)*1800000:0;
-    const targetMs=st.etaMs+tzDeltaMs;
+    const utcOffMs=(Number(data.utc_offset_seconds)||0)*1000;
     let hIdx=0,bestDiff=Infinity;
     for(let k=0;k<times.length;k++){
-      const tMs=Date.parse(times[k]);
+      const tMs=Date.parse(times[k]+'Z')-utcOffMs;
       if(!Number.isFinite(tMs))continue;
-      const diff=Math.abs(tMs-targetMs);
+      const diff=Math.abs(tMs-st.etaMs);
       if(diff<bestDiff){bestDiff=diff;hIdx=k;}
     }
+    const useCur=i===0&&!futureDep;
     const hTemp=data.hourly?.temperature_2m?.[hIdx];
     const cTemp=data.current?.temperature_2m;
-    const pickedTemp=(i===0&&cTemp!=null&&Number.isFinite(Number(cTemp)))?Number(cTemp):(hTemp!=null&&Number.isFinite(Number(hTemp))?Number(hTemp):(cTemp!=null&&Number.isFinite(Number(cTemp))?Number(cTemp):null));
+    const pickedTemp=(useCur&&cTemp!=null&&Number.isFinite(Number(cTemp)))?Number(cTemp):(hTemp!=null&&Number.isFinite(Number(hTemp))?Number(hTemp):(cTemp!=null&&Number.isFinite(Number(cTemp))?Number(cTemp):null));
     if(pickedTemp===null)throw new Error('Température étape indisponible');
     const temp=pickedTemp;
     const hFeels=data.hourly?.apparent_temperature?.[hIdx];
     const cFeels=data.current?.apparent_temperature;
-    const feelsLike=Number((i===0&&cFeels!=null)?cFeels:(hFeels??cFeels??temp));
-    const wCode=Number((i===0&&data.current?.weather_code!=null)?data.current.weather_code:(data.hourly?.weather_code?.[hIdx]??data.current?.weather_code??0));
+    const feelsLike=Number((useCur&&cFeels!=null)?cFeels:(hFeels??cFeels??temp));
+    const wCode=Number((useCur&&data.current?.weather_code!=null)?data.current.weather_code:(data.hourly?.weather_code?.[hIdx]??data.current?.weather_code??0));
     const curPrecip=Number(data.current?.precipitation??0);
     const hPop=data.hourly?.precipitation_probability?.[hIdx];
     const precipProb=Math.round(Number(hPop??(curPrecip>0?90:0)));
-    const precipMm=Math.round(Number((i===0&&data.current?.precipitation!=null)?data.current.precipitation:(data.hourly?.precipitation?.[hIdx]??data.current?.precipitation??0))*10)/10;
-    const windSpeed=Math.round(Number((i===0&&data.current?.wind_speed_10m!=null)?data.current.wind_speed_10m:(data.hourly?.wind_speed_10m?.[hIdx]??data.current?.wind_speed_10m??0)));
-    const windGusts=Math.round(Number((i===0&&data.current?.wind_gusts_10m!=null)?data.current.wind_gusts_10m:(data.hourly?.wind_gusts_10m?.[hIdx]??data.current?.wind_gusts_10m??windSpeed)));
-    const humidity=Math.round(Number((i===0&&data.current?.relative_humidity_2m!=null)?data.current.relative_humidity_2m:(data.hourly?.relative_humidity_2m?.[hIdx]??data.current?.relative_humidity_2m??65)));
+    const precipMm=Math.round(Number((useCur&&data.current?.precipitation!=null)?data.current.precipitation:(data.hourly?.precipitation?.[hIdx]??data.current?.precipitation??0))*10)/10;
+    const windSpeed=Math.round(Number((useCur&&data.current?.wind_speed_10m!=null)?data.current.wind_speed_10m:(data.hourly?.wind_speed_10m?.[hIdx]??data.current?.wind_speed_10m??0)));
+    const windDir=Number((useCur&&data.current?.wind_direction_10m!=null)?data.current.wind_direction_10m:(data.hourly?.wind_direction_10m?.[hIdx]??data.current?.wind_direction_10m??240));
+    const windGusts=Math.round(Number((useCur&&data.current?.wind_gusts_10m!=null)?data.current.wind_gusts_10m:(data.hourly?.wind_gusts_10m?.[hIdx]??data.current?.wind_gusts_10m??windSpeed)));
+    const humidity=Math.round(Number((useCur&&data.current?.relative_humidity_2m!=null)?data.current.relative_humidity_2m:(data.hourly?.relative_humidity_2m?.[hIdx]??data.current?.relative_humidity_2m??65)));
     const visMeters=Number(data.hourly?.visibility?.[hIdx]??20000);
     const visKm=Math.round((visMeters/1000)*10)/10;
     const uvIndex=Number(data.current?.uv_index??0);
-    const etaHr=new Date(targetMs).getHours();
-    const day=(i===0&&data.current?.is_day!==undefined)?data.current.is_day:((etaHr>=7&&etaHr<20)?1:0);
+    const etaHr=new Date(st.etaMs).getHours();
+    const day=(useCur&&data.current?.is_day!==undefined)?data.current.is_day:((etaHr>=7&&etaHr<20)?1:0);
+    const relWind=typeof ELEV_WIND!=='undefined'?ELEV_WIND.relWindLabel(windDir,st.segBearing):{kind:'cross',label:'Vent latéral'};
     let roadCondition='SÈCHE',roadClass='dry',hazardAlert='';
     const isFreezing=temp<=1.0,isColdSnow=temp<=3.0;
     const isSnowPrecip=(wCode>=71&&wCode<=86)||(wCode>=56&&wCode<=57)||(wCode>=66&&wCode<=67);
@@ -5834,7 +6886,7 @@ async function fetchRouteStepWeather(route,mode,token){
     }
     if(windGusts>=65)hazardAlert='💨 Rafales violentes ('+windGusts+' km/h) : vigilance sur ponts et zones exposées';
     else if(visKm<0.5)hazardAlert='🌫️ Brouillard très dense (< 500 m) : visibilité fortement réduite';
-    return {...st,temp,feelsLike,code:wCode,day,precipProb,precipMm,windSpeed,windGusts,humidity,visKm,uvIndex,roadCondition,roadClass,hazardAlert};
+    return {...st,temp,feelsLike,code:wCode,day,precipProb,precipMm,windSpeed,windDir,relWind,windGusts,humidity,visKm,uvIndex,roadCondition,roadClass,hazardAlert};
   });
   let score=10;
   const hazards=[],recs=[];
@@ -5894,6 +6946,7 @@ async function fetchRouteStepWeather(route,mode,token){
   }
   const result={
     mode,
+    departMs,
     createdAt:Date.now(),
     fromName,
     toName,
@@ -5970,7 +7023,7 @@ function renderRouteStepWeather(res){
           '<div class="rsw-track"><span class="rsw-dot"></span></div>'+
           '<div class="rsw-loc"><span class="rsw-kind">'+esc(w.kind)+'</span><span class="rsw-place" data-rsw-place="'+i+'">'+esc(w.name)+'</span><span class="rsw-km">'+w.distKm+' km</span></div>'+
           '<div class="rsw-wx"><span class="rsw-eta">'+esc(w.etaLabel)+'</span><div class="rsw-temp-row">'+weatherIcon(w.code,w.day)+'<span>'+esc(fmtTempSigned(w.temp))+'</span></div></div>'+
-          '<div class="rsw-metrics"><span>Pluie : <b>'+w.precipProb+'%</b> ('+w.precipMm+' mm)</span><span>Vent : <b>'+esc(fW(w.windSpeed))+'</b></span><span>Visibilité : <b>'+w.visKm+' km</b></span></div>'+
+          '<div class="rsw-metrics"><span>Pluie : <b>'+w.precipProb+'%</b> ('+w.precipMm+' mm)</span><span>Vent : <b>'+esc(fW(w.windSpeed))+((res.mode==='bike'||res.mode==='foot')&&w.relWind?' · '+esc(w.relWind.label):'')+'</b></span><span>Visibilité : <b>'+w.visKm+' km</b></span></div>'+
           '<span class="rsw-road '+w.roadClass+'">'+roadLabel(w)+'</span>'+
           (w.hazardAlert?'<div class="rsw-hazard-note">'+esc(w.hazardAlert)+'</div>':'')+
         '</button>'
@@ -6048,6 +7101,7 @@ async function setTravelMode(mode){
           if(GPS.fix)centerDriving(GPS.fix,true);
           assessRouteWeather(TR.req);
           fetchTollBoothsForRoutes(TR.req);
+          if(typeof SAFETY_NET!=='undefined')SAFETY_NET.fetchForRoutes(TR.req);
         }catch(e){
           toast(e?.message||unavailableModeMsg(mode),3600);
           $('driveInstruction').textContent=e?.message||unavailableModeMsg(mode);
@@ -6175,7 +7229,37 @@ function setupTravel(){
   $('carSearchGo').onclick=runCarSearch;
   $('carQ').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runCarSearch();}});
   document.addEventListener('click',e=>{if(!e.target.closest('.car-search-wrap'))$('carSuggestions').hidden=true;});
-  $('routeAlternatives').onclick=e=>{const b=e.target.closest('[data-route]');if(!b)return;if(DRIVE.active)stopDriving();TR.index=+b.dataset.route;renderRouteResult();renderRoute();fitRoute();if(TR.stepWeather)openOrRenderStepWeather();};
+  if($('routeDepartChips'))$('routeDepartChips').onclick=e=>{
+    const b=e.target.closest('[data-dep]');if(!b)return;
+    const k=b.dataset.dep;
+    let ms=null;
+    if(k==='1h')ms=Date.now()+3600000;
+    else if(k==='2h')ms=Date.now()+7200000;
+    else if(k==='tom8'){const t=new Date();t.setDate(t.getDate()+1);t.setHours(8,0,0,0);ms=t.getTime();}
+    setDepartAt(ms,{recompute:true});
+  };
+  if($('routeDepartInput'))$('routeDepartInput').onchange=e=>{
+    const v=Date.parse(e.target.value);
+    if(Number.isFinite(v))setDepartAt(v,{recompute:true});
+  };
+  if($('routeDepartQuickBtn'))$('routeDepartQuickBtn').onclick=()=>{
+    $('routePanel').classList.add('editing');
+    syncRouteFields();
+    setTimeout(()=>$('routeDepartInput')?.focus(),40);
+  };
+  if($('routeShareBtn'))$('routeShareBtn').onclick=()=>SHARE_TRIP.openShareDialog();
+  if($('carDockShare'))$('carDockShare').onclick=()=>SHARE_TRIP.openShareDialog();
+  if($('sharedBannerClose'))$('sharedBannerClose').onclick=()=>{if($('sharedBanner'))$('sharedBanner').hidden=true;};
+  if($('carDockBattery'))$('carDockBattery').onclick=()=>{
+    cfg.batterySaver=!cfg.batterySaver;saveCfg();applyBatterySaverState(true);
+  };
+  $('routeAlternatives').onclick=e=>{
+    const b=e.target.closest('[data-route]');if(!b)return;
+    if(DRIVE.active)stopDriving();
+    TR.index=+b.dataset.route;TR._userPickedRoute=true;
+    renderRouteResult();renderRoute();fitRoute();
+    if(TR.stepWeather)openOrRenderStepWeather();
+  };
   $('routeEdit').onclick=()=>{$('routePanel').classList.add('editing');syncRouteFields();};
   $('clearRoute').onclick=()=>{clearTrip();closeRoute();};
   $('routeStepsBtn').onclick=()=>{
@@ -6366,6 +7450,7 @@ function openSettings(){
     '<div class="row"><label>Thème</label>'+seg('theme',[['auto','Auto'],['dark','Sombre'],['light','Clair']])+'</div>'+
     '<div class="row"><div><label for="swWxFx">Effets météo 3D sur la carte</label><small>Nuages, flaques, pluie et éclairs selon la météo réelle</small></div><button role="switch" aria-checked="'+isWxFxOn()+'" aria-label="Effets météo 3D" class="switch '+(isWxFxOn()?'on':'')+'" id="swWxFx"></button></div>'+
     '<div class="row"><div><label for="swReduceAnim">Réduire les animations</label><small>Supprime les flashs lumineux et adoucit les mouvements</small></div><button role="switch" aria-checked="'+cfg.reduceAnim+'" aria-label="Réduire les animations" class="switch '+(cfg.reduceAnim?'on':'')+'" id="swReduceAnim"></button></div>'+
+    '<div class="row"><div><label for="swBatterySaver">Mode économie de batterie</label><small>Pause les effets 3D, allège le suivi GPS et le radar</small></div><button role="switch" aria-checked="'+cfg.batterySaver+'" aria-label="Mode économie de batterie" class="switch '+(cfg.batterySaver?'on':'')+'" id="swBatterySaver"></button></div>'+
     '<div class="row"><div><label>Alerte pluie imminente</label><small>Notification quand SkyMap est ouvert</small></div><button role="switch" aria-checked="'+cfg.notif+'" aria-label="Notifications de pluie" class="switch '+(cfg.notif?'on':'')+'" id="swNotif"></button></div>'+
     '<div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap"><button class="btn ghost" id="bRefresh">↻ Actualiser</button><button class="btn ghost" id="bClear">Effacer mes données</button></div>'+
     '<div class="note" style="margin-top:12px">SkyMap v4 · Cartes : OpenFreeMap / OpenStreetMap · Météo : Open-Meteo · Radar : RainViewer · Trajets Voiture, Vélo, Piéton : Valhalla / OSRM / FOSSGIS, péages &amp; Overpass OSM.</div>', () => {
@@ -6385,6 +7470,10 @@ function openSettings(){
       $('swReduceAnim').classList.toggle('on', cfg.reduceAnim);
       $('swReduceAnim').setAttribute('aria-checked', String(cfg.reduceAnim));
       if(typeof WXFX!=='undefined')WXFX.sync();
+    };
+    $('swBatterySaver').onclick = () => {
+      cfg.batterySaver = !cfg.batterySaver; saveCfg();
+      applyBatterySaverState(true);
     };
     $('swNotif').onclick = async () => {
       if (!cfg.notif){
@@ -7321,16 +8410,17 @@ const WXFX=(function(){
 })();
 
 /* ===================== DÉMARRAGE ===================== */
-function refreshAll(){loadWeather(true);if(isRadarVisible()||WXFX.state.mode==='rain'||WXFX.state.mode==='storm')loadRadar();refreshGrid(true);}
+function refreshAll(){refreshAll._t=Date.now();loadWeather(true);if(isRadarVisible()||WXFX.state.mode==='rain'||WXFX.state.mode==='storm')loadRadar();refreshGrid(true);}
 const layerIcons={radar:'rain',wind:'wind',temp:'thermo',cloud:'cloud',hum:'drop',pres:'compass'};
 $('layerOptions').innerHTML=Object.entries(LAYERS).map(([key,value])=>'<button class="layer-option" data-layer="'+key+'" aria-pressed="'+(cfg.layer===key)+'">'+icon(layerIcons[key])+(key==='cloud'?'Zones météo':key==='radar'?'Radar':value.title)+'</button>').join('');
 $('layerOptions').onclick=e=>{const b=e.target.closest('[data-layer]');if(b)setLayer(b.dataset.layer);};
-setupTravel();startTrafficLiveSync();renderBases();setSelMarker();updateChips();updateLegend();setSheet('peek',false);focusMap(sel.lat,sel.lon,startZoom,false);loadWeather();
+setupTravel();applyBatterySaverState(false);startTrafficLiveSync();renderBases();setSelMarker();updateChips();updateLegend();setSheet('peek',false);focusMap(sel.lat,sel.lon,startZoom,false);loadWeather();
 if(map?.isStyleLoaded())initMapLayers();
-$('mode3d').classList.toggle('active',cfg.mode3d);$('mode3d').setAttribute('aria-pressed',String(cfg.mode3d));
+$('mode3d').classList.toggle('active',cfg.mode3d&&!isBatterySaver());$('mode3d').setAttribute('aria-pressed',String(cfg.mode3d&&!isBatterySaver()));
 if(!map){['mode3d','zin','zout','northBtn','pitch','rotateLeft','rotateRight','pickFrom','pickTo'].forEach(id=>$(id).disabled=true);}
-setInterval(refreshAll,10*60*1000);
-document.addEventListener('visibilitychange',()=>{WXFX.onVisibility();if(!document.hidden&&Date.now()-(refreshAll._t||0)>5*60*1000){refreshAll._t=Date.now();refreshAll();}});
+if(typeof SHARE_TRIP!=='undefined')SHARE_TRIP.hydrate();
+setInterval(()=>{if(isBatterySaver()&&Date.now()-(refreshAll._t||0)<20*60*1000)return;refreshAll();},10*60*1000);
+document.addEventListener('visibilitychange',()=>{WXFX.onVisibility();if(!document.hidden&&Date.now()-(refreshAll._t||0)>(isBatterySaver()?15:5)*60*1000){refreshAll._t=Date.now();refreshAll();}});
 window.addEventListener('online',()=>{toast('Connexion rétablie');refreshAll();});
 
 window.addEventListener('message',(event)=>{
@@ -7356,7 +8446,7 @@ window.addEventListener('message',(event)=>{
 });
 try{
   const urlParams=new URLSearchParams(window.location.search);
-  const hasHashCoords=/^#-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/.test(location.hash||'');
+  const hasHashCoords=/^#-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/.test(location.hash||'')||!!window.__SKYMAP_SHARED;
   const wantDrive=urlParams.get('drive')==='1'||urlParams.get('car')==='1'||location.hash.includes('drive=1');
   // Activation automatique de la position GPS de la personne au chargement
   setTimeout(()=>{
