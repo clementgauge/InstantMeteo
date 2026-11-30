@@ -90,6 +90,7 @@ const CATEGORY_TABS: Array<{
   { id: 'hail', label: 'Grêle', Icon: CloudLightning },
   { id: 'tornado', label: 'Tornades Europe', Icon: Wind },
   { id: 'pollution_smoke', label: 'Fumées / Air', Icon: Compass },
+  { id: 'other', label: 'Autres risques', Icon: AlertTriangle },
 ];
 
 const SEVERITY_COLORS: Record<VerifiedDisasterEvent['severity'], { marker: string; badgeDark: string; badgeLight: string }> = {
@@ -1076,7 +1077,9 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
                   {selectedEvent.timeline.map((step, i) => (
                     <div key={i} className="flex items-start gap-2.5 text-xs">
                       <span className="font-mono text-sky-400 shrink-0">
-                        {new Date(step.time).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                        {Number.isFinite(Date.parse(step.time))
+                          ? new Date(step.time).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                          : step.time}
                       </span>
                       <span>{step.label}</span>
                     </div>

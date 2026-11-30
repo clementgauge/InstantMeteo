@@ -16,7 +16,8 @@ export type DisasterCategory =
   | 'tornado'
   | 'pollution_smoke'
   | 'heat'
-  | 'cold_snow';
+  | 'cold_snow'
+  | 'other';
 
 export interface CycloneTrackPoint {
   lat: number;
@@ -51,7 +52,8 @@ export interface VerifiedDisasterEvent {
     | 'pollution_smoke'
     | 'heat'
     | 'cold_snow'
-    | 'ice';
+    | 'ice'
+    | 'other';
   title: string;
   region: string;
   country?: string;
@@ -159,8 +161,29 @@ const CATEGORY_META: Record<
   tornado: { label: 'Tornade / Convection Europe (ESWD)', color: 'purple', type: 'tornado' },
   pollution_smoke: { label: 'Pollution & Panaches de Fumée', color: 'slate', type: 'pollution_smoke' },
   heat: { label: 'Chaleur Extrême & Sécheresse', color: 'amber', type: 'heat' },
+  drought: { label: 'Sécheresse & Stress Hydrique', color: 'amber', type: 'heat' },
   cold_snow: { label: 'Froid Polaire & Glaces', color: 'cyan', type: 'cold_snow' },
+  ice: { label: 'Glaces & Banquise', color: 'cyan', type: 'ice' },
+  other: { label: 'Autre Phénomène Surveillé', color: 'slate', type: 'other' },
 };
+
+function safeIsoDate(value: unknown): string | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  if (typeof value === 'string' && !value.trim()) return undefined;
+  const ms = new Date(value).getTime();
+  if (!Number.isFinite(ms)) return undefined;
+  return new Date(ms).toISOString();
+}
+
+function parseValidCoords(rawLat: unknown, rawLon: unknown): { lat: number; lon: number } | null {
+  if (rawLat === null || rawLat === undefined || rawLat === '') return null;
+  if (rawLon === null || rawLon === undefined || rawLon === '') return null;
+  const lat = Number(rawLat);
+  const lon = Number(rawLon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon };
+}
 
 export function haversineDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   return calculateFirmsDistanceKm(lat1, lon1, lat2, lon2);
@@ -519,47 +542,94 @@ export async function fetchLiveWorldDisasters(station?: LocationPoint): Promise<
     if (res.ok) {
       const data = await res.json();
       const rawEvents = Array.isArray(data?.events) ? data.events : [];
-      const mappedLive: VerifiedDisasterEvent[] = rawEvents.map((ev: any) => {
-        const meta = CATEGORY_META[ev.category] || {
-          label: 'Phénomène Actif',
-          color: 'rose',
-          type: 'cyclone',
+      const fallbackNowIso = safeIsoDate(data?.updatedAt) || new Date().toISOString();
+      const mappedLive: VerifiedDisasterEvent[] = [];
+
+      for (const ev of rawEvents) {
+        if (!ev || typeof ev !== 'object') continue;
+        const coords = parseValidCoords(ev.lat, ev.lon);
+        if (!coords) continue;
+
+        const rawCategory = typeof ev.category === 'string' ? ev.category.trim() : '';
+        const meta = CATEGORY_META[rawCategory] || {
+          label: rawCategory ? `Phénomène (${rawCategory})` : 'Autre Phénomène Actif',
+          color: 'slate',
+          type: 'other' as const,
         };
-        const distKm =
-          station && Number.isFinite(ev.lat) && Number.isFinite(ev.lon)
-            ? haversineDistanceKm(station.latitude, station.longitude, ev.lat, ev.lon)
+        const distKm = station
+          ? haversineDistanceKm(station.latitude, station.longitude, coords.lat, coords.lon)
+          : undefined;
+
+        const updatedIso =
+          safeIsoDate(ev.updatedAt) ||
+          safeIsoDate(ev.fetchedAt) ||
+          fallbackNowIso;
+
+        const safeTimeline = Array.isArray(ev.timeline)
+          ? ev.timeline
+              .filter((item: any) => item && typeof item.label === 'string')
+              .map((item: any) => ({
+                time: safeIsoDate(item.time) || updatedIso,
+                label: String(item.label),
+              }))
+          : undefined;
+
+        const safeCycloneTrack =
+          ev.cycloneTrack && Array.isArray(ev.cycloneTrack.points)
+            ? {
+                points: ev.cycloneTrack.points
+                  .map((p: any) => {
+                    const pCoords = parseValidCoords(p?.lat, p?.lon);
+                    if (!pCoords) return null;
+                    return {
+                      lat: pCoords.lat,
+                      lon: pCoords.lon,
+                      date: typeof p?.date === 'string' && p.date.trim() ? p.date : updatedIso,
+                    };
+                  })
+                  .filter(Boolean) as CycloneTrackPoint[],
+                forecastCone: Array.isArray(ev.cycloneTrack.forecastCone)
+                  ? ev.cycloneTrack.forecastCone.filter(
+                      (cp: any) => parseValidCoords(cp?.lat, cp?.lon) !== null
+                    )
+                  : undefined,
+              }
             : undefined;
 
-        return {
-          id: String(ev.id),
+        mappedLive.push({
+          id: String(ev.id || `live-${coords.lat.toFixed(2)}-${coords.lon.toFixed(2)}-${mappedLive.length}`),
           type: meta.type,
           title: String(ev.title || 'Événement surveillé'),
           region: String(ev.region || 'Zone surveillée'),
           country: ev.country,
-          lat: Number(ev.lat),
-          lon: Number(ev.lon),
-          severity: ev.severity || 'Majeur',
+          lat: coords.lat,
+          lon: coords.lon,
+          severity:
+            ev.severity === 'Extrême' || ev.severity === 'Critique' || ev.severity === 'Majeur' || ev.severity === 'Élevé'
+              ? ev.severity
+              : 'Majeur',
           badgeColor: meta.color,
           metric: String(ev.metric || 'Donnée temps réel'),
           desc: String(ev.description || ''),
-          updated: ev.updatedAt || new Date().toISOString(),
-          updatedAtIso: ev.updatedAt || ev.fetchedAt,
-          timestampUtc: ev.updatedAt ? new Date(ev.updatedAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : 'Direct UTC',
+          updated: updatedIso,
+          updatedAtIso: updatedIso,
+          timestampUtc: `${updatedIso.replace('T', ' ').slice(0, 16)} UTC`,
           verifiedWithin24h: true,
           categoryLabel: meta.label,
           source: String(ev.source || 'Réseau Officiel'),
           provenance: ev.provenance === 'Calculé' || ev.provenance === 'Estimé' ? ev.provenance : 'Officiel',
           officialMeteoCentres: [String(ev.source || 'Organisme Officiel')],
           verifiedMedia: [String(ev.source || 'Flux Direct')],
-          dataVerification: `Flux direct actualisé (${ev.source})`,
+          dataVerification: `Flux direct actualisé (${ev.source || 'Officiel'})`,
           sourceUrl: String(ev.officialUrl || 'https://www.gdacs.org/'),
           exposedPopulationEstimate: ev.exposedPopulationEstimate,
           safetyInstructions: Array.isArray(ev.safetyInstructions) ? ev.safetyInstructions : undefined,
-          timeline: Array.isArray(ev.timeline) ? ev.timeline : undefined,
-          cycloneTrack: ev.cycloneTrack,
+          timeline: safeTimeline && safeTimeline.length > 0 ? safeTimeline : undefined,
+          cycloneTrack:
+            safeCycloneTrack && safeCycloneTrack.points.length >= 2 ? safeCycloneTrack : undefined,
           distanceFromStationKm: distKm,
-        };
-      });
+        });
+      }
 
       // Ajouter un éventuel indicateur de fumée/pollution local à la station si AQI élevé ou foyer proche
       const baselineEuro = buildEuropeanConvectiveReferenceEvents().map((ev) => ({
@@ -586,13 +656,14 @@ export async function fetchLiveWorldDisasters(station?: LocationPoint): Promise<
         // Ignore quota errors
       }
 
+      const parsedFetchIso = safeIsoDate(data?.updatedAt);
       return {
         events: combinedLive,
         historicalRecords: CERTIFIED_HISTORICAL_DISASTERS,
         isLiveApiConnected: true,
         isOfflineFallback: false,
         liveCount: mappedLive.length,
-        lastFetchTime: new Date(data.updatedAt || Date.now()),
+        lastFetchTime: parsedFetchIso ? new Date(parsedFetchIso) : new Date(),
         sourcesStatus: data.sourcesStatus || defaultSources,
         annualStats: data.annualStats || {
           source: 'NASA EONET 365j',
@@ -612,13 +683,17 @@ export async function fetchLiveWorldDisasters(station?: LocationPoint): Promise<
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed.events)) {
+        const cachedSavedIso = safeIsoDate(parsed.savedAt);
+        const validCachedEvents = parsed.events.filter(
+          (e: any) => e && parseValidCoords(e.lat, e.lon) !== null
+        );
         return {
-          events: parsed.events,
+          events: validCachedEvents,
           historicalRecords: CERTIFIED_HISTORICAL_DISASTERS,
           isLiveApiConnected: false,
           isOfflineFallback: true,
-          liveCount: parsed.events.filter((e: VerifiedDisasterEvent) => e.verifiedWithin24h).length,
-          lastFetchTime: new Date(parsed.savedAt || Date.now()),
+          liveCount: validCachedEvents.filter((e: VerifiedDisasterEvent) => e.verifiedWithin24h).length,
+          lastFetchTime: cachedSavedIso ? new Date(cachedSavedIso) : new Date(),
           sourcesStatus: parsed.sourcesStatus || defaultSources,
           annualStats: parsed.annualStats || {
             source: 'Cache hors-ligne local',

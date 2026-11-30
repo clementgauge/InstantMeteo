@@ -2824,19 +2824,21 @@ function extractGeoFromEonet(ev: any): { lat: number; lon: number; date: string 
 
 function mapEonetToNormalizedCategory(catId: string, title: string): string {
   const t = title.toLowerCase();
+  if (catId === 'earthquakes' || t.includes('earthquake') || t.includes('séisme')) return 'earthquake';
   if (catId === 'wildfires' || t.includes('fire')) return 'fire';
   if (catId === 'volcanoes' || t.includes('volcano') || t.includes('erupt')) return 'volcano';
   if (catId === 'landslides' || t.includes('landslide') || t.includes('mudslide')) return 'landslide';
   if (catId === 'floods' || t.includes('flood')) return 'flood';
   if (catId === 'dustHaze' || t.includes('smoke') || t.includes('dust') || t.includes('haze')) return 'pollution_smoke';
   if (catId === 'severeStorms') {
-    if (t.includes('cyclone') || t.includes('typhoon') || t.includes('hurricane') || t.includes('tropical')) return 'cyclone';
     if (t.includes('tornado') || t.includes('tornade')) return 'tornado';
-    return 'cyclone';
+    if (t.includes('hail') || t.includes('grêle')) return 'hail';
+    if (t.includes('cyclone') || t.includes('typhoon') || t.includes('hurricane') || t.includes('tropical')) return 'cyclone';
+    return 'other';
   }
   if (catId === 'seaLakeIce' || catId === 'snow') return 'cold_snow';
-  if (catId === 'tempExtremes') return 'heat';
-  return 'cyclone';
+  if (catId === 'tempExtremes' || catId === 'drought') return 'heat';
+  return 'other';
 }
 
 app.get('/api/disasters/live', async (_req, res) => {
@@ -3028,7 +3030,7 @@ app.get('/api/disasters/live', async (_req, res) => {
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
       const alertLvl = String(p.alertlevel || 'Green').toLowerCase();
       const severity = alertLvl === 'red' ? 'Extrême' : alertLvl === 'orange' ? 'Critique' : 'Majeur';
-      const category = gdacsTypeMap[p.eventtype] || 'cyclone';
+      const category = gdacsTypeMap[p.eventtype] || 'other';
 
       events.push({
         id: `gdacs-${p.eventtype || 'ev'}-${p.eventid || Math.random().toString(36).slice(2, 7)}`,
@@ -3127,6 +3129,8 @@ app.get('/api/disasters/live', async (_req, res) => {
       const coordMatch = item.match(/(\d+(?:\.\d+)?)([NS])\s+(\d+(?:\.\d+)?)([EW])/i);
       const lat = coordMatch ? Number(coordMatch[1]) * (coordMatch[2].toUpperCase() === 'S' ? -1 : 1) : 16.5;
       const lon = coordMatch ? Number(coordMatch[3]) * (coordMatch[4].toUpperCase() === 'W' ? -1 : 1) : 134.0;
+      const parsedPubMs = pubMatch?.[1] ? Date.parse(pubMatch[1]) : NaN;
+      const jtwcIso = Number.isFinite(parsedPubMs) ? new Date(parsedPubMs).toISOString() : new Date(now).toISOString();
       events.push({
         id: `jtwc-${Buffer.from(title).toString('base64url').slice(0, 12)}`,
         category: 'cyclone',
@@ -3137,8 +3141,8 @@ app.get('/api/disasters/live', async (_req, res) => {
         severity: 'Critique',
         metric: 'Avis actif Joint Typhoon Warning Center (JTWC)',
         description: 'Bulletin cyclonique officiel du Joint Typhoon Warning Center couvrant le Pacifique Ouest et l’Océan Indien.',
-        startedAt: pubMatch?.[1] ? new Date(pubMatch[1]).toISOString() : new Date(now).toISOString(),
-        updatedAt: pubMatch?.[1] ? new Date(pubMatch[1]).toISOString() : new Date(now).toISOString(),
+        startedAt: jtwcIso,
+        updatedAt: jtwcIso,
         fetchedAt: new Date(now).toISOString(),
         source: 'JTWC (Joint Typhoon Warning Center)',
         provenance: 'Officiel',
