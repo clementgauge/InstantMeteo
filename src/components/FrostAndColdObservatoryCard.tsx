@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
 import { 
-  CurrentWeather,
   FrostAndColdObservatory, 
   LocationPoint, 
   MultiYearFrostSeasonRecord 
 } from '../types/weather';
 import { generateFrostAndColdObservatory } from '../services/winterObservatoryService';
-import { DataProvenanceBadge } from './DataProvenanceBadge';
 import { 
   ThermometerSnowflake, 
   Snowflake, 
@@ -41,37 +39,18 @@ interface FrostAndColdObservatoryCardProps {
   station: LocationPoint;
   seniorMode: boolean;
   tempUnit?: 'C' | 'F';
-  weather?: CurrentWeather | null;
-  officialColdAlert?: { level: string; label: string } | null;
 }
 
 export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardProps> = ({
   station,
   seniorMode,
-  tempUnit = 'C',
-  weather = null,
-  officialColdAlert = null
+  tempUnit = 'C'
 }) => {
   const [subTab, setSubTab] = useState<'SEASON_CURRENT' | 'HISTORICAL_TIERS' | 'COLD_WAVES_CATALOG' | 'ALL_TIME_RECORDS'>('SEASON_CURRENT');
   const [searchYear, setSearchYear] = useState<string>('');
   const [selectedSeason, setSelectedSeason] = useState<MultiYearFrostSeasonRecord | null>(null);
 
   const frostObservatory: FrostAndColdObservatory = generateFrostAndColdObservatory(station);
-
-  // Road Verglas & Wind Chill live evaluation
-  const tNow = weather?.temperature ?? frostObservatory.currentSeasonProgress.currentMinSeasonC;
-  const rhNow = weather?.humidity ?? 80;
-  const precipNow = weather?.precipitation ?? 0;
-  const windNow = weather?.windSpeed ?? 12;
-  const windChillNow = tNow <= 10 && windNow >= 5
-    ? Number((13.12 + 0.6215 * tNow - 11.37 * Math.pow(windNow, 0.16) + 0.3965 * tNow * Math.pow(windNow, 0.16)).toFixed(1))
-    : tNow;
-  const verglasRisk =
-    tNow <= 1.5 && (precipNow > 0 || rhNow >= 85)
-      ? { level: 'ÉLEVÉ', desc: 'Risque marqué de chaussées glissantes (gelée blanche / humidité verglaçante sur ponts et axes exposés).', cls: 'border-rose-500/50 bg-rose-950/30 text-rose-200' }
-      : tNow <= 3.0
-      ? { level: 'MODÉRÉ', desc: 'Surveillance ponts, zones ombragées et fonds de vallée à l’aube.', cls: 'border-amber-500/40 bg-amber-950/20 text-amber-200' }
-      : { level: 'FAIBLE', desc: 'Chaussées hors gel à température actuelle.', cls: 'border-emerald-500/30 bg-emerald-950/20 text-emerald-200' };
 
   const formatTemp = (celsius: number) => {
     if (tempUnit === 'F') {
@@ -115,15 +94,10 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
               <span>•</span>
               <span className="text-white font-bold">Archives Multi-Années 1950 - 2026</span>
               <span>•</span>
-              <span className="text-cyan-400">5 Paliers d&apos;Intensité</span>
-              <DataProvenanceBadge
-                provenance={officialColdAlert ? 'Officiel' : 'Calculé'}
-                source={officialColdAlert ? 'Vigilance Météo-France / MeteoAlarm' : 'Modèle Climatologique & Thermique'}
-                compact
-              />
+              <span className="text-cyan-400">5 Paliers d'Intensité</span>
             </div>
             <h3 className={`font-black text-white ${seniorMode ? 'text-3xl' : 'text-2xl sm:text-3xl'} mt-0.5`}>
-              Observatoire des Gelées &amp; Grands Froids — {station.name}
+              Observatoire des Gelées & Grands Froids — {station.name}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               Altitude {station.altitude} m • Normale Climatologique 1991-2020 : {frostObservatory.normals1991_2020.avgTotalFrostDays} jours de gel / an
@@ -475,39 +449,6 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
           </div>
         </div>
       )}
-
-      {/* Verglas Chaussée & Volet Vulnérabilité Grand Froid (115 Samu Social / Hypothermie) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-slate-800">
-        <div className={`rounded-2xl border p-4 space-y-2 ${verglasRisk.cls}`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider">
-              <ShieldAlert className="w-4 h-4" />
-              <span>Risque de Verglas Chaussée &amp; Ressenti Éolien</span>
-            </div>
-            <DataProvenanceBadge provenance="Calculé" compact />
-          </div>
-          <div className="flex flex-wrap items-baseline gap-4 text-xs font-mono tabular-nums">
-            <span>Risque chaussée : <strong>{verglasRisk.level}</strong></span>
-            <span>Wind Chill actuel : <strong>{formatTemp(windChillNow)}</strong></span>
-            {officialColdAlert && (
-              <span className="text-amber-300 font-bold">{officialColdAlert.label}</span>
-            )}
-          </div>
-          <p className="text-xs leading-relaxed opacity-90">{verglasRisk.desc}</p>
-        </div>
-
-        <div className="rounded-2xl border border-indigo-500/40 bg-indigo-950/30 p-4 space-y-2 text-xs text-slate-200">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-black uppercase tracking-wider text-indigo-300">
-              Plan Grand Froid &amp; Personnes Vulnérables (115 / 15)
-            </span>
-            <DataProvenanceBadge provenance="Officiel" source="Ministère Santé / Samu Social" compact />
-          </div>
-          <p className="leading-relaxed text-slate-300">
-            Si vous croisez une personne sans abri ou en situation de détresse par temps froid, composez gratuitement le <strong>115</strong> (Samu Social) ou le <strong>15 / 112</strong> en cas de signes d&apos;hypothermie (confusion, frissons intenses ou disparition des frissons, peau pâle/froide). Maintenez un contact régulier avec les personnes âgées ou isolées et évitez tout chauffage d&apos;appoint à combustion non raccordé (risque CO).
-          </p>
-        </div>
-      </div>
     </div>
   );
 };

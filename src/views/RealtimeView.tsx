@@ -780,7 +780,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/40 via-slate-900 to-slate-950 border border-emerald-500/30 text-xs shadow-sm">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400 font-black text-sm shrink-0 border border-emerald-500/30">
-                  <Zap className="h-4 w-4" />
+                  ⚡
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
@@ -807,7 +807,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/50 via-slate-900 to-purple-950/40 border border-indigo-500/40 text-xs shadow-sm">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300 font-black text-sm shrink-0 border border-indigo-400/30">
-                  <SlidersHorizontal className="h-4 w-4" />
+                  🔬
                 </span>
                 <div>
                   <div className="flex items-center gap-2">
@@ -837,7 +837,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
               <div className="flex items-center justify-between px-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-[10px] font-black text-indigo-300 uppercase tracking-wider">
-                    Mode Expert · Synthèse Vocale &amp; Évolution 24h
+                    🔬 Mode Expert • Synthèse Vocale &amp; Évolution 24h
                   </span>
                   <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
                     Bulletin Audio de {station.name} &amp; Aujourd'hui vs Hier

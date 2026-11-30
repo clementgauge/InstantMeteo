@@ -339,7 +339,7 @@ export default {
             res.status === 200 && (res.headers.get('content-type') || '').includes('text/html')
               ? await res.text()
               : null;
-          if (html && (html.includes('maplibre-gl') || html.includes('maplibregl')) && !html.includes('SEO_ROOT_START')) {
+          if (html && html.includes('maplibregl') && !html.includes('SEO_ROOT_START')) {
             const localizedHtml = localizeSkyMapHtml(html, locale);
             return new Response(request.method === 'HEAD' ? null : localizedHtml, {
               status: 200,
@@ -960,11 +960,6 @@ export default {
         path === '/api/city-photo' ||
         path === '/api/webcams' ||
         path === '/api/vigilance-meteofrance' ||
-        path === '/api/ski-status' ||
-        path === '/api/ski-status/detail' ||
-        path === '/api/disasters/live' ||
-        path === '/api/hazards/france-status' ||
-        path === '/api/world-altitudes' ||
         path.startsWith('/api/weather-contradiction')
       ) {
         const targetUrl = `https://instantmeteo-fr.ai.studio${path}${url.search}`;

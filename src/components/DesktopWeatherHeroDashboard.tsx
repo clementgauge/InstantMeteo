@@ -162,25 +162,6 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
     return getRichWeatherInfo(weather.weatherCode, effectiveIsDay).label;
   }, [weather.weatherCode, effectiveIsDay]);
 
-  const autoOneLineSummary = React.useMemo(() => {
-    const nextRain = (hourly || []).slice(1, 13).find((h) => (h.rainMm || h.precipitationMm || 0) >= 0.4);
-    const maxGustNext = Math.max(
-      weather.windGust || 0,
-      ...(hourly || []).slice(0, 8).map((h) => h.windGust || 0)
-    );
-    const rainPart = nextRain
-      ? `averses vers ${nextRain.hourLabel}`
-      : (weather.precipitation || 0) > 0.2
-        ? 'pluie en cours'
-        : 'temps sec durable';
-    const windPart =
-      maxGustNext >= 55
-        ? `rafales jusqu'à ${Math.round(maxGustNext)} km/h`
-        : `vent ${Math.round(weather.windSpeed)} km/h`;
-    const tempVal = tempUnit === 'F' ? `${Math.round((weather.temperature * 9) / 5 + 32)}°F` : `${Math.round(weather.temperature)}°C`;
-    return `${effectiveWeatherDesc}, ${rainPart}, ${tempVal} · ${windPart}.`;
-  }, [hourly, weather, effectiveWeatherDesc, tempUnit]);
-
   const formatTemp = (celsius: number) => {
     if (tempUnit === 'F') {
       return `${Math.round((celsius * 9/5 + 32) * 10) / 10}°F`;
@@ -450,9 +431,6 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
                 <div className="text-base sm:text-lg font-bold text-white leading-snug drop-shadow-sm">
                   {effectiveWeatherDesc}
                 </div>
-                <p className="text-[11px] text-slate-300/95 leading-snug">
-                  {autoOneLineSummary}
-                </p>
                 <div className="flex sm:justify-end items-center gap-2.5 text-xs font-medium text-slate-200 font-mono tabular-nums">
                   <span className={`${weather.feelsLike <= 0 ? 'text-cyan-300' : weather.feelsLike <= 12 ? 'text-sky-300' : weather.feelsLike <= 22 ? 'text-emerald-300' : 'text-amber-300'}`}>
                     Ressenti {formatTemp(weather.feelsLike)}
@@ -736,30 +714,6 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
                   <span className="font-bold text-orange-600 dark:text-orange-300 text-[11px]">{eph.sunset}</span>
                 </div>
               </div>
-
-              {/* Heure Dorée & Visibilité des Étoiles */}
-              {(() => {
-                const shiftMins = (hhmm: string, delta: number) => {
-                  const m = hhmm.match(/(\d{1,2})[:h](\d{2})/);
-                  if (!m) return hhmm;
-                  const total = Math.max(0, Math.min(1439, parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + delta));
-                  return `${String(Math.floor(total / 60)).padStart(2, '0')}h${String(total % 60).padStart(2, '0')}`;
-                };
-                const clouds = weather.cloudCoverTotalPct ?? weather.synopticConditions?.cloudCoverTotalPct ?? 35;
-                const starScore = Math.max(0, Math.min(10, Number((10 - clouds * 0.075 - (weather.humidity || 60) * 0.015 - illum * 0.012).toFixed(1))));
-                return (
-                  <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono tabular-nums bg-slate-50 dark:bg-slate-950/60 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800/70">
-                    <div className="truncate">
-                      <span className="text-slate-500 dark:text-slate-400 font-sans block text-[9px]">Heure dorée soir</span>
-                      <span className="font-bold text-amber-600 dark:text-amber-300">{shiftMins(eph.sunset, -50)} – {eph.sunset}</span>
-                    </div>
-                    <div className="text-right truncate">
-                      <span className="text-slate-500 dark:text-slate-400 font-sans block text-[9px]">Étoiles visibles</span>
-                      <span className="font-bold text-indigo-600 dark:text-indigo-300">{starScore}/10 · {starScore >= 6.5 ? 'Ciel pur' : starScore >= 4 ? 'Moyen' : 'Couvert'}</span>
-                    </div>
-                  </div>
-                );
-              })()}
 
               {/* Section Lunaire Compacte */}
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">

@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v14';
+const CACHE_NAME = 'instant-meteo-v12';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -8,27 +8,11 @@ const MAX_RAW_API_AGE_MS = 2 * 60 * 60 * 1000;
 
 const STATIC_ASSETS = [
   '/',
-  '/mode-urgence',
-  '/catastrophes-direct',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/favicon.ico',
   '/icon-192.png',
-  '/icon-512.png',
-  '/skymap',
-  '/skymap.html',
-  '/skymap/skymap.css',
-  '/skymap/maplibre-gl.css',
-  '/skymap/maplibre-gl.js',
-  '/skymap/skycore.js',
-  '/skymap/skymap-state.js',
-  '/skymap/skymap-layers.js',
-  '/skymap/skymap-weather.js',
-  '/skymap/skymap-nav.js',
-  '/skymap/skymap-fx.js',
-  '/skymap/skymap-ui.js',
-  '/assets/three-car.min.js',
-  '/data/france-departements.geojson'
+  '/icon-512.png'
 ];
 
 /**
@@ -138,11 +122,9 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-
   const url = new URL(event.request.url);
 
-  // 0. EXCLUSION POUR FLUX TEMPS RÉEL (SSE/TRAFIC), OPEN-METEO DIRECT ET TUILES/APIS EXTERNES
+  // 0. EXCLUSION ABSOLUE POUR SKYMAP 3D, OPEN-METEO DIRECT, FLUX SSE ET TUILES/STYLES EXTERNES
   const isTrafficStream =
     url.pathname.startsWith('/api/traffic/') ||
     event.request.headers.get('accept')?.includes('text/event-stream');
@@ -154,6 +136,9 @@ self.addEventListener('fetch', (event) => {
     isTrafficStream ||
     isOpenMeteoDirect ||
     url.origin !== self.location.origin ||
+    url.pathname.includes('skymap') ||
+    url.pathname.includes('SkyMap') ||
+    (event.request.referrer && event.request.referrer.includes('skymap')) ||
     url.pathname.startsWith('/assets/aistudio/') ||
     url.pathname.includes('tendances-14-jours') ||
     url.pathname.includes('carte-catastrophes') ||
@@ -163,28 +148,17 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 1. Pour les navigations HTML (pages complètes) :
-  // Réseau en priorité, puis fallback vers le shell de l'application (ou SkyMap) en cache
+  // Réseau en priorité, puis fallback vers le shell de l'application en cache (hors assets HTML autonomes)
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).catch(async () => {
-        if (url.pathname.includes('skymap-embed')) {
-          const cachedEmbed =
-            (await caches.match('/skymap-embed')) ||
-            (await caches.match('/skymap-embed.html')) ||
-            (await caches.match(event.request));
-          if (cachedEmbed) return cachedEmbed;
+        if (url.pathname.endsWith('.html')) {
+          return fetch(event.request);
         }
-        if (url.pathname.includes('skymap')) {
-          const cachedSky =
-            (await caches.match('/skymap')) ||
-            (await caches.match('/skymap.html')) ||
-            (await caches.match(event.request));
-          if (cachedSky) return cachedSky;
-        }
-        const matched = await caches.match(event.request);
-        if (matched) return matched;
         const cached = await caches.match('/');
         if (cached) return cached;
+        const matched = await caches.match(event.request);
+        if (matched) return matched;
         return new Response(
           '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mode Hors-Ligne - Instant Météo</title></head><body style="font-family:sans-serif;background:#020617;color:white;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><h2>Connexion perdue — Les données en cache IndexedDB se chargent...</h2><script>location.reload()</script></body></html>',
           { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
