@@ -24,7 +24,6 @@ import {
   computeRealtimeFireWeather,
   fetchLiveDroughtFireProfileForLocality
 } from '../services/droughtFireService';
-import { DataProvenanceBadge } from '../components/DataProvenanceBadge';
 
 interface FranceHazardStatus {
   updatedAt: string;
@@ -334,12 +333,6 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
           <div className="p-5 sm:p-6 rounded-2xl bg-[#0F172A] border border-slate-800 shadow-lg space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
               <div className="space-y-1">
-                <DataProvenanceBadge
-                  provenance={officialFranceStatus?.vigiEau?.available ? 'Officiel' : 'Calculé'}
-                  source={officialFranceStatus?.vigiEau?.available ? officialFranceStatus.vigiEau.source : 'Modèle Hydrique & Sols Open-Meteo'}
-                  updatedAt={officialFranceStatus?.updatedAt}
-                  isLightMode={isLightMode}
-                />
                 <div className="text-xs font-bold uppercase tracking-wider text-sky-400">
                   {liveData.region} • {liveData.prefecturalDecreeDate}
                 </div>
@@ -360,7 +353,7 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
                 <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[11px] font-bold text-sky-300">Arrêtés VigiEau</span>
-                    <DataProvenanceBadge provenance={officialFranceStatus.vigiEau.provenance} compact />
+                    <span className="text-[10px] font-mono text-slate-400">{officialFranceStatus.vigiEau.provenance}</span>
                   </div>
                   {officialFranceStatus.vigiEau.available && officialFranceStatus.vigiEau.zones.length > 0 ? (
                     <div className="text-xs space-y-1">
@@ -380,7 +373,7 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
                 <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between gap-1">
                     <span className="text-[11px] font-bold text-emerald-300">Piézométrie BRGM</span>
-                    <DataProvenanceBadge provenance={officialFranceStatus.piezometrie.provenance} compact />
+                    <span className="text-[10px] font-mono text-slate-400">{officialFranceStatus.piezometrie.provenance}</span>
                   </div>
                   {officialFranceStatus.piezometrie.available && officialFranceStatus.piezometrie.stations.length > 0 ? (
                     <div className="text-xs space-y-0.5">
@@ -402,7 +395,7 @@ export const DroughtAndFireView: React.FC<DroughtAndFireViewProps> = ({
                     <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1">
                       <Gauge className="w-3 h-3" /> Fumées &amp; Air (CAMS)
                     </span>
-                    <DataProvenanceBadge provenance={officialFranceStatus.airQuality.provenance} compact />
+                    <span className="text-[10px] font-mono text-slate-400">{officialFranceStatus.airQuality.provenance}</span>
                   </div>
                   {officialFranceStatus.airQuality.available ? (
                     <div className="text-xs space-y-0.5 font-mono tabular-nums">

@@ -33,10 +33,7 @@ import {
   Info,
   SlidersHorizontal,
   Moon,
-  Download,
-  PhoneCall,
-  Snowflake,
-  Flame
+  Download
 } from 'lucide-react';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
 import { LocationPoint } from '../types/weather';
@@ -58,10 +55,7 @@ export type NavTabId =
   | 'bulletin'
   | 'competitive'
   | 'discussionGroup'
-  | 'communityReports'
-  | 'emergencyMode'
-  | 'coldRisk'
-  | 'heatwaveRisk';
+  | 'communityReports';
 
 interface BottomNavigationDockProps {
   activeTab: NavTabId;
@@ -172,9 +166,6 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
     { id: 'eightMonths', label: '8 Mois', shortLabel: '8 Mois', icon: Globe2 },
     { id: 'historicalTrends', label: 'Évolution & Archives', shortLabel: 'Évolution & Archives', icon: History, badge: '2000+' },
     { id: 'worldDisasters', label: 'Catastrophes en Direct', shortLabel: 'Catastrophes', icon: Radio },
-    { id: 'emergencyMode', label: 'Mode Urgence (112/18/15)', shortLabel: 'Urgence', icon: PhoneCall, badge: 'SOS' },
-    { id: 'coldRisk', label: 'Risque Grand Froid & Verglas', shortLabel: 'Grand Froid', icon: Snowflake },
-    { id: 'heatwaveRisk', label: 'Risque Canicule & ICU', shortLabel: 'Canicule', icon: Flame },
     { id: 'bulletin', label: 'Bulletins', shortLabel: 'Bulletins', icon: FileText },
     { id: 'competitive', label: 'Compétitif & Classement', shortLabel: 'Défis', icon: Trophy },
     { id: 'discussionGroup', label: 'Groupe de Discussion', shortLabel: 'Salon', icon: MessageSquare, badge: 'Direct' },
@@ -209,13 +200,10 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
       ]
     },
     {
-      categoryName: 'Catastrophes, Urgence & Risques Thermiques',
+      categoryName: 'Catastrophes & Bulletins',
       items: [
         { id: 'worldDisasters', label: '8. Catastrophes en Direct (USGS, NASA, GDACS, NHC, Vigicrues)', icon: Radio, desc: 'Carte interactive temps réel, alertes autour de vous, trajectoires cycloniques et statistiques' },
-        { id: 'emergencyMode', label: '9. Mode Urgence Hors-Ligne (112, 18, 15, 115)', icon: PhoneCall, desc: 'Numéros vitaux et consignes de survie accessibles même sans connexion internet' },
-        { id: 'coldRisk', label: '10. Risque Grand Froid, Verglas & Plan 115', icon: Snowflake, desc: 'Vigilance Grand Froid, refroidissement éolien, verglas routier et protection hypothermie' },
-        { id: 'heatwaveRisk', label: '11. Risque Canicule, Nuits Tropicales & ICU', icon: Flame, desc: 'Vigilance canicule, îlot de chaleur urbain nocturne et suivi des nuits >= 20 °C' },
-        { id: 'bulletin', label: '12. Bulletins Météo J+1 à J+7 & 4 Semaines', icon: FileText, desc: 'Synthèse textuelle rédigée pour la commune, département et pays' },
+        { id: 'bulletin', label: '9. Bulletins Météo J+1 à J+7 & 4 Semaines', icon: FileText, desc: 'Synthèse textuelle rédigée pour la commune, département et pays' },
       ]
     },
     {

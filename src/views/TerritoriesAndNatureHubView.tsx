@@ -146,32 +146,6 @@ export const TerritoriesAndNatureHubView: React.FC<TerritoriesAndNatureHubViewPr
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {onNavigateTab && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('coldRisk')}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
-                    isLightMode
-                      ? 'bg-cyan-50 border-cyan-200 text-cyan-800 hover:bg-cyan-100'
-                      : 'bg-cyan-950/50 border-cyan-500/30 text-cyan-200 hover:bg-cyan-900/60'
-                  }`}
-                >
-                  Risque Grand Froid
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigateTab('heatwaveRisk')}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
-                    isLightMode
-                      ? 'bg-orange-50 border-orange-200 text-orange-800 hover:bg-orange-100'
-                      : 'bg-orange-950/50 border-orange-500/30 text-orange-200 hover:bg-orange-900/60'
-                  }`}
-                >
-                  Risque Canicule
-                </button>
-              </>
-            )}
             <div
               className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
                 isLightMode ? 'text-slate-700' : 'text-slate-300'

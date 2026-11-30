@@ -46,8 +46,6 @@ import {
   MountainExtendedForecast
 } from '../services/mountainWeatherService';
 import { MountainAdaptivePhysicsCard } from '../components/MountainAdaptivePhysicsCard';
-import { DataProvenanceBadge, MountainSafetyNotice } from '../components/DataProvenanceBadge';
-import { AvalancheRoseSvg, MountainAdvancedPanels } from '../components/MountainAdvancedPanels';
 
 interface MountainWeatherViewProps {
   station: LocationPoint;
@@ -451,8 +449,6 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <MountainSafetyNotice isLightMode={isLightMode} />
-
       {/* Header Banner */}
       <div className={`p-5 sm:p-6 rounded-2xl border shadow-lg relative overflow-hidden ${
         isLightMode
@@ -766,13 +762,9 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-sky-400">
               <CableCar className="w-4 h-4 shrink-0" />
               <span>Exploitation du Domaine Skiable &amp; Sécurité Hors-Piste — {selectedMassif.name}</span>
-              <DataProvenanceBadge
-                provenance={skiOps.telemetrySource === 'LIVE_OFFICIAL' ? 'Officiel' : 'Calculé'}
-                source={skiOps.telemetryBadgeLabel}
-                updatedAt={skiOps.telemetryTimestamp}
-                compact
-                isLightMode={isLightMode}
-              />
+              <span className="px-2 py-0.5 rounded border border-sky-500/30 bg-sky-950/60 text-[10px] font-mono text-sky-300">
+                {skiOps.telemetrySource === 'LIVE_OFFICIAL' ? 'OFFICIEL' : 'CALCULÉ'} · {skiOps.telemetryBadgeLabel}
+              </span>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
               <span>Horaires : <strong className="text-white font-mono tabular-nums">{skiOps.openingHours}</strong></span>
@@ -942,22 +934,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                   <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>Bulletin Risque Avalanche (BERA)</span>
                 </div>
-                <DataProvenanceBadge
-                  provenance={selectedMassif.liveTelemetry?.avalancheDangerLevel ? 'Officiel' : 'Calculé'}
-                  source={selectedMassif.liveTelemetry?.avalancheDangerLevel ? 'EAWS / Météo-France / SLF' : 'Modèle Nivologique'}
-                  compact
-                  isLightMode={isLightMode}
-                />
+                <span className="px-2 py-0.5 rounded border border-amber-500/30 bg-amber-950/60 text-[10px] font-mono text-amber-300">
+                  {selectedMassif.liveTelemetry?.avalancheDangerLevel ? 'OFFICIEL' : 'CALCULÉ'}
+                </span>
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-4">
-                <AvalancheRoseSvg
-                  criticalSlopes={skiOps.avalancheDetail.criticalSlopes as AspectDirection[]}
-                  beraLevel={skiOps.avalancheDetail.beraLevel}
-                  criticalAltitudeM={skiOps.avalancheDetail.criticalAltitudeM}
-                  selectedAspect={selectedAspect}
-                  onSelectAspect={setSelectedAspect}
-                />
                 <div className="flex-1 w-full grid grid-cols-1 gap-2.5 text-xs">
                   <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
                     <div className="text-[11px] text-slate-400">Stabilité &amp; Altitude critique</div>
@@ -1919,14 +1901,6 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Panneaux Avancés : Score Ski, Webcams, Tendance 7j, Coupe LPN 3j, Alpinisme/IGN, Cols & Climat */}
-      <MountainAdvancedPanels
-        massif={selectedMassif}
-        extended={extendedForecast}
-        elevationStages={elevationStages}
-        isLightMode={isLightMode}
-      />
 
       {/* Modélisation Physique Haute Résolution par Massif (Lapse Rate, Inversion, Venturi & LPN Isothermie) */}
       <MountainAdaptivePhysicsCard />

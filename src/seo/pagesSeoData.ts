@@ -831,53 +831,6 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     ],
   },
 
-  '/mode-urgence': {
-    slug: 'mode-urgence',
-    path: '/mode-urgence',
-    canonicalUrl: `${BASE_SITE_URL}/mode-urgence`,
-    ogImage: 'og-vigilances.png',
-    title: 'Mode Urgence Météo Hors Ligne — Numéros 112, 18, 15, 115 | Instant Météo',
-    description:
-      'Page d’urgence sobre et accessible hors connexion : numéros de secours directs (112, 18, 15, 17, 114, 196, 115) et consignes vitales en cas de crue, séisme, feu, grand froid ou canicule.',
-    h1: 'Mode Urgence Hors Ligne — Numéros Vitaux et Consignes de Sécurité Civile',
-    sectionTitle: 'Conduites à tenir officielles et numéros de secours disponibles sans réseau',
-    breadcrumbName: 'Mode Urgence',
-    tabId: 'emergencyMode',
-    introParagraph:
-      'Conçu pour rester lisible et léger même en réseau dégradé ou hors ligne grâce au cache Service Worker, le Mode Urgence rassemble les numéros d’appel d’urgence français et européens ainsi que les consignes essentielles face aux aléas climatiques et géophysiques.',
-    sections: [
-      {
-        heading: 'Appels d’urgence prioritaires en France et en Europe',
-        body: 'Accès direct en un toucher aux numéros officiels : 112 (Urgence européenne), 18 (Pompiers), 15 (SAMU), 17 (Police/Gendarmerie), 114 (SMS urgence), 196 (Secours en mer CROSS) et 115 (Samu Social Grand Froid / Canicule).',
-      },
-      {
-        heading: 'Consignes immédiates : inondation, séisme, incendie',
-        body: 'Fiches synthétiques rappelant les gestes vitaux : ne jamais s’engager sur une route inondée, couper gaz et électricité avant évacuation, se protéger sous un meuble solide lors d’un séisme et ne jamais fuir face au front d’un feu de forêt.',
-      },
-      {
-        heading: 'Protection contre le grand froid et la canicule',
-        body: 'Prévention du monoxyde de carbone et de l’hypothermie l’hiver, hydratation et mise à l’abri des personnes fragiles l’été, avec affichage des coordonnées GPS de votre commune pour faciliter l’intervention des secours.',
-      },
-    ],
-    faq: [
-      {
-        question: 'Cette page fonctionne-t-elle si je perds ma connexion internet ?',
-        answer:
-          'Oui, la page Mode Urgence est mise en cache localement par le Service Worker de l’application afin de rester consultable hors ligne.',
-      },
-      {
-        question: 'Quel numéro composer pour signaler une personne sans abri par grand froid ?',
-        answer:
-          'Composez le 115 (Samu Social, appel gratuit) ou le 15 / 112 en cas de signe d’hypothermie ou d’urgence médicale vitale.',
-      },
-      {
-        question: 'Quel numéro contacter en cas de crue soudaine ou d’incendie ?',
-        answer:
-          'Appelez immédiatement le 18 (Sapeurs-Pompiers) ou le 112 depuis tout téléphone fixe ou mobile.',
-      },
-    ],
-  },
-
   '/risque-avalanche-alpes': {
     slug: 'risque-avalanche-alpes',
     path: '/risque-avalanche-alpes',
@@ -1015,100 +968,6 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
         question: 'Comment suivre les panaches de fumée en cas d’incendie ?',
         answer:
           'La section Qualité de l’air affiche les particules PM2.5 et PM10 mesurées par CAMS ainsi que la direction du panache calculée selon le vent à 10 m.',
-      },
-    ],
-  },
-
-  '/risque-grand-froid': {
-    slug: 'risque-grand-froid',
-    path: '/risque-grand-froid',
-    canonicalUrl: `${BASE_SITE_URL}/risque-grand-froid`,
-    ogImage: 'og-vigilances.png',
-    title: 'Risque Grand Froid, Verglas Chaussée & Plan 115 | Instant Météo',
-    description:
-      'Suivi du risque Grand Froid en France : vigilance départementale officielle, refroidissement éolien (wind chill), verglas routier, prévention hypothermie et numéro d’urgence 115.',
-    h1: 'Risque Grand Froid — Vigilance Officielle, Verglas Routier et Plan 115',
-    sectionTitle: 'Prévention du gel sévère, sécurité routière hivernale et protection des personnes vulnérables',
-    breadcrumbName: 'Risque Grand Froid',
-    tabId: 'coldRisk',
-    introParagraph:
-      'L’observatoire Grand Froid croise la vigilance départementale Météo-France / MeteoAlarm, l’indice de refroidissement éolien, le diagnostic de verglas sur chaussée et les consignes vitales de prévention contre l’hypothermie et le monoxyde de carbone.',
-    sections: [
-      {
-        heading: 'Vigilance Grand Froid et refroidissement éolien (Wind Chill)',
-        body: 'Vérifiez si votre département est placé en vigilance Grand Froid et mesurez la température ressentie réelle sous l’effet du vent sur les tissus exposés.',
-      },
-      {
-        heading: 'Risque de verglas chaussée et gel nocturne',
-        body: 'Détection combinée des températures proches ou inférieures à 0 °C et de l’humidité résiduelle au sol (point de rosée, brouillard givrant, précipitations).',
-      },
-      {
-        heading: 'Plan Grand Froid, Samu Social 115 et prévention CO',
-        body: 'Accès rapide au 115 pour les personnes sans abri, rappel des signes d’alerte d’hypothermie et règles d’aération contre l’intoxication au monoxyde de carbone.',
-      },
-    ],
-    faq: [
-      {
-        question: 'À partir de quelle température parle-t-on de risque d’hypothermie accélérée ?',
-        answer:
-          'Lorsque le refroidissement éolien descend sous -10 °C à -15 °C avec du vent soutenu, le risque d’hypothermie et d’engelures augmente rapidement sans protection isolante.',
-      },
-      {
-        question: 'Comment est évalué le risque de verglas sur la chaussée ?',
-        answer:
-          'Il croise la température sous abri (<= 2 °C), l’écart au point de rosée et les précipitations ou brouillards récents.',
-      },
-      {
-        question: 'Quel numéro appeler face à une personne en détresse dans le froid ?',
-        answer:
-          'Appelez le 115 (Samu Social) pour un hébergement d’urgence, ou le 15 / 112 en cas d’urgence médicale.',
-      },
-    ],
-  },
-
-  '/risque-canicule': {
-    slug: 'risque-canicule',
-    path: '/risque-canicule',
-    canonicalUrl: `${BASE_SITE_URL}/risque-canicule`,
-    ogImage: 'og-vigilances.png',
-    title: 'Risque Canicule, Nuits Tropicales & Îlot de Chaleur Urbain | Instant Météo',
-    description:
-      'Suivi du risque Canicule en France : vigilance départementale officielle, calculateur d’Îlot de Chaleur Urbain (ICU) nocturne, compteur de nuits tropicales >= 20 °C et conseils santé.',
-    h1: 'Risque Canicule — Vigilance, Îlot de Chaleur Urbain et Nuits Tropicales',
-    sectionTitle: 'Surveillance des vagues de chaleur, nuits tropicales et surchauffe urbaine',
-    breadcrumbName: 'Risque Canicule',
-    tabId: 'heatwaveRisk',
-    introParagraph:
-      'Anticipez les épisodes de forte chaleur grâce au suivi officiel de vigilance Canicule, à l’estimation de l’Îlot de Chaleur Urbain nocturne selon la densité bâtie (Hypercentre, Urbain, Périurbain) et au décompte des nuits tropicales (>= 20 °C) sur les 7 prochains jours.',
-    sections: [
-      {
-        heading: 'Vigilance départementale Canicule et indice Humidex',
-        body: 'Croisement entre le niveau de vigilance officiel de votre département, la température de l’air et l’humidité relative pour évaluer le stress thermique diurne.',
-      },
-      {
-        heading: 'Îlot de Chaleur Urbain (ICU) nocturne calculé',
-        body: 'Estimation de la surchauffe nocturne liée au bitume et à la minéralité urbaine (+1 °C à +4 °C par nuit claire et peu ventée par rapport à la campagne environnante).',
-      },
-      {
-        heading: 'Nuits tropicales (>= 20 °C) sur 7 jours et protection des fragiles',
-        body: 'Graphique comparatif des températures minimales rurales et urbaines et rappel des gestes de protection (hydratation, volets fermés, 15 en cas de coup de chaleur).',
-      },
-    ],
-    faq: [
-      {
-        question: 'Qu’est-ce qu’une nuit tropicale en météorologie ?',
-        answer:
-          'Une nuit est dite tropicale lorsque la température minimale nocturne ne descend pas en dessous de 20 °C, limitant la récupération thermique de l’organisme.',
-      },
-      {
-        question: 'Comment fonctionne l’estimateur d’Îlot de Chaleur Urbain (ICU) ?',
-        answer:
-          'Il calcule la majoration nocturne attendue selon la densité du tissu urbain, atténuée si le vent nocturne est fort ou le ciel très nuageux.',
-      },
-      {
-        question: 'Que faire en cas de malaise lié à la chaleur ?',
-        answer:
-          'Placez la personne à l’ombre ou dans un lieu frais, rafraîchissez-la et appelez immédiatement le 15 (SAMU) ou le 112.',
       },
     ],
   },
@@ -1777,9 +1636,6 @@ export function getPathForTabId(tabId: string, currentPath?: string): string {
       historical: '/archives',
       anomalies: '/climat',
       worldDisasters: '/monde-catastrophes',
-      emergencyMode: '/mode-urgence',
-      coldRisk: '/risque-grand-froid',
-      heatwaveRisk: '/risque-canicule',
       eightMonths: '/climat',
       projections: '/climat',
       discussionGroup: '/communaute',

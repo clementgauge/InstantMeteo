@@ -6,7 +6,6 @@ import {
   MultiYearFrostSeasonRecord 
 } from '../types/weather';
 import { generateFrostAndColdObservatory } from '../services/winterObservatoryService';
-import { DataProvenanceBadge } from './DataProvenanceBadge';
 import { 
   ThermometerSnowflake, 
   Snowflake, 
@@ -116,11 +115,6 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
               <span className="text-white font-bold">Archives Multi-Années 1950 - 2026</span>
               <span>•</span>
               <span className="text-cyan-400">5 Paliers d&apos;Intensité</span>
-              <DataProvenanceBadge
-                provenance={officialColdAlert ? 'Officiel' : 'Calculé'}
-                source={officialColdAlert ? 'Vigilance Météo-France / MeteoAlarm' : 'Modèle Climatologique & Thermique'}
-                compact
-              />
             </div>
             <h3 className={`font-black text-white ${seniorMode ? 'text-3xl' : 'text-2xl sm:text-3xl'} mt-0.5`}>
               Observatoire des Gelées &amp; Grands Froids — {station.name}
@@ -484,7 +478,6 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
               <ShieldAlert className="w-4 h-4" />
               <span>Risque de Verglas Chaussée &amp; Ressenti Éolien</span>
             </div>
-            <DataProvenanceBadge provenance="Calculé" compact />
           </div>
           <div className="flex flex-wrap items-baseline gap-4 text-xs font-mono tabular-nums">
             <span>Risque chaussée : <strong>{verglasRisk.level}</strong></span>
@@ -501,7 +494,6 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
             <span className="font-black uppercase tracking-wider text-indigo-300">
               Plan Grand Froid &amp; Personnes Vulnérables (115 / 15)
             </span>
-            <DataProvenanceBadge provenance="Officiel" source="Ministère Santé / Samu Social" compact />
           </div>
           <p className="leading-relaxed text-slate-300">
             Si vous croisez une personne sans abri ou en situation de détresse par temps froid, composez gratuitement le <strong>115</strong> (Samu Social) ou le <strong>15 / 112</strong> en cas de signes d&apos;hypothermie (confusion, frissons intenses ou disparition des frissons, peau pâle/froide). Maintenez un contact régulier avec les personnes âgées ou isolées et évitez tout chauffage d&apos;appoint à combustion non raccordé (risque CO).

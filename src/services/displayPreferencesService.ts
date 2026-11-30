@@ -152,34 +152,6 @@ export const ALL_PAGE_DEFINITIONS: PageDefinition[] = [
       { id: 'drought_fire', label: 'Sécheresse & Feux (VigiEau)', description: 'Météo des forêts, Indice Forêt Météo (IFM) et arrêtés VigiEau' },
       { id: 'watercourses', label: "Cours d'eau (Vigicrues)", description: "Hauteurs d'eau en direct, débits instantanés m³/s et cotes d'alerte SCHAPI" }
     ]
-  },
-  {
-    id: 'emergencyMode',
-    number: 13,
-    label: '13. Mode Urgence Hors-Ligne (112/18/15)',
-    description: 'Numéros vitaux et consignes de protection civile accessibles hors ligne',
-    blocks: [
-      { id: 'emergency_numbers', label: "Numéros d'urgence", description: '112, 18, 15, 17, 114, 196 et 115' },
-      { id: 'emergency_protocols', label: 'Consignes de survie', description: 'Inondation, séisme, incendie, grand froid et canicule' }
-    ]
-  },
-  {
-    id: 'coldRisk',
-    number: 14,
-    label: '14. Risque Grand Froid & Verglas',
-    description: 'Vigilance Grand Froid, refroidissement éolien, verglas routier et plan 115',
-    blocks: [
-      { id: 'cold_observatory', label: 'Observatoire du Gel & Verglas', description: 'Thermie négative, chaussée glissante et hypothermie' }
-    ]
-  },
-  {
-    id: 'heatwaveRisk',
-    number: 15,
-    label: '15. Risque Canicule & ICU Nocturne',
-    description: 'Vigilance canicule, îlot de chaleur urbain et suivi des nuits tropicales',
-    blocks: [
-      { id: 'heatwave_observatory', label: 'Observatoire Canicule & ICU', description: 'Nuits >= 20 °C, surchauffe urbaine et conseils santé' }
-    ]
   }
 ];
 

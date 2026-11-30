@@ -1,6 +1,20 @@
-import { DataProvenanceType } from '../components/DataProvenanceBadge';
 import { LocationPoint } from '../types/weather';
 import { getAllNasaFirmsHotspots, calculateFirmsDistanceKm } from './nasaFirmsService';
+
+export type DataProvenanceType = 'Officiel' | 'Calculé' | 'Estimé';
+
+export function formatFreshnessLabel(updatedAt?: string | Date | number): string {
+  if (!updatedAt) return 'À l’instant';
+  const ts = updatedAt instanceof Date ? updatedAt.getTime() : typeof updatedAt === 'number' ? updatedAt : Date.parse(updatedAt);
+  if (!Number.isFinite(ts)) return String(updatedAt);
+  const diffMin = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (diffMin < 1) return 'À l’instant';
+  if (diffMin < 60) return `Il y a ${diffMin} min`;
+  const diffH = Math.round(diffMin / 60);
+  if (diffH < 24) return `Il y a ${diffH} h`;
+  const diffD = Math.round(diffH / 24);
+  return `Il y a ${diffD} j`;
+}
 
 export type DisasterCategory =
   | 'all'

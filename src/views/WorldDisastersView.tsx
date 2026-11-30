@@ -14,12 +14,10 @@ import {
   Layers,
   MapPin,
   Mountain,
-  PhoneCall,
   RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
-  Snowflake,
   Trash2,
   Waves,
   Wind,
@@ -39,15 +37,44 @@ import {
 import { CurrentWeather, LocationPoint } from '../types/weather';
 import {
   CommunityDisasterReport,
+  DataProvenanceType,
   evaluateNearbyAlerts,
   fetchLiveWorldDisasters,
+  formatFreshnessLabel,
   LiveDisastersPayload,
   VerifiedDisasterEvent,
 } from '../services/worldDisastersLiveService';
 import { getNasaFirmsMapConfig } from '../services/nasaFirmsService';
-import { DataProvenanceBadge, formatFreshnessLabel } from '../components/DataProvenanceBadge';
 
 export type { DisasterCategory, VerifiedDisasterEvent } from '../services/worldDisastersLiveService';
+
+const SourceTag: React.FC<{
+  provenance: DataProvenanceType;
+  source?: string;
+  updatedAt?: string | Date | number;
+  compact?: boolean;
+  isLightMode?: boolean;
+}> = ({ provenance, source, updatedAt, compact = false, isLightMode = false }) => {
+  const tone =
+    provenance === 'Officiel'
+      ? isLightMode
+        ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+        : 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
+      : provenance === 'Calculé'
+      ? isLightMode
+        ? 'bg-sky-50 text-sky-800 border-sky-300'
+        : 'bg-sky-950/70 text-sky-300 border-sky-500/40'
+      : isLightMode
+      ? 'bg-amber-50 text-amber-800 border-amber-300'
+      : 'bg-amber-950/70 text-amber-300 border-amber-500/40';
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${tone}`}>
+      <span>{provenance.toUpperCase()}</span>
+      {!compact && source && <span className="font-sans font-semibold opacity-90">• {source}</span>}
+      {!compact && updatedAt && <span className="opacity-75">• {formatFreshnessLabel(updatedAt)}</span>}
+    </span>
+  );
+};
 
 interface WorldDisastersViewProps {
   station?: LocationPoint;
@@ -56,7 +83,6 @@ interface WorldDisastersViewProps {
   simplifiedMode?: boolean;
   tempUnit?: 'C' | 'F';
   isLightMode?: boolean;
-  onOpenEmergencyMode?: () => void;
 }
 
 const DEFAULT_STATION: LocationPoint = {
@@ -122,7 +148,6 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
   seniorMode = false,
   tempUnit = 'C',
   isLightMode = false,
-  onOpenEmergencyMode,
 }) => {
   const [payload, setPayload] = useState<LiveDisastersPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -131,6 +156,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
   const [showFirmsGibsLayer, setShowFirmsGibsLayer] = useState(true);
   const [mapFocusMode, setMapFocusMode] = useState<'world' | 'france' | 'station'>('france');
   const [activeSubSection, setActiveSubSection] = useState<'live' | 'stats' | 'reports' | 'archives'>('live');
+  const [mapReadyVersion, setMapReadyVersion] = useState(0);
 
   // Community disaster reports + admin moderation
   const [reports, setReports] = useState<CommunityDisasterReport[]>([]);
@@ -147,6 +173,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const firmsLayerRef = useRef<L.TileLayer | null>(null);
   const baseTileLayerRef = useRef<L.TileLayer | null>(null);
+  const labelsLayerRef = useRef<L.TileLayer | null>(null);
 
   const adminToken = typeof window !== 'undefined' ? localStorage.getItem('admin_session_token') || '' : '';
 
@@ -217,50 +244,95 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
     });
   }, [payload]);
 
-  // Initialize Leaflet Map once
+  // Initialize / tear down Leaflet Map cleanly when 'live' tab is mounted
   useEffect(() => {
+    if (activeSubSection !== 'live') return;
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
+    const initialCenter: [number, number] =
+      mapFocusMode === 'world'
+        ? [22, 10]
+        : mapFocusMode === 'station'
+        ? [station.latitude, station.longitude]
+        : [46.6, 2.5];
+    const initialZoom = mapFocusMode === 'world' ? 2 : mapFocusMode === 'station' ? 8 : 5;
+
     const map = L.map(mapContainerRef.current, {
-      center: [46.5, 2.5],
-      zoom: 5,
+      center: initialCenter,
+      zoom: initialZoom,
       minZoom: 2,
       maxZoom: 14,
       worldCopyJump: true,
     });
 
     const tileUrl = isLightMode
-      ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+      ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
 
     const baseLayer = L.tileLayer(tileUrl, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: isLightMode
+        ? '&copy; OpenStreetMap contributors'
+        : '&copy; Esri &copy; OpenStreetMap',
+      maxZoom: 18,
     }).addTo(map);
     baseTileLayerRef.current = baseLayer;
 
+    if (!isLightMode) {
+      labelsLayerRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { opacity: 0.72, maxZoom: 18 }
+      ).addTo(map);
+    }
+
     const markersGroup = L.layerGroup().addTo(map);
     markersLayerRef.current = markersGroup;
-
     mapInstanceRef.current = map;
+    setMapReadyVersion((v) => v + 1);
+
+    const invalidateTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 120);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
+      observer = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
+      observer.observe(mapContainerRef.current);
+    }
 
     return () => {
+      window.clearTimeout(invalidateTimer);
+      observer?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
       firmsLayerRef.current = null;
       baseTileLayerRef.current = null;
+      labelsLayerRef.current = null;
     };
-  }, []);
+  }, [activeSubSection]);
 
   // Update basemap theme when isLightMode changes
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !baseTileLayerRef.current) return;
     const tileUrl = isLightMode
-      ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+      ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+      : 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}';
     baseTileLayerRef.current.setUrl(tileUrl);
-  }, [isLightMode]);
+    if (isLightMode) {
+      if (labelsLayerRef.current) {
+        map.removeLayer(labelsLayerRef.current);
+        labelsLayerRef.current = null;
+      }
+    } else if (!labelsLayerRef.current) {
+      labelsLayerRef.current = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+        { opacity: 0.72, maxZoom: 18 }
+      ).addTo(map);
+    }
+  }, [isLightMode, mapReadyVersion]);
 
   // Toggle NASA GIBS Active Fire WMTS Layer
   useEffect(() => {
@@ -280,7 +352,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
       map.removeLayer(firmsLayerRef.current);
       firmsLayerRef.current = null;
     }
-  }, [showFirmsGibsLayer]);
+  }, [showFirmsGibsLayer, mapReadyVersion]);
 
   // Focus map preset
   useEffect(() => {
@@ -293,7 +365,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
     } else {
       map.setView([station.latitude, station.longitude], 8);
     }
-  }, [mapFocusMode, station.latitude, station.longitude]);
+  }, [mapFocusMode, station.latitude, station.longitude, mapReadyVersion]);
 
   // Render markers + cyclone tracks + station marker
   useEffect(() => {
@@ -350,7 +422,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
         }
       }
     }
-  }, [filteredEvents, station.latitude, station.longitude, station.name, isLightMode]);
+  }, [filteredEvents, station.latitude, station.longitude, station.name, isLightMode, mapReadyVersion]);
 
   const handleSubmitDisasterReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -446,13 +518,13 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
   const mutedText = isLightMode ? 'text-slate-600' : 'text-slate-400';
 
   return (
-    <div className={`space-y-6 pb-8 ${seniorMode ? 'text-base' : 'text-sm'}`}>
+    <div className={`relative z-10 space-y-6 pb-8 ${seniorMode ? 'text-base' : 'text-sm'}`}>
       {/* Header Synchronisé avec Station, Unités & Thème */}
       <div className={`rounded-2xl border p-5 sm:p-6 ${cardSurface}`}>
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <DataProvenanceBadge
+              <SourceTag
                 provenance={payload?.isLiveApiConnected ? 'Officiel' : 'Estimé'}
                 source="USGS + NASA EONET + GDACS + NHC/JTWC + Vigicrues"
                 updatedAt={payload?.lastFetchTime}
@@ -493,16 +565,6 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Actualiser</span>
             </button>
-            {onOpenEmergencyMode && (
-              <button
-                type="button"
-                onClick={onOpenEmergencyMode}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black tracking-wide transition shadow-lg shadow-rose-950/40"
-              >
-                <PhoneCall className="w-3.5 h-3.5" />
-                <span>Mode Urgence (112 / 18 / 15)</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -545,7 +607,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
               Alertes autour de {station.name} (Séismes M5+ &lt; 300 km, Feux &lt; 40 km, Crues &lt; 75 km)
             </h2>
           </div>
-          <DataProvenanceBadge provenance="Calculé" source="Géolocalisation Haversine" compact isLightMode={isLightMode} />
+          <SourceTag provenance="Calculé" source="Géolocalisation Haversine" compact isLightMode={isLightMode} />
         </div>
 
         {nearbyAlerts.length === 0 ? (
@@ -570,7 +632,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
                     <span className="text-xs font-black text-rose-500 uppercase tracking-wide">
                       À {Math.round(al.distanceKm)} km • {al.severity}
                     </span>
-                    <DataProvenanceBadge provenance={al.provenance} compact isLightMode={isLightMode} />
+                    <SourceTag provenance={al.provenance} compact isLightMode={isLightMode} />
                   </div>
                   <div className="font-bold text-sm">{al.headline}</div>
                   <div className={`text-xs mt-1 ${mutedText}`}>{al.detail}</div>
@@ -709,7 +771,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
                         >
                           {ev.severity.toUpperCase()} • {ev.categoryLabel}
                         </span>
-                        <DataProvenanceBadge provenance={ev.provenance} compact isLightMode={isLightMode} />
+                        <SourceTag provenance={ev.provenance} compact isLightMode={isLightMode} />
                       </div>
                       <div className="font-bold text-sm leading-snug">{ev.title}</div>
                       <div className={`text-xs mt-1 ${mutedText}`}>{ev.metric}</div>
@@ -742,7 +804,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
                   <span className="font-mono font-bold">{payload?.annualStats?.totalEvents12m ?? 0}</span> événements majeurs
                 </p>
               </div>
-              <DataProvenanceBadge
+              <SourceTag
                 provenance={payload?.annualStats?.provenance || 'Calculé'}
                 source={payload?.annualStats?.source || 'NASA EONET + USGS'}
                 isLightMode={isLightMode}
@@ -774,7 +836,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
           <div className={`rounded-2xl border p-5 ${cardSurface}`}>
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <h3 className="text-base font-black">Matrice Spatiale &amp; Carte de Chaleur des Risques Actifs</h3>
-              <DataProvenanceBadge provenance="Calculé" source="Agrégation flux temps réel" compact isLightMode={isLightMode} />
+              <SourceTag provenance="Calculé" source="Agrégation flux temps réel" compact isLightMode={isLightMode} />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs border-collapse">
@@ -826,7 +888,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
           <form onSubmit={handleSubmitDisasterReport} className={`lg:col-span-5 rounded-2xl border p-5 space-y-4 ${cardSurface}`}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-black">Signaler un Événement ({station.name})</h3>
-              <DataProvenanceBadge provenance="Estimé" source="Contribution citoyenne modérée" compact isLightMode={isLightMode} />
+              <SourceTag provenance="Estimé" source="Contribution citoyenne modérée" compact isLightMode={isLightMode} />
             </div>
             <p className={`text-xs ${mutedText}`}>
               Les signalements de catastrophes sont placés en file de modération afin d’éviter les fausses alertes avant affichage public.
@@ -996,7 +1058,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
             <div key={rec.id} className={`rounded-2xl border p-4 space-y-2 ${cardSurface}`}>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-sky-400 uppercase tracking-wide">{rec.categoryLabel}</span>
-                <DataProvenanceBadge provenance={rec.provenance} source={rec.source} compact isLightMode={isLightMode} />
+                <SourceTag provenance={rec.provenance} source={rec.source} compact isLightMode={isLightMode} />
               </div>
               <h3 className="font-black text-base">{rec.title}</h3>
               <p className={`text-xs ${mutedText}`}>{rec.region}</p>
@@ -1013,7 +1075,7 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
           <div className={`w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border p-6 space-y-5 ${cardSurface}`}>
             <div className="flex items-start justify-between gap-4 border-b border-slate-800/40 pb-4">
               <div className="space-y-2">
-                <DataProvenanceBadge
+                <SourceTag
                   provenance={selectedEvent.provenance}
                   source={selectedEvent.source}
                   updatedAt={selectedEvent.updatedAtIso || selectedEvent.updated}
@@ -1110,19 +1172,6 @@ export const WorldDisastersView: React.FC<WorldDisastersViewProps> = ({
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span>Consulter le bulletin officiel ({selectedEvent.source})</span>
               </a>
-              {onOpenEmergencyMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedEvent(null);
-                    onOpenEmergencyMode();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-500/60 text-rose-400 hover:bg-rose-500/10 text-xs font-bold"
-                >
-                  <PhoneCall className="w-3.5 h-3.5" />
-                  <span>Ouvrir Mode Urgence Hors-Ligne</span>
-                </button>
-              )}
             </div>
           </div>
         </div>
