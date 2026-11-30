@@ -3,11 +3,18 @@ import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast } from '..
 import { GigaRadarMap } from '../components/GigaRadarMap';
 import { 
   CloudRain, 
+  Flame,
+  Gauge,
   Globe2, 
   Layers, 
+  Leaf,
+  Map as MapIcon,
   MapPin, 
+  Sun,
   Thermometer,
-  Users
+  Users,
+  Waves,
+  Zap
 } from 'lucide-react';
 import { WorldAverageTemperatureMap } from '../components/WorldAverageTemperatureMap';
 import { CommunityWeatherMap } from '../components/CommunityWeatherMap';
@@ -205,7 +212,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🍃</span>
+                  <Leaf className="h-5 w-5 text-emerald-400" />
                   <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/80">
                     ATMO &amp; Copernicus
                   </span>
@@ -230,7 +237,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">☀️</span>
+                  <Sun className="h-5 w-5 text-amber-400" />
                   <span className="text-[10px] font-semibold text-amber-400 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/80">
                     Norme OMS UV
                   </span>
@@ -255,7 +262,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🔥</span>
+                  <Flame className="h-5 w-5 text-orange-400" />
                   <span className="text-[10px] font-semibold text-orange-400 bg-orange-950 px-1.5 py-0.5 rounded border border-orange-800/80">
                     EFFIS / IFM
                   </span>
@@ -280,7 +287,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">⚡</span>
+                  <Zap className="h-5 w-5 text-purple-400" />
                   <span className="text-[10px] font-semibold text-purple-400 bg-purple-950 px-1.5 py-0.5 rounded border border-purple-800/80">
                     Foudre &amp; CAPE
                   </span>
@@ -305,7 +312,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">⏱️</span>
+                  <Gauge className="h-5 w-5 text-cyan-400" />
                   <span className="text-[10px] font-semibold text-cyan-400 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800/80">
                     Synoptique ARPEGE
                   </span>
@@ -330,7 +337,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🌊</span>
+                  <Waves className="h-5 w-5 text-blue-400" />
                   <span className="text-[10px] font-semibold text-blue-400 bg-blue-950 px-1.5 py-0.5 rounded border border-blue-800/80">
                     Copernicus Marine
                   </span>
@@ -360,7 +367,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🌡️</span>
+                  <Thermometer className="h-5 w-5 text-amber-400" />
                   <span className="text-[10px] font-semibold text-amber-400 bg-amber-950 px-1.5 py-0.5 rounded border border-amber-800/80">
                     OpenStreetMap
                   </span>
@@ -383,7 +390,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">👥</span>
+                  <Users className="h-5 w-5 text-emerald-400" />
                   <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-950 px-1.5 py-0.5 rounded border border-emerald-800/80">
                     Terrain Citoyen
                   </span>
@@ -405,7 +412,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🌧️</span>
+                  <CloudRain className="h-5 w-5 text-sky-400" />
                   <span className="text-[10px] font-semibold text-[#0284C7] bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
                     Radar HD
                   </span>
@@ -426,7 +433,7 @@ export const GigaRadarView: React.FC<GigaRadarViewProps> = ({
                 className="flex flex-col text-left p-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 transition group cursor-pointer"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-lg">🗺️</span>
+                  <MapIcon className="h-5 w-5 text-sky-400" />
                   <span className="text-[10px] font-semibold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700">
                     SkyMap 3D
                   </span>

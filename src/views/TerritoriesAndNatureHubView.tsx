@@ -6,6 +6,8 @@ import { BeachWeatherView } from './BeachWeatherView';
 import { DroughtAndFireView } from './DroughtAndFireView';
 import { WatercoursesView } from './WatercoursesView';
 import { isBlockVisible } from '../services/displayPreferencesService';
+import type { EuropeanMountainRegion } from '../services/mountainWeatherService';
+import type { NavTabId } from '../components/BottomNavigationDock';
 
 export type TerritorySectionId = 'mountain' | 'beaches' | 'droughtFire' | 'watercourses';
 
@@ -15,6 +17,8 @@ interface TerritoriesAndNatureHubViewProps {
   isLightMode?: boolean;
   activeSection?: TerritorySectionId;
   onSectionChange?: (section: TerritorySectionId) => void;
+  initialMountainRegion?: 'ALL' | 'LOCAL' | EuropeanMountainRegion;
+  onNavigateTab?: (tabId: NavTabId) => void;
 }
 
 interface TerritorySectionTab {
@@ -82,6 +86,8 @@ export const TerritoriesAndNatureHubView: React.FC<TerritoriesAndNatureHubViewPr
   isLightMode = false,
   activeSection = 'mountain',
   onSectionChange,
+  initialMountainRegion,
+  onNavigateTab,
 }) => {
   const [selectedSection, setSelectedSection] = useState<TerritorySectionId>(activeSection);
   const [, setPrefsTick] = useState(0);
@@ -139,16 +145,44 @@ export const TerritoriesAndNatureHubView: React.FC<TerritoriesAndNatureHubViewPr
             </p>
           </div>
 
-          <div
-            className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
-              isLightMode ? 'text-slate-700' : 'text-slate-300'
-            }`}
-          >
-            <MapPin className={`h-4 w-4 shrink-0 ${isLightMode ? 'text-blue-600' : 'text-sky-400'}`} />
-            <span>
-              {station.name}
-              {station.department ? ` · ${station.department}` : ''}
-            </span>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onNavigateTab && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('coldRisk')}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                    isLightMode
+                      ? 'bg-cyan-50 border-cyan-200 text-cyan-800 hover:bg-cyan-100'
+                      : 'bg-cyan-950/50 border-cyan-500/30 text-cyan-200 hover:bg-cyan-900/60'
+                  }`}
+                >
+                  Risque Grand Froid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('heatwaveRisk')}
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition ${
+                    isLightMode
+                      ? 'bg-orange-50 border-orange-200 text-orange-800 hover:bg-orange-100'
+                      : 'bg-orange-950/50 border-orange-500/30 text-orange-200 hover:bg-orange-900/60'
+                  }`}
+                >
+                  Risque Canicule
+                </button>
+              </>
+            )}
+            <div
+              className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                isLightMode ? 'text-slate-700' : 'text-slate-300'
+              }`}
+            >
+              <MapPin className={`h-4 w-4 shrink-0 ${isLightMode ? 'text-blue-600' : 'text-sky-400'}`} />
+              <span>
+                {station.name}
+                {station.department ? ` · ${station.department}` : ''}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -236,6 +270,7 @@ export const TerritoriesAndNatureHubView: React.FC<TerritoriesAndNatureHubViewPr
             station={station}
             weather={weather}
             isLightMode={isLightMode}
+            initialRegionFilter={initialMountainRegion}
           />
         )}
         {effectiveSection === 'beaches' && (

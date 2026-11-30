@@ -783,6 +783,335 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
       },
     ],
   },
+
+  '/catastrophes-direct': {
+    slug: 'catastrophes-direct',
+    path: '/catastrophes-direct',
+    canonicalUrl: `${BASE_SITE_URL}/catastrophes-direct`,
+    ogImage: 'og-monde.png',
+    title: 'Catastrophes naturelles en direct (USGS, NASA, GDACS, NHC) | Instant Météo',
+    description:
+      'Suivi en direct des catastrophes naturelles : séismes USGS, feux actifs NASA FIRMS/EONET, alertes GDACS, cyclones NHC/JTWC avec cône d’incertitude et crues Vigicrues.',
+    h1: 'Catastrophes naturelles en direct — Séismes, Feux, Cyclones et Crues',
+    sectionTitle: 'Flux ouverts certifiés et surveillance des risques autour de votre position',
+    breadcrumbName: 'Catastrophes en Direct',
+    tabId: 'worldDisasters',
+    introParagraph:
+      'Consultez en temps réel la carte mondiale et française des événements majeurs issus exclusivement de flux ouverts officiels (USGS, NASA EONET/FIRMS, GDACS, NOAA NHC/JTWC et Vigicrues), avec horodatage de fraîcheur, alertes de proximité, trajectoires cycloniques et signalements citoyens modérés.',
+    sections: [
+      {
+        heading: 'Sources officielles en direct et transparence des données',
+        body: 'Chaque événement affiche explicitement sa source et son ancienneté réelle (Officiel pour USGS, NASA, GDACS, NHC, Vigicrues ; Estimé pour les historiques convectifs). Aucune fausse alerte n’est générée en l’absence de flux actif.',
+      },
+      {
+        heading: 'Alertes autour de votre position et fiches détaillées',
+        body: 'Le moteur de proximité calcule automatiquement la distance jusqu’aux séismes M5+ (< 300 km), feux actifs (< 20 km) et crues en amont, avec accès à la chronologie, population exposée et consignes de sécurité.',
+      },
+      {
+        heading: 'Statistiques pluriannuelles et bascule Mode Urgence',
+        body: 'Comparez le bilan annuel en cours à la moyenne historique, explorez la carte de densité spatiale et accédez en un clic au Mode Urgence hors ligne (112, 18, 15, 115).',
+      },
+    ],
+    faq: [
+      {
+        question: 'D’où proviennent les données affichées sur la carte des catastrophes ?',
+        answer:
+          'Elles proviennent en direct de l’USGS (séismes), de la NASA FIRMS/GIBS et EONET (incendies, volcans, tempêtes), de GDACS, du NOAA NHC et JTWC (cyclones) et de Vigicrues/Hub’Eau (crues en France).',
+      },
+      {
+        question: 'Comment fonctionne la détection d’alerte autour de ma commune ?',
+        answer:
+          'Votre station active est comparée en continu aux coordonnées des événements récents pour signaler un séisme M5+ à moins de 300 km, un foyer thermique à moins de 20 km ou une crue dans votre département.',
+      },
+      {
+        question: 'Les signalements citoyens sont-ils vérifiés ?',
+        answer:
+          'Oui, les signalements d’événements naturels font l’objet d’une file de modération administrateur avant publication définitive.',
+      },
+    ],
+  },
+
+  '/mode-urgence': {
+    slug: 'mode-urgence',
+    path: '/mode-urgence',
+    canonicalUrl: `${BASE_SITE_URL}/mode-urgence`,
+    ogImage: 'og-vigilances.png',
+    title: 'Mode Urgence Météo Hors Ligne — Numéros 112, 18, 15, 115 | Instant Météo',
+    description:
+      'Page d’urgence sobre et accessible hors connexion : numéros de secours directs (112, 18, 15, 17, 114, 196, 115) et consignes vitales en cas de crue, séisme, feu, grand froid ou canicule.',
+    h1: 'Mode Urgence Hors Ligne — Numéros Vitaux et Consignes de Sécurité Civile',
+    sectionTitle: 'Conduites à tenir officielles et numéros de secours disponibles sans réseau',
+    breadcrumbName: 'Mode Urgence',
+    tabId: 'emergencyMode',
+    introParagraph:
+      'Conçu pour rester lisible et léger même en réseau dégradé ou hors ligne grâce au cache Service Worker, le Mode Urgence rassemble les numéros d’appel d’urgence français et européens ainsi que les consignes essentielles face aux aléas climatiques et géophysiques.',
+    sections: [
+      {
+        heading: 'Appels d’urgence prioritaires en France et en Europe',
+        body: 'Accès direct en un toucher aux numéros officiels : 112 (Urgence européenne), 18 (Pompiers), 15 (SAMU), 17 (Police/Gendarmerie), 114 (SMS urgence), 196 (Secours en mer CROSS) et 115 (Samu Social Grand Froid / Canicule).',
+      },
+      {
+        heading: 'Consignes immédiates : inondation, séisme, incendie',
+        body: 'Fiches synthétiques rappelant les gestes vitaux : ne jamais s’engager sur une route inondée, couper gaz et électricité avant évacuation, se protéger sous un meuble solide lors d’un séisme et ne jamais fuir face au front d’un feu de forêt.',
+      },
+      {
+        heading: 'Protection contre le grand froid et la canicule',
+        body: 'Prévention du monoxyde de carbone et de l’hypothermie l’hiver, hydratation et mise à l’abri des personnes fragiles l’été, avec affichage des coordonnées GPS de votre commune pour faciliter l’intervention des secours.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Cette page fonctionne-t-elle si je perds ma connexion internet ?',
+        answer:
+          'Oui, la page Mode Urgence est mise en cache localement par le Service Worker de l’application afin de rester consultable hors ligne.',
+      },
+      {
+        question: 'Quel numéro composer pour signaler une personne sans abri par grand froid ?',
+        answer:
+          'Composez le 115 (Samu Social, appel gratuit) ou le 15 / 112 en cas de signe d’hypothermie ou d’urgence médicale vitale.',
+      },
+      {
+        question: 'Quel numéro contacter en cas de crue soudaine ou d’incendie ?',
+        answer:
+          'Appelez immédiatement le 18 (Sapeurs-Pompiers) ou le 112 depuis tout téléphone fixe ou mobile.',
+      },
+    ],
+  },
+
+  '/risque-avalanche-alpes': {
+    slug: 'risque-avalanche-alpes',
+    path: '/risque-avalanche-alpes',
+    canonicalUrl: `${BASE_SITE_URL}/risque-avalanche-alpes`,
+    ogImage: 'og-nature.png',
+    title: 'Risque Avalanche Alpes & BERA par Massif (Nord & Sud) | Instant Météo',
+    description:
+      'Suivi du risque d’avalanche dans les Alpes : indice BERA 1 à 5, rose des orientations dangereuses, profil neige par tranche de 200 m, limite pluie-neige et sécurité alpine.',
+    h1: 'Risque Avalanche Alpes — Rose BERA, Enneigement et Altitude',
+    sectionTitle: 'Nivologie alpine, manteau neigeux par orientation et sécurité en montagne',
+    breadcrumbName: 'Risque Avalanche Alpes',
+    tabId: 'natureTerritories',
+    introParagraph:
+      'Préparez vos sorties dans les Alpes du Nord et du Sud grâce à l’indice avalanche (1 à 5), la rose interactive des 8 orientations (N, NE, E, SE, S, SO, O, NO), l’altitude de risque, le profil de neige par palier de 200 m et le suivi de l’isotherme 0 °C sur 3 jours.',
+    sections: [
+      {
+        heading: 'Rose interactive des orientations et altitudes à risque',
+        body: 'Visualisez d’un coup d’œil les versants exposés aux plaques à vent ou aux avalanches de fonte, ainsi que le seuil altitudinal critique.',
+      },
+      {
+        heading: 'Profil nivologique par palier de 200 m et coupe LPN 3 jours',
+        body: 'Analysez la hauteur de neige, la température et la vitesse du vent tous les 200 mètres d’élévation ainsi que l’évolution de la limite pluie-neige et du niveau de gel.',
+      },
+      {
+        heading: 'Sécurité alpinisme : foudre CAPE, windchill et cartes IGN',
+        body: 'Consultez l’heure de retour conseillée, le risque de corniches et d’orages en altitude ainsi que le lien direct vers la carte topographique IGN Géoportail.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Cet outil remplace-t-il le BERA officiel de Météo-France ?',
+        answer:
+          'Non : en montagne, consultez systématiquement le Bulletin d’Estimation du Risque d’Avalanche (BERA) officiel et la carte de vigilance sur vigilance.meteofrance.fr avant toute sortie hors-piste.',
+      },
+      {
+        question: 'Comment lire la rose du danger d’avalanche ?',
+        answer:
+          'Les secteurs colorés indiquent les orientations de pente où l’instabilité du manteau neigeux est la plus marquée selon le vent et l’ensoleillement.',
+      },
+      {
+        question: 'À quoi correspond la limite pluie-neige (LPN) affichée ?',
+        answer:
+          'Elle indique l’altitude estimée à laquelle les flocons se transforment en pluie, calculée à partir de l’isotherme 0 °C et de l’intensité des précipitations.',
+      },
+    ],
+  },
+
+  '/enneigement-pyrenees': {
+    slug: 'enneigement-pyrenees',
+    path: '/enneigement-pyrenees',
+    canonicalUrl: `${BASE_SITE_URL}/enneigement-pyrenees`,
+    ogImage: 'og-nature.png',
+    title: 'Enneigement Pyrénées — Hauteur de neige, Webcams & Stations | Instant Météo',
+    description:
+      'Enneigement en direct dans les Pyrénées : hauteur de neige pied/sommet, cumuls 24/48/72h, tendance 7 jours, alertes poudreuse, webcams et état des cols.',
+    h1: 'Enneigement Pyrénées — Stations de Ski, Cumuls de Neige et Webcams',
+    sectionTitle: 'Relevés neigeux pyrénéens, indice bonne journée de ski et conditions de cols',
+    breadcrumbName: 'Enneigement Pyrénées',
+    tabId: 'natureTerritories',
+    introParagraph:
+      'Suivez l’enneigement et les chutes de neige fraîche dans les Pyrénées : hauteurs mesurées au pied et au sommet, cumuls sur 24 h / 48 h / 72 h, prévisions à 7 jours, météo à trois altitudes, webcams panoramiques et état estimé des cols pyrénéens.',
+    sections: [
+      {
+        heading: 'Météo des stations à 3 altitudes et indice ski',
+        body: 'Chaque station affiche les conditions pied de piste, mi-pente et sommet, les alertes poudreuse ou remontée de limite pluie-neige et un score de confort de ski calculé.',
+      },
+      {
+        heading: 'Tendance enneigement sur 7 jours et climatologie hivernale',
+        body: 'Suivez les chutes attendues jour par jour et l’évolution multi-annuelle de l’enneigement et de l’isotherme 0 °C sur le massif.',
+      },
+      {
+        heading: 'Accès routiers, cols et webcams en direct',
+        body: 'Vérifiez les webcams des domaines et l’état estimé des principaux cols routiers avant de prendre la route avec équipements hivernaux.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Comment sont calculées les alertes poudreuse dans les Pyrénées ?',
+        answer:
+          'Elles se déclenchent automatiquement dès que la prévision cumulée de neige fraîche dépasse 15 à 20 cm sur les 48 prochaines heures sur le massif sélectionné.',
+      },
+      {
+        question: 'Les hauteurs de neige proviennent-elles de mesures réelles ?',
+        answer:
+          'Les hauteurs et cumuls horaires sont issus des données Open-Meteo/modèles d’altitude et complétés par l’indicateur de provenance Officiel, Calculé ou Estimé.',
+      },
+      {
+        question: 'Les cols routiers pyrénéens sont-ils toujours ouverts en hiver ?',
+        answer:
+          'Plusieurs hauts cols ferment saisonnièrement en hiver ; vérifiez toujours les arrêtés préfectoraux et Bison Futé avant votre trajet.',
+      },
+    ],
+  },
+
+  '/risque-incendie-secheresse': {
+    slug: 'risque-incendie-secheresse',
+    path: '/risque-incendie-secheresse',
+    canonicalUrl: `${BASE_SITE_URL}/risque-incendie-secheresse`,
+    ogImage: 'og-nature.png',
+    title: 'Risque Incendie, Sécheresse VigiEau, Nappes BRGM & Fumées | Instant Météo',
+    description:
+      'Surveillance officielle sécheresse et feux de forêt en France : arrêtés VigiEau/Propluvia, nappes phréatiques Hub’Eau BRGM, Indice Forêt Météo (IFM) et qualité de l’air CAMS.',
+    h1: 'Risque Incendie & Sécheresse — Arrêtés VigiEau, Nappes BRGM et Fumées',
+    sectionTitle: 'Restrictions d’eau officielles, piézométrie des nappes et dispersion des fumées',
+    breadcrumbName: 'Risque Incendie & Sécheresse',
+    tabId: 'natureTerritories',
+    introParagraph:
+      'Consultez pour votre commune les arrêtés de restriction d’eau officiels VigiEau, le niveau en direct de la nappe phréatique la plus proche via Hub’Eau BRGM, l’Indice Forêt Météo (IFM) et la qualité de l’air CAMS avec axe de dispersion des fumées.',
+    sections: [
+      {
+        heading: 'Arrêtés préfectoraux VigiEau en direct',
+        body: 'Identifiez immédiatement si votre commune se situe en niveau Vigilance, Alerte, Alerte Renforcée ou Crise sécheresse pour les eaux superficielles et souterraines.',
+      },
+      {
+        heading: 'Piézométrie des nappes phréatiques Hub’Eau / BRGM',
+        body: 'Suivez la profondeur et la tendance de la nappe d’eau souterraine de référence sur les 12 derniers mois.',
+      },
+      {
+        heading: 'Indice Forêt Météo (IFM), particules PM2.5 et fumées',
+        body: 'Évaluez l’inflammabilité de la végétation ainsi que les concentrations en particules fines PM2.5/PM10 et l’axe sous le vent de propagation des fumées.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Les niveaux de restriction d’eau VigiEau sont-ils officiels ?',
+        answer:
+          'Oui, ils sont interrogés directement sur l’API publique officielle api.vigieau.gouv.fr pour les coordonnées de votre commune.',
+      },
+      {
+        question: 'D’où proviennent les relevés des nappes phréatiques ?',
+        answer:
+          'Ils proviennent en direct de l’API nationale Hub’Eau (BRGM / Eaufrance) pour la station piézométrique la plus proche.',
+      },
+      {
+        question: 'Comment suivre les panaches de fumée en cas d’incendie ?',
+        answer:
+          'La section Qualité de l’air affiche les particules PM2.5 et PM10 mesurées par CAMS ainsi que la direction du panache calculée selon le vent à 10 m.',
+      },
+    ],
+  },
+
+  '/risque-grand-froid': {
+    slug: 'risque-grand-froid',
+    path: '/risque-grand-froid',
+    canonicalUrl: `${BASE_SITE_URL}/risque-grand-froid`,
+    ogImage: 'og-vigilances.png',
+    title: 'Risque Grand Froid, Verglas Chaussée & Plan 115 | Instant Météo',
+    description:
+      'Suivi du risque Grand Froid en France : vigilance départementale officielle, refroidissement éolien (wind chill), verglas routier, prévention hypothermie et numéro d’urgence 115.',
+    h1: 'Risque Grand Froid — Vigilance Officielle, Verglas Routier et Plan 115',
+    sectionTitle: 'Prévention du gel sévère, sécurité routière hivernale et protection des personnes vulnérables',
+    breadcrumbName: 'Risque Grand Froid',
+    tabId: 'coldRisk',
+    introParagraph:
+      'L’observatoire Grand Froid croise la vigilance départementale Météo-France / MeteoAlarm, l’indice de refroidissement éolien, le diagnostic de verglas sur chaussée et les consignes vitales de prévention contre l’hypothermie et le monoxyde de carbone.',
+    sections: [
+      {
+        heading: 'Vigilance Grand Froid et refroidissement éolien (Wind Chill)',
+        body: 'Vérifiez si votre département est placé en vigilance Grand Froid et mesurez la température ressentie réelle sous l’effet du vent sur les tissus exposés.',
+      },
+      {
+        heading: 'Risque de verglas chaussée et gel nocturne',
+        body: 'Détection combinée des températures proches ou inférieures à 0 °C et de l’humidité résiduelle au sol (point de rosée, brouillard givrant, précipitations).',
+      },
+      {
+        heading: 'Plan Grand Froid, Samu Social 115 et prévention CO',
+        body: 'Accès rapide au 115 pour les personnes sans abri, rappel des signes d’alerte d’hypothermie et règles d’aération contre l’intoxication au monoxyde de carbone.',
+      },
+    ],
+    faq: [
+      {
+        question: 'À partir de quelle température parle-t-on de risque d’hypothermie accélérée ?',
+        answer:
+          'Lorsque le refroidissement éolien descend sous -10 °C à -15 °C avec du vent soutenu, le risque d’hypothermie et d’engelures augmente rapidement sans protection isolante.',
+      },
+      {
+        question: 'Comment est évalué le risque de verglas sur la chaussée ?',
+        answer:
+          'Il croise la température sous abri (<= 2 °C), l’écart au point de rosée et les précipitations ou brouillards récents.',
+      },
+      {
+        question: 'Quel numéro appeler face à une personne en détresse dans le froid ?',
+        answer:
+          'Appelez le 115 (Samu Social) pour un hébergement d’urgence, ou le 15 / 112 en cas d’urgence médicale.',
+      },
+    ],
+  },
+
+  '/risque-canicule': {
+    slug: 'risque-canicule',
+    path: '/risque-canicule',
+    canonicalUrl: `${BASE_SITE_URL}/risque-canicule`,
+    ogImage: 'og-vigilances.png',
+    title: 'Risque Canicule, Nuits Tropicales & Îlot de Chaleur Urbain | Instant Météo',
+    description:
+      'Suivi du risque Canicule en France : vigilance départementale officielle, calculateur d’Îlot de Chaleur Urbain (ICU) nocturne, compteur de nuits tropicales >= 20 °C et conseils santé.',
+    h1: 'Risque Canicule — Vigilance, Îlot de Chaleur Urbain et Nuits Tropicales',
+    sectionTitle: 'Surveillance des vagues de chaleur, nuits tropicales et surchauffe urbaine',
+    breadcrumbName: 'Risque Canicule',
+    tabId: 'heatwaveRisk',
+    introParagraph:
+      'Anticipez les épisodes de forte chaleur grâce au suivi officiel de vigilance Canicule, à l’estimation de l’Îlot de Chaleur Urbain nocturne selon la densité bâtie (Hypercentre, Urbain, Périurbain) et au décompte des nuits tropicales (>= 20 °C) sur les 7 prochains jours.',
+    sections: [
+      {
+        heading: 'Vigilance départementale Canicule et indice Humidex',
+        body: 'Croisement entre le niveau de vigilance officiel de votre département, la température de l’air et l’humidité relative pour évaluer le stress thermique diurne.',
+      },
+      {
+        heading: 'Îlot de Chaleur Urbain (ICU) nocturne calculé',
+        body: 'Estimation de la surchauffe nocturne liée au bitume et à la minéralité urbaine (+1 °C à +4 °C par nuit claire et peu ventée par rapport à la campagne environnante).',
+      },
+      {
+        heading: 'Nuits tropicales (>= 20 °C) sur 7 jours et protection des fragiles',
+        body: 'Graphique comparatif des températures minimales rurales et urbaines et rappel des gestes de protection (hydratation, volets fermés, 15 en cas de coup de chaleur).',
+      },
+    ],
+    faq: [
+      {
+        question: 'Qu’est-ce qu’une nuit tropicale en météorologie ?',
+        answer:
+          'Une nuit est dite tropicale lorsque la température minimale nocturne ne descend pas en dessous de 20 °C, limitant la récupération thermique de l’organisme.',
+      },
+      {
+        question: 'Comment fonctionne l’estimateur d’Îlot de Chaleur Urbain (ICU) ?',
+        answer:
+          'Il calcule la majoration nocturne attendue selon la densité du tissu urbain, atténuée si le vent nocturne est fort ou le ciel très nuageux.',
+      },
+      {
+        question: 'Que faire en cas de malaise lié à la chaleur ?',
+        answer:
+          'Placez la personne à l’ombre ou dans un lieu frais, rafraîchissez-la et appelez immédiatement le 15 (SAMU) ou le 112.',
+      },
+    ],
+  },
 };
 
 export const CITY_URL_ALIASES: Record<string, string> = ALL_CITY_URL_ALIASES;
@@ -1420,6 +1749,13 @@ export function getPathForTabId(tabId: string, currentPath?: string): string {
   } else if (tabId === 'radar') {
     baseTarget =
       baseCurrent === '/cartes-thematiques' ? '/cartes-thematiques' : '/radar';
+  } else if (tabId === 'worldDisasters') {
+    baseTarget =
+      baseCurrent === '/catastrophes-direct' ? '/catastrophes-direct' : '/monde-catastrophes';
+  } else if (tabId === 'natureTerritories') {
+    baseTarget = ['/risque-avalanche-alpes', '/enneigement-pyrenees', '/risque-incendie-secheresse'].includes(baseCurrent)
+      ? baseCurrent
+      : '/montagne-plages-nature';
   } else {
     const tabToPath: Record<string, string> = {
       skymap: '/skymap',
@@ -1441,6 +1777,9 @@ export function getPathForTabId(tabId: string, currentPath?: string): string {
       historical: '/archives',
       anomalies: '/climat',
       worldDisasters: '/monde-catastrophes',
+      emergencyMode: '/mode-urgence',
+      coldRisk: '/risque-grand-froid',
+      heatwaveRisk: '/risque-canicule',
       eightMonths: '/climat',
       projections: '/climat',
       discussionGroup: '/communaute',

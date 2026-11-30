@@ -41,35 +41,43 @@ import {
   buildDynamicMountainProfileFromLocation,
   searchAndBuildWorldMountainStation,
   getSkiDomainOperations,
-  hydrateCatalogResortsWithLiveStatus
+  hydrateCatalogResortsWithLiveStatus,
+  fetchExtendedMountainForecast,
+  MountainExtendedForecast
 } from '../services/mountainWeatherService';
 import { MountainAdaptivePhysicsCard } from '../components/MountainAdaptivePhysicsCard';
+import { DataProvenanceBadge, MountainSafetyNotice } from '../components/DataProvenanceBadge';
+import { AvalancheRoseSvg, MountainAdvancedPanels } from '../components/MountainAdvancedPanels';
 
 interface MountainWeatherViewProps {
   station: LocationPoint;
   weather: CurrentWeather;
   isLightMode?: boolean;
+  initialRegionFilter?: 'ALL' | 'LOCAL' | EuropeanMountainRegion;
+  initialMassifId?: string;
 }
 
 const REGION_TABS: Array<{ id: 'ALL' | 'LOCAL' | EuropeanMountainRegion; label: string }> = [
-  { id: 'ALL', label: '🌍 Toutes Stations (Europe & Monde)' },
-  { id: 'LOCAL', label: '📍 Ma Localité' },
-  { id: 'FRANCE_ALPES_NORD', label: '🇫🇷 Alpes du Nord' },
-  { id: 'FRANCE_ALPES_SUD', label: '🇫🇷 Alpes du Sud' },
-  { id: 'FRANCE_PYRENEES', label: '🇫🇷 Pyrénées' },
-  { id: 'FRANCE_VOSGES_JURA_MASSIF_CENTRAL', label: '🇫🇷 Vosges / Jura / Massif Central' },
-  { id: 'SUISSE', label: '🇨🇭 Suisse' },
-  { id: 'AUTRICHE_ALLEMAGNE', label: '🇦🇹🇩🇪 Autriche & Allemagne' },
-  { id: 'ITALIE', label: '🇮🇹 Italie (Dolomites & Aoste)' },
-  { id: 'ESPAGNE_ANDORRE', label: '🇦🇩🇪🇸 Andorre & Espagne' },
-  { id: 'SCANDINAVIE_EUROPE_EST', label: '🇳🇴🇸🇪 Scandinavie & Europe Est' },
-  { id: 'MONDE', label: '🏔️ Amériques, Japon & NZ' }
+  { id: 'ALL', label: 'Toutes Stations (Europe & Monde)' },
+  { id: 'LOCAL', label: 'Ma Localité' },
+  { id: 'FRANCE_ALPES_NORD', label: 'FR — Alpes du Nord' },
+  { id: 'FRANCE_ALPES_SUD', label: 'FR — Alpes du Sud' },
+  { id: 'FRANCE_PYRENEES', label: 'FR — Pyrénées' },
+  { id: 'FRANCE_VOSGES_JURA_MASSIF_CENTRAL', label: 'FR — Vosges / Jura / Massif Central' },
+  { id: 'SUISSE', label: 'CH — Suisse' },
+  { id: 'AUTRICHE_ALLEMAGNE', label: 'AT/DE — Autriche & Allemagne' },
+  { id: 'ITALIE', label: 'IT — Italie (Dolomites & Aoste)' },
+  { id: 'ESPAGNE_ANDORRE', label: 'AD/ES — Andorre & Espagne' },
+  { id: 'SCANDINAVIE_EUROPE_EST', label: 'NO/SE — Scandinavie & Europe Est' },
+  { id: 'MONDE', label: 'Monde — Amériques, Japon & NZ' }
 ];
 
 export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   station,
   weather,
-  isLightMode = false
+  isLightMode = false,
+  initialRegionFilter,
+  initialMassifId,
 }) => {
   const activeStationProfile = useMemo(
     () => buildDynamicMountainProfileFromLocation(station, weather),
@@ -78,13 +86,14 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   const [customSearchedMassifs, setCustomSearchedMassifs] = useState<MountainMassif[]>([]);
   const [liveOverrides, setLiveOverrides] = useState<Record<string, MountainMassif>>({});
-  const [selectedMassifId, setSelectedMassifId] = useState<string>(MOUNTAIN_MASSIFS[0].id);
-  const [regionFilter, setRegionFilter] = useState<'ALL' | 'LOCAL' | EuropeanMountainRegion>('ALL');
+  const [selectedMassifId, setSelectedMassifId] = useState<string>(initialMassifId || MOUNTAIN_MASSIFS[0].id);
+  const [regionFilter, setRegionFilter] = useState<'ALL' | 'LOCAL' | EuropeanMountainRegion>(initialRegionFilter || 'ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isSyncingLive, setIsSyncingLive] = useState<boolean>(false);
   const [selectedAspect, setSelectedAspect] = useState<AspectDirection>('N');
   const [forceLpnBelow800Demo, setForceLpnBelow800Demo] = useState<boolean>(false);
+  const [extendedForecast, setExtendedForecast] = useState<MountainExtendedForecast | null>(null);
 
   const allMassifs = useMemo(() => {
     const baseList = [activeStationProfile, ...customSearchedMassifs, ...MOUNTAIN_MASSIFS];
@@ -92,10 +101,20 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   }, [activeStationProfile, customSearchedMassifs, liveOverrides]);
 
   useEffect(() => {
-    if ((station.altitude || 0) >= 500 || station.isMountain) {
+    if (initialRegionFilter) {
+      setRegionFilter(initialRegionFilter);
+      const firstInRegion = MOUNTAIN_MASSIFS.find((m) => m.euroRegion === initialRegionFilter);
+      if (firstInRegion) {
+        setSelectedMassifId(firstInRegion.id);
+      }
+    }
+  }, [initialRegionFilter]);
+
+  useEffect(() => {
+    if (!initialRegionFilter && ((station.altitude || 0) >= 500 || station.isMountain)) {
       setSelectedMassifId(activeStationProfile.id);
     }
-  }, [station.id, station.altitude, station.isMountain, activeStationProfile.id]);
+  }, [station.id, station.altitude, station.isMountain, activeStationProfile.id, initialRegionFilter]);
 
   const selectedMassif: MountainMassif = useMemo(() => {
     return allMassifs.find((m) => m.id === selectedMassifId) || activeStationProfile || MOUNTAIN_MASSIFS[0];
@@ -236,6 +255,16 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
       setSelectedAspect(selectedMassif.criticalSlopes[0]);
     }
   }, [selectedMassif.id]);
+
+  useEffect(() => {
+    let active = true;
+    fetchExtendedMountainForecast(selectedMassif).then((ext) => {
+      if (active) setExtendedForecast(ext);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedMassif.id, selectedMassif.snowDepthTopCm, selectedMassif.isoZeroAltitudeM]);
 
   const physics = useMemo(() => {
     return calculateAltitudePhysics(weather, station.altitude || 200, customAltitude, selectedMassif);
@@ -422,6 +451,8 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <MountainSafetyNotice isLightMode={isLightMode} />
+
       {/* Header Banner */}
       <div className={`p-5 sm:p-6 rounded-2xl border shadow-lg relative overflow-hidden ${
         isLightMode
@@ -539,7 +570,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
       {/* ALERTE VISUELLE SI LIMITE PLUIE-NEIGE EN DESSOUS DE 800M */}
       {isLpnBelow800 ? (
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-950/95 via-red-900/90 to-purple-950/95 border-2 border-rose-500 shadow-2xl relative overflow-hidden animate-pulse">
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-950/95 via-red-900/90 to-purple-950/95 border-2 border-rose-500 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 right-0 -mr-8 -mt-8 w-48 h-48 rounded-full bg-rose-500/20 blur-3xl pointer-events-none" />
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
             <div className="flex items-start gap-3.5">
@@ -548,21 +579,21 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               </span>
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-rose-600 text-white shadow">
-                    🚨 ALERTE NEIGE TRÈS BASSE ALTITUDE / PLAINE (&lt; 800 M)
+                  <span className="px-3 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-rose-600 text-white shadow">
+                    ALERTE NEIGE TRÈS BASSE ALTITUDE / PLAINE (&lt; 800 M)
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-900/90 border border-rose-400/60 text-rose-100">
+                  <span className="px-2.5 py-0.5 rounded-md text-xs font-bold bg-rose-900/90 border border-rose-400/60 text-rose-100">
                     LPN observée : <strong>{activeLpn} m</strong> {forceLpnBelow800Demo ? '(Mode Test Simulation)' : ''}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                    Circulation & Habitats Valléens
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    Circulation &amp; Habitats Valléens
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-white">
                   Limite Pluie-Neige abaissée sous les 800 m ({activeLpn} m) sur le secteur {selectedMassif.name}
                 </h3>
                 <p className="text-xs sm:text-sm text-rose-100 leading-relaxed max-w-4xl">
-                  ⚠️ Des précipitations sous forme de <strong>neige lourde, collante ou en grains</strong> tombent et tiennent au sol dès <strong>{activeLpn} m</strong> d'altitude. Risque critique de chaussées glissantes, de verglas et de ralentissements sur les axes de fond de vallée et routes de plaine. <strong>Équipements hivernaux spéciaux (Loi Montagne : 4 pneus neige homologués 3PMSF ou chaînes/chaussettes à bord) impératifs.</strong>
+                  Des précipitations sous forme de <strong>neige lourde, collante ou en grains</strong> tombent et tiennent au sol dès <strong>{activeLpn} m</strong> d&apos;altitude. Risque critique de chaussées glissantes, de verglas et de ralentissements sur les axes de fond de vallée et routes de plaine. <strong>Équipements hivernaux spéciaux (Loi Montagne : 4 pneus neige homologués 3PMSF ou chaînes/chaussettes à bord) impératifs.</strong>
                 </p>
               </div>
             </div>
@@ -734,15 +765,14 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-sky-400">
               <CableCar className="w-4 h-4 shrink-0" />
-              <span>Exploitation du Domaine Skiable & Sécurité Hors-Piste — {selectedMassif.name}</span>
-              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
-                skiOps.telemetrySource === 'LIVE_OFFICIAL'
-                  ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-              }`}>
-                {skiOps.telemetryBadgeLabel}
-                {skiOps.telemetryTimestamp ? ` • MàJ ${new Date(skiOps.telemetryTimestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}
-              </span>
+              <span>Exploitation du Domaine Skiable &amp; Sécurité Hors-Piste — {selectedMassif.name}</span>
+              <DataProvenanceBadge
+                provenance={skiOps.telemetrySource === 'LIVE_OFFICIAL' ? 'Officiel' : 'Calculé'}
+                source={skiOps.telemetryBadgeLabel}
+                updatedAt={skiOps.telemetryTimestamp}
+                compact
+                isLightMode={isLightMode}
+              />
             </div>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
               <span>Horaires : <strong className="text-white font-mono tabular-nums">{skiOps.openingHours}</strong></span>
@@ -904,50 +934,56 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             </div>
           </div>
 
-          {/* Colonne Droite (5 cols) : Panneau Détaillé Risque d'Avalanche (BERA) */}
+          {/* Colonne Droite (5 cols) : Panneau Détaillé Risque d'Avalanche (BERA + Rose des Orientations) */}
           <div className="lg:col-span-5 p-4 sm:p-5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-4 flex flex-col justify-between">
             <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
                   <ShieldAlert className="w-4 h-4 shrink-0" />
                   <span>Bulletin Risque Avalanche (BERA)</span>
                 </div>
-                <span className={`text-xs font-bold font-mono tabular-nums ${
-                  skiOps.avalancheDetail.snowpackStability === 'Critique'
-                    ? 'text-rose-400'
-                    : skiOps.avalancheDetail.snowpackStability === 'Fragile'
-                      ? 'text-amber-300'
-                      : 'text-emerald-300'
-                }`}>
-                  Stabilité : {skiOps.avalancheDetail.snowpackStability}
-                </span>
+                <DataProvenanceBadge
+                  provenance={selectedMassif.liveTelemetry?.avalancheDangerLevel ? 'Officiel' : 'Calculé'}
+                  source={selectedMassif.liveTelemetry?.avalancheDangerLevel ? 'EAWS / Météo-France / SLF' : 'Modèle Nivologique'}
+                  compact
+                  isLightMode={isLightMode}
+                />
               </div>
 
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">Altitude critique</div>
-                  <div className="text-base font-black text-white font-mono tabular-nums mt-0.5">
-                    &ge; {skiOps.avalancheDetail.criticalAltitudeM} m
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <AvalancheRoseSvg
+                  criticalSlopes={skiOps.avalancheDetail.criticalSlopes as AspectDirection[]}
+                  beraLevel={skiOps.avalancheDetail.beraLevel}
+                  criticalAltitudeM={skiOps.avalancheDetail.criticalAltitudeM}
+                  selectedAspect={selectedAspect}
+                  onSelectAspect={setSelectedAspect}
+                />
+                <div className="flex-1 w-full grid grid-cols-1 gap-2.5 text-xs">
+                  <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+                    <div className="text-[11px] text-slate-400">Stabilité &amp; Altitude critique</div>
+                    <div className="text-sm font-black text-white font-mono tabular-nums mt-0.5">
+                      {skiOps.avalancheDetail.snowpackStability} (&ge; {skiOps.avalancheDetail.criticalAltitudeM} m)
+                    </div>
                   </div>
-                </div>
-                <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
-                  <div className="text-[11px] text-slate-400">Orientations sensibles</div>
-                  <div className="flex flex-wrap gap-1 mt-1">
-                    {(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const).map((dir) => {
-                      const active = skiOps.avalancheDetail.criticalSlopes.includes(dir);
-                      return (
-                        <span
-                          key={dir}
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            active
-                              ? 'bg-amber-500/25 text-amber-200 border border-amber-500/50'
-                              : 'bg-slate-900 text-slate-500 border border-slate-800'
-                          }`}
-                        >
-                          {dir}
-                        </span>
-                      );
-                    })}
+                  <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+                    <div className="text-[11px] text-slate-400">Orientations à risque</div>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const).map((dir) => {
+                        const active = skiOps.avalancheDetail.criticalSlopes.includes(dir);
+                        return (
+                          <span
+                            key={dir}
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                              active
+                                ? 'bg-amber-500/25 text-amber-200 border border-amber-500/50'
+                                : 'bg-slate-900 text-slate-500 border border-slate-800'
+                            }`}
+                          >
+                            {dir}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1187,11 +1223,11 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
               <div>
                 <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Limite Pluie-Neige</div>
-                <div className={`text-lg font-black mt-0.5 ${isLpnBelow800 ? 'text-rose-400 animate-pulse' : 'text-indigo-400'}`}>
+                <div className={`text-lg font-black mt-0.5 ${isLpnBelow800 ? 'text-rose-400' : 'text-indigo-400'}`}>
                   {activeLpn} m
                 </div>
                 <div className="text-[10px] text-slate-500">
-                  {isLpnBelow800 ? '⚠️ Sous le seuil 800m' : 'Iso 0°C : ' + selectedMassif.isoZeroAltitudeM + ' m'}
+                  {isLpnBelow800 ? 'Sous le seuil 800 m' : 'Iso 0°C : ' + selectedMassif.isoZeroAltitudeM + ' m'}
                 </div>
               </div>
 
@@ -1883,6 +1919,14 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Panneaux Avancés : Score Ski, Webcams, Tendance 7j, Coupe LPN 3j, Alpinisme/IGN, Cols & Climat */}
+      <MountainAdvancedPanels
+        massif={selectedMassif}
+        extended={extendedForecast}
+        elevationStages={elevationStages}
+        isLightMode={isLightMode}
+      />
 
       {/* Modélisation Physique Haute Résolution par Massif (Lapse Rate, Inversion, Venturi & LPN Isothermie) */}
       <MountainAdaptivePhysicsCard />
