@@ -43,6 +43,7 @@ import { getNormalsForStation } from '../data/climateNormals';
 import { getThermalTierForTemp } from '../utils/thermalTiers';
 import { getRichWeatherInfo, getRainRiskExplanation, getDetailedCloudCover, getOctasFromPercent, getHonestDayWeather } from '../utils/weatherIcons';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 interface GrandDayAndWeekDetailedForecastCardProps {
   station: LocationPoint;
@@ -529,7 +530,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                         <div className="flex justify-between text-indigo-600 dark:text-indigo-300 pt-0.5 border-t border-slate-200 dark:border-slate-800/60 font-mono text-[9px]">
                           <span>🏔️ Iso 0°C</span>
                           <span className="font-bold text-slate-900 dark:text-white">
-                            {h.isotherm0Meters ?? Math.round(Math.max(station.altitude ?? 0, (station.altitude ?? 0) + (h.temperature / 0.0065)))} m
+                            {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })} m
                           </span>
                         </div>
                       )}
@@ -1086,7 +1087,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   {selectedDay.thermalTierSummary || "Douceur de saison."}
                 </p>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                  <span>Isotherme 0°C : <strong className="text-slate-800 dark:text-slate-200">{selectedDay.isotherm0Altitude || 2500} m</strong></span>
+                  <span>Isotherme 0°C : <strong className="text-slate-800 dark:text-slate-200">{selectedDay.isotherm0Altitude ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: selectedDay.tempMean ?? ((selectedDay.tempMin + selectedDay.tempMax) / 2), precipitationMm: selectedDay.rainMm })} m</strong></span>
                   <span>•</span>
                   <span>Évapotranspiration : <strong className="text-slate-800 dark:text-slate-200">{selectedDay.et0Mm || 3.5} mm</strong></span>
                 </div>
@@ -1164,7 +1165,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                               <span>Iso 0°C</span>
                             </span>
                             <span className="font-bold text-slate-900 dark:text-white">
-                              {h.isotherm0Meters ?? Math.round(Math.max(station.altitude ?? 0, (station.altitude ?? 0) + (h.temperature / 0.0065)))} m
+                              {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })} m
                             </span>
                           </div>
                         )}
@@ -1329,7 +1330,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                                 <div className="mt-1 flex items-center justify-between text-[9px] font-mono text-sky-700 dark:text-sky-300 bg-slate-100 dark:bg-slate-950 px-1 py-0.5 rounded border border-slate-200 dark:border-slate-800">
                                   <span>Iso 0°C :</span>
                                   <span className="font-bold text-slate-900 dark:text-white">
-                                    {h.isotherm0Meters ?? Math.round(Math.max(station.altitude ?? 0, (station.altitude ?? 0) + (h.temperature / 0.0065)))}m
+                                    {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })}m
                                   </span>
                                 </div>
                               )}

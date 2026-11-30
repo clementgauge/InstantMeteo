@@ -122,12 +122,13 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
   const currentRainProb = hourly[0]?.precipitationProbability ?? (weather.precipitation > 0 ? 80 : 0);
   const hasSnowRisk = isCurrentSnowing || isSnowInForecast || isMountainOrHighElevation || (isWinterSeason && currentTemp <= 3.5 && currentRainProb >= 25);
 
-  // Isotherme 0°C et LPN physiques calculés
+  // Isotherme 0°C et LPN physiques calculés avec niveau de gel réel en atmosphère libre
   const isoDiag = getIsothermComprehensiveDiagnostic({
     stationAltitude,
     temperature: currentTemp,
     relativeHumidity: weather.humidity ?? 70,
-    precipitationMm: weather.precipitation ?? 0
+    precipitationMm: weather.precipitation ?? 0,
+    modelFreezingHeight: weather.isotherm0Meters ?? weather.altitudeMetrics?.isotherm0Altitude ?? hourly[0]?.isotherm0Meters ?? null
   });
   const isotherm0 = isoDiag.isotherm0Meters;
   const lpn = isoDiag.snowRainLimitMeters;

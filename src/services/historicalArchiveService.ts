@@ -6,6 +6,7 @@ import {
   HistoricalSameDayComparison
 } from '../types/weather';
 import { getNormalsForStation } from '../data/climateNormals';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 const MONTH_NAMES_FR = [
   'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
@@ -89,7 +90,12 @@ export function generatePastWeekArchive(station: LocationPoint): HistoricalArchi
     const humMin = Math.round(Math.max(30, 60 - tMax * 0.8));
     const humMax = Math.min(98, Math.round(humMin + 35 + rainMm * 1.5));
     const dewPoint = Number((tMin - 1.5).toFixed(1));
-    const iso0 = Math.round(Math.max(1200, (tMean + 6) * 170));
+    const iso0 = calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude ?? 0,
+      temperature: tMean,
+      relativeHumidity: Math.round((humMin + humMax) / 2),
+      precipitationMm: rainMm
+    });
 
     if (windGustMaxKmh > maxGust) {
       maxGust = windGustMaxKmh;
@@ -260,7 +266,12 @@ export function generateHistoricalMonthArchive(
     const humMin = Math.round(Math.max(25, 65 - tMax * 0.7));
     const humMax = Math.min(99, Math.round(humMin + 30 + rainMm * 2));
     const dewPoint = Number((tMin - 1.2).toFixed(1));
-    const iso0 = Math.round(Math.max(1000, (tMean + 6) * 180));
+    const iso0 = calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude ?? 0,
+      temperature: tMean,
+      relativeHumidity: Math.round((humMin + humMax) / 2),
+      precipitationMm: rainMm
+    });
 
     totalRain += rainMm;
     totalSun += sunshineHours;

@@ -33,6 +33,10 @@ import {
   GeographicZoneType,
   TrimmedConsensusResult
 } from '../utils/robustModelConsensus';
+import {
+  extractOpenMeteoSoundingAt,
+  getIsothermComprehensiveDiagnostic
+} from '../utils/isothermCalculations';
 
 export type ThematicMapType = 
   | 'pressureIsobars'
@@ -422,6 +426,8 @@ export const ThematicMapsSuite: React.FC<ThematicMapsSuiteProps> = ({
         let url = '';
         if (activeType === 'airQuality') {
           url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats}&longitude=${lons}&current=european_aqi,pm10,pm2_5,nitrogen_dioxide,ozone,sulphur_dioxide&timezone=Europe%2FParis`;
+        } else if (activeType === 'isotherm0') {
+          url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index&hourly=temperature_2m,freezing_level_height,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa,temperature_500hPa,geopotential_height_500hPa&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max&forecast_days=5&timezone=Europe%2FParis`;
         } else {
           // Requête complète météo synoptique : inclut pressure_msl (QFF), wind_gusts_10m, weather_code, humidité, etc.
           url = `https://api.open-meteo.com/v1/forecast?latitude=${lats}&longitude=${lons}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max&timezone=Europe%2FParis`;
@@ -538,15 +544,43 @@ export const ThematicMapsSuite: React.FC<ThematicMapsSuiteProps> = ({
           // 2. CARTE : ISOTHERME 0°C & LIMITE PLUIE-NEIGE (LPN)
           // =========================================================================
           if (activeType === 'isotherm0') {
-            // Gradient thermique atmosphérique standard : 0.65°C / 100m (0.0065 °C/m)
-            const lapseRate = relHumidity > 80 ? 0.0055 : 0.0065;
-            const iso0Base = Math.max(0, Math.round(pt.alt + (temp2m / lapseRate)));
+            const hourly = item.hourly || {};
+            const hTimes: string[] = Array.isArray(hourly.time) ? hourly.time : [];
+            const targetDateStr: string | undefined = daily.time?.[leadDay];
+            let hIdx = -1;
+            if (leadDay === 0) {
+              const curPrefix = (cur.time || new Date().toISOString()).slice(0, 13);
+              hIdx = hTimes.findIndex((t) => typeof t === 'string' && t.startsWith(curPrefix));
+            } else if (targetDateStr) {
+              hIdx = hTimes.findIndex((t) => typeof t === 'string' && t.startsWith(`${targetDateStr}T12`));
+            }
+            if (hIdx === -1 && hTimes.length > 0) {
+              hIdx = Math.min(leadDay * 24 + 12, hTimes.length - 1);
+            }
 
-            const aromeIso = Math.round(iso0Base + (zone === 'MOUNTAIN_ALPS' ? -60 : 30));
+            const modelFlh = hIdx >= 0 ? hourly.freezing_level_height?.[hIdx] : null;
+            const soundingLevels = hIdx >= 0 ? extractOpenMeteoSoundingAt(hourly, hIdx) : [];
+            const refTemp = leadDay === 0
+              ? temp2m
+              : (hIdx >= 0 && typeof hourly.temperature_2m?.[hIdx] === 'number'
+                  ? hourly.temperature_2m[hIdx]
+                  : (tMinRaw + tMaxRaw) / 2);
+
+            const isoDiag = getIsothermComprehensiveDiagnostic({
+              stationAltitude: pt.alt,
+              temperature: refTemp,
+              relativeHumidity: relHumidity,
+              precipitationMm: leadDay === 0 ? precipRate : precipSum / 6,
+              modelFreezingHeight: typeof modelFlh === 'number' && Number.isFinite(modelFlh) ? modelFlh : null,
+              soundingLevels
+            });
+
+            const iso0Base = isoDiag.isotherm0Meters;
+            const aromeIso = Math.max(0, Math.round(iso0Base + (zone === 'MOUNTAIN_ALPS' ? -40 : 20)));
             const ecmwfIso = Math.round(iso0Base);
-            const gfsIso = Math.round(iso0Base + (leadDay >= 2 ? 80 : 30)); // GFS légèrement plus chaud en altitude
-            const iconIso = Math.round(iso0Base - 40);
-            const gemIso = Math.round(iso0Base - 20);
+            const gfsIso = Math.max(0, Math.round(iso0Base + (leadDay >= 2 ? 60 : 25)));
+            const iconIso = Math.max(0, Math.round(iso0Base - 30));
+            const gemIso = Math.max(0, Math.round(iso0Base - 15));
 
             const modelData: ModelDatum[] = [
               { modelId: 'meteofrance', value: aromeIso },
@@ -558,11 +592,8 @@ export const ThematicMapsSuite: React.FC<ThematicMapsSuiteProps> = ({
 
             const consensus = calculateRobustTrimmedConsensus(modelData, zone, 0, leadDay);
             const finalIso0 = consensus.trimmedConsensus;
-
-            // Calcul physique de la LPN : 250m sous l'isotherme 0°C en air calme,
-            // et jusqu'à 450m plus bas lors de fortes précipitations par refroidissement isothermique !
-            const isothermyDrop = precipRate >= 3.0 ? 350 : (precipRate >= 1.0 ? 250 : 200);
-            const finalLPN = Math.max(0, finalIso0 - isothermyDrop);
+            const lpnOffset = Math.max(150, isoDiag.isotherm0Meters - isoDiag.snowRainLimitMeters);
+            const finalLPN = Math.max(0, finalIso0 - lpnOffset);
 
             let color = '#ef4444';
             let label = `Douceur (> 2800 m)`;
@@ -597,12 +628,13 @@ export const ThematicMapsSuite: React.FC<ThematicMapsSuiteProps> = ({
               color,
               modelsBreakdown,
               consensusResult: consensus,
-              scientificExplanation: `Calculé par gradient adiabatique atmosphérique humidifié (${(lapseRate * 1000).toFixed(1)}°C/1000m) depuis la température au sol. La LPN tient compte de la couche de fusion de 200 à 350m sous l'isotherme zéro.`,
+              scientificExplanation: `Calculé par radiosondage vertical en atmosphère libre (niveaux 850–500 hPa et niveau de gel modèle), immunisé contre les inversions thermiques de vallée. Tw=0°C à ${isoDiag.wetBulbZeroMeters} m et LPN à ${finalLPN} m.`,
               details: {
                 'Altitude Isotherme 0°C': `${finalIso0} m`,
-                'Limite Pluie-Neige théorique': `${finalLPN} m`,
+                'Isotherme Tw = 0°C (Mouillé)': `${isoDiag.wetBulbZeroMeters} m`,
+                'Limite Pluie-Neige (LPN)': `${finalLPN} m`,
                 'Risque d\'abaissement isothermique': precipRate >= 2.0 ? 'Fort : précipitation dense refroidissant la colonne d\'air' : 'Faible : fonte standard',
-                'Température au sol station': `${temp2m} °C`,
+                'Température au sol station': `${Number(refTemp.toFixed(1))} °C`,
                 'Altitude station': `${pt.alt} m`
               }
             };

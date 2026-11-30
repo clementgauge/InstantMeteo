@@ -2,13 +2,20 @@
  * Comprehensive Atmospheric & Mountain Isotherm Calculation Engine
  * 
  * Implements standard WMO and Météo-France mountain meteorology:
- * - Isotherme 0°C synoptique (Atmospheric Freezing Level in free air)
+ * - Isotherme 0°C synoptique (Free-air Atmospheric Freezing Level, ASL)
+ * - Radiosounding vertical profile interpolation (1000 / 925 / 850 / 700 / 600 / 500 hPa)
+ * - Multi-model freezing level cross-validation & outlier rejection
  * - Isotherme 0°C du thermomètre mouillé (Tw = 0°C / Wet Bulb Freezing Level)
  * - Limite Pluie-Neige (LPN) avec effet d'isothermie de précipitation (latent heat of fusion)
  * - Limite de Tenue au Sol de la neige (LTN)
- * - Gradient thermique vertical (sec / saturé)
- * - Profil altimétrique interactif et sonde de phase des hydrométéores
+ * - Gradient thermique vertical (sec / saturé) & profil altimétrique ancré sur l'isotherme 0°C
  */
+
+export interface PressureLevelSoundingPoint {
+  pressureHpa: number;
+  geopotentialMeters: number;
+  tempC: number;
+}
 
 export interface IsothermCalculationParams {
   stationAltitude: number;
@@ -16,6 +23,8 @@ export interface IsothermCalculationParams {
   relativeHumidity?: number;
   precipitationMm?: number;
   modelFreezingHeight?: number | null;
+  soundingLevels?: PressureLevelSoundingPoint[];
+  multiModelIso0s?: number[];
   isNight?: boolean;
   month?: number;
   isValleyEnclosed?: boolean; // Encaissement orographique en fond de vallée
@@ -56,6 +65,180 @@ export interface AltitudePrecipitationProbeResult {
 }
 
 /**
+ * Stull (2011) exact psychometric formula for Wet-Bulb Temperature (Tw in °C)
+ */
+export function computeWetBulbTempC(tempC: number, rhPct: number): number {
+  const rh = Math.max(5, Math.min(100, rhPct));
+  return (
+    tempC * Math.atan(0.151977 * Math.pow(rh + 8.313659, 0.5)) +
+    Math.atan(tempC + rh) -
+    Math.atan(rh - 1.676331) +
+    0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) -
+    4.686035
+  );
+}
+
+/**
+ * Computes true free-atmosphere 0°C Isotherm (m ASL) from pressure-level radiosounding points
+ * (e.g. 1000, 925, 850, 700, 600, 500 hPa geopotential height & temperature).
+ * Walks top-down so a shallow surface cold pool / nocturnal inversion never drags
+ * the free-atmosphere freezing level down to valley floor.
+ */
+export function computeSoundingIsotherm0(
+  levels: PressureLevelSoundingPoint[],
+  surfaceTempC?: number,
+  stationAltitudeM?: number
+): number | null {
+  const valid = levels
+    .filter(
+      (pt) =>
+        Number.isFinite(pt.geopotentialMeters) &&
+        Number.isFinite(pt.tempC) &&
+        pt.geopotentialMeters >= -200 &&
+        pt.geopotentialMeters <= 12000
+    )
+    .sort((a, b) => a.geopotentialMeters - b.geopotentialMeters);
+
+  if (valid.length < 2) return null;
+
+  // Walk top-down to find the highest 0°C crossing in the free troposphere
+  for (let i = valid.length - 1; i >= 1; i--) {
+    const hi = valid[i];
+    const lo = valid[i - 1];
+    if (hi.tempC <= 0 && lo.tempC > 0) {
+      const spanT = lo.tempC - hi.tempC;
+      const ratio = spanT > 0.01 ? lo.tempC / spanT : 0.5;
+      const crossing = lo.geopotentialMeters + ratio * (hi.geopotentialMeters - lo.geopotentialMeters);
+      return Math.round(Math.max(0, Math.min(5800, crossing)));
+    }
+  }
+
+  // If even the highest available level (e.g. 500 hPa) is > 0°C
+  const top = valid[valid.length - 1];
+  if (top.tempC > 0) {
+    return Math.round(Math.min(5800, top.geopotentialMeters + top.tempC / 0.0065));
+  }
+
+  // All pressure levels are <= 0°C; check if warm boundary air exists near surface
+  const bottom = valid[0];
+  if (
+    typeof surfaceTempC === 'number' &&
+    Number.isFinite(surfaceTempC) &&
+    typeof stationAltitudeM === 'number' &&
+    Number.isFinite(stationAltitudeM) &&
+    surfaceTempC > 0 &&
+    stationAltitudeM < bottom.geopotentialMeters
+  ) {
+    const spanT = surfaceTempC - bottom.tempC;
+    const ratio = spanT > 0.01 ? surfaceTempC / spanT : 0.5;
+    return Math.round(
+      Math.max(0, stationAltitudeM + ratio * (bottom.geopotentialMeters - stationAltitudeM))
+    );
+  }
+
+  // Entire column <= 0°C down to bottom level -> extrapolate downward to 0 m ASL
+  const lapseRate = 0.0062;
+  const est = bottom.geopotentialMeters + bottom.tempC / lapseRate;
+  return Math.round(Math.max(0, Math.min(5800, est)));
+}
+
+/**
+ * Helper to extract PressureLevelSoundingPoint[] from an Open-Meteo hourly object at index `idx`
+ */
+export function extractOpenMeteoSoundingAt(
+  hourlyData: any,
+  idx: number,
+  modelSuffix: string = ''
+): PressureLevelSoundingPoint[] {
+  if (!hourlyData || idx < 0) return [];
+  const suffix = modelSuffix ? `_${modelSuffix}` : '';
+  const pressures = [1000, 925, 850, 700, 600, 500];
+  const out: PressureLevelSoundingPoint[] = [];
+  for (const p of pressures) {
+    const z = hourlyData[`geopotential_height_${p}hPa${suffix}`]?.[idx];
+    const t = hourlyData[`temperature_${p}hPa${suffix}`]?.[idx];
+    if (typeof z === 'number' && Number.isFinite(z) && typeof t === 'number' && Number.isFinite(t)) {
+      out.push({ pressureHpa: p, geopotentialMeters: z, tempC: t });
+    }
+  }
+  return out;
+}
+
+/**
+ * Robustly reconciles model freezing_level_height, radiosounding pressure profile,
+ * and multi-model upper-air estimates into a single physically reliable 0°C isotherm.
+ */
+export function reconcileReliableIsotherm0(params: IsothermCalculationParams): number {
+  const alt = Math.max(0, params.stationAltitude || 0);
+  const temp = params.temperature;
+  const humidity = params.relativeHumidity ?? 65;
+  const precip = params.precipitationMm ?? 0;
+
+  const modelFlh =
+    params.modelFreezingHeight !== undefined &&
+    params.modelFreezingHeight !== null &&
+    Number.isFinite(params.modelFreezingHeight) &&
+    params.modelFreezingHeight >= 0
+      ? Math.round(Math.min(5800, params.modelFreezingHeight))
+      : null;
+
+  const soundingIso =
+    params.soundingLevels && params.soundingLevels.length >= 2
+      ? computeSoundingIsotherm0(params.soundingLevels, temp, alt)
+      : null;
+
+  const validMulti = (params.multiModelIso0s || [])
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 5800)
+    .sort((a, b) => a - b);
+
+  // Compute trimmed median of multi-model upper-air estimates when available
+  let multiMedian: number | null = null;
+  if (validMulti.length >= 3) {
+    // Drop lowest & highest outlier if >= 4 models, else take middle
+    const core = validMulti.length >= 4 ? validMulti.slice(1, validMulti.length - 1) : validMulti;
+    multiMedian = Math.round(core.reduce((a, b) => a + b, 0) / core.length);
+  } else if (validMulti.length > 0) {
+    multiMedian = Math.round(validMulti.reduce((a, b) => a + b, 0) / validMulti.length);
+  }
+
+  // Reference upper-air consensus (sounding + multi-model)
+  const upperRef =
+    soundingIso !== null && multiMedian !== null
+      ? Math.round(soundingIso * 0.5 + multiMedian * 0.5)
+      : soundingIso ?? multiMedian;
+
+  if (upperRef !== null && modelFlh !== null) {
+    const diff = upperRef - modelFlh;
+    // Detect coarse-model cold-pool trap (e.g. GFS reporting surface 1090m while AROME/ECMWF/sounding = 2270m)
+    if (diff > 400 && upperRef > alt + 300) {
+      return upperRef;
+    }
+    // If modelFlh is unreasonably higher than sounding (> 500m), give upper-air sounding higher weight
+    if (diff < -500) {
+      return Math.round(upperRef * 0.7 + modelFlh * 0.3);
+    }
+    // Consistent agreement: smooth blend of model column & radiosonde levels
+    return Math.round(modelFlh * 0.55 + upperRef * 0.45);
+  }
+
+  if (upperRef !== null) {
+    return upperRef;
+  }
+
+  if (modelFlh !== null) {
+    // Sanity guard against rare single-model surface inversion drop when station is well above 0°C
+    if (temp >= 5.0 && modelFlh < alt + 250) {
+      const moist = precip > 0.2 || humidity >= 82;
+      const lr = moist ? 0.0058 : 0.0065;
+      return Math.round(Math.min(5800, alt + temp / lr));
+    }
+    return modelFlh;
+  }
+
+  return calculatePhysicalIsotherm0(params);
+}
+
+/**
  * Calculates physical Isotherme 0°C (Freezing Level in free atmosphere, ASL)
  */
 export function calculatePhysicalIsotherm0(params: IsothermCalculationParams): number {
@@ -63,73 +246,70 @@ export function calculatePhysicalIsotherm0(params: IsothermCalculationParams): n
   const temp = params.temperature;
   const humidity = params.relativeHumidity ?? 65;
   const precip = params.precipitationMm ?? 0;
-  const isNight = params.isNight ?? false;
-  const month = params.month ?? new Date().getMonth();
-  const isWinterSeason = month >= 10 || month <= 2; // Nov à Mars
 
-  // 1. If Open-Meteo sounding provides a valid model freezing level height (AROME/IFS/GFS vertical column integration)
+  // 1. If pressure-level radiosounding or model freezing height is supplied, reconcile reliably
   if (
-    params.modelFreezingHeight !== undefined && 
-    params.modelFreezingHeight !== null && 
-    !isNaN(params.modelFreezingHeight) && 
-    params.modelFreezingHeight >= 0
+    (params.soundingLevels && params.soundingLevels.length >= 2) ||
+    (params.multiModelIso0s && params.multiModelIso0s.length > 0) ||
+    (params.modelFreezingHeight !== undefined &&
+      params.modelFreezingHeight !== null &&
+      Number.isFinite(params.modelFreezingHeight) &&
+      params.modelFreezingHeight >= 0)
   ) {
-    return Math.round(Math.min(5200, Math.max(0, params.modelFreezingHeight)));
+    return reconcileReliableIsotherm0(params);
   }
 
-  // 2. Physics-based thermodynamic calculation
-  // Local moist vs dry lapse rate (°C per meter)
+  // 2. Fallback thermodynamic calculation from station temperature (when no upper-air data exists)
   const isMoist = precip > 0.2 || humidity >= 82;
-  const standardLapseRate = isMoist ? 0.0055 : 0.0065; // ~0.55°C / 100m (saturé) à 0.65°C / 100m (sec)
-
-  // 3. Thermal inversion detection in valleys (lac d'air froid nocturne / hivernal sous anticyclone)
-  // Souvent en vallée alpine ou cuvette, il fait 0°C au fond alors que la masse d'air libre est à +6°C à 1200m
-  const isColdPoolSuspect = (isWinterSeason || isNight) && alt < 900 && temp <= 4 && precip < 0.2;
-  const inversionBonusMeters = isColdPoolSuspect ? Math.round((4 - Math.max(-5, temp)) * 180) : 0;
+  const standardLapseRate = isMoist ? 0.0057 : 0.0065; // ~0.57°C/100m (moist) to 0.65°C/100m (standard WMO)
 
   if (temp <= 0) {
-    // Si la station est sous 0°C
-    if (isColdPoolSuspect && inversionBonusMeters > 300) {
-      // Inversion de surface : la masse d'air synoptique au-dessus de la couche d'inversion est positive
-      const estimatedFreeAirIso = Math.round(alt + inversionBonusMeters);
-      return Math.min(3200, Math.max(0, estimatedFreeAirIso));
-    }
-
-    // Gradient synoptique standard vers le bas
-    const seaLevelEstimatedTemp = temp + (alt * standardLapseRate);
+    // Extrapolate downward with standard gradient to find where 0°C lies between sea level and station
+    const seaLevelEstimatedTemp = temp + alt * standardLapseRate;
     if (seaLevelEstimatedTemp <= 0) {
-      // Masse d'air sous 0°C jusqu'au niveau de la mer
       return 0;
     }
-    // L'isotherme 0°C s'établit entre le niveau de la mer et l'altitude de la station
     return Math.round(Math.max(0, Math.min(alt, seaLevelEstimatedTemp / standardLapseRate)));
   }
 
-  // Température positive à la station : l'isotherme 0°C se trouve en altitude au-dessus
-  const calculatedHeight = alt + (temp / standardLapseRate) + (isColdPoolSuspect ? Math.round(inversionBonusMeters * 0.4) : 0);
-  return Math.round(Math.min(5200, Math.max(0, calculatedHeight)));
+  const calculatedHeight = alt + temp / standardLapseRate;
+  return Math.round(Math.min(5800, Math.max(0, calculatedHeight)));
 }
 
 /**
  * Calculates Wet-Bulb Zero Altitude (Tw = 0°C)
- * When air is dry (RH < 100%), evaporating hydrometeors cool the air column towards Tw.
+ * Uses exact Stull psychometric wet-bulb depression at T = 0°C rather than crude linear subtraction,
+ * so dry air lowers Tw=0°C physically without collapsing to 0 m when surface air is mild.
  */
 export function calculateWetBulbZero(
-  isotherm0: number, 
-  temperature: number, 
-  relativeHumidity: number = 65
+  isotherm0: number,
+  temperature: number,
+  relativeHumidity: number = 65,
+  stationAltitude?: number
 ): number {
-  const clampedRh = Math.min(100, Math.max(15, relativeHumidity));
-  // In dry air, the wet bulb 0°C level is lower by ~12 to 16m per % of humidity deficit
-  const depressionMeters = Math.round((100 - clampedRh) * 13.5);
-  return Math.max(0, isotherm0 - depressionMeters);
+  const clampedRh = Math.min(100, Math.max(20, relativeHumidity));
+  // Aloft near the freezing layer, RH is typically slightly more humid than dry afternoon ground air
+  const columnRh = Math.min(98, Math.max(30, clampedRh * 0.72 + 24));
+  const twAtZero = computeWetBulbTempC(0, columnRh);
+  const depressionC = Math.max(0, -twAtZero);
+  const depressionMeters = Math.round(depressionC / 0.0062);
+  let tw0 = Math.max(0, isotherm0 - depressionMeters);
+
+  // Physical guard: if surface Tw is well above 0°C and no deep inversion separates surface from iso0,
+  // Tw=0°C cannot be lower than the station itself
+  if (typeof stationAltitude === 'number' && Number.isFinite(stationAltitude)) {
+    const surfaceTw = computeWetBulbTempC(temperature, clampedRh);
+    if (surfaceTw > 0.5 && isotherm0 - stationAltitude < 1200) {
+      tw0 = Math.max(stationAltitude, tw0);
+    }
+  }
+  return Math.min(isotherm0, Math.round(tw0));
 }
 
 /**
  * Calculates Snow-Rain Limit (LPN - Limite Pluie-Neige)
- * Snowflakes start melting below the wet-bulb 0°C level.
- * Under heavy precipitation, melting snowflake latent heat extracts 334 kJ/kg,
- * pulling the 0°C isotherm and LPN down by 200m to 480m into valleys (isothermie de précipitation).
+ * Snowflakes melt gradually below Tw = 0°C (~200–300 m melting layer).
+ * Under sustained precipitation, latent heat of fusion cools the column further (isothermie).
  */
 export function calculateSnowRainLimit(
   isotherm0: number,
@@ -139,31 +319,32 @@ export function calculateSnowRainLimit(
   stationAltitude: number = 200,
   isValleyEnclosed: boolean = false
 ): number {
-  // If ground/station temperature is already <= 1.2°C, snow falls down to or below station altitude
-  if (temperature <= 1.2) {
-    const subZeroOffset = temperature <= 0 ? 300 : 150;
+  // Only shortcut to ground snow if station is cold AND not under a deep warm-nose inversion
+  const hasDeepWarmAloft = isotherm0 > stationAltitude + 500;
+  if (temperature <= 1.2 && !hasDeepWarmAloft) {
+    const subZeroOffset = temperature <= 0 ? 250 : 120;
     return Math.max(0, stationAltitude - subZeroOffset);
   }
 
-  // Base melting layer in stable air: snowflakes survive ~200m to 320m below Tw=0°C before complete liquefaction
-  const baseMeltingLayer = precipitationMm > 1.5 ? 220 : 300;
+  // Base melting layer in stable air: snowflakes survive ~200m to 280m below Tw=0°C before complete liquefaction
+  const baseMeltingLayer = precipitationMm > 1.5 ? 210 : 260;
   let lpn = Math.max(0, wetBulbZero - baseMeltingLayer);
 
   // Isothermie de précipitation: latent heat cooling under moderate to heavy rain/snow
   let isothermieDrop = 0;
   if (precipitationMm >= 6.0) {
-    isothermieDrop = 420;
+    isothermieDrop = 380;
   } else if (precipitationMm >= 3.0) {
-    isothermieDrop = 280;
+    isothermieDrop = 260;
   } else if (precipitationMm >= 1.2) {
-    isothermieDrop = 160;
+    isothermieDrop = 150;
   } else if (precipitationMm >= 0.4) {
-    isothermieDrop = 80;
+    isothermieDrop = 70;
   }
 
   // Orographic valley constriction amplification (air confinement in alpine valleys)
   if (isValleyEnclosed && isothermieDrop > 0) {
-    isothermieDrop = Math.round(isothermieDrop * 1.35);
+    isothermieDrop = Math.round(isothermieDrop * 1.3);
   }
 
   lpn = Math.max(0, lpn - isothermieDrop);
@@ -174,7 +355,7 @@ export function calculateSnowRainLimit(
 /**
  * Calculates Ground Snow Limit (LTN - Limite de Tenue au Sol)
  * For snow to accumulate on ground surfaces, ground/air temperature must be <= +0.5°C.
- * The LTN is usually situated ~120m to 200m above the LPN.
+ * The LTN is usually situated ~120m to 180m above the LPN.
  */
 export function calculateGroundSnowLimit(
   snowRainLimit: number,
@@ -196,12 +377,12 @@ export function getIsothermComprehensiveDiagnostic(
   const isEnclosed = params.isValleyEnclosed ?? (stationAlt > 300 && stationAlt < 1200);
 
   const isotherm0 = calculatePhysicalIsotherm0(params);
-  const wetBulbZero = calculateWetBulbZero(isotherm0, temp, humidity);
+  const wetBulbZero = calculateWetBulbZero(isotherm0, temp, humidity, stationAlt);
   const snowRainLimit = calculateSnowRainLimit(isotherm0, wetBulbZero, precip, temp, stationAlt, isEnclosed);
   const groundSnowLimit = calculateGroundSnowLimit(snowRainLimit, isotherm0);
 
   const deltaStation = Math.round(isotherm0 - stationAlt);
-  const isothermieDrop = precip >= 5.0 ? 450 : precip >= 2.5 ? 300 : precip >= 1.0 ? 150 : 0;
+  const isothermieDrop = precip >= 5.0 ? 400 : precip >= 2.5 ? 260 : precip >= 1.0 ? 150 : 0;
   const isIsothermieRisk = precip >= 1.5 && deltaStation > 0 && deltaStation < 1600;
   const meltingLayerThickness = Math.max(50, Math.round(isotherm0 - snowRainLimit));
 
@@ -239,7 +420,9 @@ export function getIsothermComprehensiveDiagnostic(
 
   // Educational synthetic explanation
   let explanationText = "";
-  if (temp <= 0) {
+  if (temp <= 0 && isotherm0 > stationAlt + 450) {
+    explanationText = `Inversion thermique de basse couche : il gèle en surface (${temp}°C à ${stationAlt} m), mais la masse d'air libre reste positive jusqu'à l'isotherme 0°C situé à ${isotherm0} m.`;
+  } else if (temp <= 0) {
     explanationText = `Masse d'air gelée au niveau du sol (${temp}°C). Le niveau 0°C se situe à ${isotherm0} m. Tout précipité tombera sous forme de neige seule dès ${groundSnowLimit} m avec tenue immédiate.`;
   } else if (deltaStation > 2500) {
     explanationText = `Masse d'air très douce et chaude en altitude : isotherme 0°C haut perché à ${isotherm0} m (${mountainStage}). Fonte rapide des neiges résiduelles.`;
@@ -266,9 +449,8 @@ export function getIsothermComprehensiveDiagnostic(
 
 /**
  * Interactive Altitude Precipitation Phase Prober
- * Given a target altitude (e.g., from an interactive slider 0-4000m),
- * estimates the exact local temperature, precipitation microphysics phase,
- * accumulation rate, and driving/hiking safety diagnostics.
+ * Anchors the upper-air profile cleanly on the verified 0°C isotherm so temperature
+ * at targetAlt === isotherm0Meters is strictly consistent (0.0°C) even during valley inversions.
  */
 export function probeAltitudePrecipitationPhase(
   targetAltitude: number,
@@ -283,15 +465,6 @@ export function probeAltitudePrecipitationPhase(
   const stationAlt = Math.max(0, Math.round(stationAltitude));
   const altDiff = targetAlt - stationAlt;
 
-  // Lapse rate: saturated under rain/clouds (0.55°C/100m), dry otherwise (0.65°C/100m)
-  const isMoist = precipitationMm > 0.1 || stationHumidity >= 80;
-  const lapseRate = isMoist ? 0.0055 : 0.0065;
-  const airTemp = Number((stationTemp - (altDiff * lapseRate)).toFixed(1));
-
-  // Wet bulb estimation at probed altitude
-  const targetHum = Math.min(100, Math.max(30, stationHumidity + (altDiff > 0 ? Math.round(altDiff * 0.008) : 0)));
-  const wetBulb = Number((airTemp * Math.atan(0.151977 * Math.pow(targetHum + 8.313659, 0.5)) + Math.atan(airTemp + targetHum) - Math.atan(targetHum - 1.676331) + 0.00391838 * Math.pow(targetHum, 1.5) * Math.atan(0.023101 * targetHum) - 4.686035).toFixed(1));
-
   const iso0 = isotherm0Meters ?? calculatePhysicalIsotherm0({
     stationAltitude: stationAlt,
     temperature: stationTemp,
@@ -299,9 +472,45 @@ export function probeAltitudePrecipitationPhase(
     precipitationMm
   });
 
+  // Lapse rate: saturated under rain/clouds (0.57°C/100m), standard otherwise (0.65°C/100m)
+  const isMoist = precipitationMm > 0.1 || stationHumidity >= 80;
+  const lapseRate = isMoist ? 0.0057 : 0.0065;
+
+  // Compute physically coherent temperature anchored at (iso0, 0°C) in free atmosphere
+  let airTempRaw: number;
+  if (targetAlt === stationAlt) {
+    airTempRaw = stationTemp;
+  } else if (iso0 > stationAlt + 50 && targetAlt >= stationAlt) {
+    // Interpolate smoothly from station up to 0°C at iso0, then continue with standard lapseRate above iso0
+    if (targetAlt <= iso0) {
+      const expectedFreeAirBase = iso0 * lapseRate - stationAlt * lapseRate;
+      const inversionGap = Math.abs(expectedFreeAirBase - stationTemp);
+      if (inversionGap > 1.8) {
+        // Thermal inversion / boundary layer present: transition over the lower 450 m AGL into free-air profile
+        const freeAirAtTarget = (iso0 - targetAlt) * lapseRate;
+        const agl = targetAlt - stationAlt;
+        const blend = Math.min(1, agl / Math.min(450, Math.max(150, (iso0 - stationAlt) * 0.4)));
+        airTempRaw = stationTemp + blend * (freeAirAtTarget - stationTemp);
+      } else {
+        const span = iso0 - stationAlt;
+        const tFrac = (targetAlt - stationAlt) / span;
+        airTempRaw = stationTemp * (1 - tFrac);
+      }
+    } else {
+      airTempRaw = -(targetAlt - iso0) * lapseRate;
+    }
+  } else {
+    airTempRaw = (iso0 - targetAlt) * lapseRate;
+  }
+  const airTemp = Number(airTempRaw.toFixed(1));
+
+  // Wet bulb estimation at probed altitude
+  const targetHum = Math.min(100, Math.max(30, stationHumidity + (altDiff > 0 ? Math.round(altDiff * 0.006) : 0)));
+  const wetBulb = Number(computeWetBulbTempC(airTemp, targetHum).toFixed(1));
+
   const lpn = snowRainLimitMeters ?? calculateSnowRainLimit(
     iso0,
-    calculateWetBulbZero(iso0, stationTemp, stationHumidity),
+    calculateWetBulbZero(iso0, stationTemp, stationHumidity, stationAlt),
     precipitationMm,
     stationTemp,
     stationAlt
@@ -459,4 +668,3 @@ export function probeAltitudePrecipitationPhase(
     deltaToIso0Meters: deltaToIso0
   };
 }
-

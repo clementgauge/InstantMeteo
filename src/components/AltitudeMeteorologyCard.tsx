@@ -20,6 +20,7 @@ import {
   CloudSun
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
+import { getIsothermComprehensiveDiagnostic } from '../utils/isothermCalculations';
 
 interface AltitudeMeteorologyCardProps {
   weather: CurrentWeather;
@@ -34,11 +35,21 @@ export const AltitudeMeteorologyCard: React.FC<AltitudeMeteorologyCardProps> = (
 }) => {
   const [showVerticalProfile, setShowVerticalProfile] = useState<boolean>(true);
 
+  const fallbackIso = weather.altitudeMetrics
+    ? null
+    : getIsothermComprehensiveDiagnostic({
+        stationAltitude: station.altitude ?? 0,
+        temperature: weather.temperature,
+        relativeHumidity: weather.humidity,
+        precipitationMm: weather.precipitation,
+        modelFreezingHeight: weather.isotherm0Meters ?? weather.freezingLevelHeight ?? null
+      });
+
   const alt = weather.altitudeMetrics || {
     altitudeMeters: station.altitude ?? 0,
     bioclimaticStage: 'Plaine / Littoral',
-    isotherm0Altitude: 2800,
-    snowRainLimitAltitude: 2500,
+    isotherm0Altitude: fallbackIso?.isotherm0Meters ?? 2000,
+    snowRainLimitAltitude: fallbackIso?.snowRainLimitMeters ?? 1700,
     lapseRate: -0.65,
     qfePressure: weather.pressure,
     qnhPressure: weather.pressureMsl ?? 1016,

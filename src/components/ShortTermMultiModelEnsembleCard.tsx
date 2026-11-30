@@ -28,6 +28,7 @@ import {
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast } from '../types/weather';
 import { calculateDynamicReliability } from '../utils/dynamicReliabilityCalculator';
 import { getCachedMultiModelConsensus } from '../services/multiModelConsensusService';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 interface ShortTermMultiModelEnsembleCardProps {
   station: LocationPoint;
@@ -94,7 +95,16 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
   const baseRain = daily[0]?.precipitationSumMm ?? 1.5;
   const baseWind = weather.windGust || weather.windSpeed * 1.5 || 25;
   const basePressure = weather.pressureMsl || 1016;
-  const baseFreezing = weather.altitudeMetrics?.isotherm0Altitude || weather.altitudeMetrics?.freezingLevelAltitudeMeters || 2750;
+  const baseFreezing =
+    weather.altitudeMetrics?.isotherm0Altitude ??
+    weather.altitudeMetrics?.freezingLevelAltitudeMeters ??
+    weather.isotherm0Meters ??
+    calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude ?? 0,
+      temperature: baseTemp,
+      relativeHumidity: weather.humidity,
+      precipitationMm: weather.precipitation
+    });
 
   // 22 Leading International Numerical Weather Prediction Models & AI Neural Forecast Systems
   const allModels: ModelDetails[] = [

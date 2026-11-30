@@ -23,6 +23,7 @@ import {
   calculateExactWindChill,
   calculateReliableFeelsLike 
 } from '../utils/bioclimaticCalculations';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 /**
  * Calculates Beaufort scale force and descriptions from wind speed in km/h
@@ -946,7 +947,12 @@ export function buildDailyDetailedAnalysis(
 
     const vigilances = computeDayVigilanceAlerts(day, dayHours.length > 0 ? dayHours : (day.hourlyList || []), station);
 
-    const iso0 = Math.round(Math.max(station.altitude ?? 0, (station.altitude ?? 0) + (tempMean / 0.0065)));
+    const iso0 = day.isotherm0Altitude ?? calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude ?? 0,
+      temperature: tempMean,
+      precipitationMm: day.rainMm
+    });
+    const lpn0 = day.snowRainLimitAltitude ?? Math.max(0, iso0 - 300);
     const rainHoursCount = day.precipitationHours ?? (dayHours.filter(h => (h.rainMm || 0) > 0.1 || (h.precipitationProbability || 0) > 50).length);
 
     return {
@@ -969,7 +975,7 @@ export function buildDailyDetailedAnalysis(
       sunshineHours: Number((Math.max(2, 14.5 * (1 - day.precipitationProbability / 130))).toFixed(1)),
       et0EvapotranspirationMm: Number((Math.max(1.5, tempMax * 0.18 + 0.5)).toFixed(1)),
       isotherm0Meters: iso0,
-      snowRainLimitMeters: Math.max(0, iso0 - 300),
+      snowRainLimitMeters: lpn0,
       dayParts,
       hourly: dayHours,
       climateComparison: {

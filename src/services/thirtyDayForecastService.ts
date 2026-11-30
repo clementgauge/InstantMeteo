@@ -221,7 +221,7 @@ export function generateThirtyDayForecast(
         temperature: tMean,
         precipitationMm: precipMm
       });
-      const wetBulb0 = calculateWetBulbZero(isotherm0Meters, tMean);
+      const wetBulb0 = realDay.wetBulbZeroAltitude ?? calculateWetBulbZero(isotherm0Meters, tMean, undefined, alt);
       snowRainLimitMeters = realDay.snowRainLimitAltitude ?? calculateSnowRainLimit(
         isotherm0Meters,
         wetBulb0,
@@ -261,7 +261,7 @@ export function generateThirtyDayForecast(
         temperature: tMean,
         precipitationMm: precipMm
       });
-      const wetBulb0 = calculateWetBulbZero(isotherm0Meters, tMean);
+      const wetBulb0 = calculateWetBulbZero(isotherm0Meters, tMean, undefined, alt);
       snowRainLimitMeters = calculateSnowRainLimit(
         isotherm0Meters,
         wetBulb0,

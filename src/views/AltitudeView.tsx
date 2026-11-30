@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { AltitudeMeteorologyCard } from '../components/AltitudeMeteorologyCard';
+import { getIsothermComprehensiveDiagnostic, probeAltitudePrecipitationPhase } from '../utils/isothermCalculations';
 
 interface AltitudeViewProps {
   station: LocationPoint;
@@ -45,11 +46,21 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
   // Custom user interactive altitude slider state
   const [customAltitude, setCustomAltitude] = useState<number>(Math.max(0, Math.min(4000, stationAlt)));
 
+  const fallbackIso = weather.altitudeMetrics
+    ? null
+    : getIsothermComprehensiveDiagnostic({
+        stationAltitude: stationAlt,
+        temperature: currentTemp,
+        relativeHumidity: humidity,
+        precipitationMm: rain,
+        modelFreezingHeight: weather.isotherm0Meters ?? weather.freezingLevelHeight ?? null
+      });
+
   const altMetrics = weather.altitudeMetrics || {
     altitudeMeters: stationAlt,
     bioclimaticStage: 'Plaine / Littoral (< 300 m)',
-    isotherm0Altitude: 2800,
-    snowRainLimitAltitude: 2500,
+    isotherm0Altitude: fallbackIso?.isotherm0Meters ?? 2000,
+    snowRainLimitAltitude: fallbackIso?.snowRainLimitMeters ?? 1700,
     lapseRate: -0.65,
     qfePressure: weather.pressure,
     qnhPressure: weather.pressureMsl ?? 1016,
@@ -72,20 +83,21 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
     return `${celsius > 0 ? `+${celsius}` : celsius}°C`;
   };
 
-  // Calculate physical metrics for any given altitude
+  // Calculate physical metrics for any given altitude, anchored on the verified free-air 0°C isotherm
   const computeAltitudeMetrics = (targetAlt: number) => {
-    const altDiff = targetAlt - stationAlt;
-    const isSaturated = humidity > 85 || rain > 0;
-    const gradientPerMeter = isSaturated ? -0.0058 : -0.0075;
-    
-    // Inversion check
     const isValleyInversion = topo?.valleyInversion?.isActive && targetAlt < stationAlt;
-    let temp = currentTemp;
-    
+    const probed = probeAltitudePrecipitationPhase(
+      targetAlt,
+      stationAlt,
+      currentTemp,
+      humidity,
+      rain,
+      altMetrics.isotherm0Altitude,
+      altMetrics.snowRainLimitAltitude
+    );
+    let temp = probed.airTemperatureC;
     if (isValleyInversion && topo.valleyInversion.valleyBottomTemp !== undefined) {
       temp = topo.valleyInversion.valleyBottomTemp;
-    } else {
-      temp = Number((currentTemp + (altDiff * gradientPerMeter)).toFixed(1));
     }
 
     // Wind speed generally increases with altitude (+15% per 1000m)

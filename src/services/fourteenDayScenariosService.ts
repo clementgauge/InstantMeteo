@@ -189,13 +189,15 @@ export function generateFourteenDayScenarios(
     }
 
     const tMeanDom = (tMinDom + tMaxDom) / 2;
-    const iso0Dom = calculatePhysicalIsotherm0({
-      stationAltitude: alt,
-      temperature: tMeanDom,
-      precipitationMm: rainDom
-    });
-    const wetBulb0Dom = calculateWetBulbZero(iso0Dom, tMeanDom);
-    const snowLimit = calculateSnowRainLimit(iso0Dom, wetBulb0Dom, rainDom, tMeanDom, alt);
+    const iso0Dom = realDay?.isotherm0Altitude !== undefined
+      ? realDay.isotherm0Altitude
+      : calculatePhysicalIsotherm0({
+          stationAltitude: alt,
+          temperature: tMeanDom,
+          precipitationMm: rainDom
+        });
+    const wetBulb0Dom = realDay?.wetBulbZeroAltitude ?? calculateWetBulbZero(iso0Dom, tMeanDom, undefined, alt);
+    const snowLimit = realDay?.snowRainLimitAltitude ?? calculateSnowRainLimit(iso0Dom, wetBulb0Dom, rainDom, tMeanDom, alt);
     const canSnow = alt >= snowLimit && tMeanDom <= 2.0 && tMaxDom <= 3.0;
     let snowfallDom = rainDom > 0 && canSnow ? Number((rainDom * 0.9).toFixed(1)) : 0;
 
@@ -597,13 +599,15 @@ export function generateFourteenDayScenarios(
     const tMinAlt1 = Number(Math.min(tMinDom - 0.5, ensP10Min).toFixed(1));
     const tMaxAlt1 = Number(Math.min(tMaxDom - 0.6, ensP10Max).toFixed(1));
     const rainAlt1 = Number((rainDom + (r2 > 0.4 ? (d <= 3 ? 2.0 : 5.5) + r1 * 4 : 0)).toFixed(1));
-    const iso0Alt1 = calculatePhysicalIsotherm0({
-      stationAltitude: alt,
-      temperature: (tMinAlt1 + tMaxAlt1) / 2,
-      precipitationMm: rainAlt1
-    });
     const tMeanAlt1 = (tMinAlt1 + tMaxAlt1) / 2;
-    const wetBulb0Alt1 = calculateWetBulbZero(iso0Alt1, tMeanAlt1);
+    const iso0Alt1 = realDay?.isotherm0Altitude !== undefined
+      ? Math.max(0, Math.round(iso0Dom - Math.max(80, Math.round((tMeanDom - tMeanAlt1) / 0.0065))))
+      : calculatePhysicalIsotherm0({
+          stationAltitude: alt,
+          temperature: tMeanAlt1,
+          precipitationMm: rainAlt1
+        });
+    const wetBulb0Alt1 = calculateWetBulbZero(iso0Alt1, tMeanAlt1, undefined, alt);
     const snowLimitAlt1 = calculateSnowRainLimit(iso0Alt1, wetBulb0Alt1, rainAlt1, tMeanAlt1, alt);
     const canSnowAlt1 = alt >= snowLimitAlt1 && tMeanAlt1 <= 1.5 && tMaxAlt1 <= 2.5;
     const snowfallAlt1 = rainAlt1 > 0 && canSnowAlt1 ? Number((rainAlt1 * 1.1).toFixed(1)) : 0;
@@ -651,11 +655,14 @@ export function generateFourteenDayScenarios(
     const probAlt2 = Math.max(5, 100 - probDom - probAlt1);
     const tMinAlt2 = Number(Math.max(tMinDom + 0.4, ensP90Min).toFixed(1));
     const tMaxAlt2 = Number(Math.max(tMaxDom + 0.6, ensP90Max).toFixed(1));
-    const iso0Alt2 = calculatePhysicalIsotherm0({
-      stationAltitude: alt,
-      temperature: (tMinAlt2 + tMaxAlt2) / 2,
-      precipitationMm: 0
-    });
+    const tMeanAlt2 = (tMinAlt2 + tMaxAlt2) / 2;
+    const iso0Alt2 = realDay?.isotherm0Altitude !== undefined
+      ? Math.min(5800, Math.round(iso0Dom + Math.max(80, Math.round((tMeanAlt2 - tMeanDom) / 0.0065))))
+      : calculatePhysicalIsotherm0({
+          stationAltitude: alt,
+          temperature: tMeanAlt2,
+          precipitationMm: 0
+        });
 
     const supportingAlt2 = activeModels
       .filter(m => (m.tempMax ?? tMaxDom) > tMaxDom + 0.3)

@@ -559,11 +559,13 @@ export function generate48hCloudNephologySounding(
     
     // 0°C Isotherm and Snow-Rain Limit (LPN) calculation harmonized with physics engine
     const hourPrecip = forecastHour?.rainMm ?? 0;
+    const modelIsoHint = forecastHour?.isotherm0Meters ?? (hourOffset === 0 ? (currentWeather.isotherm0Meters ?? currentWeather.altitudeMetrics?.isotherm0Altitude) : undefined);
     const isoDiag = getIsothermComprehensiveDiagnostic({
       stationAltitude: station.altitude,
       temperature: baseTemp,
       relativeHumidity: baseHumidity,
-      precipitationMm: hourPrecip
+      precipitationMm: hourPrecip,
+      modelFreezingHeight: typeof modelIsoHint === 'number' ? modelIsoHint : null
     });
     const isotherm0 = isoDiag.isotherm0Meters;
     const wetBulbZero = isoDiag.wetBulbZeroMeters;

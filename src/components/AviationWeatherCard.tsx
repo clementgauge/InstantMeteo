@@ -19,6 +19,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { CurrentWeather, DailyForecast, HourlyForecast, LocationPoint } from '../types/weather';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 interface AviationWeatherCardProps {
   station: LocationPoint;
@@ -131,10 +132,17 @@ export const AviationWeatherCard: React.FC<AviationWeatherCardProps> = ({
   const crosswindKnots = Math.abs(Math.round(windKnots * Math.sin(angleDeltaRad)));
   const crosswindSide = Math.sin(angleDeltaRad) > 0 ? 'de la droite' : 'de la gauche';
 
-  // 7. Risque de Givrage Aéronef & Isotherme 0°C
-  const freezingLevelMeters = weather.synopticConditions?.wetBulbTemperature !== undefined
-    ? Math.max(0, Math.round(station.altitude + (weather.temperature / 0.0065)))
-    : Math.max(0, Math.round(station.altitude + (weather.temperature * 150)));
+  // 7. Risque de Givrage Aéronef & Isotherme 0°C (atmosphère libre vérifiée)
+  const freezingLevelMeters =
+    weather.altitudeMetrics?.isotherm0Altitude ??
+    weather.isotherm0Meters ??
+    weather.freezingLevelHeight ??
+    calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude ?? 0,
+      temperature: weather.temperature,
+      relativeHumidity: weather.humidity,
+      precipitationMm: weather.precipitation
+    });
   const freezingLevelFt = Math.round(freezingLevelMeters * 3.28084);
   const freezingLevelFL = `FL${Math.round(freezingLevelFt / 100).toString().padStart(3, '0')}`;
 

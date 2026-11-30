@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
+import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 import { 
   Cloud, 
   Eye, 
@@ -162,7 +163,9 @@ export const DeepWeatherConditionsCard: React.FC<DeepWeatherConditionsCardProps>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-400">Limite 0°C (Isotherme) :</span>
-                  <span className="font-bold text-cyan-300">{weather.altitudeMetrics?.isotherm0Altitude ?? 2500} m</span>
+                  <span className="font-bold text-cyan-300">
+                    {weather.altitudeMetrics?.isotherm0Altitude ?? weather.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: weather.temperature, relativeHumidity: weather.humidity, precipitationMm: weather.precipitation })} m
+                  </span>
                 </div>
               </div>
             </div>

@@ -11,6 +11,8 @@
  * - Crystal Structure (Météo-France & International Classification of Snow)
  */
 
+import { calculatePhysicalIsotherm0 } from './isothermCalculations';
+
 export interface SnowTypeDiagnostic {
   typeCode: 
     | 'NEIGE_TRE_HUMIDE_LOURDE'
@@ -70,7 +72,12 @@ export function getAdvancedSnowTypeDiagnostic(params: SnowAnalysisParams): SnowT
   const rh = Math.min(100, Math.max(20, params.relativeHumidityPct ?? 80));
   const precipRate = params.precipitationRateMmH ?? 1.0;
   const alt = params.stationAltitudeMeters ?? 500;
-  const iso0 = params.isotherm0Meters ?? Math.max(0, alt + Math.round(t / 0.0065));
+  const iso0 = params.isotherm0Meters ?? calculatePhysicalIsotherm0({
+    stationAltitude: alt,
+    temperature: t,
+    relativeHumidity: rh,
+    precipitationMm: precipRate
+  });
   const wind = params.windSpeedKmH ?? 10;
   const isConvective = params.isConvectiveShower || precipRate >= 4.0;
 

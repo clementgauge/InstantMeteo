@@ -12,6 +12,11 @@ import {
   SKI_DOMAIN_SPECS_BY_ID,
   computeLiveSkiDomainOperations
 } from '../utils/skiResortDomainData';
+import {
+  extractOpenMeteoSoundingAt,
+  reconcileReliableIsotherm0,
+  calculateWetBulbZero
+} from '../utils/isothermCalculations';
 
 export type AspectDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
 
@@ -2645,11 +2650,13 @@ export function calculateAltitudePhysics(
     (isDryAir ? 100 : 0) +
     (precipMm >= 3 ? 180 : precipMm >= 0.8 ? 90 : 0);
 
-  // PRIORITÉ ABSOLUE : La mesure météo en direct / radiosondage AROME l'emporte TOUJOURS sur les catalogues statiques
-  const isoZero = liveAtmosphericIso0 !== null
+  // PRIORITÉ ABSOLUE : Si un massif vérifié en direct aux coordonnées de la station possède son propre isotherme 0°C,
+  // ne jamais l'écraser par l'isotherme de la ville globale sélectionnée (ex: Paris).
+  const hasVerifiedMassifIso = Boolean(massif?.isRealTimeVerified && typeof massif?.isoZeroAltitudeM === 'number' && massif.isoZeroAltitudeM >= 0);
+  const isoZero = hasVerifiedMassifIso
+    ? Math.round(massif!.isoZeroAltitudeM)
+    : liveAtmosphericIso0 !== null
     ? liveAtmosphericIso0
-    : (massif?.isRealTimeVerified && massif?.isoZeroAltitudeM)
-    ? massif.isoZeroAltitudeM
     : rawIsoZero;
   const lpn = Math.max(0, isoZero - isothermyDrop);
 
@@ -2716,10 +2723,11 @@ export function calculateContinuousSnowAndLpnAnalysis(
     ? Math.round(weather.altitudeMetrics.isotherm0Altitude)
     : null;
 
-  const isoZeroM = liveAtmosphericIso0 !== null
+  const hasVerifiedMassifIso = Boolean(massif.isRealTimeVerified && typeof massif.isoZeroAltitudeM === 'number' && massif.isoZeroAltitudeM >= 0);
+  const isoZeroM = hasVerifiedMassifIso
+    ? Math.round(massif.isoZeroAltitudeM)
+    : liveAtmosphericIso0 !== null
     ? liveAtmosphericIso0
-    : (massif.isRealTimeVerified && massif.isoZeroAltitudeM)
-    ? massif.isoZeroAltitudeM
     : massif.isoZeroAltitudeM || 2200;
 
   const baseTempC = massif.baseTempC !== undefined
@@ -2734,7 +2742,7 @@ export function calculateContinuousSnowAndLpnAnalysis(
   const standardLpnM = Math.max(0, isoZeroM - standardDrop);
   const isothermyLpnM = Math.max(0, isoZeroM - (standardDrop + isothermyBonus));
   const effectiveLpnM = massif.rainSnowLimitM || standardLpnM;
-  const wetBulbZeroM = Math.max(0, Math.round(isoZeroM - (100 - rh) * 4.2));
+  const wetBulbZeroM = calculateWetBulbZero(isoZeroM, baseTempC, rh, massif.altitudeBase);
 
   const physicalExplanation = isInternal
     ? `Station de massif interne (${massif.name}, ${massif.altitudeBase}m–${massif.altitudePeak}m) : l'encaissement des vallées piège un coussin d'air froid ("cold pool"). Avec une température prévue de ${baseTempC > 0 ? `+${baseTempC}` : baseTempC}°C en pied de station (${massif.altitudeBase}m) et ${peakTempC}°C au sommet (${massif.altitudePeak}m), l'isotherme 0°C se situe à ${isoZeroM} m. La limite pluie-neige s'établit à ${effectiveLpnM} m en régime standard et s'abaisse jusqu'à ${isothermyLpnM} m par isothermie sous fortes averses.`
@@ -2893,10 +2901,11 @@ export async function fetchLiveSkiResortConditions(massif: MountainMassif): Prom
   try {
     const ts = Date.now();
     const spec = SKI_DOMAIN_SPECS_BY_ID[massif.id];
-    const peakUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&hourly=freezing_level_height,snowfall,snow_depth,temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&past_days=60&timezone=auto&forecast_days=2&_ts=${ts}`;
+    const soundingVars = 'temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa,temperature_500hPa,geopotential_height_500hPa';
+    const peakUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&hourly=freezing_level_height,${soundingVars},snowfall,snow_depth,temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&past_days=60&timezone=auto&forecast_days=2&_ts=${ts}`;
     const baseUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudeBase}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth&timezone=auto&forecast_days=1&_ts=${ts}`;
     const nivoseUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.nivoseElevationM}&current=temperature_2m,snow_depth,snowfall&timezone=auto&forecast_days=1&_ts=${ts}`;
-    const multiModelSnowUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&hourly=snow_depth,snowfall&models=ecmwf_ifs025,icon_seamless,meteofrance_seamless,gfs_seamless&timezone=auto&forecast_days=2&_ts=${ts}`;
+    const multiModelSnowUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&hourly=snow_depth,snowfall,freezing_level_height,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa&models=ecmwf_ifs025,icon_seamless,meteofrance_seamless,gfs_seamless&timezone=auto&forecast_days=2&_ts=${ts}`;
 
     const [peakRes, baseRes, nivoseRes, mmSnowRes, liveDetail, liveIndex] = await Promise.all([
       fetch(peakUrl),
@@ -2949,26 +2958,40 @@ export async function fetchLiveSkiResortConditions(massif: MountainMassif): Prom
       : Number((peakTemp + ((massif.altitudePeak - massif.nivoseElevationM) * 0.0065)).toFixed(1));
 
     const modelIsoCandidate = matchedHourIdx >= 0 ? hourlyIso[matchedHourIdx] : undefined;
-    let liveIsoZero: number;
+    const peakSounding = matchedHourIdx >= 0 ? extractOpenMeteoSoundingAt(peakData?.hourly, matchedHourIdx) : [];
 
-    if (typeof modelIsoCandidate === 'number' && !isNaN(modelIsoCandidate) && modelIsoCandidate >= 0) {
-      liveIsoZero = Math.round(modelIsoCandidate);
-    } else {
-      const dAlt = Math.max(150, massif.altitudePeak - massif.altitudeBase);
-      const dTemp = baseTemp - peakTemp;
-      let effectiveLapseRate = 0.0065;
-      if (dTemp > 0.4) {
-        effectiveLapseRate = Math.max(0.004, Math.min(0.009, dTemp / dAlt));
-      }
-      if (peakTemp <= 0 && baseTemp <= 0) {
-        liveIsoZero = Math.max(0, Math.round(massif.altitudeBase + (baseTemp / 0.0065)));
-      } else if (peakTemp <= 0) {
-        liveIsoZero = Math.round(massif.altitudeBase + (baseTemp / effectiveLapseRate));
-      } else {
-        liveIsoZero = Math.round(massif.altitudePeak + (peakTemp / effectiveLapseRate));
+    // Reconcile multi-model upper-air freezing levels from ecmwf, icon, meteofrance, gfs
+    const mmHourlyPre = mmSnowData?.hourly || {};
+    const mmTimesPre: string[] = mmHourlyPre?.time || [];
+    const mmIdxPre = Math.max(0, mmTimesPre.findIndex((t) => t.startsWith(curTimeIso.slice(0, 13))));
+    const mmIsoList: number[] = [];
+    for (const mId of ['meteofrance_seamless', 'ecmwf_ifs025', 'icon_seamless', 'gfs_seamless']) {
+      const mFlh = mmHourlyPre[`freezing_level_height_${mId}`]?.[mmIdxPre];
+      const mSound = extractOpenMeteoSoundingAt(mmHourlyPre, mmIdxPre, mId);
+      if ((typeof mFlh === 'number' && Number.isFinite(mFlh) && mFlh >= 0) || mSound.length >= 2) {
+        const mIso = reconcileReliableIsotherm0({
+          stationAltitude: massif.altitudePeak,
+          temperature: peakTemp,
+          relativeHumidity: curPeak.relative_humidity_2m ?? 70,
+          precipitationMm: curPeak.precipitation ?? 0,
+          modelFreezingHeight: typeof mFlh === 'number' && Number.isFinite(mFlh) ? mFlh : null,
+          soundingLevels: mSound
+        });
+        if (Number.isFinite(mIso) && mIso >= 0) {
+          mmIsoList.push(mIso);
+        }
       }
     }
-    liveIsoZero = Math.max(0, Math.min(5200, liveIsoZero));
+
+    const liveIsoZero = reconcileReliableIsotherm0({
+      stationAltitude: massif.altitudePeak,
+      temperature: peakTemp,
+      relativeHumidity: curPeak.relative_humidity_2m ?? 70,
+      precipitationMm: curPeak.precipitation ?? 0,
+      modelFreezingHeight: typeof modelIsoCandidate === 'number' && !isNaN(modelIsoCandidate) && modelIsoCandidate >= 0 ? modelIsoCandidate : null,
+      soundingLevels: peakSounding,
+      multiModelIso0s: mmIsoList
+    });
 
     const rh = curPeak.relative_humidity_2m ?? 70;
     const isInternal = massif.topographicRegime?.includes('Massif Interne') ?? true;
@@ -3625,13 +3648,26 @@ export async function searchAndBuildWorldMountainStation(query: string): Promise
         const peakElev = baseElev >= 1200 ? baseElev + 1350 : baseElev + 1000;
 
         try {
-          const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${peakElev}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall,snow_depth,surface_pressure&hourly=freezing_level_height&forecast_days=1`;
+          const wxUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${peakElev}&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall,snow_depth,surface_pressure&hourly=freezing_level_height,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa,temperature_500hPa,geopotential_height_500hPa&timezone=auto&forecast_days=1`;
           const wxRes = await fetch(wxUrl);
           const wxData = wxRes.ok ? await wxRes.json() : null;
 
           const cur = wxData?.current || {};
           const rh = cur.relative_humidity_2m ?? 70;
-          const isoZero = Math.round(wxData?.hourly?.freezing_level_height?.[12] || Math.max(0, peakElev + ((cur.temperature_2m ?? 0) / 0.0062)));
+          const wxTimes: string[] = wxData?.hourly?.time || [];
+          const wxPrefix = (cur.time || new Date().toISOString()).slice(0, 13);
+          let wxHourIdx = wxTimes.findIndex((t) => t.startsWith(wxPrefix));
+          if (wxHourIdx === -1) wxHourIdx = Math.min(12, Math.max(0, wxTimes.length - 1));
+          const wxFlh = wxData?.hourly?.freezing_level_height?.[wxHourIdx] ?? null;
+          const wxSounding = extractOpenMeteoSoundingAt(wxData?.hourly, wxHourIdx);
+          const isoZero = reconcileReliableIsotherm0({
+            stationAltitude: peakElev,
+            temperature: cur.temperature_2m ?? 0,
+            relativeHumidity: rh,
+            precipitationMm: cur.precipitation ?? 0,
+            modelFreezingHeight: typeof wxFlh === 'number' ? wxFlh : null,
+            soundingLevels: wxSounding
+          });
           const isothermyDrop = (baseElev >= 1000 ? 320 : 250) + (rh < 55 ? 80 : 0);
           const lpn = Math.max(0, isoZero - isothermyDrop);
           const windSpeed = Math.round(cur.wind_speed_10m ?? 35);
@@ -3947,7 +3983,7 @@ export async function fetchExtendedMountainForecast(
   let capePeak = 90;
 
   try {
-    const url = `/api/open-meteo/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&elevation=${massif.nivoseElevationM}&hourly=temperature_2m,snowfall,freezing_level_height,cape,wind_speed_10m&daily=snowfall_sum,snow_depth_max,temperature_2m_max,temperature_2m_min,sunshine_duration&timezone=Europe%2FParis&forecast_days=7`;
+    const url = `/api/open-meteo/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&elevation=${massif.nivoseElevationM}&hourly=temperature_2m,snowfall,freezing_level_height,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,cape,wind_speed_10m&daily=snowfall_sum,snow_depth_max,temperature_2m_max,temperature_2m_min,sunshine_duration&timezone=Europe%2FParis&forecast_days=7`;
     const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
     if (res.ok) {
       const json = await res.json();
@@ -3955,6 +3991,7 @@ export async function fetchExtendedMountainForecast(
       const h = json?.hourly || {};
 
       if (Array.isArray(d.time)) {
+        const hTimes: string[] = Array.isArray(h.time) ? h.time : [];
         daily7d = d.time.slice(0, 7).map((dateStr: string, i: number) => {
           const sf = Math.round(Number(d.snowfall_sum?.[i] ?? 0));
           const sdRaw = Number(d.snow_depth_max?.[i] ?? 0);
@@ -3965,7 +4002,30 @@ export async function fetchExtendedMountainForecast(
           const tMax = Number((d.temperature_2m_max?.[i] ?? 0).toFixed(1));
           const tMin = Number((d.temperature_2m_min?.[i] ?? -4).toFixed(1));
           const sunH = Number(((Number(d.sunshine_duration?.[i] ?? 18000)) / 3600).toFixed(1));
-          const isoDay = Math.round(massif.nivoseElevationM + ((tMax + tMin) / 2) / 0.0065);
+
+          // Reconcile daily average Isotherm 0°C from actual hourly freezing_level_height + pressure sounding
+          const dayIsoVals: number[] = [];
+          for (let hIdx = 0; hIdx < hTimes.length; hIdx++) {
+            if (typeof hTimes[hIdx] === 'string' && hTimes[hIdx].startsWith(dateStr)) {
+              const hFlh = h.freezing_level_height?.[hIdx];
+              const hSound = extractOpenMeteoSoundingAt(h, hIdx);
+              const hTemp = Number(h.temperature_2m?.[hIdx] ?? (tMax + tMin) / 2);
+              dayIsoVals.push(
+                reconcileReliableIsotherm0({
+                  stationAltitude: massif.nivoseElevationM,
+                  temperature: hTemp,
+                  modelFreezingHeight: typeof hFlh === 'number' && Number.isFinite(hFlh) ? hFlh : null,
+                  soundingLevels: hSound
+                })
+              );
+            }
+          }
+          const isoDay = dayIsoVals.length > 0
+            ? Math.round(dayIsoVals.reduce((a, b) => a + b, 0) / dayIsoVals.length)
+            : reconcileReliableIsotherm0({
+                stationAltitude: massif.nivoseElevationM,
+                temperature: (tMax + tMin) / 2
+              });
           return {
             date: dateStr,
             label: new Date(dateStr).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }),
@@ -3973,7 +4033,7 @@ export async function fetchExtendedMountainForecast(
             snowDepthCm: Math.round(sdCm),
             tempMinC: tMin,
             tempMaxC: tMax,
-            isoZeroAvgM: Math.max(200, Math.min(4800, isoDay)),
+            isoZeroAvgM: Math.max(0, Math.min(4800, isoDay)),
             lpnAvgM: Math.max(0, Math.min(4500, isoDay - 300)),
             sunshineHours: sunH,
           };
@@ -3982,13 +4042,20 @@ export async function fetchExtendedMountainForecast(
 
       if (Array.isArray(h.time)) {
         for (let i = 0; i < Math.min(72, h.time.length); i += 6) {
-          const isoH = Math.round(Number(h.freezing_level_height?.[i] ?? isoNow));
-          const tPeak = Number((Number(h.temperature_2m?.[i] ?? 0) - ((massif.altitudePeak - massif.nivoseElevationM) * 0.0065)).toFixed(1));
+          const hTempNiv = Number(h.temperature_2m?.[i] ?? 0);
+          const hFlh = h.freezing_level_height?.[i];
+          const isoH = reconcileReliableIsotherm0({
+            stationAltitude: massif.nivoseElevationM,
+            temperature: hTempNiv,
+            modelFreezingHeight: typeof hFlh === 'number' && Number.isFinite(hFlh) ? hFlh : null,
+            soundingLevels: extractOpenMeteoSoundingAt(h, i)
+          });
+          const tPeak = Number((hTempNiv - ((massif.altitudePeak - massif.nivoseElevationM) * 0.0065)).toFixed(1));
           const cVal = Math.round(Number(h.cape?.[i] ?? 0));
           if (cVal > capePeak) capePeak = cVal;
           lpn3d.push({
             timeLabel: new Date(h.time[i]).toLocaleDateString('fr-FR', { weekday: 'short', hour: '2-digit' }).replace(',', ''),
-            isoZeroM: Math.max(200, isoH),
+            isoZeroM: Math.max(0, isoH),
             lpnM: Math.max(0, isoH - 300),
             tempPeakC: tPeak,
             capeJkg: cVal,
