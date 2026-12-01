@@ -1391,19 +1391,19 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-2">
               <Snowflake className="w-4 h-4" />
-              <span>Profil Vertical Continu de l'Enneigement (Du Sommet {selectedMassif.altitudePeak}m à la Vallée)</span>
+              <span>Profil Vertical Continu par Paliers de 100 m (Du Sommet {selectedMassif.altitudePeak}m à la Vallée)</span>
             </h4>
             <span className="text-[11px] text-slate-400">
               Cliquez sur un palier d'altitude pour cibler l'analyse des 8 versants sur cette cote
             </span>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60">
+          <div className="overflow-x-auto max-h-[540px] overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/60">
             <table className="w-full text-left border-collapse text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-slate-900">
                 <tr className="border-b border-slate-800 bg-slate-900/90 text-[10px] uppercase tracking-wider text-slate-400">
-                  <th className="py-2.5 px-3">Altitude & Étage</th>
-                  <th className="py-2.5 px-3">T° Air / Tw Humide</th>
+                  <th className="py-2.5 px-3">Altitude &amp; Étage</th>
+                  <th className="py-2.5 px-3">T° Air / Tw / HR &amp; Évol. 100m</th>
                   <th className="py-2.5 px-3">Phase Précipitation</th>
                   <th className="py-2.5 px-3 min-w-[200px]">Niveau de Neige Réel (Moyenne / Ubac / Adret)</th>
                   <th className="py-2.5 px-3">Fraîche 24h</th>
@@ -1414,36 +1414,56 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                 {continuousBands.map((band) => {
                   const barWidthPct = Math.min(100, Math.round((band.snowDepthMeanCm / maxSnowInBands) * 100));
                   const ubacWidthPct = Math.min(100, Math.round((band.snowDepthUbacCm / maxSnowInBands) * 100));
-                  const isNearCustom = Math.abs(band.altitudeM - customAltitude) <= 120;
+                  const isNearCustom = Math.abs(band.altitudeM - customAltitude) <= 50;
+                  const isIsoZeroBand = Math.abs(band.altitudeM - lpnAnalysis.isoZeroM) <= 50;
 
                   return (
                     <tr
                       key={band.altitudeM}
                       onClick={() => setCustomAltitude(band.altitudeM)}
                       className={`transition cursor-pointer ${
-                        isNearCustom
+                        isIsoZeroBand
+                          ? 'bg-cyan-500/15 hover:bg-cyan-500/20'
+                          : isNearCustom
                           ? 'bg-sky-500/15 hover:bg-sky-500/20'
                           : 'hover:bg-slate-900/70'
                       }`}
                     >
                       <td className="py-2.5 px-3 font-mono font-bold text-white whitespace-nowrap">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-sky-300">
                             {band.altitudeM} m
                           </span>
                           <span className="font-sans text-[11px] text-slate-300 font-semibold">
                             {band.label}
                           </span>
+                          {isIsoZeroBand && (
+                            <span className="font-sans px-1.5 py-0.5 rounded bg-cyan-600/80 text-[10px] font-bold text-white">
+                              Iso 0°C ({lpnAnalysis.isoZeroM}m)
+                            </span>
+                          )}
                         </div>
                       </td>
 
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span className={`font-black ${band.airTempC <= 0 ? 'text-sky-400' : 'text-amber-300'}`}>
-                          {band.airTempC > 0 ? `+${band.airTempC}` : band.airTempC}°C
-                        </span>
-                        <span className="text-slate-400 text-[11px] ml-1.5">
-                          (Tw {band.wetBulbTempC > 0 ? `+${band.wetBulbTempC}` : band.wetBulbTempC}°C)
-                        </span>
+                        <div>
+                          <span className={`font-black ${band.airTempC <= 0 ? 'text-sky-400' : 'text-amber-300'}`}>
+                            {band.airTempC > 0 ? `+${band.airTempC}` : band.airTempC}°C
+                          </span>
+                          <span className="text-slate-400 text-[11px] ml-1.5">
+                            (Tw {band.wetBulbTempC > 0 ? `+${band.wetBulbTempC}` : band.wetBulbTempC}°C)
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          {band.humidityPct !== undefined && (
+                            <span className="text-cyan-300 font-semibold">HR {band.humidityPct}%</span>
+                          )}
+                          {band.localLapseRateCPer100m !== undefined && (
+                            <span className={`ml-1.5 font-mono ${band.localLapseRateCPer100m > 0 ? 'text-amber-300' : 'text-sky-300'}`}>
+                              • {band.localLapseRateCPer100m > 0 ? `+${band.localLapseRateCPer100m.toFixed(2)}` : band.localLapseRateCPer100m.toFixed(2)}°C/100m
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       <td className="py-2.5 px-3 whitespace-nowrap">

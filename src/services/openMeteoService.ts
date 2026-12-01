@@ -41,7 +41,8 @@ import {
   calculateGroundSnowLimit,
   getIsothermComprehensiveDiagnostic,
   extractOpenMeteoSoundingAt,
-  reconcileReliableIsotherm0
+  reconcileReliableIsotherm0,
+  computeHumidityCalibratedLapseRate
 } from '../utils/isothermCalculations';
 import {
   saveWeatherToIndexedDB,
@@ -1624,7 +1625,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       freezingLevelAltitudeMeters: isoDiag.isotherm0Meters,
       thermalInversionStrength: thermalInversion,
       slopeWarmingBonusC: slopeWarmingBonus,
-      lapseRate: currentHum >= 85 || currentPrecip > 0.5 ? -0.55 : -0.65,
+      lapseRate: -Number((computeHumidityCalibratedLapseRate(currentHum, currentPrecip, cur.temperature_2m, cur.cloud_cover) * 100).toFixed(2)),
       qfePressure: qfe,
       qnhPressure: qnh,
       uvElevationFactor,

@@ -1059,7 +1059,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     <div class="view-controls"><div class="row"><label for="pitch">Inclinaison 3D</label><b id="pitchValue">55°</b></div><input id="pitch" type="range" min="0" max="65" step="1" value="55" aria-label="Inclinaison de la carte"><div class="rotation-controls"><button id="rotateLeft" aria-label="Tourner la carte à gauche">↶ Tourner</button><span>Glissez avec deux doigts pour incliner</span><button id="rotateRight" aria-label="Tourner la carte à droite">Tourner ↷</button></div></div><div class="h3">Couches météo</div><div class="layer-options" id="layerOptions"></div>
     <div class="row"><div><label for="swPills">Un pictogramme par zone</label><small>Masquer ou afficher les étiquettes</small></div><button class="switch" id="swPills" role="switch" aria-checked="true" aria-label="Afficher les pictogrammes des zones"></button></div>
     <div class="row"><div><label for="swMapWeather">Météo sur la carte</label><small>Nuages, pluie, éclairs, radar et zones</small></div><button class="switch on" id="swMapWeather" role="switch" aria-checked="true" aria-label="Afficher ou masquer la météo sur la carte"></button></div>
-    <div class="row"><div><label for="swMapTraffic">Trafic &amp; bouchons sur la carte</label><small>Traits rouges et signalements en direct</small></div><button class="switch on" id="swMapTraffic" role="switch" aria-checked="true" aria-label="Afficher ou masquer le trafic et les bouchons sur la carte"></button></div>
+    <div class="row" id="layerTrafficRow"><div><label for="swMapTraffic">Trafic &amp; bouchons sur la carte</label><small id="swMapTrafficHint">Traits rouges et signalements en direct</small></div><button class="switch on" id="swMapTraffic" role="switch" aria-checked="true" aria-label="Afficher ou masquer le trafic et les bouchons sur la carte"></button></div>
     <div class="row"><label for="opacity">Intensité du radar</label><input type="range" id="opacity" min="20" max="100" step="5" aria-label="Opacité du radar"></div>
     <button class="places-link" id="layerReportJamBtn" style="margin-bottom:8px;border-color:rgba(248,113,113,.38);background:rgba(220,38,38,.14);color:#fecaca"><svg class="ic " aria-hidden="true"><use href="#i-alert"/></svg>Signaler un bouchon ici<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
     <button class="places-link" id="chipPlaces"><svg class="ic " aria-hidden="true"><use href="#i-star"/></svg>Mes lieux favoris<svg class="ic " aria-hidden="true"><use href="#i-chevron"/></svg></button>
@@ -1532,7 +1532,8 @@ if(typeof cfg.reduceAnim!=='boolean')cfg.reduceAnim=false;
 if(typeof cfg.batterySaver!=='boolean')cfg.batterySaver=false;
 if(typeof cfg.avoidTolls!=='boolean')cfg.avoidTolls=false;
 const isMapWeatherOn = () => cfg.showMapWeather !== false;
-const isTrafficVisible = () => cfg.showTraffic !== false;
+const isFootMode = () => ((typeof TR!=='undefined'&&TR.mode)||cfg.travelMode||'car')==='foot';
+const isTrafficVisible = () => cfg.showTraffic !== false && !isFootMode();
 const isBatterySaver = () => !!cfg.batterySaver;
 const isWxFxOn = () => !isBatterySaver() && isMapWeatherOn() && !!cfg.wxFx;
 const isReducedAnim = () => reducedMotion || !!cfg.reduceAnim || isBatterySaver();
@@ -2702,7 +2703,7 @@ async function reverseName(lat,lon){
   try{const d=await geocodeJSON('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=fr&lat='+lat.toFixed(5)+'&lon='+lon.toFixed(5)),a=d.address||{};return [a.house_number,a.road].filter(Boolean).join(' ')||a.city||a.town||a.village||a.suburb||d.name||lat.toFixed(5)+', '+lon.toFixed(5);}catch(e){return lat.toFixed(5)+', '+lon.toFixed(5);}
 }
 const GPS={watch:null,fix:null,marker:null,follow:false,zoomPending:false,zoomedAccurate:false,ipTimer:null,ipTried:false,waiters:[],weatherAt:0,weatherPoint:null,session:0,street:'',lowPower:false};
-const DRIVE={active:false,radar:false,heading:null,last:null,lastCamera:0,offCount:0,rerouting:false,lastReroute:0,rerouteId:0,routeStarted:0,simTimer:null,simIdx:0,simSub:0,clockTimer:null,userZoomed:false,followPausedUntil:0,resumeTimer:null,draggingNow:false,camBearing:null,wakeLock:null,snapped:false,matchedDist:0,matchedSeg:0,matchedPt:null,uturnCount:0,lastMatchedCoord:null,fastSpeedCount:0,modePromptDismissedAt:0,matchHeading:null};
+const DRIVE={active:false,radar:false,heading:null,last:null,lastCamera:0,offCount:0,wrongWayCount:0,lastDevAnchor:null,prevDevDist:null,rerouting:false,lastReroute:0,rerouteId:0,routeStarted:0,simTimer:null,simIdx:0,simSub:0,clockTimer:null,userZoomed:false,followPausedUntil:0,resumeTimer:null,draggingNow:false,camBearing:null,wakeLock:null,snapped:false,matchedDist:0,matchedSeg:0,matchedPt:null,uturnCount:0,lastMatchedCoord:null,fastSpeedCount:0,modePromptDismissedAt:0,matchHeading:null};
 const TRAVEL_MODES={
   car:{id:'car',label:'Voiture',eyebrow:'EXPLORER · EN VOITURE',osrmBase:'https://router.project-osrm.org/route/v1/driving',valhallaCosting:'auto',targetSpeedMps:null,enterTol:30,exitTol:44,headingTol:68,zoomCity:17.0,zoomFast:15.6,pitchDesk:60,pitchMob:58,simSpeed:16,lookAheadMax:65},
   bike:{id:'bike',label:'Vélo',eyebrow:'EXPLORER · À VÉLO',osrmBase:'https://routing.openstreetmap.de/routed-bike/route/v1/driving',valhallaCosting:'bicycle',targetSpeedMps:15/3.6,enterTol:22,exitTol:32,headingTol:80,zoomCity:17.8,zoomFast:17.2,pitchDesk:50,pitchMob:48,simSpeed:6.5,lookAheadMax:24},
@@ -3171,6 +3172,8 @@ function startGPS(followOnStart=true,forceZoom=false){
     if(DRIVE.active){
       updateDriving(p,old);
       if(!old||old.isIp||GPS.zoomPending){GPS.zoomPending=false;centerDriving(p,true);}
+    }else if(TR.routes.length&&TR.to&&TR.fromGPS&&!TR.busyToken&&!p.isIp){
+      checkPreviewDeviation(p,old);
     }
     drawGPS();setSelMarker();
     gpsStatus(p.isIp?'Position réseau estimée · zoom actif (GPS en attente…)':(GPS.follow?'Suivi GPS':'Position détectée')+' · ± '+Math.round(p.accuracy)+' m'+(p.accuracy>200?' · approximatif':''));
@@ -3375,7 +3378,7 @@ function bearingBetweenPts(a,b){
   return (Math.atan2(y,x)*180/Math.PI+360)%360;
 }
 function updateModeUi(){
-  const mode=TR.mode||'car',mCfg=TRAVEL_MODES[mode]||TRAVEL_MODES.car;
+  const mode=TR.mode||'car',mCfg=TRAVEL_MODES[mode]||TRAVEL_MODES.car,foot=mode==='foot';
   document.querySelectorAll('#routeModeSwitch [data-mode], #carModeSwitch [data-mode]').forEach(btn=>{
     const on=btn.dataset.mode===mode;
     btn.classList.toggle('on',on);
@@ -3385,8 +3388,16 @@ function updateModeUi(){
   const tollWrap=$('routeTollWrap'),tollChk=$('avoidTollsCheck');
   if(tollWrap)tollWrap.hidden=mode!=='car';
   if(tollChk)tollChk.checked=!!TR.avoidTolls;
+  if($('layerReportJamBtn'))$('layerReportJamBtn').hidden=foot;
+  const cipJam=document.querySelector('#carIncidentPicker [data-inc-type="jam"]');
+  if(cipJam)cipJam.hidden=foot;
+  if($('swMapTrafficHint'))$('swMapTrafficHint').textContent=foot?'Désactivé en mode piéton (aucun bouchon à pied)':'Traits rouges et signalements en direct';
+  if($('swMapTraffic')){
+    $('swMapTraffic').disabled=foot;
+    $('swMapTraffic').style.opacity=foot?'0.45':'';
+  }
   const badge=$('carWxModeBadge');
-  if(badge)badge.innerHTML=icon(mode==='bike'?'bike':mode==='foot'?'foot':'car')+'<span>'+esc(mCfg.label)+'</span>';
+  if(badge)badge.innerHTML=icon(mode==='bike'?'bike':foot?'foot':'car')+'<span>'+esc(mCfg.label)+'</span>';
   const attr=$('routeAttribution')||document.querySelector('#routePanel .route-attribution');
   if(attr)attr.textContent=mode==='car'?'Adresses © OpenStreetMap · Calcul '+(TR.provider||'Valhalla')+' & barrières © Overpass':'Adresses © OpenStreetMap · Profil '+mCfg.label+' ('+(TR.provider||'FOSSGIS')+')';
 }
@@ -3415,6 +3426,7 @@ function closeRoute(){
 function resetDriveMatching(){
   DRIVE.snapped=false;DRIVE.matchedDist=0;DRIVE.matchedSeg=0;DRIVE.matchedPt=null;DRIVE.matchHeading=null;
   DRIVE.uturnCount=0;DRIVE.lastMatchedCoord=null;DRIVE.lastProgress=0;DRIVE.offCount=0;
+  DRIVE.wrongWayCount=0;DRIVE.lastDevAnchor=null;DRIVE.prevDevDist=null;
   if(typeof VEH_ANIM!=='undefined')VEH_ANIM.clear();
 }
 function clearTollMarkers(){
@@ -4043,6 +4055,8 @@ const GRAPH_ROUTER=(function(){
           }
           let incidentDelayS=0,blocked=false,incidentHit=null;
           for(const inc of allIncidents){
+            // Aucun bouchon ni ralentissement routier en mode piéton
+            if(mode==='foot'&&(inc.type==='jam'||inc.type==='accident'||inc.type==='roadworks'))continue;
             const rad=Math.max(120,Number(inc.radiusM)||350);
             const dInc=pointToSegmentDistM(inc,subCoords);
             if(dInc<=rad){
@@ -4768,59 +4782,142 @@ const MAP_MATCH=(function(){
   }
   return {match,metaFor};
 })();
-function routeDeviation(p){
-  const coords=TR.routes[TR.index]?.geometry?.coordinates||[];
-  if(coords.length<2)return Infinity;
+function nearestRouteSegmentInfo(p,route){
+  const targetRoute=route||TR.routes[TR.index];
+  const meta=targetRoute?MAP_MATCH.metaFor(targetRoute):null;
+  const coords=meta?.coords||targetRoute?.geometry?.coordinates||[];
+  if(coords.length<2||!p)return {dist:Infinity,seg:0,segBearing:NaN};
   const rad=Math.PI/180,lat=p.lat*rad,scaleX=111320*Math.max(.1,Math.cos(lat)),scaleY=111195;
-  let best=Infinity;
-  for(let i=1;i<coords.length;i++){
-    const a=coords[i-1],b=coords[i];
+  let best=Infinity,bestSeg=0;
+  for(let i=0;i<coords.length-1;i++){
+    const a=coords[i],b=coords[i+1];
     const ax=(a[0]-p.lon)*scaleX,ay=(a[1]-p.lat)*scaleY;
     const bx=(b[0]-p.lon)*scaleX,by=(b[1]-p.lat)*scaleY;
     const dx=bx-ax,dy=by-ay,den=dx*dx+dy*dy;
     const t=den?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/den)):0;
-    best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));
+    const d=Math.hypot(ax+t*dx,ay+t*dy);
+    if(d<best){best=d;bestSeg=i;}
   }
-  return best;
+  const segBearing=meta?.segBrg?.[bestSeg]??bearingBetweenPts(coords[bestSeg],coords[bestSeg+1]);
+  return {dist:best,seg:bestSeg,segBearing};
 }
-async function recalculateDrivingRoute(p){
-  if(!DRIVE.active||DRIVE.rerouting||!TR.to||!C.validPoint(p))return;
-  DRIVE.rerouting=true;DRIVE.lastReroute=Date.now();DRIVE.offCount=0;
+function routeDeviation(p){
+  return nearestRouteSegmentInfo(p).dist;
+}
+async function recalculateDrivingRoute(p,reason='off-route'){
+  if(DRIVE.rerouting||!TR.to||!C.validPoint(p))return;
+  if(!DRIVE.active&&!(TR.routes.length&&TR.fromGPS))return;
+  const wasDriving=!!DRIVE.active;
+  DRIVE.rerouting=true;DRIVE.lastReroute=Date.now();
+  DRIVE.offCount=0;DRIVE.wrongWayCount=0;DRIVE.lastDevAnchor=p;DRIVE.prevDevDist=0;
+  hideRerouteOffer();
   const id=++DRIVE.rerouteId,tripRequest=TR.req,destination={...TR.to},mode=TR.mode||'car';
-  $('driveInstruction').textContent='↻ Recalcul du trajet ('+(TRAVEL_MODES[mode]||TRAVEL_MODES.car).label.toLowerCase()+')…';
+  const msgReroute=reason==='wrong-way'
+    ?'↻ Changement de direction · calcul d’un nouveau trajet…'
+    :'↻ Sortie de trajet · recalcul automatique ('+(TRAVEL_MODES[mode]||TRAVEL_MODES.car).label.toLowerCase()+')…';
+  if(wasDriving&&$('driveInstruction'))$('driveInstruction').textContent=msgReroute;
+  else routeMessage(msgReroute);
   try{
-    const heading=Number.isFinite(DRIVE.heading)?DRIVE.heading:null;
+    const heading=Number.isFinite(DRIVE.heading)?DRIVE.heading:(Number.isFinite(p.heading)?p.heading:null);
     const res=await fetchRoutesForMode({lat:p.lat,lon:p.lon,name:'Position actuelle'},destination,mode,heading);
-    if(id!==DRIVE.rerouteId||!DRIVE.active||tripRequest!==TR.req)return;
+    if(id!==DRIVE.rerouteId||tripRequest!==TR.req)return;
     TR.from={lat:p.lat,lon:p.lon,name:'Position actuelle'};TR.fromGPS=true;
-    TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR._userPickedRoute=false;TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;TR.tollAnnounced.clear();TR.radarAnnounced.clear();
-    DRIVE.lastProgress=0;DRIVE.snapped=false;DRIVE.uturnCount=0;
+    TR.routes=res.routes;TR.rawRoutes=res.rawRoutes||res.routes;TR._userPickedRoute=false;
+    TR.index=clamp(res.defaultIndex||0,0,Math.max(0,res.routes.length-1));
+    TR.waypoints=res.waypoints;TR.provider=res.provider;TR.weatherReady=false;
+    TR.tollAnnounced.clear();TR.radarAnnounced.clear();
+    resetDriveMatching();
+    DRIVE.lastDevAnchor=p;DRIVE.prevDevDist=0;
     renderIncidentMarkers();renderRouteResult();renderRoute();
-    $('driveInstruction').textContent='✓ Nouveau parcours trouvé · suivez la ligne bleue';
-    updateDriving(GPS.fix||p,null);
+    if(wasDriving&&DRIVE.active){
+      $('driveInstruction').textContent=reason==='wrong-way'
+        ?'✓ Nouvel itinéraire calculé dans votre direction'
+        :'✓ Nouveau parcours trouvé · suivez la ligne bleue';
+      updateDriving(GPS.fix||p,null);
+    }else{
+      routeMessage('');
+      if(TR.stepWeather)openOrRenderStepWeather();
+    }
+    toast(reason==='wrong-way'?'↻ Changement de direction · nouveau trajet calculé':'↻ Sortie de trajet · nouveau trajet calculé',3200);
     assessRouteWeather(tripRequest);
     fetchTollBoothsForRoutes(tripRequest);
     if(typeof SAFETY_NET!=='undefined')SAFETY_NET.fetchForRoutes(tripRequest);
   }catch(e){
-    if(id===DRIVE.rerouteId&&DRIVE.active){
-      $('driveInstruction').textContent=e?.message&&e.message.includes('essayez un autre mode')?e.message:'Nouveau trajet indisponible · nouvel essai automatique bientôt';
+    if(id===DRIVE.rerouteId){
+      const errTxt=e?.message&&e.message.includes('essayez un autre mode')?e.message:'Nouveau trajet indisponible · nouvel essai automatique bientôt';
+      if(wasDriving&&DRIVE.active)$('driveInstruction').textContent=errTxt;
+      else routeMessage(errTxt,true);
     }
   }finally{if(id===DRIVE.rerouteId)DRIVE.rerouting=false;}
 }
-function checkDrivingDeviation(p,old){
-  if(!DRIVE.active||DRIVE.rerouting||!TR.routes.length||!TR.to)return;
-  if(!Number.isFinite(p.accuracy)||p.accuracy>75||Date.now()-p.time>12000){DRIVE.offCount=0;return;}
-  if(C.distance(p,TR.to)<65){DRIVE.offCount=0;return;}
-  const mode=TR.mode||'car';
-  const distance=DRIVE.matchedDist||routeDeviation(p);
-  const exitTol=(TRAVEL_MODES[mode]||TRAVEL_MODES.car).exitTol;
-  const threshold=Math.max(exitTol+10,p.accuracy*2.2);
-  const moving=(Number.isFinite(p.speed)&&p.speed>0.9)||(old&&C.distance(old,p)>10);
-  if(distance>threshold&&moving)DRIVE.offCount++;
-  else if(distance<threshold*.7)DRIVE.offCount=0;
-  if(DRIVE.offCount>=2&&Date.now()-DRIVE.lastReroute>12000){
-    recalculateDrivingRoute(p);
+function evaluateDeviationStep(p,old,cooldownMs){
+  if(DRIVE.rerouting||!TR.routes.length||!TR.to)return;
+  if(!Number.isFinite(p.accuracy)||p.accuracy>160||Date.now()-p.time>20000){
+    if(!Number.isFinite(p.accuracy)||p.accuracy>250){DRIVE.offCount=0;DRIVE.wrongWayCount=0;}
+    return;
   }
+  if(C.distance(p,TR.to)<45){
+    DRIVE.offCount=0;DRIVE.wrongWayCount=0;DRIVE.lastDevAnchor=p;DRIVE.prevDevDist=0;
+    return;
+  }
+  const mode=TR.mode||'car';
+  const segInfo=nearestRouteSegmentInfo(p,TR.routes[TR.index]);
+  const distance=segInfo.dist;
+  const exitTol=(TRAVEL_MODES[mode]||TRAVEL_MODES.car).exitTol;
+  const threshold=Math.max(exitTol+8,Math.min(85,p.accuracy*1.6));
+  const minMoveM=mode==='foot'?6:mode==='bike'?8:10;
+  const minSpeedMps=mode==='foot'?0.45:mode==='bike'?0.8:1.0;
+
+  if(!DRIVE.lastDevAnchor)DRIVE.lastDevAnchor=p;
+  const anchorDist=C.distance(DRIVE.lastDevAnchor,p);
+  const oldDist=old?C.distance(old,p):0;
+  const speedMoving=Number.isFinite(p.speed)&&p.speed>minSpeedMps;
+  const posMoving=anchorDist>=minMoveM||oldDist>=minMoveM;
+  const moving=speedMoving||posMoving;
+
+  let moveBearing=NaN;
+  if(Number.isFinite(p.heading)&&(speedMoving||anchorDist>=minMoveM)){
+    moveBearing=p.heading;
+  }else if(anchorDist>=minMoveM){
+    moveBearing=bearingBetweenPts([DRIVE.lastDevAnchor.lon,DRIVE.lastDevAnchor.lat],[p.lon,p.lat]);
+  }else if(old&&oldDist>=3){
+    moveBearing=bearingBetweenPts([old.lon,old.lat],[p.lon,p.lat]);
+  }else if(Number.isFinite(DRIVE.heading)){
+    moveBearing=DRIVE.heading;
+  }
+
+  const segBearing=segInfo.segBearing;
+  const headingDiff=(Number.isFinite(moveBearing)&&Number.isFinite(segBearing))?angDiff(moveBearing,segBearing):0;
+  const wrongWayAngle=mode==='foot'?100:92;
+  const isWrongWayHeading=moving&&Number.isFinite(moveBearing)&&headingDiff>wrongWayAngle;
+  const isUturn=Boolean(DRIVE.uturnCount>=2);
+  const movingAway=moving&&Number.isFinite(DRIVE.prevDevDist)&&(distance-DRIVE.prevDevDist)>=(mode==='foot'?5:8);
+
+  if(distance>threshold&&moving)DRIVE.offCount++;
+  else if(distance<threshold*0.7)DRIVE.offCount=0;
+
+  if((isWrongWayHeading||isUturn)&&(moving||distance>threshold*0.5))DRIVE.wrongWayCount++;
+  else if(moving&&headingDiff<=wrongWayAngle*0.75&&distance<=threshold)DRIVE.wrongWayCount=0;
+
+  if(anchorDist>=minMoveM)DRIVE.lastDevAnchor=p;
+  DRIVE.prevDevDist=distance;
+
+  const farOffRoute=distance>Math.max(threshold*1.9,mode==='foot'?55:95)&&(moving||distance>140);
+  const wrongDirConfirmed=DRIVE.wrongWayCount>=2&&(movingAway||distance>(mode==='foot'?14:20)||headingDiff>115);
+  const offRouteConfirmed=DRIVE.offCount>=2;
+
+  if((farOffRoute||offRouteConfirmed||wrongDirConfirmed)&&Date.now()-DRIVE.lastReroute>cooldownMs){
+    const reason=(wrongDirConfirmed&&!farOffRoute&&distance<threshold*1.4)?'wrong-way':'off-route';
+    recalculateDrivingRoute(p,reason);
+  }
+}
+function checkDrivingDeviation(p,old){
+  if(!DRIVE.active)return;
+  evaluateDeviationStep(p,old,8000);
+}
+function checkPreviewDeviation(p,old){
+  if(DRIVE.active||!TR.routes.length||!TR.to||!TR.fromGPS)return;
+  evaluateDeviationStep(p,old,12000);
 }
 /* Guidage GPS : flèche au cap réel, suivi de caméra et distance restante indicative. */
 function drivingDistance(p){
@@ -6121,6 +6218,10 @@ function sampleAheadOnRoute(metersAhead=2500){
   return {lat:mid[1],lon:mid[0]};
 }
 async function reportTrafficIncident(type,point){
+  if(type==='jam'&&isFootMode()){
+    toast('Aucun bouchon en mode piéton');
+    return;
+  }
   if(!point||!Number.isFinite(point.lat)||!Number.isFinite(point.lon))return;
   const now=Date.now();
   const defaults={
@@ -6168,12 +6269,14 @@ async function reportTrafficIncident(type,point){
   if(TR.rawRoutes?.length&&!DRIVE.active){
     await GRAPH_ROUTER.recomputeTR({preserveCurrent:true});
   }
-  if(DRIVE.active&&TR.routes.length&&TR.to){
+  if(DRIVE.active&&TR.routes.length&&TR.to&&!isFootMode()){
     TRAFFIC_STATE.dismissedUntil=0;
     checkDynamicReroute(true,saved);
   }
 }
 function maybeSendTrafficTelemetry(p,old,route){
+  const mode=TR.mode||'car';
+  if(mode==='foot')return;
   const now=Date.now();
   if(now-TRAFFIC_STATE.lastTelemetryAt<12000)return;
   if(Number.isFinite(p.accuracy)&&p.accuracy>55)return;
@@ -6184,8 +6287,7 @@ function maybeSendTrafficTelemetry(p,old,route){
   }
   if(!Number.isFinite(spdKmh)||spdKmh<0||spdKmh>190)return;
   TRAFFIC_STATE.lastTelemetryAt=now;
-  const mode=TR.mode||'car';
-  const freeFlowKmh=mode==='car'?80:mode==='bike'?18:5;
+  const freeFlowKmh=mode==='car'?80:18;
   fetch('/api/traffic/telemetry',{
     method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -6217,7 +6319,7 @@ function dismissDynamicReroute(){
   hideRerouteOffer();
 }
 async function checkDynamicReroute(force=false,triggerIncident=null){
-  if(!DRIVE.active||!TR.routes.length||!TR.to||TRAFFIC_STATE.dynBusy)return;
+  if(!DRIVE.active||!TR.routes.length||!TR.to||TRAFFIC_STATE.dynBusy||isFootMode())return;
   const now=Date.now();
   if(!force&&now<TRAFFIC_STATE.dismissedUntil)return;
   if(!force&&now-TRAFFIC_STATE.lastDynamicCheckAt<22000)return;
@@ -6309,8 +6411,8 @@ function renderTrafficJamsLayer(){
   try{
     if(!map||!MAP.ready||!map.getSource('sky-traffic-jams'))return;
     const src=map.getSource('sky-traffic-jams');
-    if(!isTrafficVisible()){src.setData(empty());return;}
     const mode=TR.mode||'car';
+    if(!isTrafficVisible()||mode==='foot'){src.setData(empty());return;}
     const incidents=[...mergeCorridorIncidents(TRAFFIC_STATE.corridor?.incidents||[]),...(TRAFFIC_STATE.osmHazards||[])].filter(x=>x&&Number.isFinite(x.lat)&&Number.isFinite(x.lon));
     const slowCells=(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.35&&(!c.mode||c.mode===mode));
     if(!incidents.length&&!slowCells.length){src.setData(empty());return;}
@@ -6601,20 +6703,19 @@ function toggleRouteIncidentForm(force){
   if(!open){box.hidden=true;box.innerHTML='';return;}
   if(!TRAFFIC_STATE.incLocChoice)TRAFFIC_STATE.incLocChoice='ahead';
   const loc=TRAFFIC_STATE.incLocChoice;
+  const foot=isFootMode();
   box.hidden=false;
   box.innerHTML=
-    '<div class="rif-head"><span>Signaler un incident sur le réseau</span><button type="button" class="mini" id="rifCloseBtn" aria-label="Fermer">✕</button></div>'+
-    '<div class="rif-locs" role="group" aria-label="Position de l’incident">'+
+    '<div class="rif-head"><span>Signaler sur le parcours</span><button type="button" class="mini" id="rifCloseBtn" aria-label="Fermer">✕</button></div>'+
+    '<div class="rif-locs" role="group" aria-label="Position du signalement">'+
       '<button type="button" data-loc="ahead" class="'+(loc==='ahead'?'on':'')+'">~3 km devant</button>'+
       '<button type="button" data-loc="mid" class="'+(loc==='mid'?'on':'')+'">Mi-parcours</button>'+
       '<button type="button" data-loc="center" class="'+(loc==='center'?'on':'')+'">Centre carte</button>'+
     '</div>'+
     '<div class="rif-types">'+
-      '<button type="button" data-inc="jam">🚗 Bouchon</button>'+
-      '<button type="button" data-inc="accident">⚠️ Accident</button>'+
-      '<button type="button" data-inc="roadworks">🚧 Travaux</button>'+
-      '<button type="button" data-inc="closure">⛔ Route fermée</button>'+
-      '<button type="button" data-inc="weather">🌧️ Chaussée</button>'+
+      (foot?'':'<button type="button" data-inc="jam">🚗 Bouchon</button><button type="button" data-inc="accident">⚠️ Accident</button><button type="button" data-inc="roadworks">🚧 Travaux</button>')+
+      '<button type="button" data-inc="closure">⛔ Passage fermé</button>'+
+      '<button type="button" data-inc="weather">🌧️ Sol / Chaussée</button>'+
     '</div>';
   if($('rifCloseBtn'))$('rifCloseBtn').onclick=()=>toggleRouteIncidentForm(false);
   box.querySelectorAll('[data-loc]').forEach(btn=>{
@@ -6637,16 +6738,19 @@ function renderRouteGraphSummary(route){
   if(!box)return;
   if(!route?.graphStats){box.hidden=true;box.innerHTML='';return;}
   const gs=route.graphStats;
+  const mode=TR.mode||'car',foot=mode==='foot';
   const algo=gs.algorithm==='dijkstra'?'dijkstra':'astar';
-  const totalDelayMin=Math.round(((route.trafficDelayS||0)+(route.incidentDelayS||0))/60);
-  const liveCount=(TRAFFIC_STATE.corridor?.liveCells||[]).length;
-  const incTotal=((TRAFFIC_STATE.corridor?.incidents||[]).length)+((TRAFFIC_STATE.osmHazards||[]).length);
+  const totalDelayMin=foot?0:Math.round(((route.trafficDelayS||0)+(route.incidentDelayS||0))/60);
+  const liveCount=foot?0:(TRAFFIC_STATE.corridor?.liveCells||[]).length;
+  const incTotal=foot
+    ?((TRAFFIC_STATE.corridor?.incidents||[]).filter(i=>i.type==='closure'||i.type==='weather').length)
+    :(((TRAFFIC_STATE.corridor?.incidents||[]).length)+((TRAFFIC_STATE.osmHazards||[]).length));
   const statusCls=route.blockedByClosure?'incident':(totalDelayMin>=1?'delay':'smooth');
-  const statusTxt=route.blockedByClosure?'⛔ Fermeture détectée':(totalDelayMin>=1?'+'+totalDelayMin+' min trafic':'Fluide · '+(gs.histLabel||'Normal'));
+  const statusTxt=route.blockedByClosure?(foot?'⛔ Passage fermé':'⛔ Fermeture détectée'):(foot?'Cheminement piéton fluide · Aucun bouchon':(totalDelayMin>=1?'+'+totalDelayMin+' min trafic':'Fluide · '+(gs.histLabel||'Normal')));
   box.hidden=false;
   box.innerHTML=
     '<div class="rg-top">'+
-      '<span class="rg-title">Graphe routier &amp; temps réel</span>'+
+      '<span class="rg-title">'+(foot?'Graphe piéton &amp; guidage':'Graphe routier &amp; temps réel')+'</span>'+
       '<div class="rg-algo-switch" role="group" aria-label="Algorithme de chemin">'+
         '<button type="button" class="rg-algo-btn '+(algo==='astar'?'on':'')+'" data-algo="astar">A*</button>'+
         '<button type="button" class="rg-algo-btn '+(algo==='dijkstra'?'on':'')+'" data-algo="dijkstra">Dijkstra</button>'+
@@ -6657,17 +6761,18 @@ function renderRouteGraphSummary(route){
         '<span class="rg-stat">'+gs.nodesCount+' nœuds · '+gs.edgesCount+' arêtes</span>'+
         '<span class="rg-stat">'+gs.exploredNodes+' explorés</span>'+
         '<span class="rg-stat '+statusCls+'">'+esc(statusTxt)+'</span>'+
-        (incTotal?'<span class="rg-stat incident">'+incTotal+' incident'+(incTotal>1?'s':'')+'</span>':'')+
+        (incTotal?'<span class="rg-stat incident">'+incTotal+' signalement'+(incTotal>1?'s':'')+'</span>':'')+
       '</div>'+
     '</div>'+
     '<div class="rg-foot">'+
-      '<span>Historique ('+esc(gs.histLabel||'Standard')+') · '+(liveCount?liveCount+' relevé'+(liveCount>1?'s':'')+' GPS':'Télémétrie prête')+'</span>'+
+      '<span>'+(foot?'Allure piétonne · hors trafic routier':'Historique ('+esc(gs.histLabel||'Standard')+') · '+(liveCount?liveCount+' relevé'+(liveCount>1?'s':'')+' GPS':'Télémétrie prête'))+'</span>'+
       '<button type="button" class="rg-report-btn" id="rgReportToggleBtn">+ Signaler</button>'+
     '</div>'+
-    '<div class="rg-legend" aria-label="Légende du trafic sur le tracé">'+
+    '<div class="rg-legend" aria-label="Légende du tracé">'+
       '<span class="rg-leg-item"><i class="rg-dot ok"></i>Fluide</span>'+
-      '<span class="rg-leg-item"><i class="rg-dot warn"></i>Ralenti / Travaux</span>'+
-      '<span class="rg-leg-item"><i class="rg-dot bad"></i>Bouchon / Accident</span>'+
+      (foot
+        ?'<span class="rg-leg-item"><i class="rg-dot warn"></i>Alerte météo</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Passage fermé / Danger</span>'
+        :'<span class="rg-leg-item"><i class="rg-dot warn"></i>Ralenti / Travaux</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Bouchon / Accident</span>')+
     '</div>';
   box.querySelectorAll('[data-algo]').forEach(btn=>{
     btn.onclick=async()=>{
@@ -6706,8 +6811,8 @@ function renderRouteResult(){
     }else{
       sub=esc(tag+' · '+(TR.weatherReady?(x.weatherLabel||'Météo calme'):(i===0?'Le plus rapide':'Alternative '+i)));
     }
-    const delayMin=Math.round(((x.trafficDelayS||0)+(x.incidentDelayS||0))/60);
-    const trafficTag=x.blockedByClosure?'<span class="alt-traffic-delta">⛔ Route fermée</span>':(delayMin>=1?'<span class="alt-traffic-delta">+'+delayMin+' min trafic</span>':'');
+    const delayMin=mode==='foot'?0:Math.round(((x.trafficDelayS||0)+(x.incidentDelayS||0))/60);
+    const trafficTag=x.blockedByClosure?'<span class="alt-traffic-delta">⛔ '+(mode==='foot'?'Passage fermé':'Route fermée')+'</span>':(delayMin>=1?'<span class="alt-traffic-delta">+'+delayMin+' min trafic</span>':'');
     return '<button class="route-alternative '+(i===TR.index?'selected':'')+'" data-route="'+i+'" aria-pressed="'+(i===TR.index)+'"><b>'+C.formatDuration(x.duration)+'</b><span>'+C.formatDistance(x.distance)+'</span><small>'+sub+'</small>'+trafficTag+'</button>';
   }).join('');
   renderRouteGraphSummary(r);
@@ -7080,6 +7185,9 @@ async function setTravelMode(mode){
   if(!TRAVEL_MODES[mode]||mode===TR.mode)return;
   TR.mode=mode;cfg.travelMode=mode;saveCfg();
   updateModeUi();
+  renderIncidentMarkers();
+  renderTrafficJamsLayer();
+  if(mode==='foot')hideRerouteOffer();
   if(typeof CAR3D!=='undefined')CAR3D.trigger();
   if(GPS.fix)drawGPS();
   if(DRIVE.active&&$('carModePrompt'))$('carModePrompt').hidden=true;
@@ -7501,12 +7609,14 @@ function renderBases(){
 $('bases').addEventListener('click', e => { const b = e.target.closest('.base'); if (b) setBase(+b.dataset.i); });
 $('swPills').onclick=()=>{cfg.pills=!cfg.pills;saveCfg();renderBases();renderPills();};
 if($('swMapTraffic'))$('swMapTraffic').onclick=()=>{
+  if(isFootMode()){toast('Aucun bouchon en mode piéton');return;}
   cfg.showTraffic=!isTrafficVisible();saveCfg();renderBases();renderIncidentMarkers();renderTrafficJamsLayer();
   if(TR.routes.length){if(DRIVE.active&&GPS.fix)updateDrivingRouteRibbon(GPS.fix);else renderRoute();}
   toast(isTrafficVisible()?'Bouchons et signalements affichés':'Trafic masqué sur la carte');
 };
 if($('layerReportJamBtn'))$('layerReportJamBtn').onclick=()=>{
   closeLayers();
+  if(isFootMode()){toast('Aucun bouchon en mode piéton');return;}
   const c=map?map.getCenter():null;
   const centerPt=c?{lat:c.lat,lon:c.lng}:(GPS.fix||sel);
   const gpsPt=GPS.fix&&!GPS.fix.isIp?GPS.fix:centerPt;

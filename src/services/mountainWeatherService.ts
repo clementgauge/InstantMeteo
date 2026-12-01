@@ -15,7 +15,9 @@ import {
 import {
   extractOpenMeteoSoundingAt,
   reconcileReliableIsotherm0,
-  calculateWetBulbZero
+  calculateWetBulbZero,
+  computeHumidityCalibratedLapseRate,
+  computeLocalAltitudeState
 } from '../utils/isothermCalculations';
 
 export type AspectDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
@@ -287,6 +289,9 @@ export interface ContinuousAltitudeBand {
   label: string;
   airTempC: number;
   wetBulbTempC: number;
+  humidityPct?: number;
+  dewPointC?: number;
+  localLapseRateCPer100m?: number;
   windChillC: number;
   windSpeedKmh: number;
   snowDepthUbacCm: number;
@@ -2605,22 +2610,18 @@ export function calculateAltitudePhysics(
   massif?: MountainMassif
 ) {
   const rh = weather.humidity ?? 70;
-  // Gradient vertical adapté : plus faible en air humide saturé (-0.56°C/100m), plus fort en air sec (-0.68°C/100m)
-  const lapseRatePerM = rh >= 82 ? 0.0057 : rh <= 45 ? 0.0068 : 0.0063;
-  
-  // Utilise en priorité la température réelle vérifiée de la station de montagne (au pied ou au sommet)
-  const refTemp = massif?.baseTempC !== undefined 
-    ? massif.baseTempC 
-    : massif?.peakTempC !== undefined 
+  const precipMm = weather.precipitation ?? 0;
+  const refAlt = massif?.baseTempC !== undefined
+    ? massif.altitudeBase
+    : stationAltitudeM;
+  const refTempFallback = massif?.baseTempC !== undefined ? massif.baseTempC : weather.temperature;
+  const lapseRatePerM = computeHumidityCalibratedLapseRate(rh, precipMm, refTempFallback, weather.cloudCoverTotalPct);
+
+  const refTemp = massif?.baseTempC !== undefined
+    ? massif.baseTempC
+    : massif?.peakTempC !== undefined
       ? massif.peakTempC + (massif.altitudePeak - massif.altitudeBase) * lapseRatePerM
       : weather.temperature;
-  const refAlt = massif?.baseTempC !== undefined 
-    ? massif.altitudeBase 
-    : stationAltitudeM;
-
-  const deltaAlt = targetAltitudeM - refAlt;
-  const tempAtAltitude = Number((refTemp - deltaAlt * lapseRatePerM).toFixed(1));
-  const wetBulbAtAltitude = computeWetBulbTempStull(tempAtAltitude, rh);
 
   // Isotherme 0°C adapté selon la télémétrie réelle de l'atmosphère libre
   const liveAtmosphericIso0 = (typeof weather.isotherm0Meters === 'number' && weather.isotherm0Meters >= 0)
@@ -2635,21 +2636,6 @@ export function calculateAltitudePhysics(
     ? liveAtmosphericIso0
     : Math.max(0, Math.round(refAlt + refTemp / lapseRatePerM));
 
-  // Ajustement selon l'effet de massif interne et l'humidité (Tw)
-  const isInternalValley = massif?.topographicRegime?.includes('Massif Interne') ?? false;
-  const isDryAir = rh < 55 || (massif?.topographicRegime?.includes('Sec') ?? false);
-  const precipMm = weather.precipitation ?? 0;
-
-  // Abaissement de la limite pluie-neige sous l'isotherme 0°C :
-  // - Base physique : ~250m (fusion progressive des flocons jusqu'à Tw = +0.8°C)
-  // - Effet d'air sec (sublimation refroidissante) : +120m d'abaissement
-  // - Effet d'isothermie par précipitations soutenues en vallée encaissée : jusqu'à +250m supplémentaires
-  const isothermyDrop =
-    250 +
-    (isInternalValley ? 90 : 0) +
-    (isDryAir ? 100 : 0) +
-    (precipMm >= 3 ? 180 : precipMm >= 0.8 ? 90 : 0);
-
   // PRIORITÉ ABSOLUE : Si un massif vérifié en direct aux coordonnées de la station possède son propre isotherme 0°C,
   // ne jamais l'écraser par l'isotherme de la ville globale sélectionnée (ex: Paris).
   const hasVerifiedMassifIso = Boolean(massif?.isRealTimeVerified && typeof massif?.isoZeroAltitudeM === 'number' && massif.isoZeroAltitudeM >= 0);
@@ -2658,6 +2644,32 @@ export function calculateAltitudePhysics(
     : liveAtmosphericIso0 !== null
     ? liveAtmosphericIso0
     : rawIsoZero;
+
+  // État thermodynamique local ancré sur l'isotherme 0°C et l'évolution d'humidité par palier de 100m
+  const localState = computeLocalAltitudeState({
+    targetAltitudeMeters: targetAltitudeM,
+    stationAltitudeMeters: refAlt,
+    stationTempC: refTemp,
+    stationHumidityPct: rh,
+    precipitationMm: precipMm,
+    isotherm0Meters: isoZero,
+    cloudCoverPct: weather.cloudCoverTotalPct
+  });
+
+  const tempAtAltitude = localState.airTemperatureC;
+  const wetBulbAtAltitude = localState.wetBulbTemperatureC;
+  const deltaAlt = targetAltitudeM - refAlt;
+
+  // Ajustement selon l'effet de massif interne et l'humidité (Tw)
+  const isInternalValley = massif?.topographicRegime?.includes('Massif Interne') ?? false;
+  const isDryAir = rh < 55 || (massif?.topographicRegime?.includes('Sec') ?? false);
+
+  const isothermyDrop =
+    250 +
+    (isInternalValley ? 90 : 0) +
+    (isDryAir ? 100 : 0) +
+    (precipMm >= 3 ? 180 : precipMm >= 0.8 ? 90 : 0);
+
   const lpn = Math.max(0, isoZero - isothermyDrop);
 
   // Accélération orographique du vent avec l'altitude
@@ -2684,10 +2696,13 @@ export function calculateAltitudePhysics(
     targetAltitudeM,
     tempAtAltitude,
     wetBulbAtAltitude,
+    humidityAtAltitude: localState.humidityPct,
+    dewPointAtAltitude: localState.dewPointC,
     isoZero,
     lpn,
     isothermyDrop,
-    lapseRateCPer100m: Number((lapseRatePerM * 100).toFixed(2)),
+    lapseRateCPer100m: Math.abs(localState.localLapseRateCPer100m),
+    localLapseRateSigned: localState.localLapseRateCPer100m,
     windSpeedAtAltitude,
     windGustAtAltitude,
     windChill,
@@ -2711,8 +2726,8 @@ export function calculateContinuousSnowAndLpnAnalysis(
   const rh = weather.humidity ?? 68;
   const isInternal = massif.topographicRegime?.includes('Massif Interne') ?? (massif.altitudePeak >= 3000);
   const isDry = rh <= 55 || (massif.topographicRegime?.includes('Sec') ?? false);
-  const lapseRatePer100m = rh >= 82 ? 0.56 : isDry ? 0.67 : 0.62;
-  const lapseRatePerM = lapseRatePer100m / 100;
+  const lapseRatePerM = computeHumidityCalibratedLapseRate(rh, weather.precipitation || 0, weather.temperature, weather.cloudCoverTotalPct);
+  const lapseRatePer100m = Number((lapseRatePerM * 100).toFixed(2));
 
   // Température de référence à la base de la station et Isotherme 0°C temps réel
   const liveAtmosphericIso0 = (typeof weather.isotherm0Meters === 'number' && weather.isotherm0Meters >= 0)
@@ -2733,9 +2748,16 @@ export function calculateContinuousSnowAndLpnAnalysis(
   const baseTempC = massif.baseTempC !== undefined
     ? massif.baseTempC
     : Number(((isoZeroM - massif.altitudeBase) * lapseRatePerM).toFixed(1));
-  const peakTempC = massif.peakTempC !== undefined
-    ? massif.peakTempC
-    : Number(((isoZeroM - massif.altitudePeak) * lapseRatePerM).toFixed(1));
+  const peakState = computeLocalAltitudeState({
+    targetAltitudeMeters: massif.altitudePeak,
+    stationAltitudeMeters: massif.altitudeBase,
+    stationTempC: baseTempC,
+    stationHumidityPct: rh,
+    precipitationMm: weather.precipitation || 0,
+    isotherm0Meters: isoZeroM,
+    cloudCoverPct: weather.cloudCoverTotalPct
+  });
+  const peakTempC = massif.peakTempC !== undefined ? massif.peakTempC : peakState.airTemperatureC;
 
   const standardDrop = isDry ? 340 : 250;
   const isothermyBonus = (isInternal ? 160 : 80) + ((weather.precipitation || 0) > 1.5 ? 140 : 60);
@@ -2745,18 +2767,27 @@ export function calculateContinuousSnowAndLpnAnalysis(
   const wetBulbZeroM = calculateWetBulbZero(isoZeroM, baseTempC, rh, massif.altitudeBase);
 
   const physicalExplanation = isInternal
-    ? `Station de massif interne (${massif.name}, ${massif.altitudeBase}m–${massif.altitudePeak}m) : l'encaissement des vallées piège un coussin d'air froid ("cold pool"). Avec une température prévue de ${baseTempC > 0 ? `+${baseTempC}` : baseTempC}°C en pied de station (${massif.altitudeBase}m) et ${peakTempC}°C au sommet (${massif.altitudePeak}m), l'isotherme 0°C se situe à ${isoZeroM} m. La limite pluie-neige s'établit à ${effectiveLpnM} m en régime standard et s'abaisse jusqu'à ${isothermyLpnM} m par isothermie sous fortes averses.`
-    : `Domaine exposé aux flux synoptiques (${massif.name}, ${massif.altitudeBase}m–${massif.altitudePeak}m) : gradient thermique vertical de -${lapseRatePer100m}°C/100m (${baseTempC > 0 ? `+${baseTempC}` : baseTempC}°C à ${massif.altitudeBase}m → ${peakTempC}°C à ${massif.altitudePeak}m). Isotherme 0°C à ${isoZeroM} m, thermomètre mouillé Tw=0°C vers ${wetBulbZeroM} m et limite pluie-neige active à ${effectiveLpnM} m (${isothermyLpnM} m sous grain).`;
+    ? `Station de massif interne (${massif.name}, ${massif.altitudeBase}m–${massif.altitudePeak}m) : l'encaissement des vallées piège un coussin d'air froid ("cold pool"). Avec une température prévue de ${baseTempC > 0 ? `+${baseTempC}` : baseTempC}°C en pied de station (${massif.altitudeBase}m) et ${peakTempC}°C au sommet (${massif.altitudePeak}m), l'isotherme 0°C est calé à ${isoZeroM} m (0,0°C). La limite pluie-neige s'établit à ${effectiveLpnM} m et s'abaisse jusqu'à ${isothermyLpnM} m par isothermie.`
+    : `Domaine exposé aux flux synoptiques (${massif.name}, ${massif.altitudeBase}m–${massif.altitudePeak}m) : gradient moyen calibré à -${lapseRatePer100m}°C/100m pour ${rh}% d'humidité (${baseTempC > 0 ? `+${baseTempC}` : baseTempC}°C à ${massif.altitudeBase}m → ${peakTempC}°C à ${massif.altitudePeak}m). Isotherme 0°C à ${isoZeroM} m (Tw=0°C vers ${wetBulbZeroM} m) et LPN active à ${effectiveLpnM} m.`;
 
-  // Génération des bandes continues d'altitude tous les 200 m (du fond de vallée jusqu'au sommet)
-  const minBandAlt = Math.max(400, Math.floor((massif.altitudeBase - 200) / 200) * 200);
-  const maxBandAlt = Math.max(minBandAlt + 1200, Math.ceil(massif.altitudePeak / 200) * 200);
-  const stepM = maxBandAlt - minBandAlt > 2600 ? 300 : 200;
+  // Génération des bandes continues d'altitude strictement par paliers de 100 m
+  const minBandAlt = Math.max(200, Math.floor(Math.max(0, massif.altitudeBase - 200) / 100) * 100);
+  const maxBandAlt = Math.max(minBandAlt + 800, Math.ceil(massif.altitudePeak / 100) * 100);
+  const stepM = 100;
 
   const continuousBands: ContinuousAltitudeBand[] = [];
   for (let alt = minBandAlt; alt <= maxBandAlt; alt += stepM) {
-    const airTempC = Number((baseTempC - (alt - massif.altitudeBase) * lapseRatePerM).toFixed(1));
-    const wetBulbTempC = computeWetBulbTempStull(airTempC, rh);
+    const localStep = computeLocalAltitudeState({
+      targetAltitudeMeters: alt,
+      stationAltitudeMeters: massif.altitudeBase,
+      stationTempC: baseTempC,
+      stationHumidityPct: rh,
+      precipitationMm: weather.precipitation || 0,
+      isotherm0Meters: isoZeroM,
+      cloudCoverPct: weather.cloudCoverTotalPct
+    });
+    const airTempC = localStep.airTemperatureC;
+    const wetBulbTempC = localStep.wetBulbTemperatureC;
     const windSpeedKmh = Math.round(
       Math.max(12, massif.ridgeWindSpeedKmh * (0.45 + 0.55 * Math.min(1.1, alt / Math.max(1500, massif.altitudePeak))))
     );
@@ -2771,11 +2802,9 @@ export function calculateContinuousSnowAndLpnAnalysis(
         : airTempC;
 
     // Courbe réaliste d'enneigement en fonction de l'altitude et du manteau vérifié
-    // Important : on ne met JAMAIS un manteau existant à 0 cm juste à cause d'un redoux diurne temporaire ou d'une LPN haute aujourd'hui.
     let snowDepthMeanCm = 0;
     const hasBottomSnow = massif.snowDepthBottomCm > 0;
     const hasTopSnow = massif.snowDepthTopCm > 0;
-    // Seuil altitudinal effectif du manteau au sol (plus bas si la station a déjà de la neige au pied)
     const effectiveSnowlineFloorM = hasBottomSnow
       ? Math.min(massif.altitudeBase, effectiveLpnM)
       : hasTopSnow
@@ -2789,7 +2818,6 @@ export function calculateContinuousSnowAndLpnAnalysis(
       const targetMaxSnow = Math.max(massif.snowDepthTopCm, massif.snowDepthBottomCm);
       const baseAnchorSnow = hasBottomSnow ? massif.snowDepthBottomCm : 0;
       const rawSnow = baseAnchorSnow + curveFactor * (targetMaxSnow - baseAnchorSnow);
-      // Pénalité progressive uniquement en cas de douceur marquée hors sous-couche établie
       const meltPenalty = !hasBottomSnow && airTempC > 2.5 ? Math.max(0.35, 1 - (airTempC - 2.5) * 0.18) : 1;
       snowDepthMeanCm = Math.max(0, Math.round(rawSnow * meltPenalty));
     }
@@ -2804,7 +2832,6 @@ export function calculateContinuousSnowAndLpnAnalysis(
       freshSnow24hCm = Math.round(massif.freshSnow24hCm * snowRatio * Math.min(1.2, Math.max(0.3, alt / Math.max(1500, massif.altitudePeak))));
     }
 
-    // Densité de la neige (kg/m3) : poudreuse froide ~80-110 kg/m3, neige humide ~280-380 kg/m3
     const snowDensityKgM3 =
       airTempC <= -6 ? 85 : airTempC <= -2 ? 120 : airTempC <= 0.5 ? 210 : 340;
 
@@ -2818,7 +2845,8 @@ export function calculateContinuousSnowAndLpnAnalysis(
     }
 
     let label = 'Vallée / Bas de station';
-    if (alt >= massif.altitudePeak - 150) label = 'Sommet / Glacier';
+    if (Math.abs(alt - isoZeroM) <= 50) label = `Isotherme 0°C (${isoZeroM} m)`;
+    else if (alt >= massif.altitudePeak - 150) label = 'Sommet / Glacier';
     else if (alt >= 2500) label = 'Haute Montagne';
     else if (alt >= 1900) label = 'Étage Alpin / Alpages';
     else if (alt >= 1300) label = 'Coeur de Domaine / Forêt';
@@ -2828,6 +2856,9 @@ export function calculateContinuousSnowAndLpnAnalysis(
       label,
       airTempC,
       wetBulbTempC,
+      humidityPct: localStep.humidityPct,
+      dewPointC: localStep.dewPointC,
+      localLapseRateCPer100m: localStep.localLapseRateCPer100m,
       windChillC,
       windSpeedKmh,
       snowDepthUbacCm,

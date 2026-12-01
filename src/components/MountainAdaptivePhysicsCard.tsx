@@ -228,21 +228,23 @@ export const MountainAdaptivePhysicsCard: React.FC<MountainAdaptivePhysicsCardPr
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
             <Layers className="h-4 w-4 text-sky-400" />
-            <span>Profil Altimétrique Continu par Paliers (1000 m à {diagnosis.massif.peakAltitudeM} m) :</span>
+            <span>Profil Altimétrique Continu par Paliers de 100 m ({diagnosis.altitudeStages[0]?.altitudeM ?? diagnosis.massif.baseAltitudeM} m à {diagnosis.massif.peakAltitudeM} m) :</span>
           </h3>
           <span className="text-xs text-slate-400">
-            LPN effective : <strong className="text-blue-300">{diagnosis.effectiveLpnM} m</strong>
+            Iso 0°C : <strong className="text-cyan-300">{diagnosis.synopticIsoZeroM} m</strong> • LPN effective : <strong className="text-blue-300">{diagnosis.effectiveLpnM} m</strong>
           </span>
         </div>
 
-        <div className="overflow-x-auto rounded-xl border border-slate-800">
+        <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-xl border border-slate-800">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-900 border-b border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+            <thead className="sticky top-0 z-10 bg-slate-900 border-b border-slate-800 text-[10px] uppercase font-bold text-slate-400 tracking-wider">
               <tr>
                 <th className="p-3">Altitude</th>
                 <th className="p-3">Étage</th>
                 <th className="p-3">Temp. Air</th>
-                <th className="p-3">Ressenti (Wind Chill)</th>
+                <th className="p-3">Humidité &amp; Tw</th>
+                <th className="p-3">Évol. / 100m</th>
+                <th className="p-3">Ressenti</th>
                 <th className="p-3">Vent Moyen (Raf.)</th>
                 <th className="p-3">Phase Précipitations</th>
                 <th className="p-3">Chute Neige</th>
@@ -252,29 +254,52 @@ export const MountainAdaptivePhysicsCard: React.FC<MountainAdaptivePhysicsCardPr
             <tbody className="divide-y divide-slate-800/60 bg-slate-950/60">
               {diagnosis.altitudeStages.map((stage) => {
                 const isSnowing = stage.precipPhase.includes('Neige');
+                const isIsoTier = Math.abs(stage.altitudeM - diagnosis.synopticIsoZeroM) <= 50;
                 return (
                   <tr 
                     key={stage.altitudeM}
                     className={`transition hover:bg-slate-900/60 ${
-                      stage.altitudeM >= diagnosis.effectiveLpnM ? 'bg-sky-950/10' : ''
+                      isIsoTier
+                        ? 'bg-cyan-950/35'
+                        : stage.altitudeM >= diagnosis.effectiveLpnM
+                        ? 'bg-sky-950/10'
+                        : ''
                     }`}
                   >
-                    <td className="p-3 font-black text-white flex items-center gap-1.5">
+                    <td className="p-3 font-black text-white flex items-center gap-1.5 whitespace-nowrap">
                       <Mountain className="h-3.5 w-3.5 text-sky-400" />
                       <span>{stage.altitudeM} m</span>
+                      {isIsoTier && (
+                        <span className="rounded bg-cyan-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          0°C
+                        </span>
+                      )}
                     </td>
-                    <td className="p-3 text-slate-300 font-medium">
+                    <td className="p-3 text-slate-300 font-medium whitespace-nowrap">
                       {stage.stageLabel}
                     </td>
-                    <td className="p-3 font-bold text-white">
+                    <td className="p-3 font-bold text-white whitespace-nowrap">
                       <span className={stage.temperatureC <= 0 ? 'text-sky-300' : 'text-amber-300'}>
                         {toDisplayTemp(stage.temperatureC)}
                       </span>
                     </td>
-                    <td className="p-3 font-semibold text-slate-300">
+                    <td className="p-3 whitespace-nowrap">
+                      <span className="font-semibold text-cyan-300">{stage.humidityPct}%</span>
+                      <span className="text-[10px] text-slate-400 ml-1">
+                        (Tw {toDisplayTemp(stage.wetBulbC)})
+                      </span>
+                    </td>
+                    <td className="p-3 font-mono whitespace-nowrap">
+                      <span className={stage.localLapseRateCPer100m > 0 ? 'text-amber-300 font-bold' : 'text-sky-300'}>
+                        {stage.localLapseRateCPer100m > 0
+                          ? `+${stage.localLapseRateCPer100m.toFixed(2)}`
+                          : stage.localLapseRateCPer100m.toFixed(2)}°C
+                      </span>
+                    </td>
+                    <td className="p-3 font-semibold text-slate-300 whitespace-nowrap">
                       {toDisplayTemp(stage.windChillC)}
                     </td>
-                    <td className="p-3 text-slate-200">
+                    <td className="p-3 text-slate-200 whitespace-nowrap">
                       <div className="flex items-center gap-1">
                         <Wind className="h-3 w-3 text-indigo-400" />
                         <span>{stage.windSpeedKmh} km/h</span>

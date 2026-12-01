@@ -28,6 +28,12 @@ import {
   TrendingDown
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
+import {
+  calculatePhysicalIsotherm0,
+  calculateWetBulbZero,
+  computeHumidityCalibratedLapseRate,
+  computeLocalAltitudeState
+} from '../utils/isothermCalculations';
 
 interface CertifiedPrecisionMeteoHubProps {
   weather: CurrentWeather;
@@ -73,8 +79,22 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
   const soilMoist = weather.soilMoisturePct ?? 45;
   
   // Advanced Snow, Freezing, Isotherm and LPN physics
-  const iso0 = weather.isotherm0Meters ?? weather.altitudeMetrics?.isotherm0Altitude ?? Math.max(0, Math.round(station.altitude + (weather.temperature / 0.0065)));
-  const tw0 = weather.altitudeMetrics?.wetBulbZeroAltitudeMeters ?? Math.max(0, Math.round(iso0 - Math.max(0, (weather.temperature - dewPoint) * 65)));
+  const calibratedLapse = -Number(
+    (computeHumidityCalibratedLapseRate(weather.humidity, weather.precipitation, weather.temperature, cloudTotal) * 100).toFixed(2)
+  );
+  const iso0 =
+    weather.isotherm0Meters ??
+    weather.altitudeMetrics?.isotherm0Altitude ??
+    calculatePhysicalIsotherm0({
+      stationAltitude: station.altitude,
+      temperature: weather.temperature,
+      relativeHumidity: weather.humidity,
+      precipitationMm: weather.precipitation,
+      modelFreezingHeight: weather.freezingLevelHeight ?? null
+    });
+  const tw0 =
+    weather.altitudeMetrics?.wetBulbZeroAltitudeMeters ??
+    calculateWetBulbZero(iso0, weather.temperature, weather.humidity, station.altitude);
   const lpnNominal = weather.snowRainLimitMeters ?? weather.altitudeMetrics?.snowRainLimitAltitude ?? Math.max(0, iso0 - 300);
   const lpnIsothermie = Math.max(0, lpnNominal - 300);
   const ltn = weather.altitudeMetrics?.groundSnowLimitAltitude ?? Math.max(0, lpnNominal - 150);
@@ -767,27 +787,44 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
                 Radiosondage & Profil Vertical de Température et Pression
               </span>
               <span className="text-[10px] text-slate-400 font-bold bg-slate-900 px-2 py-0.5 rounded border border-slate-700">
-                Gradient : {weather.altitudeMetrics?.lapseRate || -0.65} °C / 100m
+                Gradient calibré : {weather.altitudeMetrics?.lapseRate ?? calibratedLapse} °C / 100m
               </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center text-xs">
               {[
-                { label: 'Niveau Mer (0 m)', alt: 0, temp: Number((weather.temperature + station.altitude * 0.0065).toFixed(1)), press: qnh },
-                { label: `Station (${station.altitude} m)`, alt: station.altitude, temp: weather.temperature, press: qfe },
-                { label: 'FL 050 (1 500 m)', alt: 1500, temp: Number((weather.temperature + (station.altitude - 1500) * 0.0065).toFixed(1)), press: 850 },
-                { label: 'FL 070 (2 100 m)', alt: 2100, temp: Number((weather.temperature + (station.altitude - 2100) * 0.0065).toFixed(1)), press: 790 },
-                { label: 'FL 100 (3 000 m)', alt: 3000, temp: Number((weather.temperature + (station.altitude - 3000) * 0.0065).toFixed(1)), press: 700 },
-                { label: 'FL 140 (4 200 m)', alt: 4200, temp: Number((weather.temperature + (station.altitude - 4200) * 0.0065).toFixed(1)), press: 600 },
-              ].map((tier, idx) => (
+                { label: 'Niveau Mer (0 m)', alt: 0, press: qnh },
+                { label: `Station (${station.altitude} m)`, alt: station.altitude, press: qfe },
+                { label: 'FL 050 (1 500 m)', alt: 1500, press: 850 },
+                { label: 'FL 070 (2 100 m)', alt: 2100, press: 790 },
+                { label: 'FL 100 (3 000 m)', alt: 3000, press: 700 },
+                { label: 'FL 140 (4 200 m)', alt: 4200, press: 600 },
+              ].map((tier, idx) => {
+                const state = computeLocalAltitudeState({
+                  targetAltitudeMeters: tier.alt,
+                  stationAltitudeMeters: station.altitude,
+                  stationTempC: weather.temperature,
+                  stationHumidityPct: weather.humidity,
+                  precipitationMm: weather.precipitation,
+                  isotherm0Meters: iso0,
+                  cloudCoverPct: cloudTotal,
+                  isValleyInversionActive: weather.topographicAnalysis?.valleyInversion?.isActive,
+                  valleyBottomTempC: weather.topographicAnalysis?.valleyInversion?.valleyBottomTemp
+                });
+                return (
                 <div key={idx} className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
                   <div className="text-[11px] font-bold text-slate-400">{tier.label}</div>
-                  <div className={`text-lg font-black ${tier.temp <= 0 ? 'text-cyan-400' : 'text-amber-400'}`}>
-                    {formatTemp(tier.temp)}
+                  <div className={`text-lg font-black ${state.airTemperatureC <= 0 ? 'text-cyan-400' : 'text-amber-400'}`}>
+                    {formatTemp(state.airTemperatureC)}
                   </div>
-                  <div className="text-[10px] text-slate-500 font-mono">{tier.press} hPa</div>
+                  <div className="text-[10px] text-cyan-300 font-semibold">
+                    HR {state.humidityPct}% • Tw {formatTemp(state.wetBulbTemperatureC)}
+                  </div>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    {tier.press} hPa • {state.localLapseRateCPer100m > 0 ? `+${state.localLapseRateCPer100m.toFixed(2)}` : state.localLapseRateCPer100m.toFixed(2)}°C/100m
+                  </div>
                 </div>
-              ))}
+              );})}
             </div>
           </div>
         </div>

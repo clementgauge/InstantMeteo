@@ -20,7 +20,7 @@ import {
   CloudSun
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
-import { getIsothermComprehensiveDiagnostic } from '../utils/isothermCalculations';
+import { getIsothermComprehensiveDiagnostic, computeHumidityCalibratedLapseRate } from '../utils/isothermCalculations';
 
 interface AltitudeMeteorologyCardProps {
   weather: CurrentWeather;
@@ -50,7 +50,7 @@ export const AltitudeMeteorologyCard: React.FC<AltitudeMeteorologyCardProps> = (
     bioclimaticStage: 'Plaine / Littoral',
     isotherm0Altitude: fallbackIso?.isotherm0Meters ?? 2000,
     snowRainLimitAltitude: fallbackIso?.snowRainLimitMeters ?? 1700,
-    lapseRate: -0.65,
+    lapseRate: -Number((computeHumidityCalibratedLapseRate(weather.humidity, weather.precipitation, weather.temperature, weather.cloudCoverTotalPct) * 100).toFixed(2)),
     qfePressure: weather.pressure,
     qnhPressure: weather.pressureMsl ?? 1016,
     uvElevationFactor: 1.0,
@@ -290,40 +290,94 @@ export const AltitudeMeteorologyCard: React.FC<AltitudeMeteorologyCardProps> = (
           {/* Vertical Profile Slices Table */}
           {showVerticalProfile && topo.verticalProfile && topo.verticalProfile.length > 0 && (
             <div className="mt-4 rounded-2xl border border-slate-800 bg-slate-950/90 p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <TrendingDown className="h-4 w-4 text-cyan-400" />
-                <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                  Profil Vertical Échelonné de Température & Pression
-                </h5>
+              <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <TrendingDown className="h-4 w-4 text-cyan-400" />
+                  <h5 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                    Profil Vertical par Paliers de 100 m (Ancré Isotherme 0°C &amp; Humidité)
+                  </h5>
+                </div>
+                <span className="text-[11px] text-cyan-300 font-semibold">
+                  Iso 0°C : {alt.isotherm0Altitude} m
+                </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-[420px] overflow-y-auto">
                 <table className="w-full text-left text-xs">
-                  <thead>
+                  <thead className="sticky top-0 bg-slate-950 z-10">
                     <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="pb-2 font-bold">Étage & Altitude</th>
-                      <th className="pb-2 font-bold">Température Réelle</th>
-                      <th className="pb-2 font-bold">Ressenti (Windchill)</th>
-                      <th className="pb-2 font-bold">Pression QFE</th>
+                      <th className="pb-2 pr-3 font-bold">Étage &amp; Altitude</th>
+                      <th className="pb-2 pr-3 font-bold">T° Air</th>
+                      <th className="pb-2 pr-3 font-bold">Humidité &amp; Tw</th>
+                      <th className="pb-2 pr-3 font-bold">Évolution / 100m</th>
+                      <th className="pb-2 pr-3 font-bold">Ressenti</th>
+                      <th className="pb-2 pr-3 font-bold">Pression QFE</th>
                       <th className="pb-2 font-bold">Phase Précipitations</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {topo.verticalProfile.map((slice, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/40">
-                        <td className="py-2.5 font-semibold text-slate-200">
-                          {slice.label} ({slice.altitudeMeters} m)
+                    {topo.verticalProfile.map((slice, idx) => {
+                      const isIsoRow = slice.isAtIsotherm0 || Math.abs(slice.altitudeMeters - alt.isotherm0Altitude) <= 50;
+                      const isStationRow = Math.abs(slice.altitudeMeters - alt.altitudeMeters) < 50;
+                      const localStep = slice.lapseRateCPer100m;
+                      return (
+                      <tr
+                        key={idx}
+                        className={
+                          isIsoRow
+                            ? 'bg-cyan-950/35 hover:bg-cyan-950/50'
+                            : isStationRow
+                            ? 'bg-slate-800/50 hover:bg-slate-800/70'
+                            : 'hover:bg-slate-900/40'
+                        }
+                      >
+                        <td className="py-2 pr-3 font-semibold text-slate-200 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span>{slice.label} ({slice.altitudeMeters} m)</span>
+                            {isIsoRow && (
+                              <span className="rounded bg-cyan-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                Iso 0°C
+                              </span>
+                            )}
+                            {isStationRow && (
+                              <span className="rounded bg-sky-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                Station
+                              </span>
+                            )}
+                          </div>
+                          {slice.localEvolutionLabel && (
+                            <div className="text-[10px] text-slate-400 font-normal">{slice.localEvolutionLabel}</div>
+                          )}
                         </td>
-                        <td className="py-2.5 font-bold text-cyan-300">
+                        <td className={`py-2 pr-3 font-bold whitespace-nowrap ${slice.temperature <= 0 ? 'text-cyan-300' : 'text-amber-300'}`}>
                           {slice.temperature > 0 ? `+${slice.temperature}` : slice.temperature}°C
                         </td>
-                        <td className="py-2.5 text-slate-300">
+                        <td className="py-2 pr-3 whitespace-nowrap">
+                          <span className="font-semibold text-cyan-300">
+                            {slice.humidityPct !== undefined ? `${slice.humidityPct}%` : '—'}
+                          </span>
+                          {slice.wetBulbTempC !== undefined && (
+                            <span className="text-[11px] text-slate-400 ml-1">
+                              (Tw {slice.wetBulbTempC > 0 ? `+${slice.wetBulbTempC}` : slice.wetBulbTempC}°C)
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 font-mono whitespace-nowrap">
+                          {localStep !== undefined ? (
+                            <span className={localStep > 0 ? 'text-amber-300 font-bold' : 'text-sky-300'}>
+                              {localStep > 0 ? `+${localStep.toFixed(2)}` : localStep.toFixed(2)}°C
+                            </span>
+                          ) : (
+                            <span className="text-slate-500">—</span>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 text-slate-300 whitespace-nowrap">
                           {slice.feelsLike > 0 ? `+${slice.feelsLike}` : slice.feelsLike}°C
                         </td>
-                        <td className="py-2.5 text-slate-400">
+                        <td className="py-2 pr-3 text-slate-400 whitespace-nowrap font-mono">
                           {slice.pressureQfe} hPa
                         </td>
-                        <td className="py-2.5">
+                        <td className="py-2">
                           <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
                             slice.precipitationState.includes('Neige') ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' :
                             slice.precipitationState.includes('mêlées') ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' :
@@ -333,7 +387,7 @@ export const AltitudeMeteorologyCard: React.FC<AltitudeMeteorologyCardProps> = (
                           </span>
                         </td>
                       </tr>
-                    ))}
+                    );})}
                   </tbody>
                 </table>
               </div>

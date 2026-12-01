@@ -572,9 +572,14 @@ export interface AltitudeVerticalSlice {
   label: string; // e.g. "Fond de Vallée / Vallon", "Versant / Coteau", "Étage Montagnard", "Crêtes & Sommets"
   temperature: number;
   feelsLike: number;
+  humidityPct?: number;
+  dewPointC?: number;
+  wetBulbTempC?: number;
   pressureQfe: number;
   precipitationState: 'Pluie liquide' | 'Pluie et neige mêlées' | 'Neige seule' | 'Neige soufflée / Blizzard' | 'Temps sec';
   lapseRateCPer100m: number;
+  localEvolutionLabel?: string;
+  isAtIsotherm0?: boolean;
   isothermComparison: string;
 }
 

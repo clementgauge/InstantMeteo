@@ -48,6 +48,10 @@ export interface AltitudePrecipitationProbeResult {
   targetAltitudeMeters: number;
   airTemperatureC: number;
   wetBulbTemperatureC: number;
+  relativeHumidityPct?: number;
+  dewPointC?: number;
+  localLapseRateCPer100m?: number;
+  isInversionLayer?: boolean;
   phaseId: 'PLUIE_LIQUIDE' | 'PLUIE_FROIDE' | 'PLUIE_NEIGE_MELEE' | 'NEIGE_LOURDE_HUMIDE' | 'NEIGE_DENSE' | 'NEIGE_SECHE_POUDREUSE' | 'GIVRE_RIME' | 'TEMPS_SEC';
   phaseLabel: string;
   phaseEmoji: string;
@@ -62,6 +66,68 @@ export interface AltitudePrecipitationProbeResult {
   isInsideMeltingLayer: boolean;
   deltaToLpnMeters: number;
   deltaToIso0Meters: number;
+}
+
+export interface AltitudeStepState {
+  altitudeMeters: number;
+  airTemperatureC: number;
+  humidityPct: number;
+  dewPointC: number;
+  wetBulbTemperatureC: number;
+  localLapseRateCPer100m: number; // Signed delta T per +100 m step (e.g. -0.62 cooling, +0.35 inversion warming)
+  isInversionLayer: boolean;
+  isAtIsotherm0: boolean;
+  localEvolutionNote: string;
+}
+
+/**
+ * Magnus-Tetens exact Dew Point (°C) from T (°C) and RH (%)
+ */
+export function computeDewPointC(tempC: number, rhPct: number): number {
+  const rh = Math.max(5, Math.min(100, rhPct));
+  const a = 17.625;
+  const b = 243.04;
+  const gamma = Math.log(rh / 100) + (a * tempC) / (b + tempC);
+  return (b * gamma) / (a - gamma);
+}
+
+/**
+ * Inverse Magnus-Tetens exact Relative Humidity (%) from T (°C) and Td (°C)
+ */
+export function computeRelativeHumidityFromDewPoint(tempC: number, dewPointC: number): number {
+  const a = 17.625;
+  const b = 243.04;
+  const satTd = (a * dewPointC) / (b + dewPointC);
+  const satT = (a * tempC) / (b + tempC);
+  const rh = 100 * Math.exp(satTd - satT);
+  return Math.max(15, Math.min(99, Math.round(rh)));
+}
+
+/**
+ * Computes continuous humidity-calibrated atmospheric lapse rate (positive magnitude in °C/m, e.g. 0.0065)
+ * Dry air cools faster (~0.75-0.88 °C/100m); saturated/precipitating air cools slower (~0.54-0.60 °C/100m)
+ * due to latent heat release during condensation.
+ */
+export function computeHumidityCalibratedLapseRate(
+  rhPct: number = 65,
+  precipMm: number = 0,
+  tempC: number = 8,
+  cloudCoverPct?: number
+): number {
+  const rh = Math.max(10, Math.min(100, rhPct));
+  const isPrecip = precipMm > 0.15;
+  const isCloudy = (cloudCoverPct ?? (rh >= 80 ? 75 : 35)) >= 75;
+
+  // Pseudo-adiabatic saturated lapse rate around 0°C..10°C (~0.55 to 0.62 °C/100m, slightly steeper when very cold)
+  const saturatedLr = Math.max(0.0052, Math.min(0.0064, 0.0057 - tempC * 0.00004));
+  // Well-mixed unsaturated environmental lapse rate modulated smoothly by RH%
+  const unsaturatedLr = 0.0086 - (rh / 100) * 0.0026; // 20% RH -> 0.81°C/100m, 65% RH -> 0.69°C/100m, 95% RH -> 0.61°C/100m
+
+  if (isPrecip || rh >= 92) {
+    return Number(saturatedLr.toFixed(5));
+  }
+  const moistWeight = Math.max(0, Math.min(1, ((rh - 65) / 30) * 0.65 + (isCloudy ? 0.25 : 0)));
+  return Number((unsaturatedLr * (1 - moistWeight) + saturatedLr * moistWeight).toFixed(5));
 }
 
 /**
@@ -448,9 +514,228 @@ export function getIsothermComprehensiveDiagnostic(
 }
 
 /**
+ * Computes physically coherent local air temperature, relative humidity, dew point, wet-bulb
+ * temperature, and 100m local gradient at any target altitude, strictly anchored at:
+ * 1) Station observation at `stationAltitudeMeters` (when not inside a deeper inversion),
+ * 2) Exact 0.0°C at `isotherm0Meters` in the free atmosphere,
+ * 3) Moisture-modulated lapse rate & boundary-layer / LCL humidity evolution per 100 m step.
+ */
+export function computeLocalAltitudeState(params: {
+  targetAltitudeMeters: number;
+  stationAltitudeMeters: number;
+  stationTempC: number;
+  stationHumidityPct?: number;
+  precipitationMm?: number;
+  isotherm0Meters: number;
+  cloudCoverPct?: number;
+  isValleyInversionActive?: boolean;
+  valleyBottomTempC?: number;
+}): AltitudeStepState {
+  const targetAlt = Math.max(0, Math.min(4800, Math.round(params.targetAltitudeMeters)));
+  const stationAlt = Math.max(0, Math.round(params.stationAltitudeMeters || 0));
+  const stationTemp = params.stationTempC;
+  const stationRh = Math.max(15, Math.min(100, Math.round(params.stationHumidityPct ?? 68)));
+  const precipMm = Math.max(0, params.precipitationMm ?? 0);
+  const iso0 = Math.max(0, Math.min(5800, Math.round(params.isotherm0Meters)));
+  const cloudCover = params.cloudCoverPct;
+
+  const freeLapsePerM = computeHumidityCalibratedLapseRate(stationRh, precipMm, stationTemp, cloudCover);
+  const upperMoistLapsePerM = computeHumidityCalibratedLapseRate(Math.max(stationRh, precipMm > 0.1 ? 92 : 70), precipMm, 0, cloudCover);
+
+  // Free-air temperature strictly anchored so T_free(iso0) === 0.0°C
+  const freeTempAt = (z: number): number => {
+    if (Math.abs(z - iso0) < 0.5) return 0.0;
+    if (z < iso0) {
+      return (iso0 - z) * freeLapsePerM;
+    }
+    return -(z - iso0) * upperMoistLapsePerM;
+  };
+
+  const freeAtStation = freeTempAt(stationAlt);
+  const coldPoolGap = freeAtStation - stationTemp; // Positive => station is colder than free-air column (inversion / cold pool)
+  const hasColdPool = (coldPoolGap > 1.3 && iso0 > stationAlt + 120) || (Boolean(params.isValleyInversionActive) && coldPoolGap > 0.3);
+  const hasWarmSurface = coldPoolGap < -1.4 && iso0 > stationAlt + 120;
+
+  // Boundary-layer blending thickness where surface microclimate merges smoothly into free atmosphere
+  const inversionTopAlt = Math.min(Math.max(stationAlt + 200, iso0 - 80), stationAlt + 450);
+
+  const rawTempAt = (z: number): number => {
+    if (z === iso0) return 0.0;
+    if (z === stationAlt) return stationTemp;
+
+    const freeT = freeTempAt(z);
+
+    if (z < stationAlt) {
+      // Below station (valley floor): if inversion active, valley bottom traps cold air
+      if (params.isValleyInversionActive && typeof params.valleyBottomTempC === 'number') {
+        const valleySpan = Math.max(100, Math.min(400, stationAlt));
+        const frac = Math.min(1, (stationAlt - z) / valleySpan);
+        return stationTemp + frac * (params.valleyBottomTempC - stationTemp);
+      }
+      if (hasColdPool) {
+        // Colder or nearly isothermal down into lower basin
+        const dropBelow = Math.min(2.5, (stationAlt - z) * 0.003);
+        return stationTemp - dropBelow;
+      }
+      // Normal column descending toward sea level, keeping continuity with stationTemp & freeT
+      return stationTemp + (stationAlt - z) * freeLapsePerM;
+    }
+
+    // Above station
+    if (iso0 > stationAlt + 40) {
+      if (z >= iso0) {
+        return freeT; // Strictly anchored to 0°C at iso0 and cooling above
+      }
+      if (hasColdPool) {
+        if (z >= inversionTopAlt) return freeT;
+        const span = Math.max(100, inversionTopAlt - stationAlt);
+        const blend = Math.min(1, (z - stationAlt) / span);
+        // Smooth S-curve transition out of valley cold pool into free atmosphere
+        const smooth = blend * blend * (3 - 2 * blend);
+        return stationTemp + smooth * (freeT - stationTemp);
+      }
+      if (hasWarmSurface) {
+        const superSpan = Math.min(350, Math.max(120, (iso0 - stationAlt) * 0.45));
+        const blend = Math.min(1, (z - stationAlt) / superSpan);
+        return stationTemp + blend * (freeT - stationTemp);
+      }
+      // Normal well-mixed column: linear/calibrated bridge from exact (stationAlt, stationTemp) to exact (iso0, 0.0°C)
+      const frac = (z - stationAlt) / (iso0 - stationAlt);
+      return stationTemp * (1 - frac);
+    }
+
+    // Freezing level already at or below station altitude
+    if (stationTemp <= 0) {
+      const span = 250;
+      if (z - stationAlt >= span) return freeT;
+      const blend = Math.min(1, (z - stationAlt) / span);
+      return stationTemp + blend * (freeT - stationTemp);
+    }
+    return Math.min(stationTemp, freeT);
+  };
+
+  // Dew point at station & LCL height (m ASL)
+  const tdStation = computeDewPointC(stationTemp, stationRh);
+  const lclMeters = stationAlt + Math.max(0, Math.round(125 * Math.max(0, stationTemp - tdStation)));
+
+  // Evolve local dew point and RH(z) physically with altitude
+  const rawRhAt = (z: number, airT: number): { rh: number; td: number } => {
+    if (z === stationAlt) {
+      return { rh: stationRh, td: Number(tdStation.toFixed(1)) };
+    }
+    const dzFromStation = z - stationAlt;
+    let td: number;
+    if (dzFromStation < 0) {
+      // Lower valley: slight moisture pooling, near-constant mixing ratio (Td lapse ~0.0018/m)
+      td = tdStation - dzFromStation * 0.0018;
+      if (hasColdPool || params.isValleyInversionActive) {
+        // Humid cold air trapped in valley floor
+        td = Math.min(airT - 0.3, td + 0.6);
+      }
+    } else if (hasColdPool && z <= inversionTopAlt) {
+      // Climbing out of moist valley floor into drier mild inversion layer aloft
+      const frac = Math.min(1, dzFromStation / Math.max(120, inversionTopAlt - stationAlt));
+      const freeAirTdAtInv = freeTempAt(inversionTopAlt) - Math.max(1.8, (100 - stationRh) * 0.12 + 2.5);
+      td = tdStation + frac * (freeAirTdAtInv - tdStation);
+    } else if (precipMm > 0.15) {
+      // Precipitating column stays near saturation up through cloud/freezing layer
+      td = tdStation - dzFromStation * 0.0052;
+      td = Math.max(td, airT - 1.4);
+    } else if (z <= lclMeters) {
+      // Rising toward LCL: Td decreases ~0.18°C/100m while T decreases ~0.65-0.85°C/100m => RH rises!
+      td = tdStation - dzFromStation * 0.0018;
+    } else {
+      // Above LCL: inside cloud layer up to ~2600-3000m, then gradual free-tropospheric drying if dry weather
+      const cloudTop = precipMm > 0 ? 4500 : stationRh >= 75 ? 2800 : lclMeters + 700;
+      const tdAtLcl = tdStation - Math.max(0, lclMeters - stationAlt) * 0.0018;
+      if (z <= cloudTop) {
+        const spread = stationRh >= 78 ? 1.5 : 3.2;
+        td = Math.min(airT - 0.5, Math.max(tdAtLcl - (z - lclMeters) * 0.0058, airT - spread));
+      } else {
+        // Above cloud deck in settled/anticyclonic air: air dries aloft
+        const baseAbove = Math.min(freeTempAt(cloudTop) - 2.0, tdAtLcl - Math.max(0, cloudTop - lclMeters) * 0.0058);
+        td = baseAbove - (z - cloudTop) * 0.0085;
+      }
+    }
+    td = Math.min(airT - 0.1, td);
+    const rh = computeRelativeHumidityFromDewPoint(airT, td);
+    return { rh, td: Number(td.toFixed(1)) };
+  };
+
+  const tRaw = rawTempAt(targetAlt);
+  const airTempC = Math.abs(tRaw) < 0.05 ? 0.0 : Number(tRaw.toFixed(1));
+
+  // Local 100m evolution rate centered on [targetAlt - 100, targetAlt] (or [0, 100] at 0 m)
+  const lowerAlt = targetAlt >= 100 ? targetAlt - 100 : 0;
+  const upperAlt = targetAlt >= 100 ? targetAlt : 100;
+  const tLower = rawTempAt(lowerAlt);
+  const tUpper = rawTempAt(upperAlt);
+  const localLapse100 = Number((tUpper - tLower).toFixed(2));
+  const isInversionLayer = localLapse100 > 0.05;
+
+  const { rh: humidityPct, td: dewPointC } = rawRhAt(targetAlt, airTempC);
+  const wetBulbTemperatureC = Number(computeWetBulbTempC(airTempC, humidityPct).toFixed(1));
+  const isAtIsotherm0 = Math.abs(targetAlt - iso0) <= 50;
+
+  let localEvolutionNote = `Évolution standard (${localLapse100 > 0 ? '+' : ''}${localLapse100.toFixed(2)}°C / 100m)`;
+  if (isAtIsotherm0) {
+    localEvolutionNote = `Niveau isotherme 0°C (${airTempC.toFixed(1)}°C • HR ${humidityPct}%)`;
+  } else if (isInversionLayer) {
+    localEvolutionNote = `Couche d'inversion (+${localLapse100.toFixed(2)}°C / 100m, air s'asséchant en pente)`;
+  } else if (Math.abs(localLapse100) <= 0.59) {
+    localEvolutionNote = `Gradient humide saturé (${localLapse100.toFixed(2)}°C / 100m, HR ${humidityPct}%)`;
+  } else if (Math.abs(localLapse100) >= 0.76) {
+    localEvolutionNote = `Air plus sec, refroidissement rapide (${localLapse100.toFixed(2)}°C / 100m)`;
+  }
+
+  return {
+    altitudeMeters: targetAlt,
+    airTemperatureC: airTempC,
+    humidityPct,
+    dewPointC,
+    wetBulbTemperatureC,
+    localLapseRateCPer100m: localLapse100,
+    isInversionLayer,
+    isAtIsotherm0,
+    localEvolutionNote
+  };
+}
+
+/**
+ * Generates exact 100 m step vertical profile between minAltitudeMeters and maxAltitudeMeters
+ */
+export function generate100mAltitudeProfile(params: {
+  minAltitudeMeters?: number;
+  maxAltitudeMeters?: number;
+  stepMeters?: number;
+  stationAltitudeMeters: number;
+  stationTempC: number;
+  stationHumidityPct?: number;
+  precipitationMm?: number;
+  isotherm0Meters: number;
+  cloudCoverPct?: number;
+  isValleyInversionActive?: boolean;
+  valleyBottomTempC?: number;
+}): AltitudeStepState[] {
+  const step = Math.max(50, Math.round(params.stepMeters ?? 100));
+  const minAlt = Math.max(0, Math.floor((params.minAltitudeMeters ?? 0) / step) * step);
+  const maxAlt = Math.max(minAlt + step, Math.ceil((params.maxAltitudeMeters ?? 4000) / step) * step);
+  const result: AltitudeStepState[] = [];
+  for (let alt = minAlt; alt <= maxAlt; alt += step) {
+    result.push(
+      computeLocalAltitudeState({
+        ...params,
+        targetAltitudeMeters: alt
+      })
+    );
+  }
+  return result;
+}
+
+/**
  * Interactive Altitude Precipitation Phase Prober
- * Anchors the upper-air profile cleanly on the verified 0°C isotherm so temperature
- * at targetAlt === isotherm0Meters is strictly consistent (0.0°C) even during valley inversions.
+ * Anchors the upper-air profile cleanly on the verified 0°C isotherm, local humidity evolution,
+ * and local 100 m lapse rate even during valley inversions.
  */
 export function probeAltitudePrecipitationPhase(
   targetAltitude: number,
@@ -463,7 +748,6 @@ export function probeAltitudePrecipitationPhase(
 ): AltitudePrecipitationProbeResult {
   const targetAlt = Math.max(0, Math.min(4500, Math.round(targetAltitude)));
   const stationAlt = Math.max(0, Math.round(stationAltitude));
-  const altDiff = targetAlt - stationAlt;
 
   const iso0 = isotherm0Meters ?? calculatePhysicalIsotherm0({
     stationAltitude: stationAlt,
@@ -472,41 +756,18 @@ export function probeAltitudePrecipitationPhase(
     precipitationMm
   });
 
-  // Lapse rate: saturated under rain/clouds (0.57°C/100m), standard otherwise (0.65°C/100m)
-  const isMoist = precipitationMm > 0.1 || stationHumidity >= 80;
-  const lapseRate = isMoist ? 0.0057 : 0.0065;
+  const localState = computeLocalAltitudeState({
+    targetAltitudeMeters: targetAlt,
+    stationAltitudeMeters: stationAlt,
+    stationTempC: stationTemp,
+    stationHumidityPct: stationHumidity,
+    precipitationMm,
+    isotherm0Meters: iso0
+  });
 
-  // Compute physically coherent temperature anchored at (iso0, 0°C) in free atmosphere
-  let airTempRaw: number;
-  if (targetAlt === stationAlt) {
-    airTempRaw = stationTemp;
-  } else if (iso0 > stationAlt + 50 && targetAlt >= stationAlt) {
-    // Interpolate smoothly from station up to 0°C at iso0, then continue with standard lapseRate above iso0
-    if (targetAlt <= iso0) {
-      const expectedFreeAirBase = iso0 * lapseRate - stationAlt * lapseRate;
-      const inversionGap = Math.abs(expectedFreeAirBase - stationTemp);
-      if (inversionGap > 1.8) {
-        // Thermal inversion / boundary layer present: transition over the lower 450 m AGL into free-air profile
-        const freeAirAtTarget = (iso0 - targetAlt) * lapseRate;
-        const agl = targetAlt - stationAlt;
-        const blend = Math.min(1, agl / Math.min(450, Math.max(150, (iso0 - stationAlt) * 0.4)));
-        airTempRaw = stationTemp + blend * (freeAirAtTarget - stationTemp);
-      } else {
-        const span = iso0 - stationAlt;
-        const tFrac = (targetAlt - stationAlt) / span;
-        airTempRaw = stationTemp * (1 - tFrac);
-      }
-    } else {
-      airTempRaw = -(targetAlt - iso0) * lapseRate;
-    }
-  } else {
-    airTempRaw = (iso0 - targetAlt) * lapseRate;
-  }
-  const airTemp = Number(airTempRaw.toFixed(1));
-
-  // Wet bulb estimation at probed altitude
-  const targetHum = Math.min(100, Math.max(30, stationHumidity + (altDiff > 0 ? Math.round(altDiff * 0.006) : 0)));
-  const wetBulb = Number(computeWetBulbTempC(airTemp, targetHum).toFixed(1));
+  const airTemp = localState.airTemperatureC;
+  const targetHum = localState.humidityPct;
+  const wetBulb = localState.wetBulbTemperatureC;
 
   const lpn = snowRainLimitMeters ?? calculateSnowRainLimit(
     iso0,
@@ -652,6 +913,10 @@ export function probeAltitudePrecipitationPhase(
     targetAltitudeMeters: targetAlt,
     airTemperatureC: airTemp,
     wetBulbTemperatureC: wetBulb,
+    relativeHumidityPct: targetHum,
+    dewPointC: localState.dewPointC,
+    localLapseRateCPer100m: localState.localLapseRateCPer100m,
+    isInversionLayer: localState.isInversionLayer,
     phaseId,
     phaseLabel,
     phaseEmoji,

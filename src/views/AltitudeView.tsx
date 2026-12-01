@@ -21,7 +21,11 @@ import {
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { AltitudeMeteorologyCard } from '../components/AltitudeMeteorologyCard';
-import { getIsothermComprehensiveDiagnostic, probeAltitudePrecipitationPhase } from '../utils/isothermCalculations';
+import {
+  getIsothermComprehensiveDiagnostic,
+  probeAltitudePrecipitationPhase,
+  computeHumidityCalibratedLapseRate
+} from '../utils/isothermCalculations';
 
 interface AltitudeViewProps {
   station: LocationPoint;
@@ -56,12 +60,16 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
         modelFreezingHeight: weather.isotherm0Meters ?? weather.freezingLevelHeight ?? null
       });
 
+  const calibratedLapse = -Number(
+    (computeHumidityCalibratedLapseRate(humidity, rain, currentTemp, weather.cloudCoverTotalPct) * 100).toFixed(2)
+  );
+
   const altMetrics = weather.altitudeMetrics || {
     altitudeMeters: stationAlt,
     bioclimaticStage: 'Plaine / Littoral (< 300 m)',
     isotherm0Altitude: fallbackIso?.isotherm0Meters ?? 2000,
     snowRainLimitAltitude: fallbackIso?.snowRainLimitMeters ?? 1700,
-    lapseRate: -0.65,
+    lapseRate: calibratedLapse,
     qfePressure: weather.pressure,
     qnhPressure: weather.pressureMsl ?? 1016,
     uvElevationFactor: 1.0,
@@ -164,6 +172,11 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
       altitude: targetAlt,
       temperature: temp,
       feelsLike: feels,
+      humidityPct: probed.relativeHumidityPct ?? humidity,
+      dewPointC: probed.dewPointC ?? altMetrics.dewPoint,
+      wetBulbTempC: probed.wetBulbTemperatureC,
+      localLapseRateCPer100m: probed.localLapseRateCPer100m ?? altMetrics.lapseRate,
+      isInversionLayer: probed.isInversionLayer ?? false,
       windSpeed: simulatedWind,
       pressureQfe,
       airDensity,
@@ -179,25 +192,31 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
 
   const customMetrics = computeAltitudeMetrics(customAltitude);
 
-  // Granular Multi-Tier Slices from 0m to 4000m (13 tiers)
-  const fullAltitudeSlices = [
-    { alt: 0, label: 'Niveau de la Mer (0 m)', icon: '🌊' },
-    { alt: 250, label: 'Plaine & Basses Vallées (250 m)', icon: '🌾' },
-    { alt: 500, label: 'Collines & Piémonts (500 m)', icon: '🍇' },
-    { alt: 750, label: 'Moyenne Montagne Basse (750 m)', icon: '🌲' },
-    { alt: 1000, label: 'Étage Montagnard 1 (1 000 m)', icon: '🏡' },
-    { alt: 1250, label: 'Moyenne Montagne Haute (1 250 m)', icon: '🚠' },
-    { alt: 1500, label: 'Front de Forêt & Stations (1 500 m)', icon: '⛷️' },
-    { alt: 1800, label: 'Étage Subalpin (1 800 m)', icon: '🏔️' },
-    { alt: 2000, label: 'Limite des Arbres / Alpages (2 000 m)', icon: '🌿' },
-    { alt: 2500, label: 'Cols Alpins & Roches (2 500 m)', icon: '🦅' },
-    { alt: 3000, label: 'Haute Montagne & Glaciers (3 000 m)', icon: '❄️' },
-    { alt: 3500, label: 'Dômes Glaciaires (3 500 m)', icon: '🧊' },
-    { alt: 4000, label: 'Hauts Sommets (4 000 m)', icon: '⭐' }
-  ].map((tier) => ({
-    ...tier,
-    metrics: computeAltitudeMetrics(tier.alt)
-  }));
+  const getSliceMeta = (alt: number): { label: string; icon: string } => {
+    if (alt === 0) return { label: 'Niveau de la Mer', icon: '🌊' };
+    if (alt < 300) return { label: 'Plaine & Basses Vallées', icon: '🌾' };
+    if (alt < 600) return { label: 'Collines & Piémonts', icon: '🍇' };
+    if (alt < 800) return { label: 'Moyenne Montagne Basse', icon: '🌲' };
+    if (alt < 1200) return { label: 'Étage Montagnard', icon: '🏡' };
+    if (alt < 1600) return { label: 'Moyenne Montagne & Stations', icon: '⛷️' };
+    if (alt < 2000) return { label: 'Étage Subalpin / Forêt', icon: '🏔️' };
+    if (alt < 2400) return { label: 'Alpages & Limite Arbres', icon: '🌿' };
+    if (alt < 3000) return { label: 'Étage Alpin & Cols', icon: '🦅' };
+    if (alt < 3500) return { label: 'Haute Montagne & Glaciers', icon: '❄️' };
+    return { label: 'Étage Nival / Hauts Sommets', icon: '🧊' };
+  };
+
+  // Exhaustive 100 m steps from 0 m to 4000 m (41 paliers réguliers de 100 m)
+  const fullAltitudeSlices = Array.from({ length: 41 }, (_, idx) => {
+    const alt = idx * 100;
+    const meta = getSliceMeta(alt);
+    return {
+      alt,
+      label: meta.label,
+      icon: meta.icon,
+      metrics: computeAltitudeMetrics(alt)
+    };
+  });
 
   return (
     <div className="space-y-4">
@@ -321,16 +340,21 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
               <div className={`text-xl font-bold mt-0.5 ${customMetrics.tempColorClass}`}>
                 {formatTemp(customMetrics.temperature)}
               </div>
-              <span className="text-[10px] text-slate-400">Sous abri</span>
+              <span className="text-[10px] text-slate-400">
+                {customMetrics.localLapseRateCPer100m > 0 ? '+' : ''}
+                {customMetrics.localLapseRateCPer100m.toFixed(2)}°C / 100m
+              </span>
             </div>
 
-            {/* Ressenti Windchill */}
+            {/* Humidité locale & Tw */}
             <div className="rounded-md border border-slate-800 bg-[#0F172A] p-2.5">
-              <span className="text-[10px] font-semibold uppercase text-slate-400">Ressenti éolien</span>
-              <div className="text-xl font-bold text-sky-200 mt-0.5">
-                {formatTemp(customMetrics.feelsLike)}
+              <span className="text-[10px] font-semibold uppercase text-slate-400">Humidité &amp; Tw</span>
+              <div className="text-xl font-bold text-cyan-300 mt-0.5">
+                {customMetrics.humidityPct}%
               </div>
-              <span className="text-[10px] text-slate-400">Windchill</span>
+              <span className="text-[10px] text-slate-400">
+                Tw {formatTemp(customMetrics.wetBulbTempC)} • Td {formatTemp(customMetrics.dewPointC)}
+              </span>
             </div>
 
             {/* Vent Estimé */}
@@ -387,27 +411,28 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
             </div>
             <div>
               <h3 className={`font-bold text-white ${seniorMode ? 'text-lg' : 'text-base'}`}>
-                Paliers d'Altitude (0 - 4 000 m)
+                Paliers de 100 m (0 - 4 000 m)
               </h3>
               <p className="text-xs text-slate-400">
-                Paliers réguliers avec étagement bioclimatique et écarts à l'isotherme zéro degré.
+                Profil ancré sur l'isotherme 0°C ({altMetrics.isotherm0Altitude} m) avec évolution locale par palier de 100 m et humidité relative.
               </p>
             </div>
           </div>
 
           <div className="text-xs text-slate-400 font-medium bg-slate-900 px-3 py-1 rounded-md border border-slate-800">
-            Gradient thermique moyen : <strong className="text-sky-300">-0,65°C / 100m</strong>
+            Gradient moyen calibré (HR {humidity}%) : <strong className="text-sky-300">{altMetrics.lapseRate}°C / 100m</strong>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[540px] overflow-y-auto rounded-md border border-slate-800/80">
           <table className="w-full text-left text-xs sm:text-sm">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-slate-900">
               <tr className="border-b border-slate-800 text-slate-400">
                 <th className="py-2.5 px-3 font-semibold">Étage &amp; Altitude</th>
                 <th className="py-2.5 px-3 font-semibold">Température</th>
-                <th className="py-2.5 px-3 font-semibold">Ressenti</th>
-                <th className="py-2.5 px-3 font-semibold">Vent estimé</th>
+                <th className="py-2.5 px-3 font-semibold">Humidité &amp; Tw</th>
+                <th className="py-2.5 px-3 font-semibold">Évolution / 100m</th>
+                <th className="py-2.5 px-3 font-semibold">Ressenti / Vent</th>
                 <th className="py-2.5 px-3 font-semibold">Pression</th>
                 <th className="py-2.5 px-3 font-semibold">Précipitations</th>
                 <th className="py-2.5 px-3 font-semibold">Position / 0°C</th>
@@ -415,13 +440,16 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
             </thead>
             <tbody className="divide-y divide-slate-800">
               {fullAltitudeSlices.map((tier) => {
-                const isCurrentStationTier = Math.abs(tier.alt - stationAlt) < 150;
+                const isCurrentStationTier = Math.abs(tier.alt - stationAlt) < 50;
+                const isIso0Tier = Math.abs(tier.alt - altMetrics.isotherm0Altitude) <= 50;
                 const m = tier.metrics;
                 return (
                   <tr 
                     key={tier.alt} 
                     className={`transition ${
-                      isCurrentStationTier 
+                      isIso0Tier
+                        ? 'bg-cyan-950/40 font-semibold text-white'
+                        : isCurrentStationTier 
                         ? 'bg-slate-800/80 font-semibold text-white' 
                         : 'hover:bg-slate-900/60 text-slate-300'
                     }`}
@@ -430,11 +458,16 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
                       <div className="flex items-center gap-2">
                         <span className="text-sm">{tier.icon}</span>
                         <div>
-                          <div className="font-semibold text-white flex items-center gap-1.5">
+                          <div className="font-semibold text-white flex items-center gap-1.5 flex-wrap">
                             <span>{tier.alt} m</span>
                             {isCurrentStationTier && (
                               <span className="rounded bg-[#0284C7] px-1.5 py-0.2 text-[10px] text-white">
-                                Votre Station
+                                Station
+                              </span>
+                            )}
+                            {isIso0Tier && (
+                              <span className="rounded bg-cyan-600 px-1.5 py-0.2 text-[10px] text-white">
+                                Iso 0°C ({altMetrics.isotherm0Altitude}m)
                               </span>
                             )}
                           </div>
@@ -449,15 +482,28 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-2.5 px-3 text-slate-300 font-medium">
-                      {formatTemp(m.feelsLike)}
+                    <td className="py-2.5 px-3 whitespace-nowrap">
+                      <span className="text-cyan-300 font-semibold">{m.humidityPct}%</span>
+                      <span className="text-[11px] text-slate-400 ml-1.5">
+                        (Tw {formatTemp(m.wetBulbTempC)})
+                      </span>
                     </td>
 
-                    <td className="py-2.5 px-3 text-slate-400">
-                      {m.windSpeed} km/h
+                    <td className="py-2.5 px-3 whitespace-nowrap font-mono text-xs">
+                      <span className={m.isInversionLayer ? 'text-amber-300 font-bold' : 'text-sky-300'}>
+                        {m.localLapseRateCPer100m > 0 ? `+${m.localLapseRateCPer100m.toFixed(2)}` : m.localLapseRateCPer100m.toFixed(2)}°C
+                      </span>
+                      {m.isInversionLayer && (
+                        <span className="ml-1 text-[10px] text-amber-400 font-sans">(inv.)</span>
+                      )}
                     </td>
 
-                    <td className="py-2.5 px-3 text-slate-400 font-mono">
+                    <td className="py-2.5 px-3 text-slate-300 text-xs whitespace-nowrap">
+                      <span>{formatTemp(m.feelsLike)}</span>
+                      <span className="text-slate-500 ml-1">• {m.windSpeed} km/h</span>
+                    </td>
+
+                    <td className="py-2.5 px-3 text-slate-400 font-mono whitespace-nowrap">
                       {m.pressureQfe} hPa
                     </td>
 
@@ -467,7 +513,7 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
                       </span>
                     </td>
 
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       {tier.alt >= altMetrics.isotherm0Altitude ? (
                         <span className="text-xs font-semibold text-sky-400">
                           +{tier.alt - altMetrics.isotherm0Altitude} m (Gel)

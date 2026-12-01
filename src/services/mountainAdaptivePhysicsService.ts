@@ -1,3 +1,9 @@
+import {
+  calculateWetBulbZero,
+  computeHumidityCalibratedLapseRate,
+  computeLocalAltitudeState
+} from '../utils/isothermCalculations';
+
 /**
  * Service Météorologique de Haute Précision pour les Massifs Montagneux Français
  * 
@@ -5,7 +11,7 @@
  * 1. Évolution verticale des températures (Lapse rate dynamique & Inversions thermiques de combe)
  * 2. Surventes orographiques & Effet Venturi sur les crêtes et cols
  * 3. Limite Pluie-Neige (LPN) dynamique et abaissement par isothermie sous fortes intensités
- * 4. Paliers d'altitude continus (1000m à 3500m) pour chaque grand massif français
+ * 4. Paliers d'altitude continus tous les 100 m ancrés sur l'isotherme 0°C et l'humidité locale
  */
 
 export interface MassifPhysicalProfile {
@@ -160,6 +166,9 @@ export interface MountainAltitudeStageCalculation {
   altitudeM: number;
   stageLabel: string;
   temperatureC: number;
+  humidityPct: number;
+  wetBulbC: number;
+  localLapseRateCPer100m: number;
   windChillC: number;
   windSpeedKmh: number;
   windGustKmh: number;
@@ -203,7 +212,8 @@ export function calculateAdaptiveMassifDiagnosis(
   baseWindKmh: number = 20,
   baseHumidityPct: number = 75,
   precipitationMm: number = 2.0,
-  isNight: boolean = false
+  isNight: boolean = false,
+  verifiedSynopticIso0M?: number | null
 ): MassifAdaptiveDiagnosis {
   const massif = FRENCH_MOUNTAIN_MASSIFS_PROFILES.find(m => m.id === massifId) || FRENCH_MOUNTAIN_MASSIFS_PROFILES[0];
 
@@ -211,21 +221,19 @@ export function calculateAdaptiveMassifDiagnosis(
   const isInversionActive = (isNight || new Date().getHours() < 9) && precipitationMm < 0.3 && baseWindKmh < 15;
   const inversionDeltaC = isInversionActive ? massif.combeMaxInversionDeltaC * 0.75 : 0;
 
-  // 2. Gradient thermique vertical adapté (°C / 100m)
-  // S'abaisse en atmosphère saturée de pluie (-0.55°C/100m) et monte en air sec (-0.75°C/100m)
-  const isMoist = precipitationMm > 0.5 || baseHumidityPct > 80;
-  const effectiveLapseRate = isMoist ? massif.standardLapseRatePer100m * 0.90 : massif.standardLapseRatePer100m * 1.10;
-
-  // 3. Calcul de l'Isotherme 0°C et du thermomètre mouillé (Tw = 0°C)
-  // Formule psychrométrique simplifiée de Stull pour Tw
+  // 2. Gradient thermique vertical calibré par l'humidité & les précipitations (°C / 100m)
   const tBase = baseStationTemp;
   const rh = baseHumidityPct;
-  const wetBulbBase = tBase * Math.atan(0.151977 * Math.pow(rh + 8.313659, 0.5)) + 
-    Math.atan(tBase + rh) - Math.atan(rh - 1.676331) + 
-    0.00391838 * Math.pow(rh, 1.5) * Math.atan(0.023101 * rh) - 4.686035;
+  const calibratedPerM = computeHumidityCalibratedLapseRate(rh, precipitationMm, tBase);
+  const massifFactor = massif.standardLapseRatePer100m / 0.65;
+  const effectiveLapseRate = Number((calibratedPerM * 100 * massifFactor).toFixed(2));
 
-  const standardIsoZeroM = Math.round(baseStationAltitude + (Math.max(0, tBase) / (effectiveLapseRate / 100)));
-  const wetBulbZeroM = Math.round(baseStationAltitude + (Math.max(0, wetBulbBase) / (effectiveLapseRate / 100)));
+  // 3. Calcul de l'Isotherme 0°C et du thermomètre mouillé (Tw = 0°C)
+  const standardIsoZeroM =
+    typeof verifiedSynopticIso0M === 'number' && Number.isFinite(verifiedSynopticIso0M) && verifiedSynopticIso0M >= 0
+      ? Math.round(verifiedSynopticIso0M)
+      : Math.max(0, Math.round(baseStationAltitude + (Math.max(0, tBase) / (effectiveLapseRate / 100))));
+  const wetBulbZeroM = calculateWetBulbZero(standardIsoZeroM, tBase, rh, baseStationAltitude);
 
   // 4. Abaissement de la LPN par effet d'isothermie (chaleur latente de fusion des flocons)
   let isothermyDropM = 0;
@@ -239,55 +247,72 @@ export function calculateAdaptiveMassifDiagnosis(
     }
   }
 
-  // La LPN se situe en général ~250m sous l'isotherme 0°C en régime standard,
-  // et s'effondre davantage sous forte intensité de précipitations (isothermie)
-  const standardLpnM = Math.max(0, standardIsoZeroM - 280);
-  const effectiveLpnM = Math.max(baseStationAltitude, standardLpnM - isothermyDropM);
+  const standardLpnM = Math.max(0, wetBulbZeroM - 240);
+  const effectiveLpnM = Math.max(0, standardLpnM - isothermyDropM);
 
   // 5. Survente éolienne et effet Venturi sur les crêtes
   const venturiAccelerationPct = Math.round((massif.venturiCrestFactor - 1) * 100);
   const crestWindKmh = Math.round(baseWindKmh * massif.venturiCrestFactor);
   const crestGustKmh = Math.round(crestWindKmh * 1.45 + 12);
 
-  // 6. Température au sommet du massif
-  const peakDeltaAlt = (massif.peakAltitudeM - baseStationAltitude) / 100;
-  const peakTempC = Number((tBase - peakDeltaAlt * effectiveLapseRate + (isInversionActive ? 1.5 : 0)).toFixed(1));
+  // 6. Température au sommet ancrée sur le profil thermodynamique 0°C
+  const peakLocal = computeLocalAltitudeState({
+    targetAltitudeMeters: massif.peakAltitudeM,
+    stationAltitudeMeters: baseStationAltitude,
+    stationTempC: tBase,
+    stationHumidityPct: rh,
+    precipitationMm,
+    isotherm0Meters: standardIsoZeroM,
+    isValleyInversionActive: isInversionActive,
+    valleyBottomTempC: isInversionActive ? Number((tBase - inversionDeltaC * 0.4).toFixed(1)) : undefined
+  });
+  const peakTempC = peakLocal.airTemperatureC;
   const baseTempC = Number(tBase.toFixed(1));
 
   // 7. Risque de Foehn (flux de sud rapide avec faible humidité relative)
   const foehnRiskActive = baseWindKmh > 35 && baseHumidityPct < 45;
 
-  // 8. Calcul des étages altitudinaux remarquables (1000m, 1500m, 2000m, 2500m, 3000m)
-  const targetAltitudes = [1000, 1500, 2000, 2500, 3000, massif.peakAltitudeM].filter((v, i, a) => a.indexOf(v) === i && v <= massif.peakAltitudeM);
-  
+  // 8. Calcul des étages altitudinaux par paliers de 100 m jusqu'au sommet
+  const minAlt = Math.max(500, Math.floor(massif.baseAltitudeM / 100) * 100);
+  const targetAltitudes: number[] = [];
+  for (let alt = minAlt; alt <= massif.peakAltitudeM; alt += 100) {
+    targetAltitudes.push(alt);
+  }
+  if (targetAltitudes[targetAltitudes.length - 1] !== massif.peakAltitudeM) {
+    targetAltitudes.push(massif.peakAltitudeM);
+  }
+
   const altitudeStages: MountainAltitudeStageCalculation[] = targetAltitudes.map(alt => {
-    const deltaH = (alt - baseStationAltitude) / 100;
-    let tempAtAlt = tBase - deltaH * effectiveLapseRate;
-    
-    // Inversion de combe appliquée en basse couche
-    if (isInversionActive && alt <= massif.baseAltitudeM + 400) {
-      tempAtAlt += inversionDeltaC * (1 - (alt - baseStationAltitude) / 400);
-    }
-    tempAtAlt = Number(tempAtAlt.toFixed(1));
+    const localState = computeLocalAltitudeState({
+      targetAltitudeMeters: alt,
+      stationAltitudeMeters: baseStationAltitude,
+      stationTempC: tBase,
+      stationHumidityPct: rh,
+      precipitationMm,
+      isotherm0Meters: standardIsoZeroM,
+      isValleyInversionActive: isInversionActive,
+      valleyBottomTempC: isInversionActive ? Number((tBase - inversionDeltaC * 0.4).toFixed(1)) : undefined
+    });
+    const tempAtAlt = localState.airTemperatureC;
 
     // Facteur d'altitude sur le vent (progression vers la crête)
-    const altRatio = Math.min(1.0, Math.max(0, (alt - baseStationAltitude) / (massif.peakAltitudeM - baseStationAltitude)));
+    const altRatio = Math.min(1.0, Math.max(0, (alt - baseStationAltitude) / Math.max(100, massif.peakAltitudeM - baseStationAltitude)));
     const stageWind = Math.round(baseWindKmh + (crestWindKmh - baseWindKmh) * altRatio);
     const stageGust = Math.round(stageWind * 1.4);
 
-    // Température ressentie (Wind Chill Siple & Passel / JAG/TI)
-    const windChill = stageWind > 5 
+    // Température ressentie (Wind Chill JAG/TI)
+    const windChill = stageWind > 5 && tempAtAlt <= 10
       ? Math.round(13.12 + 0.6215 * tempAtAlt - 11.37 * Math.pow(stageWind, 0.16) + 0.3965 * tempAtAlt * Math.pow(stageWind, 0.16))
       : Math.round(tempAtAlt);
 
-    // Détermination de la phase des précipitations
+    // Détermination de la phase des précipitations selon Tw et T° locales
     let phase: MountainAltitudeStageCalculation['precipPhase'] = 'Temps sec / Nuageux';
     let snowRate = 0;
 
     if (precipitationMm > 0.1) {
-      if (alt < effectiveLpnM - 150) {
+      if (alt < effectiveLpnM - 150 && localState.wetBulbTemperatureC > 1.3) {
         phase = 'Pluie liquide';
-      } else if (alt < effectiveLpnM + 100) {
+      } else if (alt < effectiveLpnM + 100 && localState.wetBulbTemperatureC > 0.2) {
         phase = 'Pluie & Neige mêlées';
         snowRate = Number((precipitationMm * 0.4).toFixed(1));
       } else if (tempAtAlt > -2.0) {
@@ -300,7 +325,8 @@ export function calculateAdaptiveMassifDiagnosis(
     }
 
     let stageLabel = 'Moyenne montagne';
-    if (alt >= 2800) stageLabel = 'Haute montagne nivale';
+    if (Math.abs(alt - standardIsoZeroM) <= 50) stageLabel = `Palier Isotherme 0°C (${standardIsoZeroM}m)`;
+    else if (alt >= 2800) stageLabel = 'Haute montagne nivale';
     else if (alt >= 2200) stageLabel = 'Étage alpin supérieur';
     else if (alt >= 1600) stageLabel = 'Étage subalpin forestier';
     else stageLabel = 'Étage montagnard inférieur';
@@ -309,6 +335,9 @@ export function calculateAdaptiveMassifDiagnosis(
       altitudeM: alt,
       stageLabel,
       temperatureC: tempAtAlt,
+      humidityPct: localState.humidityPct,
+      wetBulbC: localState.wetBulbTemperatureC,
+      localLapseRateCPer100m: localState.localLapseRateCPer100m,
       windChillC: windChill,
       windSpeedKmh: stageWind,
       windGustKmh: stageGust,
@@ -317,7 +346,7 @@ export function calculateAdaptiveMassifDiagnosis(
       isAboveLpn: alt >= effectiveLpnM,
       isAboveIso0: alt >= standardIsoZeroM,
       airDensityKgM3: Number((1.225 * Math.exp(-alt / 8400)).toFixed(3)),
-      microclimaticNote: alt >= 2500 ? 'Exposition crête maximale, givrage sévère' : alt >= effectiveLpnM ? 'Accrétion neigeuse en cours' : 'Précipitations liquides en fond de vallée'
+      microclimaticNote: localState.localEvolutionNote
     };
   });
 
