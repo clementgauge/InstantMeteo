@@ -146,7 +146,8 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/assets/aistudio/') ||
     url.pathname.includes('tendances-14-jours') ||
     url.pathname.includes('carte-catastrophes') ||
-    url.pathname.startsWith('/api/world-altitudes')
+    url.pathname.startsWith('/api/world-altitudes') ||
+    url.pathname.endsWith('.apk')
   ) {
     return;
   }

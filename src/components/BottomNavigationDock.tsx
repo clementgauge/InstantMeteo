@@ -630,7 +630,7 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
                   ...(onOpenAndroidModal ? [{
                     id: 'download-app',
                     label: "Télécharger l'appli",
-                    subtitle: 'Installer sur téléphone',
+                    subtitle: 'APK, PWA • iPhone, Samsung, Xiaomi, PC',
                     icon: Download,
                     iconClass: 'text-amber-400',
                     onClick: () => {

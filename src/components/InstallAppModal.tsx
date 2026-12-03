@@ -1,15 +1,20 @@
-import React, { useState } from 'react';
-import { 
-  X, 
-  Maximize2, 
-  Minimize2, 
-  ExternalLink, 
-  Monitor, 
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Maximize2,
+  Minimize2,
+  ExternalLink,
+  Monitor,
   HelpCircle,
   ShieldCheck,
-  QrCode
+  QrCode,
+  Download,
+  Smartphone,
+  Share,
+  CheckCircle2,
+  Laptop
 } from 'lucide-react';
-import { triggerPwaInstallPrompt } from '../hooks/usePWAInstall';
+import { detectBrowserAndDevice, triggerPwaInstallPrompt } from '../hooks/usePWAInstall';
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -18,17 +23,36 @@ interface InstallAppModalProps {
   onToggleFullscreen: () => void;
 }
 
+type InstallDeviceTab = 'apk' | 'pwa_ios' | 'pc' | 'fullscreen';
+
 export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   isOpen,
   onClose,
   isFullscreen,
   onToggleFullscreen
 }) => {
-  const [activeTab, setActiveTab] = useState<'pwa' | 'windows' | 'fullscreen'>('pwa');
+  const [activeTab, setActiveTab] = useState<InstallDeviceTab>(() => {
+    const profile = detectBrowserAndDevice();
+    if (profile.isAndroid) return 'apk';
+    if (profile.isIOS) return 'pwa_ios';
+    return 'pc';
+  });
+  const [apkDownloaded, setApkDownloaded] = useState(false);
 
-  const appUrl = typeof window !== 'undefined' 
-    ? (window.location.origin.includes('run.app') ? window.location.href.split('?')[0] : 'https://instantmeteo.instantmeteofr.workers.dev')
-    : 'https://instantmeteo.instantmeteofr.workers.dev';
+  useEffect(() => {
+    if (!isOpen) return;
+    const profile = detectBrowserAndDevice();
+    if (profile.isAndroid) setActiveTab('apk');
+    else if (profile.isIOS) setActiveTab('pwa_ios');
+    else setActiveTab('pc');
+  }, [isOpen]);
+
+  const appUrl =
+    typeof window !== 'undefined'
+      ? window.location.origin.includes('run.app')
+        ? window.location.href.split('?')[0]
+        : 'https://instantmeteo.instantmeteofr.workers.dev'
+      : 'https://instantmeteo.instantmeteofr.workers.dev';
 
   if (!isOpen) return null;
 
@@ -45,13 +69,18 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     tabLink.click();
   };
 
+  const handleApkDownloadClick = () => {
+    setApkDownloaded(true);
+    setTimeout(() => setApkDownloaded(false), 4000);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="relative w-full max-w-md sm:max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        
+      <div className="relative w-full max-w-lg sm:max-w-2xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
         {/* Modal Header with Official Logo */}
-        <div className="border-b border-slate-800 bg-gradient-to-r from-blue-950/80 via-slate-900 to-indigo-950/80 p-4 sm:p-5 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <div className="border-b border-slate-800 bg-gradient-to-r from-blue-950/80 via-slate-900 to-emerald-950/60 p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="relative shrink-0">
               <img
                 src="/icon-192.png"
@@ -59,181 +88,324 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl border-2 border-blue-400/50 shadow-lg shadow-blue-500/25 object-cover"
               />
               <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded bg-emerald-600 text-[8px] font-black uppercase text-white ring-2 ring-slate-900">
-                PWA
+                APK/PWA
               </span>
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black text-white">
-                Installer Instant Météo
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-black text-white truncate">
+                Télécharger &amp; Installer Instant Météo
               </h2>
-              <p className="text-[11px] sm:text-xs text-slate-400">
-                Application PWA officielle avec logo
+              <p className="text-[11px] sm:text-xs text-slate-300 truncate">
+                APK Android &amp; PWA • PC, Téléphone, iPhone, Samsung, Xiaomi…
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="rounded-xl border border-slate-800 bg-slate-850 p-2 text-slate-400 hover:border-slate-600 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+            aria-label="Fermer"
+            className="rounded-xl border border-slate-800 bg-slate-800/80 p-2 text-slate-400 hover:border-slate-600 hover:bg-slate-800 hover:text-white transition cursor-pointer shrink-0"
           >
             <X className="h-4 w-4 sm:h-5 sm:w-5" />
           </button>
         </div>
 
-        {/* Navigation Tabs — Uniquement sur PC (sur téléphone, un seul type d'installation : PWA) */}
-        <div className="hidden sm:grid grid-cols-3 gap-1.5 p-2 bg-slate-950/90 border-b border-slate-800">
+        {/* Universal Quick-Action Bar (Always visible on Mobile & PC) */}
+        <div className="bg-slate-950/80 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <a
+            href="/Instant-Meteo.apk"
+            download="Instant-Meteo.apk"
+            onClick={handleApkDownloadClick}
+            className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition active:scale-95 cursor-pointer"
+          >
+            <Download className="h-4 w-4 shrink-0" />
+            <span>{apkDownloaded ? 'APK téléchargé !' : 'Télécharger APK (.apk)'}</span>
+          </a>
+
           <button
-            onClick={() => setActiveTab('pwa')}
-            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
-              activeTab === 'pwa'
+            type="button"
+            onClick={handleInstallPWA}
+            className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white font-black text-xs shadow-lg shadow-blue-600/25 transition active:scale-95 cursor-pointer"
+          >
+            <img src="/icon-32.png" alt="" className="h-4 w-4 rounded-sm object-cover" />
+            <span>Installer en PWA (1 clic)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              window.dispatchEvent(new CustomEvent('instant_meteo_open_share', { detail: { tab: 'qrcode' } }));
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold text-xs transition active:scale-95 cursor-pointer"
+            title="Scanner le QR Code sur un autre appareil"
+          >
+            <QrCode className="h-4 w-4 text-sky-400" />
+            <span className="hidden sm:inline">QR Code</span>
+          </button>
+        </div>
+
+        {/* Navigation Tabs (Visible on BOTH Mobile and PC) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-2 bg-slate-950/90 border-b border-slate-800">
+          <button
+            onClick={() => setActiveTab('apk')}
+            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              activeTab === 'apk'
                 ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
                 : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
             }`}
           >
-            <img src="/icon-32.png" alt="" className="h-4 w-4 rounded" />
-            <span>Application PWA</span>
+            <Smartphone className="h-3.5 w-3.5 shrink-0" />
+            <span>Android / APK</span>
           </button>
 
           <button
-            onClick={() => setActiveTab('windows')}
-            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
-              activeTab === 'windows'
+            onClick={() => setActiveTab('pwa_ios')}
+            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              activeTab === 'pwa_ios'
+                ? 'bg-sky-600 text-white shadow-lg shadow-sky-600/30'
+                : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
+            }`}
+          >
+            <Share className="h-3.5 w-3.5 shrink-0" />
+            <span>iPhone &amp; iPad</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('pc')}
+            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
+              activeTab === 'pc'
                 ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
                 : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
             }`}
           >
-            <Monitor className="h-4 w-4 text-cyan-300" />
-            <span>Windows (PC)</span>
+            <Laptop className="h-3.5 w-3.5 shrink-0" />
+            <span>PC / Mac / Linux</span>
           </button>
 
           <button
             onClick={() => setActiveTab('fullscreen')}
-            className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+            className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl text-xs font-black transition cursor-pointer ${
               activeTab === 'fullscreen'
                 ? 'bg-amber-600 text-white shadow-lg shadow-amber-600/30'
                 : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-200'
             }`}
           >
-            <Maximize2 className="h-4 w-4" />
-            <span>Grand Écran F11</span>
+            <Maximize2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Plein Écran F11</span>
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
 
-          {/* VUE UNIQUE SUR TÉLÉPHONE + ONGLET PWA : Uniquement le logo et le bouton "Installer en PWA" */}
-          <div className={`${activeTab === 'pwa' ? 'block' : 'block sm:hidden'} animate-fadeIn`}>
-            <div className="rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 p-5 text-center space-y-4 shadow-lg">
-              <div className="relative inline-block mx-auto">
-                <img
-                  src="/icon-192.png"
-                  alt="Logo Officiel Instant Météo PWA"
-                  className="h-20 w-20 rounded-2xl border-2 border-emerald-400/60 shadow-xl shadow-emerald-500/20 object-cover mx-auto"
-                />
-                <span className="absolute -bottom-1.5 -right-1.5 px-2 py-0.5 rounded-md bg-emerald-600 text-[10px] font-black uppercase text-white ring-2 ring-slate-900 shadow">
-                  PWA
-                </span>
+          {/* TAB 1: ANDROID & APK (Samsung, Xiaomi, Pixel, Oppo, OnePlus, Honor...) */}
+          {activeTab === 'apk' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/50 via-slate-900 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
+                <div className="flex items-start gap-3.5">
+                  <img
+                    src="/icon-192.png"
+                    alt="Logo Instant Météo APK"
+                    className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl border-2 border-emerald-400/60 shadow-lg object-cover shrink-0"
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-base sm:text-lg font-black text-white">
+                        Paquet Android Officiel (.APK)
+                      </h3>
+                      <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/30">
+                        Signé v1 / v2 / v3
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Compatible tous smartphones et tablettes Android : <strong>Samsung Galaxy</strong>, <strong>Xiaomi / Redmi / POCO</strong>, <strong>Google Pixel</strong>, <strong>Oppo</strong>, <strong>OnePlus</strong>, <strong>Honor</strong>, <strong>Motorola</strong>, etc.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <a
+                    href="/Instant-Meteo.apk"
+                    download="Instant-Meteo.apk"
+                    onClick={handleApkDownloadClick}
+                    className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 transition active:scale-95 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Télécharger Instant-Meteo.apk</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={handleInstallPWA}
+                    className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold text-xs transition active:scale-95 cursor-pointer"
+                  >
+                    <img src="/icon-32.png" alt="" className="h-4 w-4 rounded-sm" />
+                    <span>Ou installer en PWA (sans APK)</span>
+                  </button>
+                </div>
+
+                {apkDownloaded && (
+                  <div className="flex items-center gap-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 px-3 py-2 text-xs font-semibold text-emerald-200">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+                    <span>Téléchargement de Instant-Meteo.apk lancé ! Ouvrez le fichier depuis vos notifications ou « Mes fichiers ».</span>
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-1">
-                <h3 className="text-base sm:text-lg font-black text-white">
-                  Instant Météo — Application PWA
-                </h3>
-                <p className="text-xs text-slate-300 max-w-md mx-auto">
-                  Installez l’application avec son logo officiel directement sur votre écran d’applis.
-                </p>
-              </div>
+              {/* Samsung / Xiaomi / Android guide */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-1.5">
+                  <h4 className="text-xs font-black text-sky-300">📱 Samsung Galaxy (One UI)</h4>
+                  <ol className="text-[11px] text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
+                    <li>Téléchargez <strong>Instant-Meteo.apk</strong> ou ouvrez Chrome / Samsung Internet.</li>
+                    <li>Dans <em>Mes fichiers → Téléchargements</em>, touchez le fichier <code>.apk</code>.</li>
+                    <li>Si demandé, activez <em>« Autoriser à partir de cette source »</em> puis touchez <strong>Installer</strong>.</li>
+                  </ol>
+                </div>
 
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleInstallPWA}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-sm transition shadow-xl shadow-emerald-600/30 active:scale-95 cursor-pointer"
-                >
-                  <img src="/icon-192.png" alt="" className="h-5 w-5 rounded-md object-cover border border-white/30" />
-                  <span>Installer en PWA</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    window.dispatchEvent(new CustomEvent('instant_meteo_open_share', { detail: { tab: 'qrcode' } }));
-                  }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 font-bold text-xs transition active:scale-95 cursor-pointer"
-                >
-                  <QrCode className="h-4 w-4 text-sky-400" />
-                  <span>Scanner le QR Code sur mobile</span>
-                </button>
+                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-1.5">
+                  <h4 className="text-xs font-black text-amber-300">📲 Xiaomi / Redmi / POCO (HyperOS / MIUI)</h4>
+                  <ol className="text-[11px] text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
+                    <li>Téléchargez <strong>Instant-Meteo.apk</strong> depuis Chrome ou Mi Browser.</li>
+                    <li>Ouvrez le gestionnaire de fichiers Xiaomi → dossier <em>Download</em>.</li>
+                    <li>Autorisez l&apos;installation de sources inconnues pour votre navigateur puis validez <strong>Installer</strong>.</li>
+                  </ol>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* TAB Windows / Bureau (PC uniquement) */}
-          {activeTab === 'windows' && (
-            <div className="hidden sm:block space-y-5 animate-fadeIn">
-              <div className="rounded-2xl border border-blue-500/40 bg-gradient-to-br from-blue-950/60 via-slate-900 to-slate-950 p-5 shadow-lg">
-                <div className="flex items-start gap-4">
+          {/* TAB 2: IPHONE / IPAD & PWA UNIVERSELLE */}
+          {activeTab === 'pwa_ios' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="rounded-2xl border border-sky-500/40 bg-gradient-to-br from-sky-950/50 via-slate-900 to-slate-950 p-4 sm:p-5 space-y-4 shadow-lg">
+                <div className="flex items-start gap-3.5">
+                  <img
+                    src="/icon-192.png"
+                    alt="Logo Officiel Instant Météo"
+                    className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl border-2 border-sky-400/60 shadow-lg object-cover shrink-0"
+                  />
+                  <div>
+                    <h3 className="text-base sm:text-lg font-black text-white">
+                      iPhone, iPad (iOS / iPadOS) &amp; PWA Mobile
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      Sur iPhone et iPad, Apple n&apos;autorise pas les fichiers <code>.apk</code> (réservés à Android) : installez directement l&apos;application PWA officielle sur votre écran d&apos;accueil avec son icône native.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-2">
+                  <h4 className="text-xs font-black text-sky-300 flex items-center gap-1.5">
+                    <Share className="h-3.5 w-3.5" />
+                    <span>Installation en 3 étapes sur iPhone / iPad (Safari ou Chrome iOS) :</span>
+                  </h4>
+                  <ol className="text-xs text-slate-300 space-y-1.5 list-decimal list-inside leading-relaxed">
+                    <li>Touchez le bouton <strong>Partager</strong> (carré avec flèche vers le haut) dans la barre du navigateur.</li>
+                    <li>Faites défiler et sélectionnez <strong>« Sur l&apos;écran d&apos;accueil »</strong>.</li>
+                    <li>Touchez <strong>« Ajouter »</strong> en haut à droite : l&apos;icône Instant Météo apparaît parmi vos applis.</li>
+                  </ol>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleInstallPWA}
+                    className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs shadow-lg shadow-sky-600/30 transition active:scale-95 cursor-pointer"
+                  >
+                    <img src="/icon-32.png" alt="" className="h-4 w-4 rounded-sm" />
+                    <span>Lancer l&apos;installation PWA</span>
+                  </button>
+
+                  <a
+                    href="/Instant-Meteo.apk"
+                    download="Instant-Meteo.apk"
+                    onClick={handleApkDownloadClick}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold text-xs transition cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>APK pour Android</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: PC / ORDINATEUR (Windows, macOS, Linux, Chromebook) */}
+          {activeTab === 'pc' && (
+            <div className="space-y-4 animate-fadeIn">
+              <div className="rounded-2xl border border-blue-500/40 bg-gradient-to-br from-blue-950/60 via-slate-900 to-slate-950 p-4 sm:p-5 shadow-lg space-y-4">
+                <div className="flex items-start gap-3.5">
                   <div className="relative shrink-0">
-                    <img 
-                      src="/icon-128.png" 
-                      alt="Logo Nuage Instant Météo" 
-                      className="h-16 w-16 rounded-2xl border-2 border-blue-400/40 shadow-xl shadow-blue-500/25 object-cover" 
+                    <img
+                      src="/icon-128.png"
+                      alt="Logo Instant Météo Bureau"
+                      className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl border-2 border-blue-400/40 shadow-xl object-cover"
                     />
-                    <div className="absolute -bottom-2 -right-2 bg-blue-600 text-white rounded-full p-1 border border-slate-900 shadow">
-                      <Monitor className="h-3.5 w-3.5" />
+                    <div className="absolute -bottom-1.5 -right-1.5 bg-blue-600 text-white rounded-full p-1 border border-slate-900 shadow">
+                      <Monitor className="h-3 w-3" />
                     </div>
                   </div>
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="text-lg font-black text-white">
-                        Application Instant Météo pour Bureau (Windows / macOS)
+                      <h3 className="text-base sm:text-lg font-black text-white">
+                        PC Windows, macOS, Linux &amp; Chromebook
                       </h3>
-                      <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-400 border border-emerald-500/30">
-                        ✓ Application PWA Native
+                      <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-500/30">
+                        ✓ Application Bureau + APK
                       </span>
                     </div>
                     <p className="text-xs text-slate-300 mt-1.5 leading-relaxed">
-                      Installez Instant Météo directement sur votre Bureau et dans la barre des tâches avec son <strong>logo officiel nuage</strong> via Chrome ou Edge.
+                      Installez Instant Météo sur votre Bureau / Dock / Menu Démarrer via Chrome, Edge ou Brave, ou téléchargez l&apos;APK pour l&apos;installer sur un téléphone ou sous-système Android.
                     </p>
-
-                    <div className="mt-4 flex flex-wrap items-center gap-3">
-                      <button
-                        onClick={handleInstallPWA}
-                        className="flex items-center gap-2 px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-lg shadow-emerald-600/30 active:scale-95 cursor-pointer"
-                      >
-                        <img src="/icon-32.png" alt="" className="h-4 w-4 rounded" />
-                        <span>Installer l'Application Bureau (PWA)</span>
-                      </button>
-
-                      <button
-                        onClick={handleOpenNewTab}
-                        className="flex items-center gap-2 px-4 py-3 rounded-2xl bg-slate-850 hover:bg-slate-800 text-slate-300 font-bold text-xs border border-slate-700 transition cursor-pointer"
-                      >
-                        <ExternalLink className="h-4 w-4 text-cyan-400" />
-                        <span>Ouvrir dans un onglet dédié</span>
-                      </button>
-                    </div>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    onClick={handleInstallPWA}
+                    className="flex-1 min-w-[200px] flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs transition shadow-lg shadow-blue-600/30 active:scale-95 cursor-pointer"
+                  >
+                    <img src="/icon-32.png" alt="" className="h-4 w-4 rounded" />
+                    <span>Installer l&apos;Application Bureau (PWA)</span>
+                  </button>
+
+                  <a
+                    href="/Instant-Meteo.apk"
+                    download="Instant-Meteo.apk"
+                    onClick={handleApkDownloadClick}
+                    className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20 active:scale-95 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Télécharger l&apos;APK</span>
+                  </a>
+
+                  <button
+                    onClick={handleOpenNewTab}
+                    className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 transition cursor-pointer"
+                  >
+                    <ExternalLink className="h-4 w-4 text-cyan-400" />
+                    <span>Nouvel onglet</span>
+                  </button>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-2">
                 <h4 className="font-black text-xs text-white flex items-center gap-2">
                   <HelpCircle className="h-4 w-4 text-blue-400" />
-                  Installation rapide sur Windows / macOS :
+                  Comment installer sur ordinateur (Windows 10/11, Mac, Linux) :
                 </h4>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Cliquez sur <strong>« Installer l'Application Bureau (PWA) »</strong> ou utilisez l'icône d'installation dans la barre d'adresse de Chrome / Edge pour créer un raccourci autonome sécurisé sur votre Bureau.
+                  Cliquez sur <strong>« Installer l&apos;Application Bureau (PWA) »</strong> ou sur l&apos;icône d&apos;installation dans la barre d&apos;adresse (Chrome / Edge / Brave) pour créer une application autonome hors-ligne sur votre ordinateur.
                 </p>
               </div>
             </div>
           )}
 
-          {/* TAB Grand Écran (PC uniquement) */}
+          {/* TAB 4: GRAND ÉCRAN */}
           {activeTab === 'fullscreen' && (
-            <div className="hidden sm:block space-y-5 animate-fadeIn">
+            <div className="space-y-4 animate-fadeIn">
               <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-br from-amber-950/40 via-slate-900 to-slate-950 p-5">
                 <div className="flex items-start gap-4">
                   <div className="h-12 w-12 rounded-2xl bg-amber-600/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
@@ -244,7 +416,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                       Affichage Grand Écran &amp; Mode Observatoire
                     </h3>
                     <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                      Profitez des cartes radars Doppler en haute résolution et des prévisions complètes en plein écran.
+                      Profitez des cartes radars Doppler en haute résolution et des prévisions complètes en plein écran sur PC, tablette ou TV.
                     </p>
 
                     <div className="mt-4 flex flex-wrap gap-3">
@@ -258,7 +430,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 
                       <button
                         onClick={handleOpenNewTab}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-750 text-white font-black text-xs border border-slate-700 transition cursor-pointer"
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-black text-xs border border-slate-700 transition cursor-pointer"
                       >
                         <ExternalLink className="h-4 w-4 text-blue-400" />
                         <span>Ouvrir dans un Nouvel Onglet</span>
@@ -273,10 +445,10 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-slate-800 bg-slate-950 p-3.5 px-5 flex items-center justify-between">
-          <span className="text-xs text-slate-500 flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Instant Météo • Application PWA</span>
+        <div className="border-t border-slate-800 bg-slate-950 p-3.5 px-5 flex items-center justify-between gap-2">
+          <span className="text-[11px] sm:text-xs text-slate-400 flex items-center gap-1.5">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            <span>Instant Météo • APK Android &amp; PWA Tous Appareils</span>
           </span>
           <button
             onClick={onClose}

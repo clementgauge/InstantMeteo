@@ -24,8 +24,8 @@ os.makedirs(f"{PROJECT_DIR}/bin", exist_ok=True)
 manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.climafrance.precision"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="2.5.6">
 
     <uses-sdk
         android:minSdkVersion="21"
@@ -157,15 +157,20 @@ def make_png(w, h):
     iend = chunk(b'IEND', b'')
     return sig + ihdr + idat + iend
 
-for size, path in [
-    (48, f"{PROJECT_DIR}/res/drawable/ic_launcher.png"),
-    (72, f"{PROJECT_DIR}/res/drawable-hdpi/ic_launcher.png"),
-    (96, f"{PROJECT_DIR}/res/drawable-xhdpi/ic_launcher.png"),
-    (144, f"{PROJECT_DIR}/res/drawable-xxhdpi/ic_launcher.png"),
-    (192, f"{PROJECT_DIR}/res/drawable-xxxhdpi/ic_launcher.png"),
-]:
-    with open(path, "wb") as f:
-        f.write(make_png(size, size))
+icon_sources = [
+    ("public/icon-48.png", 48, f"{PROJECT_DIR}/res/drawable/ic_launcher.png"),
+    ("public/icon-64.png", 72, f"{PROJECT_DIR}/res/drawable-hdpi/ic_launcher.png"),
+    ("public/icon-128.png", 96, f"{PROJECT_DIR}/res/drawable-xhdpi/ic_launcher.png"),
+    ("public/icon-128.png", 144, f"{PROJECT_DIR}/res/drawable-xxhdpi/ic_launcher.png"),
+    ("public/icon-192.png", 192, f"{PROJECT_DIR}/res/drawable-xxxhdpi/ic_launcher.png"),
+]
+
+for src_file, size, path in icon_sources:
+    if os.path.exists(src_file):
+        shutil.copyfile(src_file, path)
+    else:
+        with open(path, "wb") as f:
+            f.write(make_png(size, size))
 
 # 5. MainActivity.java
 java_code = """package com.climafrance.precision;

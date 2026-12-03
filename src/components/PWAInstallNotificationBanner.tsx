@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Monitor, X, CheckCircle2, Sparkles } from 'lucide-react';
+import { Monitor, X, CheckCircle2, Sparkles, Download } from 'lucide-react';
 import { usePWAInstall, waitForNativePwaPrompt } from '../hooks/usePWAInstall';
 import { getCurrentVersionSignature, getUpdateSignature, AppVersionInfo } from '../services/appUpdateCheckerService';
 
@@ -192,7 +192,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
               <div className="hidden sm:flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-sky-400">
                   <Monitor className="w-3 h-3 text-sky-400" />
-                  <span>Application PWA Instant Météo</span>
+                  <span>App Instant Météo • APK &amp; PWA</span>
                 </span>
                 <button
                   type="button"
@@ -208,10 +208,10 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
               <div className="flex items-center justify-between gap-1.5 sm:block">
                 <div className="min-w-0 flex-1">
                   <h4 className="text-[11px] sm:text-xs font-black text-white leading-tight truncate">
-                    Installer l’application en PWA
+                    Télécharger (APK) ou Installer (PWA)
                   </h4>
                   <p className="hidden sm:block text-[11px] text-slate-300 leading-tight mt-0.5">
-                    Ajoutez Instant Météo avec son logo officiel sur votre écran d’applis.
+                    Tous appareils : PC, iPhone, Samsung, Xiaomi &amp; Android.
                   </p>
                 </div>
 
@@ -220,15 +220,37 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                   <button
                     type="button"
                     onClick={handlePrimaryInstallAction}
-                    className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 px-2.5 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
+                    className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
                   >
                     <img src="/icon-192.png" alt="" className="w-3 h-3 rounded-sm object-cover" />
-                    <span>{downloadTriggered ? 'Ajouté' : 'Installer en PWA'}</span>
+                    <span>{downloadTriggered ? 'Ajouté' : 'PWA'}</span>
                   </button>
+                  <a
+                    href="/Instant-Meteo.apk"
+                    download="Instant-Meteo.apk"
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
+                    title="Télécharger le fichier APK Android"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>APK</span>
+                  </a>
+                  {onOpenInstallModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDismiss();
+                        onOpenInstallModal();
+                      }}
+                      className="inline-flex items-center justify-center rounded-lg border border-slate-700 bg-slate-900 px-1.5 py-1 text-[10px] font-bold text-slate-200 cursor-pointer"
+                      title="Tous appareils (iPhone, Samsung, Xiaomi, PC)"
+                    >
+                      +
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleDismiss}
-                    className="inline-flex items-center justify-center rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
+                    className="inline-flex items-center justify-center rounded-lg bg-slate-700 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
                     title="OK — Ne plus afficher sauf mise à jour différente"
                   >
                     OK
@@ -237,25 +259,25 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
               </div>
 
               {/* Desktop Action Buttons */}
-              <div className="hidden sm:flex items-center gap-2 mt-2">
+              <div className="hidden sm:flex items-center gap-1.5 mt-2">
                 <button
                   type="button"
                   onClick={handlePrimaryInstallAction}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 px-3 py-1.5 text-xs font-black text-white shadow-md shadow-blue-600/30 transition active:scale-95 cursor-pointer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 px-2.5 py-1.5 text-xs font-black text-white shadow-md shadow-blue-600/30 transition active:scale-95 cursor-pointer"
                 >
                   <img src="/icon-192.png" alt="" className="w-4 h-4 rounded-md object-cover border border-white/30" />
-                  <span>{downloadTriggered ? 'Application PWA ajoutée !' : 'Installer en PWA'}</span>
+                  <span>{downloadTriggered ? 'Ajoutée !' : 'PWA'}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleDismiss}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-black text-white shadow-md shadow-emerald-600/25 transition active:scale-95 cursor-pointer shrink-0"
-                  title="OK — Ne plus afficher cette notification sauf lors d'une prochaine mise à jour différente"
+                <a
+                  href="/Instant-Meteo.apk"
+                  download="Instant-Meteo.apk"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-black text-white shadow-md shadow-emerald-600/25 transition active:scale-95 cursor-pointer shrink-0"
+                  title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>OK</span>
-                </button>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>APK</span>
+                </a>
 
                 {onOpenInstallModal && (
                   <button
@@ -267,9 +289,18 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                     className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 transition cursor-pointer shrink-0"
                   >
                     <Sparkles className="w-3 h-3 text-amber-400" />
-                    <span>Options</span>
+                    <span>Appareils</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  onClick={handleDismiss}
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 text-xs font-black text-white transition active:scale-95 cursor-pointer shrink-0"
+                  title="OK — Ne plus afficher cette notification sauf lors d'une prochaine mise à jour différente"
+                >
+                  <span>OK</span>
+                </button>
               </div>
             </div>
           </div>

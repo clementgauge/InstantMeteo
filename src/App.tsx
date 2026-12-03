@@ -1751,7 +1751,7 @@ function WeatherApp() {
                 onClick={() => setIsInstallModalOpen(true)}
                 className="text-cyan-300 hover:underline font-bold"
               >
-                📱 Installer l'App
+                📱 Télécharger l&apos;App (APK / PC / iPhone / Samsung / Xiaomi)
               </button>
               <span>•</span>
               <button

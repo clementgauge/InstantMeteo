@@ -142,8 +142,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
     },
     {
       icon: <Smartphone className="h-4 w-4 text-[#0284C7]" />,
-      title: 'Installation PWA',
-      text: 'Application utilisable hors-ligne et installable sur smartphone.'
+      title: 'App APK & PWA Tous Appareils',
+      text: 'Téléchargeable en APK Android (Samsung, Xiaomi…) ou installable en PWA sur PC, iPhone, iPad et mobile.'
     }
   ];
 

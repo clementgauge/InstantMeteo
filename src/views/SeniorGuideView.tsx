@@ -142,7 +142,7 @@ export const SeniorGuideView: React.FC<SeniorGuideViewProps> = ({ onOpenAndroidM
         </div>
       </div>
 
-      {/* Part 3: Android APK & Mobile Direct Download */}
+      {/* Part 3: Android APK & Multi-Device Direct Download */}
       <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-5 sm:p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -151,10 +151,10 @@ export const SeniorGuideView: React.FC<SeniorGuideViewProps> = ({ onOpenAndroidM
             </div>
             <div>
               <h3 className="text-sm sm:text-base font-bold text-white">
-                Application Mobile &amp; Paquet APK Android
+                Télécharger l&apos;Application (APK &amp; PWA Tous Appareils)
               </h3>
               <p className="text-xs text-slate-400">
-                Installation directe sans intermédiaire pour smartphones Android.
+                Téléchargement direct en APK Android ou installation sur PC, téléphone, iPhone, iPad, Samsung, Xiaomi…
               </p>
             </div>
           </div>
@@ -166,16 +166,16 @@ export const SeniorGuideView: React.FC<SeniorGuideViewProps> = ({ onOpenAndroidM
               className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-2 font-semibold text-white text-xs hover:bg-emerald-500 transition cursor-pointer"
             >
               <Download className="h-4 w-4" />
-              <span>Télécharger l'APK</span>
+              <span>Télécharger l&apos;APK</span>
             </a>
 
             {onOpenAndroidModal && (
               <button
                 onClick={onOpenAndroidModal}
-                className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 hover:bg-slate-750 px-3.5 py-2 font-semibold text-slate-200 text-xs border border-slate-700 transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md bg-slate-800 hover:bg-slate-700 px-3.5 py-2 font-semibold text-slate-200 text-xs border border-slate-700 transition cursor-pointer"
               >
                 <Smartphone className="h-4 w-4 text-sky-400" />
-                <span>Guide d'installation</span>
+                <span>Installer sur PC / iPhone / Samsung / Xiaomi</span>
               </button>
             )}
           </div>

@@ -47,7 +47,8 @@ import {
   Zap,
   RotateCcw,
   Radio,
-  Plus
+  Plus,
+  Download
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast, ClimateAnomaly } from '../types/weather';
 import { getClientGeographicBackdrop, fetchCityRealPhoto } from '../utils/geoBackdrops';
@@ -1179,12 +1180,22 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
           <div className="flex items-center gap-2 min-w-0">
             <img src="/icon-192.png" alt="Logo Instant Météo" className="h-7 w-7 rounded-lg border border-blue-500/30 object-cover shrink-0" />
             <div className="min-w-0">
-              <span className="text-xs font-black text-slate-900 dark:text-white block truncate leading-tight">App Instant Météo</span>
-              <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate leading-tight">Application PWA</span>
+              <span className="text-xs font-black text-slate-900 dark:text-white block truncate leading-tight">App Instant Météo (APK &amp; PWA)</span>
+              <span className="text-[9px] text-slate-500 dark:text-slate-400 block truncate leading-tight">PC, iPhone, Samsung, Xiaomi…</span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            <a
+              href="/Instant-Meteo.apk"
+              download="Instant-Meteo.apk"
+              title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>APK</span>
+            </a>
+
             <button
               type="button"
               onClick={async () => {
@@ -1197,11 +1208,11 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
                 }
                 window.dispatchEvent(new CustomEvent('instant_meteo_show_add_to_apps_prompt'));
               }}
-              title="Installer l'application en PWA"
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
+              title="Installer l'application en PWA (PC, iPhone, Android)"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
             >
               <img src="/icon-32.png" alt="Logo" className="h-3.5 w-3.5 rounded-sm object-cover" />
-              <span>Installer en PWA</span>
+              <span>Installer (PWA)</span>
             </button>
 
             {onToggleFullscreen && (

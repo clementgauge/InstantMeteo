@@ -1,13 +1,12 @@
 {
-  "version": "2.5.5",
-  "buildId": "build-20261007-255",
-  "updatedAt": "2026-10-07T13:06:00.000Z",
-  "title": "Partenariat Observatoire Climatique Mondial & Jauge Pollen (Rouge ➔ Vert)",
-  "changelog": "Ajout du site partenaire Observatoire Climatique Mondial (https://observatoire-climatique-mondial.ecologia.workers.dev/) et intégration de la jauge de pollen graduée de Rouge à Vert dans les indicateurs météo.",
+  "version": "2.5.6",
+  "buildId": "build-20261203-256",
+  "updatedAt": "2026-12-03T18:40:00.000Z",
+  "title": "Téléchargement APK Android & Installation Tous Appareils",
+  "changelog": "Ajout du téléchargement direct de l'APK Android (Samsung, Xiaomi, Pixel…) et guide complet d'installation sur tous appareils : PC, téléphone, iPhone, iPad, Samsung, Xiaomi.",
   "changes": [
-    "🌍 Nouveau site partenaire ajouté : Observatoire Climatique Mondial (https://observatoire-climatique-mondial.ecologia.workers.dev/)",
-    "🌿 Jauge de Taux de Pollen graduée de Rouge à Vert intégrée dans la ligne des indicateurs météo",
-    "💬 Logo officiel Discord avec lien d'invitation direct (https://discord.gg/MjFDekSbnt)"
+    "📦 Téléchargement direct de l'APK Android signé v1/v2/v3 (Instant-Meteo.apk) pour Samsung, Xiaomi, Pixel et Android",
+    "📱 Installation PWA & guides dédiés tous appareils : PC (Windows/Mac/Linux), iPhone & iPad (Safari), Samsung, Xiaomi"
   ],
   "history": [
     {

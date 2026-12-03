@@ -1232,7 +1232,7 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                   <div>
                     <div className="font-black">Télécharger l'Application</div>
-                    <div className="mt-0.5 text-xs text-slate-400 group-hover:text-slate-500">Windows (PC), Android (APK/PWA) &amp; iPhone</div>
+                    <div className="mt-0.5 text-xs text-slate-400 group-hover:text-slate-500">APK Android &amp; PWA : PC, iPhone, Samsung, Xiaomi…</div>
                   </div>
                 </button>
               </section>
