@@ -276,6 +276,31 @@ export const AtmosphereBackground: React.FC<AtmosphereBackgroundProps> = ({
     return 'rgba(254, 240, 138, 0.3)';
   };
 
+  const getDarkModeBg = () => {
+    if (theme.id === 'EVENT_NOEL') {
+      return 'radial-gradient(ellipse at 50% 0%, #1c0b12 0%, #09050a 48%, #020617 100%)';
+    }
+    if (theme.particleType === 'thunder') {
+      return 'radial-gradient(ellipse at 50% 0%, #120b24 0%, #060814 50%, #02040a 100%)';
+    }
+    if (theme.particleType === 'rain') {
+      return 'radial-gradient(ellipse at 50% 0%, #091728 0%, #040914 52%, #020409 100%)';
+    }
+    if (theme.particleType === 'snowflakes' || theme.particleType === 'frost') {
+      return 'radial-gradient(ellipse at 50% 0%, #081829 0%, #030914 52%, #020409 100%)';
+    }
+    if (theme.timeOfDay === 'DAWN') {
+      return 'radial-gradient(ellipse at 50% 0%, #19101c 0%, #070a14 52%, #020409 100%)';
+    }
+    if (theme.timeOfDay === 'DUSK') {
+      return 'radial-gradient(ellipse at 50% 0%, #1a0f24 0%, #070914 52%, #020409 100%)';
+    }
+    if (theme.timeOfDay === 'NIGHT') {
+      return 'radial-gradient(ellipse at 50% 0%, #071022 0%, #03060f 52%, #000000 100%)';
+    }
+    return 'radial-gradient(ellipse at 50% 0%, #091224 0%, #030712 52%, #000000 100%)';
+  };
+
   if (!isDirectPage) {
     return (
       <div
@@ -293,13 +318,13 @@ export const AtmosphereBackground: React.FC<AtmosphereBackgroundProps> = ({
         style={{
           background: isLightMode 
             ? getLightModeBg() 
-            : theme.bgGradient,
+            : getDarkModeBg(),
         }}
       />
 
       {/* 2. Primary Luminous Atmospheric Orb (Top Horizon / Zenith) */}
       <div 
-        className="absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[500px] rounded-full blur-[120px] transition-all duration-1000 ease-in-out pointer-events-none"
+        className={`absolute -top-40 left-1/2 -translate-x-1/2 w-[900px] h-[500px] rounded-full blur-[120px] transition-all duration-1000 ease-in-out pointer-events-none ${isLightMode ? '' : 'opacity-25'}`}
         style={{
           backgroundColor: isLightMode ? getLightModeGlowPrimary() : theme.meshGlowPrimary,
           transform: `translate(-50%, 0) scale(${1 + theme.lightingIntensity * 0.2})`,
@@ -308,7 +333,7 @@ export const AtmosphereBackground: React.FC<AtmosphereBackgroundProps> = ({
 
       {/* 3. Secondary Atmospheric Accent Orb (Bottom / Lateral) */}
       <div 
-        className="absolute top-1/3 -right-20 w-[600px] h-[600px] rounded-full blur-[140px] transition-all duration-1000 ease-in-out pointer-events-none"
+        className={`absolute top-1/3 -right-20 w-[600px] h-[600px] rounded-full blur-[140px] transition-all duration-1000 ease-in-out pointer-events-none ${isLightMode ? '' : 'opacity-20'}`}
         style={{
           backgroundColor: isLightMode ? getLightModeGlowSecondary() : theme.meshGlowSecondary,
         }}
@@ -316,7 +341,7 @@ export const AtmosphereBackground: React.FC<AtmosphereBackgroundProps> = ({
 
       {/* 4. Tertiary Ambient Glow (Deep Base) */}
       <div 
-        className="absolute -bottom-40 -left-20 w-[700px] h-[500px] rounded-full blur-[130px] transition-all duration-1000 ease-in-out pointer-events-none opacity-50"
+        className={`absolute -bottom-40 -left-20 w-[700px] h-[500px] rounded-full blur-[130px] transition-all duration-1000 ease-in-out pointer-events-none ${isLightMode ? 'opacity-50' : 'opacity-15'}`}
         style={{
           backgroundColor: isLightMode ? 'rgba(224, 242, 254, 0.3)' : theme.glowAccentColor,
         }}

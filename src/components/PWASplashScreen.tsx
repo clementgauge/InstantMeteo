@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { isLaunchedFromAndroidApk } from '../utils/apkDetection';
 
 interface PWASplashScreenProps {
   forceShow?: boolean;
@@ -13,6 +14,7 @@ export const PWASplashScreen: React.FC<PWASplashScreenProps> = ({
   const [visible, setVisible] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     if (forceShow) return true;
+    if (isLaunchedFromAndroidApk()) return false;
 
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true ||

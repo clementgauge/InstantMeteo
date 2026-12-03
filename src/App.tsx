@@ -86,6 +86,7 @@ import {
 import { getActiveSiteLocale, getNativeSiteLanguage } from './i18n/siteTranslations';
 import { sendHeartbeatAndFetchStats, notifyVisitorLeave } from './services/siteStatsService';
 import { PWASplashScreen } from './components/PWASplashScreen';
+import { isLaunchedFromAndroidApk } from './utils/apkDetection';
 
 const SmartwatchRoundView = React.lazy(() => import('./components/SmartwatchRoundView').then((m) => ({ default: m.SmartwatchRoundView })));
 const DossierExportModal = React.lazy(() => import('./components/DossierExportModal').then((m) => ({ default: m.DossierExportModal })));
@@ -470,7 +471,7 @@ function WeatherApp() {
       const saved = localStorage.getItem('instant_meteo_theme_mode');
       if (saved === 'light' || saved === 'dark') return saved;
     } catch (_) {}
-    return 'light'; // Fond d'appli clair par défaut avec palette régionale
+    return 'dark'; // Mode noir par défaut sur l'ensemble du site
   });
 
   const handleToggleThemeMode = () => {
@@ -547,7 +548,7 @@ function WeatherApp() {
       document.documentElement.classList.add('dark');
       document.body.classList.remove('theme-light');
       document.body.classList.add('dark');
-      document.body.style.backgroundColor = '#070e1c';
+      document.body.style.backgroundColor = '#020617';
       document.body.style.color = '#f8fafc';
     }
   }, [themeMode]);
@@ -1098,8 +1099,8 @@ function WeatherApp() {
       className={`min-h-screen relative flex flex-col w-full max-w-full overflow-x-clip ${themeMode === 'light' ? 'text-slate-900 theme-light' : 'text-slate-100'} ${!isDirectPage ? (themeMode === 'light' ? 'bg-[#eef2f6]' : 'bg-[#020617]') : ''} ${seniorMode ? 'senior-mode' : ''}`}
       style={!isDirectPage ? { backgroundColor: nonDirectBg } : undefined}
     >
-      {/* Atmospheric PWA Startup Splash Screen */}
-      <PWASplashScreen />
+      {/* Atmospheric PWA Startup Splash Screen (masqué au lancement direct via APK) */}
+      {!isLaunchedFromAndroidApk() && <PWASplashScreen />}
 
       {/* Dynamic Canonical URL & Head SEO Synchronization */}
       <SeoHead activeTab={activeTab} currentPath={currentPath} />
@@ -2216,12 +2217,16 @@ function WeatherApp() {
 export function App() {
   const [showWeatherApp, setShowWeatherApp] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
+    if (isLaunchedFromAndroidApk()) return true;
     return window.location.hash !== '#presentation' && window.location.hash !== '#accueil';
   });
 
   useEffect(() => {
     const syncRoute = () => {
-      setShowWeatherApp(window.location.hash !== '#presentation' && window.location.hash !== '#accueil');
+      setShowWeatherApp(
+        isLaunchedFromAndroidApk() ||
+          (window.location.hash !== '#presentation' && window.location.hash !== '#accueil')
+      );
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
 
