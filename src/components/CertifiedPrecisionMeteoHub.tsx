@@ -291,7 +291,7 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
             <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-blue-400">
                 <span className="flex items-center gap-1.5"><Wind className="h-4 w-4" /> Refroidissement Éolien (Windchill)</span>
-                <span className="px-2 py-0.5 rounded bg-blue-950 border border-blue-800 text-blue-300">Formule OMM / NOAA</span>
+                <span className="px-2 py-0.5 rounded bg-blue-950 border border-blue-800 text-blue-300">Osczevski &amp; Bluestein</span>
               </div>
               <div className="text-3xl font-black text-white">{formatTemp(windChill)}</div>
               <p className="text-xs text-slate-400">
@@ -685,7 +685,7 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
               </div>
               <div className="text-2xl font-black text-rose-300">{formatTemp(windChill)}</div>
               <p className="text-[11px] text-slate-400">
-                Ressenti thermique avec vent moyen de {weather.windSpeed} km/h (formule NOAA/OMM).
+                Ressenti thermique avec vent moyen de {weather.windSpeed} km/h (formule d&apos;Osczevski &amp; Bluestein).
               </p>
             </div>
           </div>
@@ -741,7 +741,7 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
               </div>
               <div className="text-3xl font-black text-white">{iso0} <span className="text-sm font-normal text-cyan-300">m</span></div>
               <p className="text-[11px] text-slate-400">
-                Altitude où la température de l'air sec atteint 0.0°C.
+                Formule : Z₀ + (T₀ / gradient × 100) — std 0,65 °C/100 m (0,50 humide à 1,00 °C sec) ou ballon-sonde en inversion.
               </p>
             </div>
 

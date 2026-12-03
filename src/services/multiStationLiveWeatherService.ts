@@ -1,4 +1,5 @@
 import { LocationPoint } from '../types/weather';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 export interface StationLiveWeather {
   temp: number;
@@ -78,13 +79,27 @@ export async function fetchLiveWeatherForStations(
             if (!st) return;
 
             if (item && item.current) {
+              const liveTemp = Number((item.current.temperature_2m ?? 20).toFixed(1));
+              const liveWind = Math.round(item.current.wind_speed_10m ?? 15);
+              const liveDir = item.current.wind_direction_10m ? Math.round(item.current.wind_direction_10m) : undefined;
+              const liveHum = Math.round(item.current.relative_humidity_2m ?? 60);
               const liveData: StationLiveWeather = {
-                temp: Number((item.current.temperature_2m ?? 20).toFixed(1)),
-                feelsLike: Number((item.current.apparent_temperature ?? item.current.temperature_2m ?? 20).toFixed(1)),
-                windSpeed: Math.round(item.current.wind_speed_10m ?? 15),
+                temp: liveTemp,
+                feelsLike: calculateReliableFeelsLike(
+                  liveTemp,
+                  liveHum,
+                  liveWind,
+                  0,
+                  item.current.apparent_temperature,
+                  liveDir,
+                  st.department,
+                  st.latitude,
+                  st.longitude
+                ),
+                windSpeed: liveWind,
                 windGusts: item.current.wind_gusts_10m ? Math.round(item.current.wind_gusts_10m) : undefined,
-                windDirection: item.current.wind_direction_10m ? Math.round(item.current.wind_direction_10m) : undefined,
-                humidity: Math.round(item.current.relative_humidity_2m ?? 60),
+                windDirection: liveDir,
+                humidity: liveHum,
                 weatherCode: item.current.weather_code ?? 0,
                 timestamp: Date.now(),
                 isLive: true

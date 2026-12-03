@@ -6,6 +6,7 @@ import {
   CryosphereMetrics 
 } from '../types/weather';
 import { getWeatherDescription } from './openMeteoService';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 export interface GlobalStationMetadata {
   cityId: string;
@@ -109,7 +110,13 @@ export async function fetchLiveGlobalCitiesWeather(): Promise<GlobalCityWeather[
         const cur = data.current;
         const daily = data.daily || {};
         const temp = Math.round(cur.temperature_2m * 10) / 10;
-        const appTemp = Math.round((cur.apparent_temperature ?? cur.temperature_2m) * 10) / 10;
+        const appTemp = calculateReliableFeelsLike(
+          temp,
+          cur.relative_humidity_2m ?? 60,
+          cur.wind_speed_10m ?? 10,
+          0,
+          cur.apparent_temperature
+        );
         const tMin = daily.temperature_2m_min && daily.temperature_2m_min[0] !== undefined 
           ? Math.round(daily.temperature_2m_min[0] * 10) / 10 
           : Math.round((temp - 5) * 10) / 10;

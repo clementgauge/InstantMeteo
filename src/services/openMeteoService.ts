@@ -1666,11 +1666,11 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const pDate = new Date(pTimeStr);
       const pHour = pDate.getHours();
       const pTemp = Math.round(hourlyData.temperature_2m[p] * 10) / 10;
-      const pApparent = hourlyData.apparent_temperature ? Math.round(hourlyData.apparent_temperature[p] * 10) / 10 : pTemp;
       const pRain = Math.round((hourlyData.precipitation[p] || 0) * 10) / 10;
       const pHum = Math.round(hourlyData.relative_humidity_2m[p] || 65);
       const pDew = hourlyData.dew_point_2m ? Math.round(hourlyData.dew_point_2m[p] * 10) / 10 : Math.round(pTemp - (100 - pHum) / 5);
       const pWind = Math.round(hourlyData.wind_speed_10m[p] || 10);
+      const pApparent = calculateReliableFeelsLike(pTemp, pHum, pWind, 0, hourlyData.apparent_temperature?.[p]);
       const pGust = Math.round(hourlyData.wind_gusts_10m?.[p] ?? pWind * 1.3);
       const pPress = Math.round(hourlyData.surface_pressure?.[p] ?? qfe);
       const pCode = hourlyData.weather_code[p];
@@ -3090,7 +3090,7 @@ export function getFallbackWeatherData(station: LocationPoint): {
 
   const fallbackCurrent: CurrentWeather = {
     temperature: tempBase,
-    feelsLike: tempBase + 0.5,
+    feelsLike: calculateReliableFeelsLike(tempBase, 55, 16, 0),
     tempMin: tempBase - 4.5,
     tempMax: tempBase + 5.5,
     humidity: 55,
@@ -3166,8 +3166,8 @@ export function getFallbackWeatherData(station: LocationPoint): {
       dayDate: timeDate.toISOString().split('T')[0],
       dayLabel: dayIdx === 0 ? "Aujourd'hui" : dayIdx === 1 ? "Demain" : `J+${dayIdx}`,
       temperature: temp,
-      feelsLike: temp - 0.5,
-      apparentTemperature: temp - 0.5,
+      feelsLike: calculateReliableFeelsLike(temp, 60, 14, 0),
+      apparentTemperature: calculateReliableFeelsLike(temp, 60, 14, 0),
       weatherCode: 1,
       weatherDescription: "Ensoleillé avec passages nuageux",
       precipitationProbability: 10,

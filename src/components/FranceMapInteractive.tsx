@@ -3,6 +3,7 @@ import L from 'leaflet';
 import { LocationPoint } from '../types/weather';
 import { FRENCH_STATIONS } from '../data/frenchStations';
 import { getNormalsForStation, getThreeHourSlotNormal, CLIMATE_NORMALS_1991_2020 } from '../data/climateNormals';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 import { 
   MapPin, 
   Thermometer, 
@@ -371,12 +372,15 @@ export const FranceMapInteractive: React.FC<FranceMapInteractiveProps> = ({
           if (item && item.current) {
             const cur = item.current;
             const daily = item.daily || {};
+            const stTemp = Math.round(cur.temperature_2m * 10) / 10;
+            const stHum = Math.round(cur.relative_humidity_2m ?? 65);
+            const stWind = Math.round(cur.wind_speed_10m ?? 15);
             updatedMetrics[st.id] = {
-              temp: Math.round(cur.temperature_2m * 10) / 10,
-              feelsLike: Math.round(cur.apparent_temperature * 10) / 10,
-              humidity: Math.round(cur.relative_humidity_2m ?? 65),
+              temp: stTemp,
+              feelsLike: calculateReliableFeelsLike(stTemp, stHum, stWind, 0, cur.apparent_temperature),
+              humidity: stHum,
               rain: Math.round((cur.precipitation ?? 0) * 10) / 10,
-              wind: Math.round(cur.wind_speed_10m ?? 15),
+              wind: stWind,
               windGust: Math.round(cur.wind_gusts_10m ?? 25),
               weatherCode: cur.weather_code ?? 0,
               tMin: Math.round((daily.temperature_2m_min?.[0] ?? cur.temperature_2m - 4) * 10) / 10,
@@ -451,7 +455,7 @@ export const FranceMapInteractive: React.FC<FranceMapInteractiveProps> = ({
       temp: baseT,
       tMin,
       tMax,
-      feelsLike: baseT - 1,
+      feelsLike: calculateReliableFeelsLike(baseT, 70, wind, 0),
       humidity: 70,
       rain,
       wind,

@@ -6,6 +6,7 @@ import {
   MultiYearFrostSeasonRecord 
 } from '../types/weather';
 import { generateFrostAndColdObservatory } from '../services/winterObservatoryService';
+import { calculateExactWindChill } from '../utils/bioclimaticCalculations';
 import { 
   ThermometerSnowflake, 
   Snowflake, 
@@ -62,9 +63,7 @@ export const FrostAndColdObservatoryCard: React.FC<FrostAndColdObservatoryCardPr
   const rhNow = weather?.humidity ?? 80;
   const precipNow = weather?.precipitation ?? 0;
   const windNow = weather?.windSpeed ?? 12;
-  const windChillNow = tNow <= 10 && windNow >= 5
-    ? Number((13.12 + 0.6215 * tNow - 11.37 * Math.pow(windNow, 0.16) + 0.3965 * tNow * Math.pow(windNow, 0.16)).toFixed(1))
-    : tNow;
+  const windChillNow = calculateExactWindChill(tNow, windNow);
   const verglasRisk =
     tNow <= 1.5 && (precipNow > 0 || rhNow >= 85)
       ? { level: 'ÉLEVÉ', desc: 'Risque marqué de chaussées glissantes (gelée blanche / humidité verglaçante sur ponts et axes exposés).', cls: 'border-rose-500/50 bg-rose-950/30 text-rose-200' }

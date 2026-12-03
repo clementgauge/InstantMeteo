@@ -4,6 +4,7 @@ import {
   computeHumidityCalibratedLapseRate,
   generate100mAltitudeProfile
 } from '../utils/isothermCalculations';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 /**
  * Advanced Topographic & Microclimates Modeling Service
@@ -134,10 +135,7 @@ export function calculateTopographicMicroclimate(
   const verticalProfile: AltitudeVerticalSlice[] = stepStates.map((st) => {
     const t = st.airTemperatureC;
     const altWind = Math.round(windSpeed * (1 + (st.altitudeMeters / 1000) * 0.16));
-    const feels =
-      t <= 10 && altWind >= 5
-        ? Number((13.12 + 0.6215 * t - 11.37 * Math.pow(altWind, 0.16) + 0.3965 * t * Math.pow(altWind, 0.16)).toFixed(1))
-        : Number((t - (st.altitudeMeters / 1000) * 0.5).toFixed(1));
+    const feels = calculateReliableFeelsLike(t, st.humidityPct, altWind, 0);
 
     const pressureQfe = Math.round(1013.25 * Math.pow(1 - (0.0065 * st.altitudeMeters) / 288.15, 5.255));
 

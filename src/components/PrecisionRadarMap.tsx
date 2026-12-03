@@ -43,6 +43,7 @@ import {
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { FRENCH_STATIONS } from '../data/frenchStations';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 import { WORLD_STATIONS } from '../data/worldStations';
 import { getAllNasaFirmsHotspots } from '../services/nasaFirmsService';
 import { getOfficialAgencyForLocation } from '../utils/internationalAgencies';
@@ -1257,9 +1258,9 @@ export const PrecisionRadarMap: React.FC<PrecisionRadarMapProps> = ({
       }
 
       const temp = Number(finalTemp.toFixed(1));
-      const feelsLike = Number((temp + (temp > 26 ? 2.0 : -1.0)).toFixed(1));
       const wind = Math.round(alt > 1800 ? 55 : absLat > 45 ? 26 : 18);
       const hum = Math.min(95, Math.max(20, Math.round(60 - (temp > 28 ? 20 : 0) + (alt > 1000 ? 10 : 0))));
+      const feelsLike = calculateReliableFeelsLike(temp, hum, wind, 0);
 
       return { temp, feelsLike, wind, hum };
     };

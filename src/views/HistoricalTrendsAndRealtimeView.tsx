@@ -39,6 +39,7 @@ import {
 } from 'recharts';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { WeatherHistoryArchiveView } from './WeatherHistoryArchiveView';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 interface HistoricalTrendsAndRealtimeViewProps {
   station: LocationPoint;
@@ -154,7 +155,6 @@ function generateMinuteByMinuteData(weather: CurrentWeather) {
 
     // Final smoothed temperature, guaranteed to equal actualT at currentMinutes
     const smoothTemp = Number((estimatedTemp + calibrationDelta * Math.pow(progress, 1.2)).toFixed(2));
-    const feelsLikeAtMinute = Number((smoothTemp - (currentWind > 20 ? 1.5 : 0.2) + (smoothTemp > 25 ? 1.2 : 0)).toFixed(2));
     
     // Dew Point
     const dewPointAtMinute = Number((smoothTemp - ((100 - currentHumidity) / 5)).toFixed(2));
@@ -173,6 +173,9 @@ function generateMinuteByMinuteData(weather: CurrentWeather) {
     const solarRad = (hours >= 6 && hours <= 21) 
       ? Math.max(0, Math.round(Math.sin(((hours - 6) / 15) * Math.PI) * 750))
       : 0;
+
+    // Perceived temperature (Osczevski & Bluestein for T <= 10°C)
+    const feelsLikeAtMinute = calculateReliableFeelsLike(smoothTemp, humidityAtMinute, windAtMinute, solarRad);
 
     data.push({
       time: timeLabel,

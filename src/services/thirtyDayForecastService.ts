@@ -16,6 +16,7 @@ import {
 import { getRichWeatherInfo, getOctasFromPercent } from '../utils/weatherIcons';
 import { computeDayVigilanceAlerts, getDominantVigilance } from './dailyVigilanceService';
 import { calculateDynamicReliability } from '../utils/dynamicReliabilityCalculator';
+import { calculateExactWindChill } from '../utils/bioclimaticCalculations';
 
 /**
  * Calculates Frost Category and detailed label based on Tmin and Tmax
@@ -191,14 +192,14 @@ export function generateThirtyDayForecast(
       tMin = realDay.tempMin;
       tMax = realDay.tempMax;
       tMean = realDay.tempMean ?? Number(((tMin + tMax) / 2).toFixed(1));
-      feelsLikeMin = realDay.feelsLikeMin ?? (tMin <= 5 ? Number((tMin - 2.0).toFixed(1)) : tMin);
+      windSpeedKmh = realDay.windSpeedMax ?? 15;
+      feelsLikeMin = realDay.feelsLikeMin ?? (tMin <= 10 ? calculateExactWindChill(tMin, windSpeedKmh) : tMin);
       feelsLikeMax = realDay.feelsLikeMax ?? (tMax >= 25 ? Number((tMax + 2.0).toFixed(1)) : tMax);
       precipMm = realDay.precipitationSumMm ?? realDay.rainMm ?? 0;
       precipProb = realDay.precipitationProbability ?? (precipMm > 0 ? 80 : 10);
       weatherCode = realDay.weatherCode;
       weatherLabel = realDay.weatherDescription;
       weatherIcon = getWeatherEmojiForCode(realDay.weatherCode);
-      windSpeedKmh = realDay.windSpeedMax ?? 15;
       windGustKmh = realDay.windGustMax ?? Math.round(windSpeedKmh * 1.35);
       windDirection = realDay.dominantWindDir ?? 'SO';
       pressureHpa = realDay.hourlyList && realDay.hourlyList.length > 0
@@ -249,10 +250,11 @@ export function generateThirtyDayForecast(
       tMax = Number((baseTMax + tempAnom + (r2 * 3.0 - 1.5)).toFixed(1));
       tMean = Number(((tMin + tMax) / 2).toFixed(1));
 
-      feelsLikeMin = tMin <= 5 ? Number((tMin - 2.5 - r3 * 2).toFixed(1)) : tMin;
+      const isPerturbedDay = r1 > 0.58;
+      windSpeedKmh = Math.round(12 + r2 * 28 + (isPerturbedDay ? 15 : 0));
+      feelsLikeMin = tMin <= 10 ? calculateExactWindChill(tMin, windSpeedKmh) : tMin;
       feelsLikeMax = tMax >= 25 ? Number((tMax + 2.0 + r4 * 2).toFixed(1)) : tMax;
 
-      const isPerturbedDay = r1 > 0.58;
       precipProb = isPerturbedDay ? Math.min(95, Math.round(45 + r2 * 50)) : Math.max(5, Math.round(r2 * 30));
       precipMm = isPerturbedDay ? Number((Math.pow(r3, 1.8) * 22 + 1.2).toFixed(1)) : 0;
 
@@ -302,7 +304,6 @@ export function generateThirtyDayForecast(
         }
       }
 
-      windSpeedKmh = Math.round(12 + r2 * 28 + (isPerturbedDay ? 15 : 0));
       windGustKmh = Math.round(windSpeedKmh * (1.35 + r3 * 0.45));
       const compassDirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
       windDirection = compassDirs[Math.floor(r4 * compassDirs.length)];

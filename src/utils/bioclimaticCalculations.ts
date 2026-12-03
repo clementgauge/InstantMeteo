@@ -1,7 +1,7 @@
 /**
  * Bioclimatic & Thermo-Hygrometric Standards Engine
  * High-precision formulas for Perceived Temperature (Ressenti / Apparent Temperature),
- * Humidex (Environment Canada / MSC standard), Windchill (NOAA / JAG/TI standard),
+ * Humidex (Environment Canada / MSC standard), Windchill (Osczevski & Bluestein 2005 / NOAA / JAG/TI standard),
  * Dew Point (Magnus-Tetens) and Heat Index (Rothfusz equation).
  */
 
@@ -18,7 +18,7 @@ export interface BioclimaticResult {
   vaporPressureHpa: number;
   /** Indice Humidex certifié (Service Météorologique du Canada) */
   humidex: number;
-  /** Indice de refroidissement éolien Windchill (°C) (Formule OMM / NOAA / JAG/TI) */
+  /** Indice de refroidissement éolien Windchill (°C) (Formule d'Osczevski & Bluestein 2005 / OMM / JAG/TI) */
   windChill: number;
   /** Température ressentie thermo-physiologique globale (°C) (Modèle Steadman unifié) */
   feelsLike: number;
@@ -80,8 +80,8 @@ export function calculateExactHumidex(temperature: number, relativeHumidity: num
 }
 
 /**
- * 4. Refroidissement Éolien (Windchill / WCT - Formule conjointe NOAA / Environnement Canada / OMM)
- * Formule JAG/TI : WCT = 13.12 + 0.6215*T - 11.37*(V^0.16) + 0.3965*T*(V^0.16) avec V en km/h
+ * 4. Refroidissement Éolien (Windchill / WCT - Formule d'Osczevski & Bluestein 2005 / NOAA / Environnement Canada / OMM)
+ * Formule JAG/TI : WCT = 13.12 + 0.6215*T - 11.37*(V^0.16) + 0.3965*T*(V^0.16) avec T en °C et V en km/h
  */
 export function calculateExactWindChill(temperature: number, windSpeedKmH: number): number {
   const v = Math.max(0, windSpeedKmH);
@@ -93,7 +93,7 @@ export function calculateExactWindChill(temperature: number, windSpeedKmH: numbe
     return Number(wc.toFixed(1));
   }
   
-  // Transition continue pour vent faible
+  // Transition continue pour vent faible (0 à 4.8 km/h)
   if (temperature <= 10 && v > 0 && v < 4.8) {
     const vPow = Math.pow(4.8, 0.16);
     const wcAtThreshold = 13.12 + (0.6215 * temperature) - (11.37 * vPow) + (0.3965 * temperature * vPow);
@@ -104,6 +104,8 @@ export function calculateExactWindChill(temperature: number, windSpeedKmH: numbe
   
   return Number(temperature.toFixed(1));
 }
+
+export const calculateOsczevskiBluesteinWindChill = calculateExactWindChill;
 
 /**
  * 5. Heat Index (Indice de Chaleur US NOAA / Équation de Rothfusz)
@@ -316,7 +318,7 @@ export function calculateReliableFeelsLike(
 
   let calculated: number;
 
-  // 1. Régime Froid (T <= 10°C) : Formule officielle conjointe JAG/TI Windchill
+  // 1. Régime Froid (T <= 10°C) : Formule officielle d'Osczevski & Bluestein (2005 / JAG/TI Windchill)
   if (temperature <= 10) {
     const wc = calculateExactWindChill(temperature, windSpeedKmH);
     // Atténuation douce par l'ensoleillement direct sur la peau
@@ -357,8 +359,9 @@ export function calculateReliableFeelsLike(
     calculated += dirDiag.impactC;
   }
 
-  // Si l'API fournit une valeur apparent_temperature, on l'utilise en pondération douce (25%) avec notre physique locale (75%)
-  if (typeof apiApparentTemp === 'number' && !isNaN(apiApparentTemp) && Math.abs(apiApparentTemp - temperature) <= 18) {
+  // En régime froid (T <= 10°C), la formule d'Osczevski & Bluestein (2005) prime intégralement sans dilution Steadman.
+  // Au-dessus de 10°C, pondération douce (25%) avec apparent_temperature API si disponible.
+  if (temperature > 10 && typeof apiApparentTemp === 'number' && !isNaN(apiApparentTemp) && Math.abs(apiApparentTemp - temperature) <= 18) {
     const blended = (calculated * 0.75) + (apiApparentTemp * 0.25);
     return Number(blended.toFixed(1));
   }

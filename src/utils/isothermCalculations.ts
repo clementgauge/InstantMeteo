@@ -104,9 +104,11 @@ export function computeRelativeHumidityFromDewPoint(tempC: number, dewPointC: nu
 }
 
 /**
- * Computes continuous humidity-calibrated atmospheric lapse rate (positive magnitude in °C/m, e.g. 0.0065)
- * Dry air cools faster (~0.75-0.88 °C/100m); saturated/precipitating air cools slower (~0.54-0.60 °C/100m)
- * due to latent heat release during condensation.
+ * Computes continuous humidity-calibrated atmospheric lapse rate (positive magnitude in °C/m, centered on 0.0065).
+ * Physically calibrated over the meteorological envelope:
+ * - Standard atmosphere (~65% RH, dry/moderate cloud): 0.65 °C / 100 m (0.0065 °C/m)
+ * - Very humid, overcast or precipitating air: down to 0.50 °C / 100 m (0.0050 °C/m)
+ * - Very dry clear air: up to 1.00 °C / 100 m (0.0100 °C/m)
  */
 export function computeHumidityCalibratedLapseRate(
   rhPct: number = 65,
@@ -116,18 +118,32 @@ export function computeHumidityCalibratedLapseRate(
 ): number {
   const rh = Math.max(10, Math.min(100, rhPct));
   const isPrecip = precipMm > 0.15;
-  const isCloudy = (cloudCoverPct ?? (rh >= 80 ? 75 : 35)) >= 75;
+  const isCloudy = cloudCoverPct !== undefined && cloudCoverPct >= 75;
 
-  // Pseudo-adiabatic saturated lapse rate around 0°C..10°C (~0.55 to 0.62 °C/100m, slightly steeper when very cold)
-  const saturatedLr = Math.max(0.0052, Math.min(0.0064, 0.0057 - tempC * 0.00004));
-  // Well-mixed unsaturated environmental lapse rate modulated smoothly by RH%
-  const unsaturatedLr = 0.0086 - (rh / 100) * 0.0026; // 20% RH -> 0.81°C/100m, 65% RH -> 0.69°C/100m, 95% RH -> 0.61°C/100m
-
-  if (isPrecip || rh >= 92) {
-    return Number(saturatedLr.toFixed(5));
+  if (isPrecip) {
+    // Active condensation / precipitation: saturated pseudo-adiabatic gradient (~0.50 - 0.53 °C / 100 m)
+    const precipLr = precipMm >= 1.2 ? 0.0050 : Math.max(0.0050, Math.min(0.0054, 0.0053 - Math.max(0, tempC) * 0.000015));
+    return Number(precipLr.toFixed(5));
   }
-  const moistWeight = Math.max(0, Math.min(1, ((rh - 65) / 30) * 0.65 + (isCloudy ? 0.25 : 0)));
-  return Number((unsaturatedLr * (1 - moistWeight) + saturatedLr * moistWeight).toFixed(5));
+
+  let lr: number;
+  if (rh <= 65) {
+    // Standard 0.65 °C/100m at 65% RH scaling linearly up to 1.00 °C/100m at 10% RH
+    const dryRatio = (65 - rh) / 55;
+    lr = 0.0065 + dryRatio * 0.0035;
+  } else {
+    // Standard 0.65 °C/100m at 65% RH scaling down to 0.50 °C/100m at 95–100% RH
+    const moistRatio = Math.min(1, (rh - 65) / 30);
+    lr = 0.0065 - moistRatio * 0.0015;
+  }
+
+  // Overcast cloud layer releases latent heat / traps moisture, pulling toward 0.50 °C/100m
+  if (isCloudy) {
+    const cloudBlend = rh >= 75 ? 0.35 : 0.2;
+    lr = lr * (1 - cloudBlend) + 0.0050 * cloudBlend;
+  }
+
+  return Number(Math.max(0.0050, Math.min(0.0100, lr)).toFixed(5));
 }
 
 /**
@@ -325,21 +341,148 @@ export function calculatePhysicalIsotherm0(params: IsothermCalculationParams): n
     return reconcileReliableIsotherm0(params);
   }
 
-  // 2. Fallback thermodynamic calculation from station temperature (when no upper-air data exists)
-  const isMoist = precip > 0.2 || humidity >= 82;
-  const standardLapseRate = isMoist ? 0.0057 : 0.0065; // ~0.57°C/100m (moist) to 0.65°C/100m (standard WMO)
+  // 2. Fallback thermodynamic calculation from station temperature: Z0 + (T0 / gradient) * 100
+  const lapseRate = computeHumidityCalibratedLapseRate(humidity, precip, temp);
 
   if (temp <= 0) {
-    // Extrapolate downward with standard gradient to find where 0°C lies between sea level and station
-    const seaLevelEstimatedTemp = temp + alt * standardLapseRate;
+    // Extrapolate downward with calibrated gradient to find where 0°C lies between sea level and station
+    const seaLevelEstimatedTemp = temp + alt * lapseRate;
     if (seaLevelEstimatedTemp <= 0) {
       return 0;
     }
-    return Math.round(Math.max(0, Math.min(alt, seaLevelEstimatedTemp / standardLapseRate)));
+    return Math.round(Math.max(0, Math.min(alt, seaLevelEstimatedTemp / lapseRate)));
   }
 
-  const calculatedHeight = alt + temp / standardLapseRate;
+  const calculatedHeight = alt + temp / lapseRate;
   return Math.round(Math.min(5800, Math.max(0, calculatedHeight)));
+}
+
+export interface IsothermFormulaBreakdown {
+  stationAltitudeMeters: number;
+  temperatureC: number;
+  relativeHumidityPct: number;
+  precipitationMm: number;
+  cloudCoverPct: number;
+  standardLapsePer100m: number;
+  standardIso0Meters: number;
+  quickFieldIso0Meters: number;
+  quickFieldDeltaMeters: number;
+  humidityLapsePer100m: number;
+  humidityCalibratedIso0Meters: number;
+  airRegimeLabel: string;
+  observedFreeAirIso0Meters: number | null;
+  isThermalInversionDetected: boolean;
+  inversionReasonText: string | null;
+  recommendedIso0Meters: number;
+  wetBulbZeroMeters: number;
+  snowRainLimitNominalMeters: number;
+  snowRainLimitActiveMeters: number;
+  isothermieDropMeters: number;
+  groundSnowLimitMeters: number;
+  meltingLayerThicknessMeters: number;
+}
+
+/**
+ * Evaluates the explicit 0°C isotherm formulas side by side:
+ * 1) Standard atmosphere: Z0 + (T0 / 0.65) * 100
+ * 2) Rapid field rule: Z0 + (T0 * 150)
+ * 3) Moisture/cloud calibrated: Z0 + (T0 / gradient_HR) * 100 (0.50 to 1.00 °C/100m)
+ * 4) Radiosounding thermal inversion override & Wet-Bulb / LPN / LTN deduction
+ */
+export function computeIsothermFormulaBreakdown(params: {
+  altitudeMeters: number;
+  temperatureC: number;
+  relativeHumidityPct?: number;
+  precipitationMm?: number;
+  cloudCoverPct?: number;
+  observedFreeAirIso0Meters?: number | null;
+  isSurfaceInversionActive?: boolean;
+}): IsothermFormulaBreakdown {
+  const z0 = Math.max(0, Math.round(params.altitudeMeters || 0));
+  const t0 = Number.isFinite(params.temperatureC) ? params.temperatureC : 0;
+  const rh = Math.max(10, Math.min(100, Math.round(params.relativeHumidityPct ?? 65)));
+  const precip = Math.max(0, params.precipitationMm ?? 0);
+  const cloud = Math.max(0, Math.min(100, Math.round(params.cloudCoverPct ?? (rh >= 80 ? 75 : 40))));
+
+  const standardLapse = 0.0065;
+  const standardRaw = z0 + (t0 / 0.65) * 100;
+  const standardIso0 = Math.round(Math.max(0, Math.min(5800, standardRaw)));
+
+  const quickFieldRaw = z0 + t0 * 150;
+  const quickFieldIso0 = Math.round(Math.max(0, Math.min(5800, quickFieldRaw)));
+  const quickFieldDelta = standardIso0 - quickFieldIso0;
+
+  const humidityLrPerM = computeHumidityCalibratedLapseRate(rh, precip, t0, cloud);
+  const humidityLapsePer100m = Number((humidityLrPerM * 100).toFixed(2));
+  const humidityCalibratedRaw = z0 + (t0 / humidityLapsePer100m) * 100;
+  const humidityCalibratedIso0 = Math.round(Math.max(0, Math.min(5800, humidityCalibratedRaw)));
+
+  let airRegimeLabel = 'Atmosphère standard (~0,65 °C / 100 m)';
+  if (precip > 0.15 || humidityLapsePer100m <= 0.55) {
+    airRegimeLabel = 'Air très humide / nuageux (~0,50 – 0,55 °C / 100 m)';
+  } else if (humidityLapsePer100m < 0.62) {
+    airRegimeLabel = 'Air humide modéré (~0,56 – 0,61 °C / 100 m)';
+  } else if (humidityLapsePer100m >= 0.85) {
+    airRegimeLabel = 'Air très sec (~0,85 – 1,00 °C / 100 m)';
+  } else if (humidityLapsePer100m > 0.68) {
+    airRegimeLabel = 'Air sec bien mélangé (~0,69 – 0,84 °C / 100 m)';
+  }
+
+  const observed =
+    typeof params.observedFreeAirIso0Meters === 'number' && Number.isFinite(params.observedFreeAirIso0Meters)
+      ? Math.round(Math.max(0, Math.min(5800, params.observedFreeAirIso0Meters)))
+      : null;
+
+  const hasSubZeroInversion = observed !== null && t0 <= 1.5 && observed > z0 + 350;
+  const hasGapInversion = observed !== null && observed - humidityCalibratedIso0 >= 350;
+  const isThermalInversionDetected = Boolean(params.isSurfaceInversionActive || hasSubZeroInversion || hasGapInversion);
+
+  let inversionReasonText: string | null = null;
+  if (isThermalInversionDetected && observed !== null) {
+    inversionReasonText =
+      t0 <= 1.5
+        ? `Inversion thermique détectée : air froid plaqué au sol (${t0.toFixed(1)}°C à ${z0} m) sous une masse d'air plus douce en altitude — le radiosondage situe l'isotherme 0°C libre à ${observed.toLocaleString('fr-FR')} m.`
+        : `Écart significatif entre le calcul théorique de surface (${humidityCalibratedIso0.toLocaleString('fr-FR')} m) et le radiosondage libre (${observed.toLocaleString('fr-FR')} m) : couche d'inversion ou stratification en basse couche.`;
+  } else if (params.isSurfaceInversionActive) {
+    inversionReasonText =
+      "Inversion thermique de basse couche active : la décroissance théorique depuis le sol est perturbée ; privilégiez la mesure directe par ballon-sonde.";
+  }
+
+  const recommendedIso0 =
+    isThermalInversionDetected && observed !== null ? observed : humidityCalibratedIso0;
+
+  const isValleyEnclosed = z0 > 300 && z0 < 1200;
+  const wetBulbZero = calculateWetBulbZero(recommendedIso0, t0, rh, z0);
+  const snowRainNominal = calculateSnowRainLimit(recommendedIso0, wetBulbZero, 0, t0, z0, isValleyEnclosed);
+  const snowRainActive = calculateSnowRainLimit(recommendedIso0, wetBulbZero, precip, t0, z0, isValleyEnclosed);
+  const isothermieDrop = Math.max(0, snowRainNominal - snowRainActive);
+  const groundSnow = calculateGroundSnowLimit(snowRainActive, recommendedIso0);
+  const meltingThickness = Math.max(50, Math.round(recommendedIso0 - snowRainActive));
+
+  return {
+    stationAltitudeMeters: z0,
+    temperatureC: Number(t0.toFixed(1)),
+    relativeHumidityPct: rh,
+    precipitationMm: Number(precip.toFixed(1)),
+    cloudCoverPct: cloud,
+    standardLapsePer100m: Number((standardLapse * 100).toFixed(2)),
+    standardIso0Meters: standardIso0,
+    quickFieldIso0Meters: quickFieldIso0,
+    quickFieldDeltaMeters: quickFieldDelta,
+    humidityLapsePer100m,
+    humidityCalibratedIso0Meters: humidityCalibratedIso0,
+    airRegimeLabel,
+    observedFreeAirIso0Meters: observed,
+    isThermalInversionDetected,
+    inversionReasonText,
+    recommendedIso0Meters: recommendedIso0,
+    wetBulbZeroMeters: wetBulbZero,
+    snowRainLimitNominalMeters: snowRainNominal,
+    snowRainLimitActiveMeters: snowRainActive,
+    isothermieDropMeters: isothermieDrop,
+    groundSnowLimitMeters: groundSnow,
+    meltingLayerThicknessMeters: meltingThickness
+  };
 }
 
 /**

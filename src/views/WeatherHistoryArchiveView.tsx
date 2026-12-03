@@ -39,6 +39,7 @@ import {
 } from 'recharts';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { getWeatherDescription } from '../services/openMeteoService';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 interface WeatherHistoryArchiveViewProps {
   station: LocationPoint;
@@ -163,13 +164,16 @@ export const WeatherHistoryArchiveView: React.FC<WeatherHistoryArchiveViewProps>
 
       const hourlyList = (h.time || []).map((tStr: string, idx: number) => {
         const hourLabel = tStr.includes('T') ? tStr.split('T')[1].slice(0, 5) : `${idx}h`;
+        const hTemp = Number((h.temperature_2m?.[idx] ?? 15).toFixed(1));
+        const hHumidity = Math.round(h.relative_humidity_2m?.[idx] ?? 65);
+        const hWindSpeed = Math.round(h.wind_speed_10m?.[idx] ?? 15);
         return {
           time: hourLabel,
-          temperature: Number((h.temperature_2m?.[idx] ?? 15).toFixed(1)),
-          feelsLike: Number((h.apparent_temperature?.[idx] ?? h.temperature_2m?.[idx] ?? 15).toFixed(1)),
-          humidity: Math.round(h.relative_humidity_2m?.[idx] ?? 65),
+          temperature: hTemp,
+          feelsLike: calculateReliableFeelsLike(hTemp, hHumidity, hWindSpeed, 0, h.apparent_temperature?.[idx]),
+          humidity: hHumidity,
           precipitation: Number((h.precipitation?.[idx] ?? 0).toFixed(1)),
-          windSpeed: Math.round(h.wind_speed_10m?.[idx] ?? 15),
+          windSpeed: hWindSpeed,
           weatherCode: h.weather_code?.[idx] ?? 0
         };
       });

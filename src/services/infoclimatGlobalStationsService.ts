@@ -2,6 +2,7 @@ import { LocationPoint } from '../types/weather';
 import { FRENCH_STATIONS } from '../data/frenchStations';
 import { WORLD_STATIONS, WorldCityPoint } from '../data/worldStations';
 import { getNormalsForStation } from '../data/climateNormals';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 export type InfoclimatNetworkType = 
   | 'SYNOP_METEOFRANCE' // Météo-France SYNOP (Réseau Principal OMM)
@@ -1389,9 +1390,6 @@ export async function fetchLiveOpenMeteoStationsData(
         const dewPoint = Number(
           (cur.dew_point_2m !== undefined ? cur.dew_point_2m : calculateDewPoint(liveTemp, humidity)).toFixed(1)
         );
-        const feelsLike = Number(
-          (cur.apparent_temperature !== undefined ? cur.apparent_temperature : liveTemp).toFixed(1)
-        );
         const pressure = Math.round(
           cur.surface_pressure !== undefined ? cur.surface_pressure : (st.pressureHpa || 1015)
         );
@@ -1418,6 +1416,17 @@ export async function fetchLiveOpenMeteoStationsData(
           : 5.0;
 
         const solarRadiationWm2 = Math.round(uvIndex * 95);
+        const feelsLike = calculateReliableFeelsLike(
+          liveTemp,
+          humidity,
+          liveWindSpeed,
+          solarRadiationWm2,
+          cur.apparent_temperature,
+          liveWindDir,
+          st.departmentOrRegion,
+          st.latitude,
+          st.longitude
+        );
 
         // Meteorological Anomaly = Today's Max Temp (Tx) vs 1991-2020 Normal Daytime Max
         const liveAnomaly = Number((tMaxToday - st.normalTemp1991_2020).toFixed(1));

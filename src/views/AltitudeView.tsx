@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Mountain, 
   ThermometerSnowflake, 
@@ -17,15 +17,21 @@ import {
   Info,
   Sliders,
   ChevronRight,
-  Eye
+  Eye,
+  Calculator,
+  AlertTriangle,
+  RefreshCw,
+  Snowflake
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { AltitudeMeteorologyCard } from '../components/AltitudeMeteorologyCard';
 import {
   getIsothermComprehensiveDiagnostic,
   probeAltitudePrecipitationPhase,
-  computeHumidityCalibratedLapseRate
+  computeHumidityCalibratedLapseRate,
+  computeIsothermFormulaBreakdown
 } from '../utils/isothermCalculations';
+import { calculateReliableFeelsLike } from '../utils/bioclimaticCalculations';
 
 interface AltitudeViewProps {
   station: LocationPoint;
@@ -49,6 +55,56 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
 
   // Custom user interactive altitude slider state
   const [customAltitude, setCustomAltitude] = useState<number>(Math.max(0, Math.min(4000, stationAlt)));
+
+  // Interactive 0°C Isotherm & LPN Calculator state (pre-synced with active station)
+  const [calcAltitude, setCalcAltitude] = useState<number>(Math.round(stationAlt));
+  const [calcTempC, setCalcTempC] = useState<number>(Number(currentTemp.toFixed(1)));
+  const [calcHumidityPct, setCalcHumidityPct] = useState<number>(Math.round(humidity));
+  const [calcPrecipMm, setCalcPrecipMm] = useState<number>(Number(rain.toFixed(1)));
+  const [calcCloudPct, setCalcCloudPct] = useState<number>(Math.round(weather.cloudCoverTotalPct ?? (humidity >= 80 ? 75 : 40)));
+  const [calcIsStationSynced, setCalcIsStationSynced] = useState<boolean>(true);
+  const [calcSimulatedInversion, setCalcSimulatedInversion] = useState<boolean>(false);
+
+  useEffect(() => {
+    setCustomAltitude(Math.max(0, Math.min(4000, stationAlt)));
+    setCalcAltitude(Math.round(stationAlt));
+    setCalcTempC(Number(currentTemp.toFixed(1)));
+    setCalcHumidityPct(Math.round(humidity));
+    setCalcPrecipMm(Number(rain.toFixed(1)));
+    setCalcCloudPct(Math.round(weather.cloudCoverTotalPct ?? (humidity >= 80 ? 75 : 40)));
+    setCalcIsStationSynced(true);
+    setCalcSimulatedInversion(false);
+  }, [station.id, stationAlt, currentTemp, humidity, rain, weather.cloudCoverTotalPct]);
+
+  const syncCalculatorWithStation = () => {
+    setCalcAltitude(Math.round(stationAlt));
+    setCalcTempC(Number(currentTemp.toFixed(1)));
+    setCalcHumidityPct(Math.round(humidity));
+    setCalcPrecipMm(Number(rain.toFixed(1)));
+    setCalcCloudPct(Math.round(weather.cloudCoverTotalPct ?? (humidity >= 80 ? 75 : 40)));
+    setCalcIsStationSynced(true);
+    setCalcSimulatedInversion(false);
+  };
+
+  const applyVersaillesExample = () => {
+    setCalcAltitude(130);
+    setCalcTempC(6.5);
+    setCalcHumidityPct(65);
+    setCalcPrecipMm(0);
+    setCalcCloudPct(40);
+    setCalcIsStationSynced(false);
+    setCalcSimulatedInversion(false);
+  };
+
+  const applyInversionExample = () => {
+    setCalcAltitude(350);
+    setCalcTempC(-1.5);
+    setCalcHumidityPct(92);
+    setCalcPrecipMm(0);
+    setCalcCloudPct(85);
+    setCalcIsStationSynced(false);
+    setCalcSimulatedInversion(true);
+  };
 
   const fallbackIso = weather.altitudeMetrics
     ? null
@@ -112,8 +168,13 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
     const altitudeWindFactor = 1 + (targetAlt / 1000) * 0.18;
     const simulatedWind = Math.round(windSpeed * altitudeWindFactor);
 
-    // Windchill calculation
-    const feels = Number((temp - (simulatedWind * 0.14 + (targetAlt / 1000) * 1.6)).toFixed(1));
+    // Ressenti / Windchill (formule d'Osczevski & Bluestein pour T <= 10°C)
+    const feels = calculateReliableFeelsLike(
+      temp,
+      probed.relativeHumidityPct ?? humidity,
+      simulatedWind,
+      0
+    );
 
     // Barometric pressure formula QFE (hPa)
     const pressureQfe = Math.round(1013.25 * Math.pow(1 - (0.0065 * targetAlt) / 288.15, 5.255));
@@ -191,6 +252,23 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
   };
 
   const customMetrics = computeAltitudeMetrics(customAltitude);
+
+  const calcObservedIso0 = calcIsStationSynced
+    ? altMetrics.isotherm0Altitude
+    : calcSimulatedInversion
+    ? 2150
+    : null;
+
+  const isoBreakdown = computeIsothermFormulaBreakdown({
+    altitudeMeters: calcAltitude,
+    temperatureC: calcTempC,
+    relativeHumidityPct: calcHumidityPct,
+    precipitationMm: calcPrecipMm,
+    cloudCoverPct: calcCloudPct,
+    observedFreeAirIso0Meters: calcObservedIso0,
+    isSurfaceInversionActive:
+      (calcIsStationSynced && Boolean(topo?.valleyInversion?.isActive)) || calcSimulatedInversion
+  });
 
   const getSliceMeta = (alt: number): { label: string; icon: string } => {
     if (alt === 0) return { label: 'Niveau de la Mer', icon: '🌊' };
@@ -397,6 +475,297 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
                   ? `+${customAltitude - altMetrics.isotherm0Altitude} m au-dessus du 0°C`
                   : `${altMetrics.isotherm0Altitude - customAltitude} m sous le 0°C`}
               </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 2B. Calculateur Isotherme 0°C (Formule Adiabatique, Humidité, Inversion & LPN) */}
+      <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-slate-800 text-cyan-400 border border-slate-700">
+              <Calculator className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className={`font-bold text-white ${seniorMode ? 'text-lg' : 'text-base'}`}>
+                Calculateur Isotherme 0°C &amp; Déduction Limite Pluie-Neige
+              </h3>
+              <p className="text-xs text-slate-400">
+                Formule standard <span className="font-mono text-slate-300">Z₀ + (T₀ / 0,65 × 100)</span>, calibrage humidité (0,50 à 1,00 °C/100 m) et contrôle des inversions par radiosondage.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={syncCalculatorWithStation}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                calcIsStationSynced
+                  ? 'border-cyan-500/60 bg-cyan-950/50 text-cyan-300'
+                  : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+              }`}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Station ({stationAlt} m)
+            </button>
+            <button
+              onClick={applyVersaillesExample}
+              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white transition cursor-pointer"
+            >
+              Exemple 130 m / 6,5°C
+            </button>
+            <button
+              onClick={applyInversionExample}
+              className={`rounded-md border px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                calcSimulatedInversion
+                  ? 'border-amber-500/60 bg-amber-950/50 text-amber-300'
+                  : 'border-slate-700 bg-slate-800 text-amber-300/90 hover:bg-slate-700'
+              }`}
+            >
+              Cas inversion thermique
+            </button>
+          </div>
+        </div>
+
+        {/* Inputs Row */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <label className="rounded-md border border-slate-800 bg-slate-900 p-3 space-y-1.5 block">
+            <span className="text-[11px] font-semibold uppercase text-slate-400 block">
+              Altitude du point Z₀ (m)
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={4000}
+              step={10}
+              value={calcAltitude}
+              onChange={(e) => {
+                setCalcAltitude(Math.max(0, Math.min(4000, Number(e.target.value) || 0)));
+                setCalcIsStationSynced(false);
+                setCalcSimulatedInversion(false);
+              }}
+              className="w-full rounded border border-slate-700 bg-[#0F172A] px-2.5 py-1.5 text-sm font-bold text-white focus:border-cyan-500 focus:outline-none"
+            />
+            <input
+              type="range"
+              min={0}
+              max={3000}
+              step={10}
+              value={Math.min(3000, calcAltitude)}
+              onChange={(e) => {
+                setCalcAltitude(Number(e.target.value));
+                setCalcIsStationSynced(false);
+                setCalcSimulatedInversion(false);
+              }}
+              className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-500"
+            />
+          </label>
+
+          <label className="rounded-md border border-slate-800 bg-slate-900 p-3 space-y-1.5 block">
+            <span className="text-[11px] font-semibold uppercase text-slate-400 block">
+              Température mesurée T₀ (°C)
+            </span>
+            <input
+              type="number"
+              min={-25}
+              max={40}
+              step={0.5}
+              value={calcTempC}
+              onChange={(e) => {
+                setCalcTempC(Math.max(-25, Math.min(40, Number(e.target.value) || 0)));
+                setCalcIsStationSynced(false);
+                setCalcSimulatedInversion(false);
+              }}
+              className="w-full rounded border border-slate-700 bg-[#0F172A] px-2.5 py-1.5 text-sm font-bold text-white focus:border-cyan-500 focus:outline-none"
+            />
+            <input
+              type="range"
+              min={-15}
+              max={30}
+              step={0.5}
+              value={Math.max(-15, Math.min(30, calcTempC))}
+              onChange={(e) => {
+                setCalcTempC(Number(e.target.value));
+                setCalcIsStationSynced(false);
+                setCalcSimulatedInversion(false);
+              }}
+              className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-500"
+            />
+          </label>
+
+          <label className="rounded-md border border-slate-800 bg-slate-900 p-3 space-y-1.5 block">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-400">
+              <span>Humidité de l&apos;air</span>
+              <span className="text-cyan-300 font-bold">{calcHumidityPct}%</span>
+            </div>
+            <input
+              type="number"
+              min={10}
+              max={100}
+              step={1}
+              value={calcHumidityPct}
+              onChange={(e) => {
+                const v = Math.max(10, Math.min(100, Number(e.target.value) || 10));
+                setCalcHumidityPct(v);
+                setCalcCloudPct(v >= 80 ? 80 : 40);
+                setCalcIsStationSynced(false);
+              }}
+              className="w-full rounded border border-slate-700 bg-[#0F172A] px-2.5 py-1.5 text-sm font-bold text-white focus:border-cyan-500 focus:outline-none"
+            />
+            <input
+              type="range"
+              min={10}
+              max={100}
+              step={1}
+              value={calcHumidityPct}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setCalcHumidityPct(v);
+                setCalcCloudPct(v >= 80 ? 80 : 40);
+                setCalcIsStationSynced(false);
+              }}
+              className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-500"
+            />
+          </label>
+
+          <label className="rounded-md border border-slate-800 bg-slate-900 p-3 space-y-1.5 block">
+            <div className="flex items-center justify-between text-[11px] font-semibold uppercase text-slate-400">
+              <span>Précipitations (mm/h)</span>
+              <span className="text-blue-300 font-bold">{calcPrecipMm.toFixed(1)} mm/h</span>
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={20}
+              step={0.5}
+              value={calcPrecipMm}
+              onChange={(e) => {
+                setCalcPrecipMm(Math.max(0, Math.min(20, Number(e.target.value) || 0)));
+                setCalcIsStationSynced(false);
+              }}
+              className="w-full rounded border border-slate-700 bg-[#0F172A] px-2.5 py-1.5 text-sm font-bold text-white focus:border-cyan-500 focus:outline-none"
+            />
+            <input
+              type="range"
+              min={0}
+              max={12}
+              step={0.5}
+              value={Math.min(12, calcPrecipMm)}
+              onChange={(e) => {
+                setCalcPrecipMm(Number(e.target.value));
+                setCalcIsStationSynced(false);
+              }}
+              className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-blue-500"
+            />
+          </label>
+        </div>
+
+        {/* Formula Results Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* 1. Formule Standard & Terrain */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase text-sky-400">
+                1. Formule Standard (0,65 °C/100 m)
+              </span>
+            </div>
+            <div className="text-2xl font-black text-white">
+              {isoBreakdown.standardIso0Meters.toLocaleString('fr-FR')} <span className="text-sm font-normal text-slate-400">m</span>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
+              {isoBreakdown.stationAltitudeMeters} + ({isoBreakdown.temperatureC} / 0,65 × 100) = <strong className="text-white">{isoBreakdown.standardIso0Meters.toLocaleString('fr-FR')} m</strong>
+            </div>
+            <div className="text-[11px] text-slate-400 flex items-center justify-between pt-0.5">
+              <span>Règle de terrain (Z₀ + T₀ × 150) :</span>
+              <strong className="text-slate-200 font-mono">{isoBreakdown.quickFieldIso0Meters.toLocaleString('fr-FR')} m</strong>
+            </div>
+          </div>
+
+          {/* 2. Formule Calibrée Humidité */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase text-cyan-400">
+                2. Calibré Humidité (HR {isoBreakdown.relativeHumidityPct}%)
+              </span>
+              <span className="font-mono text-[11px] font-bold text-cyan-300">
+                -{isoBreakdown.humidityLapsePer100m.toFixed(2).replace('.', ',')} °C/100m
+              </span>
+            </div>
+            <div className="text-2xl font-black text-cyan-200">
+              {isoBreakdown.humidityCalibratedIso0Meters.toLocaleString('fr-FR')} <span className="text-sm font-normal text-slate-400">m</span>
+            </div>
+            <div className="rounded border border-slate-800 bg-[#0F172A] px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
+              {isoBreakdown.stationAltitudeMeters} + ({isoBreakdown.temperatureC} / {isoBreakdown.humidityLapsePer100m.toFixed(2).replace('.', ',')} × 100) = <strong className="text-cyan-300">{isoBreakdown.humidityCalibratedIso0Meters.toLocaleString('fr-FR')} m</strong>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {isoBreakdown.airRegimeLabel} (enveloppe 0,50 humide à 1,00 °C/100 m sec).
+            </p>
+          </div>
+
+          {/* 3. Radiosondage & Inversion Thermique */}
+          <div className={`rounded-lg border p-3.5 space-y-2 ${
+            isoBreakdown.isThermalInversionDetected
+              ? 'border-amber-500/60 bg-amber-950/25'
+              : 'border-slate-800 bg-slate-900'
+          }`}>
+            <div className="flex items-center justify-between">
+              <span className={`text-[11px] font-bold uppercase flex items-center gap-1 ${
+                isoBreakdown.isThermalInversionDetected ? 'text-amber-300' : 'text-emerald-400'
+              }`}>
+                {isoBreakdown.isThermalInversionDetected && <AlertTriangle className="h-3.5 w-3.5" />}
+                3. Radiosondage &amp; Inversion
+              </span>
+              <span className="text-[11px] font-semibold text-slate-400">
+                {calcIsStationSynced ? 'Station réelle' : calcSimulatedInversion ? 'Simulation' : 'Théorique'}
+              </span>
+            </div>
+            <div className="text-2xl font-black text-white">
+              {(isoBreakdown.observedFreeAirIso0Meters ?? isoBreakdown.recommendedIso0Meters).toLocaleString('fr-FR')}{' '}
+              <span className="text-sm font-normal text-slate-400">m</span>
+            </div>
+            {isoBreakdown.isThermalInversionDetected && isoBreakdown.inversionReasonText ? (
+              <p className="text-[11px] text-amber-200 leading-relaxed">
+                {isoBreakdown.inversionReasonText}
+              </p>
+            ) : (
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                {isoBreakdown.observedFreeAirIso0Meters !== null
+                  ? `Accord avec le radiosondage libre de ${station.name} (${isoBreakdown.observedFreeAirIso0Meters.toLocaleString('fr-FR')} m). En cas d'inversion hivernale au sol, la mesure par ballon-sonde prévaut.`
+                  : "Mode calcul manuel : en situation d'inversion thermique (air froid plaqué au sol et doux en altitude), seule la mesure par ballon-sonde reste fiable."}
+              </p>
+            )}
+          </div>
+
+          {/* 4. Déduction Limite Pluie-Neige (LPN) & Tenue au Sol */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase text-indigo-300 flex items-center gap-1">
+                <Snowflake className="h-3.5 w-3.5 text-blue-400" />
+                4. Limite Pluie-Neige (LPN)
+              </span>
+              <span className="text-[11px] text-slate-400">
+                Tw=0 : {isoBreakdown.wetBulbZeroMeters.toLocaleString('fr-FR')} m
+              </span>
+            </div>
+            <div className="text-2xl font-black text-blue-200">
+              {isoBreakdown.snowRainLimitActiveMeters.toLocaleString('fr-FR')} <span className="text-sm font-normal text-slate-400">m</span>
+            </div>
+            <div className="space-y-1 text-[11px] text-slate-300 border-t border-slate-800 pt-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-400">LPN nominale (fusion ~250 m sous Tw=0) :</span>
+                <strong className="font-mono">{isoBreakdown.snowRainLimitNominalMeters.toLocaleString('fr-FR')} m</strong>
+              </div>
+              {isoBreakdown.isothermieDropMeters > 0 && (
+                <div className="flex justify-between text-cyan-300">
+                  <span>Effet d&apos;isothermie ({isoBreakdown.precipitationMm} mm/h) :</span>
+                  <strong className="font-mono">-{isoBreakdown.isothermieDropMeters} m</strong>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <span className="text-slate-400">Tenue au sol estimée (LTN) :</span>
+                <strong className="font-mono text-white">{isoBreakdown.groundSnowLimitMeters.toLocaleString('fr-FR')} m</strong>
+              </div>
             </div>
           </div>
         </div>

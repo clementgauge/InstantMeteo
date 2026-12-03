@@ -2434,6 +2434,29 @@ async function fetchWeatherRaw(s){
   store.set('cache', keep);
   return d;
 }
+function calcOsczevskiWindChill(t,vKmh){
+  const v=Math.max(0,Number(vKmh)||0);
+  if(t<=10&&v>=4.8){
+    const vp=Math.pow(v,0.16);
+    return Math.round((13.12+0.6215*t-11.37*vp+0.3965*t*vp)*10)/10;
+  }
+  if(t<=10&&v>0&&v<4.8){
+    const vp=Math.pow(4.8,0.16);
+    const wcAt48=13.12+0.6215*t-11.37*vp+0.3965*t*vp;
+    return Math.round((t+(v/4.8)*(wcAt48-t))*10)/10;
+  }
+  return Math.round(t*10)/10;
+}
+function calcFeelsLikeOsczevski(t,vKmh,hum,apiApp){
+  if(!Number.isFinite(t))return Number.isFinite(Number(apiApp))?Number(apiApp):0;
+  if(t<=10)return calcOsczevskiWindChill(t,vKmh);
+  if(Number.isFinite(Number(apiApp)))return Math.round(Number(apiApp)*10)/10;
+  const h=Math.min(100,Math.max(5,Number(hum)||60));
+  const dp=t-((100-h)/5);
+  const e=6.112*Math.exp((17.67*dp)/(dp+243.5));
+  const vMs=Math.max(0,Number(vKmh)||0)/3.6;
+  return Math.round((t+0.33*e-0.70*vMs-4.00)*10)/10;
+}
 function parseWeather(d){
   if(!d||typeof d!=='object')return null;
   const c=d.current,h=d.hourly,dl=d.daily;
@@ -2445,7 +2468,8 @@ function parseWeather(d){
     hours.push({time:h.time[i],t:h.temperature_2m?.[i],pop:h.precipitation_probability?.[i],pr:h.precipitation?.[i]||0,code:h.weather_code?.[i],ws:h.wind_speed_10m?.[i],day:h.is_day?.[i],uv:h.uv_index?.[i],vis:h.visibility?.[i],dew:h.dew_point_2m?.[i]});
   const days=dl.time.map((t,i)=>({date:t,code:dl.weather_code?.[i],max:dl.temperature_2m_max?.[i],min:dl.temperature_2m_min?.[i],rain:dl.precipitation_sum?.[i],pop:dl.precipitation_probability_max?.[i],sunrise:dl.sunrise?.[i],sunset:dl.sunset?.[i],uv:dl.uv_index_max?.[i],gust:dl.wind_gusts_10m_max?.[i]}));
   const h0=hours[0]||{};
-  const cur={time:c.time,t:c.temperature_2m,feels:c.apparent_temperature,h:c.relative_humidity_2m,pr:(c.precipitation||0)*(3600/(c.interval||900)),code:c.weather_code,cl:c.cloud_cover,p:c.pressure_msl,ws:c.wind_speed_10m,wd:c.wind_direction_10m,gust:c.wind_gusts_10m,day:c.is_day,vis:h0.vis,dew:h0.dew,uv:h0.uv};
+  const feelsOsc=calcFeelsLikeOsczevski(Number(c.temperature_2m),Number(c.wind_speed_10m),Number(c.relative_humidity_2m),c.apparent_temperature);
+  const cur={time:c.time,t:c.temperature_2m,feels:feelsOsc,h:c.relative_humidity_2m,pr:(c.precipitation||0)*(3600/(c.interval||900)),code:c.weather_code,cl:c.cloud_cover,p:c.pressure_msl,ws:c.wind_speed_10m,wd:c.wind_direction_10m,gust:c.wind_gusts_10m,day:c.is_day,vis:h0.vis,dew:h0.dew,uv:h0.uv};
   return {cur,hours,days,now:nowcast(d,cur,hours),tz:d.timezone};
 }
 /* Prévision de pluie à 2 h (Open-Meteo minutely_15), sinon repli sur l'heure par heure */
@@ -4454,17 +4478,20 @@ function hourlyAtTargetMs(data,targetMs){
     if(diff<bestDiff){bestDiff=diff;bestIdx=k;}
   }
   const h=data.hourly;
+  const hTemp=Number(h.temperature_2m?.[bestIdx]??14);
+  const hHum=Number(h.relative_humidity_2m?.[bestIdx]??65);
+  const hWs=Math.max(0,Number(h.wind_speed_10m?.[bestIdx]??0));
   return {
     idx:bestIdx,
     timeMs:Date.parse(times[bestIdx]+'Z')-utcOffMs,
-    temp:Number(h.temperature_2m?.[bestIdx]??14),
-    feels:Number(h.apparent_temperature?.[bestIdx]??h.temperature_2m?.[bestIdx]??14),
-    hum:Number(h.relative_humidity_2m?.[bestIdx]??65),
+    temp:hTemp,
+    feels:calcFeelsLikeOsczevski(hTemp,hWs,hHum,h.apparent_temperature?.[bestIdx]),
+    hum:hHum,
     prob:Number(h.precipitation_probability?.[bestIdx]??0),
     pr:Math.max(0,Number(h.precipitation?.[bestIdx]??0)),
     code:Number(h.weather_code?.[bestIdx]??0),
     cl:clamp(Number(h.cloud_cover?.[bestIdx]??0),0,100),
-    ws:Math.max(0,Number(h.wind_speed_10m?.[bestIdx]??0)),
+    ws:hWs,
     wd:Number.isFinite(Number(h.wind_direction_10m?.[bestIdx]))?Number(h.wind_direction_10m[bestIdx]):240,
     gust:Math.max(0,Number(h.wind_gusts_10m?.[bestIdx]??h.wind_speed_10m?.[bestIdx]??0)),
     vis:Number.isFinite(Number(h.visibility?.[bestIdx]))?Number(h.visibility[bestIdx]):20000,
@@ -6959,7 +6986,6 @@ async function fetchRouteStepWeather(route,mode,token){
     const temp=pickedTemp;
     const hFeels=data.hourly?.apparent_temperature?.[hIdx];
     const cFeels=data.current?.apparent_temperature;
-    const feelsLike=Number((useCur&&cFeels!=null)?cFeels:(hFeels??cFeels??temp));
     const wCode=Number((useCur&&data.current?.weather_code!=null)?data.current.weather_code:(data.hourly?.weather_code?.[hIdx]??data.current?.weather_code??0));
     const curPrecip=Number(data.current?.precipitation??0);
     const hPop=data.hourly?.precipitation_probability?.[hIdx];
@@ -6969,6 +6995,7 @@ async function fetchRouteStepWeather(route,mode,token){
     const windDir=Number((useCur&&data.current?.wind_direction_10m!=null)?data.current.wind_direction_10m:(data.hourly?.wind_direction_10m?.[hIdx]??data.current?.wind_direction_10m??240));
     const windGusts=Math.round(Number((useCur&&data.current?.wind_gusts_10m!=null)?data.current.wind_gusts_10m:(data.hourly?.wind_gusts_10m?.[hIdx]??data.current?.wind_gusts_10m??windSpeed)));
     const humidity=Math.round(Number((useCur&&data.current?.relative_humidity_2m!=null)?data.current.relative_humidity_2m:(data.hourly?.relative_humidity_2m?.[hIdx]??data.current?.relative_humidity_2m??65)));
+    const feelsLike=calcFeelsLikeOsczevski(temp,windSpeed,humidity,(useCur&&cFeels!=null)?cFeels:(hFeels??cFeels));
     const visMeters=Number(data.hourly?.visibility?.[hIdx]??20000);
     const visKm=Math.round((visMeters/1000)*10)/10;
     const uvIndex=Number(data.current?.uv_index??0);

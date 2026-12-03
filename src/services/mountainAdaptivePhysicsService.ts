@@ -3,6 +3,7 @@ import {
   computeHumidityCalibratedLapseRate,
   computeLocalAltitudeState
 } from '../utils/isothermCalculations';
+import { calculateExactWindChill } from '../utils/bioclimaticCalculations';
 
 /**
  * Service Météorologique de Haute Précision pour les Massifs Montagneux Français
@@ -300,10 +301,8 @@ export function calculateAdaptiveMassifDiagnosis(
     const stageWind = Math.round(baseWindKmh + (crestWindKmh - baseWindKmh) * altRatio);
     const stageGust = Math.round(stageWind * 1.4);
 
-    // Température ressentie (Wind Chill JAG/TI)
-    const windChill = stageWind > 5 && tempAtAlt <= 10
-      ? Math.round(13.12 + 0.6215 * tempAtAlt - 11.37 * Math.pow(stageWind, 0.16) + 0.3965 * tempAtAlt * Math.pow(stageWind, 0.16))
-      : Math.round(tempAtAlt);
+    // Température ressentie (Wind Chill Osczevski & Bluestein 2005 / JAG/TI)
+    const windChill = Math.round(calculateExactWindChill(tempAtAlt, stageWind));
 
     // Détermination de la phase des précipitations selon Tw et T° locales
     let phase: MountainAltitudeStageCalculation['precipPhase'] = 'Temps sec / Nuageux';
