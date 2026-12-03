@@ -4065,7 +4065,7 @@ async function startServer() {
   });
 
   // Servir les fichiers de public/ avant Vite et avant le routeur SPA
-  app.use(express.static(publicPath, { index: false }));
+  app.use(express.static(publicPath, { index: false, redirect: false }));
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
@@ -4182,16 +4182,17 @@ export class ErrorOverlay {}
     app.use(vite.middlewares);
   } else {
     const distIndexPath = path.join(distPath, 'index.html');
-    app.use(express.static(publicPath, { index: false }));
+    app.use(express.static(publicPath, { index: false, redirect: false }));
     app.use('/assets', express.static(path.join(distPath, 'assets'), {
       index: false,
+      redirect: false,
       setHeaders: (res, filePath) => {
         if (!filePath.endsWith('.html')) {
           res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
         }
       }
     }));
-    app.use(express.static(distPath, { index: false }));
+    app.use(express.static(distPath, { index: false, redirect: false }));
     app.get('*all', (req, res) => {
       if (req.path.startsWith('/api/')) {
         return res.status(404).setHeader('X-Robots-Tag', 'noindex, nofollow').json({ error: 'Endpoint not found' });

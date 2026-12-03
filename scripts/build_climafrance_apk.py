@@ -24,8 +24,8 @@ os.makedirs(f"{PROJECT_DIR}/bin", exist_ok=True)
 manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.climafrance.precision"
-    android:versionCode="2"
-    android:versionName="2.5.6">
+    android:versionCode="3"
+    android:versionName="2.5.7">
 
     <uses-sdk
         android:minSdkVersion="21"
@@ -230,8 +230,8 @@ public class MainActivity extends Activity {
         mWebView.setBackgroundColor(0xFF020617);
 
         mWebView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+            private boolean handleUrl(String url) {
+                if (url == null) return false;
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     return false;
                 }
@@ -242,6 +242,11 @@ public class MainActivity extends Activity {
                 } catch (Exception e) {
                     return false;
                 }
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleUrl(url);
             }
 
             @Override
@@ -290,11 +295,18 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (mWebView != null && mWebView.canGoBack()) {
-            mWebView.goBack();
-        } else {
-            super.onBackPressed();
+        if (mWebView != null) {
+            if (mWebView.canGoBack()) {
+                mWebView.goBack();
+                return;
+            }
+            String currentUrl = mWebView.getUrl();
+            if (currentUrl != null && !currentUrl.equals(APP_URL) && !currentUrl.equals(APP_URL + "/")) {
+                mWebView.loadUrl(APP_URL);
+                return;
+            }
         }
+        super.onBackPressed();
     }
 
     @Override

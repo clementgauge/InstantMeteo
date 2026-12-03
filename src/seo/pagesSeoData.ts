@@ -2112,6 +2112,10 @@ export function localizeSkyMapHtml(
       seoBlock
     );
   }
+  html = html.replace(
+    /(<a\s+href=")(?:\/direct|\/)("[^>]*id="backToInstantMeteo"[^>]*title=")Retourner à Instant Météo("[^>]*>[\s\S]*?<\/svg>\s*)Instant Météo(<\/a>)/i,
+    '$1/en$2Back to Instant Weather$3Instant Weather$4'
+  );
   return html;
 }
 
