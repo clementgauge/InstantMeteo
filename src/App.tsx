@@ -745,57 +745,69 @@ function WeatherApp() {
   const handleLocateGps = () => {
     if (typeof window !== 'undefined' && navigator.geolocation) {
       setIsLoading(true);
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const userLat = position.coords.latitude;
-          const userLon = position.coords.longitude;
+      const applyGeoPosition = async (position: GeolocationPosition) => {
+        const userLat = position.coords.latitude;
+        const userLon = position.coords.longitude;
 
-          try {
-            // Obtain high-accuracy locality with exact commune name via official French reverse geocoding
-            const preciseLocality = await getLocalityFromCoordinates(userLat, userLon);
-            if (preciseLocality && preciseLocality.name) {
-              setCurrentStation(preciseLocality);
-              return;
-            }
-          } catch (geoErr) {
-            console.warn("High-precision reverse geocoding error, falling back:", geoErr);
+        try {
+          const preciseLocality = await getLocalityFromCoordinates(userLat, userLon);
+          if (preciseLocality && preciseLocality.name) {
+            setCurrentStation(preciseLocality);
+            return;
           }
+        } catch (geoErr) {
+          console.warn("High-precision reverse geocoding error, falling back:", geoErr);
+        }
 
-          // Fallback if network lookup failed
-          let closest = FRENCH_STATIONS[0];
-          let minDistance = Number.MAX_VALUE;
+        let closest = FRENCH_STATIONS[0];
+        let minDistance = Number.MAX_VALUE;
 
-          FRENCH_STATIONS.forEach((st) => {
-            const dLat = st.latitude - userLat;
-            const dLon = st.longitude - userLon;
-            const dist = Math.sqrt(dLat * dLat + dLon * dLon);
-            if (dist < minDistance) {
-              minDistance = dist;
-              closest = st;
-            }
-          });
+        FRENCH_STATIONS.forEach((st) => {
+          const dLat = st.latitude - userLat;
+          const dLon = st.longitude - userLon;
+          const dist = Math.sqrt(dLat * dLat + dLon * dLon);
+          if (dist < minDistance) {
+            minDistance = dist;
+            closest = st;
+          }
+        });
 
-          const fallbackStation: LocationPoint = {
-            id: `gps-${userLat.toFixed(4)}-${userLon.toFixed(4)}`,
-            name: `Position (${userLat.toFixed(2)}°, ${userLon.toFixed(2)}°)`,
-            department: closest.department,
-            region: closest.region,
-            latitude: Number(userLat.toFixed(4)),
-            longitude: Number(userLon.toFixed(4)),
-            altitude: closest.altitude || 150,
-            climateZone: closest.climateZone || 'Tempéré',
-            allTimeRecordMax: closest.allTimeRecordMax || 40.5,
-            allTimeRecordMin: closest.allTimeRecordMin || -15.0,
-            allTimeRecordRain24h: closest.allTimeRecordRain24h || 75.0,
-            isMountain: closest.altitude ? closest.altitude >= 800 : false
-          };
-          setCurrentStation(fallbackStation);
-        },
+        const fallbackStation: LocationPoint = {
+          id: `gps-${userLat.toFixed(4)}-${userLon.toFixed(4)}`,
+          name: `Position (${userLat.toFixed(2)}°, ${userLon.toFixed(2)}°)`,
+          department: closest.department,
+          region: closest.region,
+          latitude: Number(userLat.toFixed(4)),
+          longitude: Number(userLon.toFixed(4)),
+          altitude: closest.altitude || 150,
+          climateZone: closest.climateZone || 'Tempéré',
+          allTimeRecordMax: closest.allTimeRecordMax || 40.5,
+          allTimeRecordMin: closest.allTimeRecordMin || -15.0,
+          allTimeRecordRain24h: closest.allTimeRecordRain24h || 75.0,
+          isMountain: closest.altitude ? closest.altitude >= 800 : false
+        };
+        setCurrentStation(fallbackStation);
+      };
+
+      const isApk = isLaunchedFromAndroidApk();
+      navigator.geolocation.getCurrentPosition(
+        applyGeoPosition,
         (err) => {
-          console.log("GPS geolocation fallback to default station:", err.message);
+          if (err.code !== 1) {
+            navigator.geolocation.getCurrentPosition(
+              applyGeoPosition,
+              (err2) => {
+                console.log("GPS geolocation fallback to default station:", err2.message);
+                setIsLoading(false);
+              },
+              { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+            );
+            return;
+          }
+          console.log("GPS geolocation permission denied:", err.message);
           setIsLoading(false);
         },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: isApk ? 25000 : 12000, maximumAge: 0 }
       );
     }
   };
@@ -1099,8 +1111,8 @@ function WeatherApp() {
       className={`min-h-screen relative flex flex-col w-full max-w-full overflow-x-clip ${themeMode === 'light' ? 'text-slate-900 theme-light' : 'text-slate-100'} ${!isDirectPage ? (themeMode === 'light' ? 'bg-[#eef2f6]' : 'bg-[#020617]') : ''} ${seniorMode ? 'senior-mode' : ''}`}
       style={!isDirectPage ? { backgroundColor: nonDirectBg } : undefined}
     >
-      {/* Atmospheric PWA Startup Splash Screen (masqué au lancement direct via APK) */}
-      {!isLaunchedFromAndroidApk() && <PWASplashScreen />}
+      {/* Atmospheric PWA Startup Splash Screen */}
+      <PWASplashScreen />
 
       {/* Dynamic Canonical URL & Head SEO Synchronization */}
       <SeoHead activeTab={activeTab} currentPath={currentPath} />

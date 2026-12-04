@@ -3430,13 +3430,29 @@ app.get('/googlew0MbNbUV7HdIkolgJq24g-L8CFyyBzYtJXIWOLYAaTM.html', (req, res) =>
   res.type('text/html').send('google-site-verification: googlew0MbNbUV7HdIkolgJq24g-L8CFyyBzYtJXIWOLYAaTM.html');
 });
 
+function isApkHtmlRequest(req: express.Request): boolean {
+  const ua = req.get('user-agent') || '';
+  const sourceParam = typeof req.query.source === 'string' ? req.query.source : '';
+  const apkParam = typeof req.query.apk === 'string' ? req.query.apk : '';
+  return (
+    /InstantMeteoFranceNativeAndroid/i.test(ua) ||
+    apkParam === '1' ||
+    sourceParam.toLowerCase() === 'apk'
+  );
+}
+
 function sendRenderedPageHtml(req: express.Request, res: express.Response, filePath: string) {
   try {
-    const rawContent = fs.readFileSync(filePath, 'utf-8');
+    const isApk = isApkHtmlRequest(req);
+    const spaTemplatePath = path.join(path.dirname(filePath), '_spa_template.html');
+    const sourceHtmlPath = isApk && fs.existsSync(spaTemplatePath) ? spaTemplatePath : filePath;
+    const rawContent = fs.readFileSync(sourceHtmlPath, 'utf-8');
     const { locale: pathLocale } = stripLocalePrefix(req.path);
     const reqLang = normalizeSupportedLocale(
       (req.query.hl as string) || (req.query.lang as string) || pathLocale
     );
+
+    res.setHeader('Vary', 'User-Agent');
 
     if (!isValidSeoPath(req.path)) {
       const notFoundHtml = applyNotFoundSeoToHtml(rawContent, req.path, reqLang);
@@ -3451,11 +3467,12 @@ function sendRenderedPageHtml(req: express.Request, res: express.Response, fileP
     const rendered = applyPageSeoToHtml(rawContent, req.path, reqLang, {
       queryParams: req.query,
       verificationTags: GOOGLE_VERIF_TAGS,
+      hideStaticSeoContent: isApk,
     });
     res.status(200);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Robots-Tag', UNIFIED_ROBOTS_DIRECTIVE);
-    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    res.setHeader('Cache-Control', isApk ? 'no-store' : 'public, max-age=0, must-revalidate');
     res.send(req.method === 'HEAD' ? undefined : rendered);
   } catch (err) {
     res.status(500).sendFile(filePath);
@@ -4101,13 +4118,19 @@ async function startServer() {
             return res.send(req.method === 'HEAD' ? undefined : notFoundHtml);
           }
 
+          const isApk = isApkHtmlRequest(req);
+          res.setHeader('Vary', 'User-Agent');
           html = applyPageSeoToHtml(html, req.path, reqLang, {
             queryParams: req.query,
             verificationTags: GOOGLE_VERIF_TAGS,
+            hideStaticSeoContent: isApk,
           });
           res.status(200);
           res.setHeader('Content-Type', 'text/html; charset=utf-8');
           res.setHeader('X-Robots-Tag', UNIFIED_ROBOTS_DIRECTIVE);
+          if (isApk) {
+            res.setHeader('Cache-Control', 'no-store');
+          }
           return res.send(req.method === 'HEAD' ? undefined : html);
         } catch (e) {
           return next(e);

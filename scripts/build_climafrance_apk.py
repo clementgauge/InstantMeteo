@@ -24,8 +24,8 @@ os.makedirs(f"{PROJECT_DIR}/bin", exist_ok=True)
 manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.climafrance.precision"
-    android:versionCode="3"
-    android:versionName="2.5.7">
+    android:versionCode="4"
+    android:versionName="2.5.8">
 
     <uses-sdk
         android:minSdkVersion="21"
@@ -175,9 +175,11 @@ for src_file, size, path in icon_sources:
 # 5. MainActivity.java
 java_code = """package com.climafrance.precision;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
@@ -194,11 +196,48 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ProgressBar;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private WebView mWebView;
     private ProgressBar mProgressBar;
     private static final String APP_URL = "https://ais-pre-fzmulrc57tiqz44s4owlss-510191462762.europe-west2.run.app";
+    private static final int REQUEST_LOCATION_PERMISSION = 1001;
+    private boolean mLocationPromptInFlight = false;
+
+    private static class PendingGeoRequest {
+        final String origin;
+        final GeolocationPermissions.Callback callback;
+        PendingGeoRequest(String origin, GeolocationPermissions.Callback callback) {
+            this.origin = origin;
+            this.callback = callback;
+        }
+    }
+
+    private final List<PendingGeoRequest> mPendingGeoRequests = new ArrayList<PendingGeoRequest>();
+
+    private boolean hasLocationPermission() {
+        if (Build.VERSION.SDK_INT < 23) {
+            return true;
+        }
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestLocationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 23 || hasLocationPermission() || mLocationPromptInFlight) {
+            return;
+        }
+        mLocationPromptInFlight = true;
+        requestPermissions(
+            new String[] {
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            },
+            REQUEST_LOCATION_PERMISSION
+        );
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -275,7 +314,14 @@ public class MainActivity extends Activity {
 
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                callback.invoke(origin, true, false);
+                if (hasLocationPermission()) {
+                    callback.invoke(origin, true, true);
+                } else {
+                    synchronized (mPendingGeoRequests) {
+                        mPendingGeoRequests.add(new PendingGeoRequest(origin, callback));
+                    }
+                    requestLocationPermissionIfNeeded();
+                }
             }
 
             @Override
@@ -290,6 +336,46 @@ public class MainActivity extends Activity {
             mWebView.restoreState(savedInstanceState);
         } else {
             mWebView.loadUrl(APP_URL);
+        }
+
+        requestLocationPermissionIfNeeded();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_LOCATION_PERMISSION) {
+            mLocationPromptInFlight = false;
+            boolean granted = hasLocationPermission();
+            if (!granted && grantResults != null) {
+                for (int res : grantResults) {
+                    if (res == PackageManager.PERMISSION_GRANTED) {
+                        granted = true;
+                        break;
+                    }
+                }
+            }
+
+            List<PendingGeoRequest> toResolve;
+            synchronized (mPendingGeoRequests) {
+                toResolve = new ArrayList<PendingGeoRequest>(mPendingGeoRequests);
+                mPendingGeoRequests.clear();
+            }
+            for (PendingGeoRequest req : toResolve) {
+                req.callback.invoke(req.origin, granted, granted);
+            }
+
+            if (mWebView != null) {
+                final String js = "try{window.dispatchEvent(new CustomEvent('apk-location-permission-result',{detail:{granted:" + (granted ? "true" : "false") + "}}));}catch(e){}";
+                mWebView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (Build.VERSION.SDK_INT >= 19) {
+                            mWebView.evaluateJavascript(js, null);
+                        }
+                    }
+                });
+            }
         }
     }
 

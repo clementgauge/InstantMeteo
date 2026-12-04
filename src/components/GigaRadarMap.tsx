@@ -1253,23 +1253,35 @@ export const GigaRadarMap: React.FC<GigaRadarMapProps> = ({
     }
     setIsLocatingUser(true);
     setUserLocationError(null);
+    const onSuccess = async (pos: GeolocationPosition) => {
+      setIsLocatingUser(false);
+      const { latitude, longitude } = pos.coords;
+      mapInstanceRef.current?.flyTo([latitude, longitude], 10, { duration: 1.2 });
+      try {
+        const st = await getLocalityFromCoordinates(latitude, longitude);
+        onSelectStation(st);
+      } catch {
+        // ignore geocode failure
+      }
+    };
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setIsLocatingUser(false);
-        const { latitude, longitude } = pos.coords;
-        mapInstanceRef.current?.flyTo([latitude, longitude], 10, { duration: 1.2 });
-        try {
-          const st = await getLocalityFromCoordinates(latitude, longitude);
-          onSelectStation(st);
-        } catch {
-          // ignore geocode failure
+      onSuccess,
+      (err) => {
+        if (err.code !== 1) {
+          navigator.geolocation.getCurrentPosition(
+            onSuccess,
+            () => {
+              setIsLocatingUser(false);
+              setUserLocationError('Signal GPS indisponible.');
+            },
+            { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 }
+          );
+          return;
         }
-      },
-      () => {
         setIsLocatingUser(false);
         setUserLocationError('Autorisation GPS refusée.');
       },
-      { enableHighAccuracy: true, timeout: 9000 }
+      { enableHighAccuracy: true, timeout: 25000 }
     );
   };
 

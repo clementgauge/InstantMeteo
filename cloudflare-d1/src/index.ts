@@ -439,15 +439,22 @@ export default {
                 });
               }
 
+              const ua = request.headers.get('User-Agent') || '';
+              const isApk =
+                /InstantMeteoFranceNativeAndroid/i.test(ua) ||
+                url.searchParams.get('apk') === '1' ||
+                url.searchParams.get('source') === 'apk';
               const transformedHtml = applyPageSeoToHtml(rawHtml, path, locale, {
                 queryParams: url.searchParams,
+                hideStaticSeoContent: isApk,
               });
               return new Response(request.method === 'HEAD' ? null : transformedHtml, {
                 status: 200,
                 headers: {
                   'Content-Type': 'text/html; charset=utf-8',
-                  'Cache-Control': 'public, max-age=0, s-maxage=0, must-revalidate',
+                  'Cache-Control': isApk ? 'no-store' : 'public, max-age=0, s-maxage=0, must-revalidate',
                   'CDN-Cache-Control': 'no-store',
+                  'Vary': 'User-Agent',
                   'X-Robots-Tag': UNIFIED_ROBOTS_DIRECTIVE,
                   'X-Content-Type-Options': 'nosniff',
                   'Referrer-Policy': 'strict-origin-when-cross-origin',

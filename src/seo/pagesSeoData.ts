@@ -2137,6 +2137,7 @@ function escapeSeoHtmlAttr(str: string): string {
 export interface ApplyPageSeoOptions {
   queryParams?: URLSearchParams | Record<string, unknown>;
   verificationTags?: string;
+  hideStaticSeoContent?: boolean;
 }
 
 /**
@@ -2179,7 +2180,8 @@ export function applyPageSeoToHtml(
   const safeDesc = escapeSeoHtmlAttr(pageSeo.description);
   let html = rawHtml;
 
-  html = html.replace(/<html[^>]*>/i, `<html lang="${locale}" dir="${brand.dir}">`);
+  const htmlClassAttr = options.hideStaticSeoContent ? ' class="apk-native"' : '';
+  html = html.replace(/<html[^>]*>/i, `<html lang="${locale}" dir="${brand.dir}"${htmlClassAttr}>`);
 
   if (options.verificationTags && !html.includes('kKYkFcAxU-qUC4HSBv5J4JvoIIReHutW5d0quZ10-hY')) {
     html = html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n${options.verificationTags}`);
@@ -2272,6 +2274,18 @@ export function applyPageSeoToHtml(
     html = html.replace(/<script[^>]*type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>/gi, jsonLdTag);
   } else {
     html = html.replace('</head>', `${jsonLdTag}\n  </head>`);
+  }
+
+  if (options.hideStaticSeoContent) {
+    if (!html.includes('id="pwa-cold-splash"')) {
+      const emptyRoot = '<!--SEO_ROOT_START--><div id="root"></div><!--SEO_ROOT_END-->';
+      if (html.includes('<!--SEO_ROOT_START-->') && html.includes('<!--SEO_ROOT_END-->')) {
+        html = html.replace(/<!--SEO_ROOT_START-->[\s\S]*?<!--SEO_ROOT_END-->/, emptyRoot);
+      } else if (/<div id="root">[\s\S]*<\/div>(?=\s*(?:<script|<\/body>))/i.test(html)) {
+        html = html.replace(/<div id="root">[\s\S]*<\/div>(?=\s*(?:<script|<\/body>))/i, emptyRoot);
+      }
+    }
+    return html;
   }
 
   const staticContent = generateStaticHtmlContent(pageSeo, locale);

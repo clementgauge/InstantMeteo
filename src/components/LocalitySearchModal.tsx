@@ -196,26 +196,43 @@ export const LocalitySearchModal: React.FC<LocalitySearchModalProps> = ({
       return;
     }
     setGpsLoading(true);
+    const onPosSuccess = async (pos: GeolocationPosition) => {
+      try {
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const point = await getLocalityFromCoordinates(lat, lon);
+        handleSelect(point);
+      } catch (e) {
+        console.error(e);
+        setErrorMessage("Erreur lors de la récupération des informations de localisation.");
+      } finally {
+        setGpsLoading(false);
+      }
+    };
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        try {
-          const lat = pos.coords.latitude;
-          const lon = pos.coords.longitude;
-          const point = await getLocalityFromCoordinates(lat, lon);
-          handleSelect(point);
-        } catch (e) {
-          console.error(e);
-          setErrorMessage("Erreur lors de la récupération des informations de localisation.");
-        } finally {
-          setGpsLoading(false);
-        }
-      },
+      onPosSuccess,
       (err) => {
+        if (err.code !== 1) {
+          navigator.geolocation.getCurrentPosition(
+            onPosSuccess,
+            (err2) => {
+              console.warn(err2);
+              setGpsLoading(false);
+              setErrorMessage(
+                err2.code === 1
+                  ? "Autorisation de localisation refusée. Activez la localisation lorsque l'application vous le demande."
+                  : "Impossible de capter le signal GPS. Vérifiez que la localisation de l'appareil est activée."
+              );
+            },
+            { timeout: 15000, enableHighAccuracy: false, maximumAge: 60000 }
+          );
+          return;
+        }
         console.warn(err);
         setGpsLoading(false);
         setErrorMessage("Impossible de récupérer la position GPS. Vérifiez les autorisations de localisation.");
       },
-      { timeout: 10000, enableHighAccuracy: true }
+      { timeout: 25000, enableHighAccuracy: true, maximumAge: 0 }
     );
   };
 
