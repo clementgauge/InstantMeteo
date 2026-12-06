@@ -1134,19 +1134,6 @@ function WeatherApp() {
             isLightMode={themeMode === 'light'}
           />
         </Suspense>
-      ) : activeTab === 'scenarios14d' ? (
-        <Suspense fallback={<LazyViewFallback />}>
-          <FourteenDayDetailedTrendsCard
-            station={currentStation}
-            currentTemp={weather?.temperature}
-            currentAnomaly={anomaly?.tempAnomaly}
-            dailyForecasts={daily}
-            currentWeather={weather ?? undefined}
-            seniorMode={seniorMode}
-            tempUnit={tempUnit}
-            simplifiedMode={simplifiedMode}
-          />
-        </Suspense>
       ) : (
         <>
           <div className="sm:flex flex-1 w-full min-w-0">
@@ -1329,6 +1316,23 @@ function WeatherApp() {
               </div>
             );
           })()
+        ) : activeTab === 'scenarios14d' ? (
+          <ViewErrorBoundary key={`scenarios14d-${currentStation.id}`} onReset={() => setActiveTab('realtime')}>
+            <div id="page-scenarios14d" className="scroll-mt-28 space-y-4 motion-view-enter">
+              <Suspense fallback={<LazyViewFallback />}>
+                <FourteenDayDetailedTrendsCard
+                  station={currentStation}
+                  currentTemp={weather?.temperature}
+                  currentAnomaly={anomaly?.tempAnomaly}
+                  dailyForecasts={daily}
+                  currentWeather={weather ?? undefined}
+                  seniorMode={seniorMode}
+                  tempUnit={tempUnit}
+                  simplifiedMode={simplifiedMode}
+                />
+              </Suspense>
+            </div>
+          </ViewErrorBoundary>
         ) : activeTab === 'worldDisasters' ? (
           <ViewErrorBoundary key={`worldDisasters-${currentStation.id}`} onReset={() => setActiveTab('realtime')}>
             <div id="page-worldDisasters" className="scroll-mt-28 space-y-5 motion-view-enter">

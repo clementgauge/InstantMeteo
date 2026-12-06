@@ -5,7 +5,6 @@ import {
   CurrentWeather
 } from '../types/weather';
 import {
-  getRecordedAltitudeEntry,
   recordLocalityAltitude,
   resolveAndRecordLocalityAltitude
 } from '../services/worldAltitudeService';
@@ -19,43 +18,26 @@ export interface FourteenDayDetailedTrendsCardProps {
   seniorMode?: boolean;
   tempUnit?: 'C' | 'F';
   simplifiedMode?: boolean;
+  embeddedHeightClassName?: string;
 }
 
 export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCardProps> = ({
-  station
+  station,
+  embeddedHeightClassName
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadTimedOut, setLoadTimedOut] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [resolvedAlt, setResolvedAlt] = useState<number | undefined>(() => {
-    const rec = getRecordedAltitudeEntry(station.latitude, station.longitude, station.name, station.country);
-    return rec?.alt ?? station.altitude;
-  });
+  const [isFullscreenExpanded, setIsFullscreenExpanded] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    const rec = getRecordedAltitudeEntry(station.latitude, station.longitude, station.name, station.country);
-    if (rec) {
-      setResolvedAlt(rec.alt);
-    } else {
-      setResolvedAlt(station.altitude);
-    }
     resolveAndRecordLocalityAltitude({
       lat: station.latitude,
       lon: station.longitude,
       name: station.name,
       country: station.country,
       knownAltitude: station.altitude
-    })
-      .then((entry) => {
-        if (active && typeof entry.alt === 'number') {
-          setResolvedAlt(entry.alt);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+    }).catch(() => {});
   }, [station.latitude, station.longitude, station.name, station.country, station.altitude]);
 
   useEffect(() => {
@@ -82,13 +64,21 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
     return () => window.removeEventListener('message', handleMessage);
   }, []);
 
+  useEffect(() => {
+    if (!isFullscreenExpanded) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreenExpanded(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreenExpanded]);
+
   const iframeSrc = useMemo(() => {
     const params = new URLSearchParams();
     params.set('lat', String(station.latitude));
     params.set('lon', String(station.longitude));
-    if (typeof resolvedAlt === 'number' && !isNaN(resolvedAlt)) {
-      params.set('alt', String(Math.round(resolvedAlt)));
-    }
     if (station.name) params.set('name', station.name);
     if (station.department) params.set('admin', station.department);
     if (station.country) params.set('country', station.country);
@@ -99,7 +89,6 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
   }, [
     station.latitude,
     station.longitude,
-    resolvedAlt,
     station.name,
     station.department,
     station.country,
@@ -107,6 +96,8 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
     station.isFrench,
     reloadNonce
   ]);
+
+  const iframeKey = `${station.latitude.toFixed(4)}-${station.longitude.toFixed(4)}-${reloadNonce}`;
 
   useEffect(() => {
     setIsLoaded(false);
@@ -117,8 +108,32 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
     return () => window.clearTimeout(timer);
   }, [iframeSrc]);
 
+  const containerClassName = isFullscreenExpanded
+    ? 'fixed inset-0 z-50 w-screen h-screen bg-[#eef3fa] m-0 p-0 overflow-hidden'
+    : `relative w-full ${embeddedHeightClassName || 'h-[calc(100dvh-10.5rem)] sm:h-[calc(100dvh-6.75rem)] min-h-[680px]'} rounded-2xl border border-slate-700/70 bg-[#eef3fa] shadow-2xl overflow-hidden`;
+
   return (
-    <div className="fixed inset-0 z-50 w-screen h-screen bg-[#eef3fa] m-0 p-0 overflow-hidden">
+    <div className={containerClassName}>
+      {/* Compact non-intrusive action bar for Fullscreen / Reload */}
+      <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setReloadNonce((n) => n + 1)}
+          title="Actualiser les tendances 14 jours"
+          className="px-2.5 py-1.5 rounded-lg bg-slate-900/85 hover:bg-slate-800 text-slate-100 border border-slate-700/80 shadow-md text-[11px] font-semibold backdrop-blur-md transition cursor-pointer"
+        >
+          Actualiser
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsFullscreenExpanded((prev) => !prev)}
+          title={isFullscreenExpanded ? 'Revenir dans l’application' : 'Afficher en plein écran'}
+          className="px-2.5 py-1.5 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-white border border-sky-400/50 shadow-md text-[11px] font-semibold backdrop-blur-md transition cursor-pointer"
+        >
+          {isFullscreenExpanded ? 'Quitter le plein écran' : 'Plein écran'}
+        </button>
+      </div>
+
       {!isLoaded && !loadTimedOut && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#eef3fa] text-slate-700 pointer-events-none">
           <div className="h-9 w-9 rounded-full border-3 border-blue-600 border-t-transparent animate-spin mb-3" />
@@ -150,7 +165,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
       )}
 
       <iframe
-        key={iframeSrc}
+        key={iframeKey}
         src={iframeSrc}
         title={`Tendances météo 14 jours — ${station.name}`}
         onLoad={() => {

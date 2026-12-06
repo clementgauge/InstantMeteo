@@ -4135,6 +4135,19 @@ async function startServer() {
     const norm = normalizeTransitText(query);
     if (!norm) return [];
     const terms = new Set<string>([norm]);
+    const withoutDistrict = norm
+      .replace(/\b\d+(?:er|ere|e|eme)?\s*arrondissement\b/g, '')
+      .replace(/\b(?:arrondissement)\b/g, '')
+      .replace(/\b(?:paris|lyon|marseille)\s+\d+(?:er|e|eme)?\b/g, (m) => m.split(' ')[0])
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (withoutDistrict && withoutDistrict.length >= 2) {
+      terms.add(withoutDistrict);
+    }
+    const withoutGare = norm.replace(/^gare\s+(?:de\s+l\s+|de\s+la\s+|de\s+|du\s+|des\s+|d\s+)/, '').trim();
+    if (withoutGare && withoutGare.length >= 3) {
+      terms.add(withoutGare);
+    }
     for (const [aliasKey, synonyms] of Object.entries(STATION_SEARCH_ALIASES)) {
       if (norm.includes(aliasKey) || aliasKey.includes(norm)) {
         synonyms.forEach((s) => terms.add(s));
@@ -4399,10 +4412,16 @@ async function startServer() {
       const lineNorm = normalizeTransitText(lineRaw);
       const nowMs = Date.now() - 120_000;
 
+      const wantsGareDeLyon = stationTerms.some((t) => t.includes('gare de lyon') || t.includes('paris'));
       const upcoming = calls.filter((c) => {
         if (c.expectedMs < nowMs) return false;
-        if (stationTerms.length > 0 && !stationTerms.some((t) => c.stationNorm.includes(t))) {
-          return false;
+        if (stationTerms.length > 0) {
+          if (!wantsGareDeLyon && c.stationNorm.includes('gare de lyon')) {
+            return false;
+          }
+          if (!stationTerms.some((t) => c.stationNorm.includes(t))) {
+            return false;
+          }
         }
         if (lineNorm && !c.lineNorm.includes(lineNorm)) {
           return false;
@@ -4410,7 +4429,14 @@ async function startServer() {
         return true;
       });
 
-      upcoming.sort((a, b) => a.expectedMs - b.expectedMs);
+      upcoming.sort((a, b) => {
+        if (stationTerms.length > 0) {
+          const aStarts = stationTerms.some((t) => a.stationNorm.startsWith(t)) ? 0 : 1;
+          const bStarts = stationTerms.some((t) => b.stationNorm.startsWith(t)) ? 0 : 1;
+          if (aStarts !== bStarts) return aStarts - bStarts;
+        }
+        return a.expectedMs - b.expectedMs;
+      });
       const results = upcoming.slice(0, limit).map((c) => ({
         station: c.station,
         line: c.line,
@@ -4660,6 +4686,134 @@ async function startServer() {
     } catch {
       if (cached) return res.json(cached.payload);
       return res.status(502).json({ error: 'Référentiel arrêts IDFM indisponible' });
+    }
+  });
+
+  const nearbyStopsCache = new Map<string, { fetchedAt: number; payload: any }>();
+  const haversineKm = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  };
+
+  app.get('/api/transit/nearby-stops', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const lat = Number(req.query.lat);
+    const lon = Number(req.query.lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return res.status(400).json({ error: 'Coordonnées lat/lon invalides' });
+    }
+    const radiusKm = Math.max(5, Math.min(50, parseInt(String(req.query.radiusKm || '25'), 10) || 25));
+    const limit = Math.max(5, Math.min(40, parseInt(String(req.query.limit || '24'), 10) || 24));
+    const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}:${radiusKm}:${limit}`;
+    const now = Date.now();
+    const cached = nearbyStopsCache.get(cacheKey);
+    if (cached && now - cached.fetchedAt < 300_000) {
+      return res.json(cached.payload);
+    }
+
+    try {
+      const pointWkt = `geom'POINT(${lon.toFixed(5)} ${lat.toFixed(5)})'`;
+      const garesParams = new URLSearchParams({
+        where: `within_distance(position_geographique, ${pointWkt}, ${radiusKm}km)`,
+        limit: '60',
+      });
+      const listeParams = new URLSearchParams({
+        where: `voyageurs='O' AND within_distance(c_geo, ${pointWkt}, ${radiusKm}km)`,
+        limit: '60',
+      });
+
+      const [garesRes, listeRes] = await Promise.allSettled([
+        fetch(`https://data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/records?${garesParams.toString()}`, {
+          signal: AbortSignal.timeout(8000),
+          headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' },
+        }).then((r) => (r.ok ? r.json() : null)),
+        fetch(`https://ressources.data.sncf.com/api/explore/v2.1/catalog/datasets/liste-des-gares/records?${listeParams.toString()}`, {
+          signal: AbortSignal.timeout(8000),
+          headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' },
+        }).then((r) => (r.ok ? r.json() : null)),
+      ]);
+
+      const stopsMap = new Map<string, any>();
+
+      const garesRows =
+        garesRes.status === 'fulfilled' && Array.isArray(garesRes.value?.results) ? garesRes.value.results : [];
+      for (const r of garesRows) {
+        const coords = r?.position_geographique;
+        if (!r?.nom || !coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lon))) continue;
+        const sLat = Number(coords.lat);
+        const sLon = Number(coords.lon);
+        const normKey = normalizeTransitText(r.nom);
+        const distKm = Number(haversineKm(lat, lon, sLat, sLon).toFixed(2));
+        stopsMap.set(normKey, {
+          id: String(r.codes_uic || r.id || normKey),
+          uic: String(r.codes_uic || ''),
+          name: String(r.nom),
+          shortCode: String(r.libellecourt || ''),
+          segment: String(r.segment_drg || ''),
+          lat: sLat,
+          lon: sLon,
+          distanceKm: distKm,
+          mode: 'rail',
+          source: 'SNCF Gares de voyageurs',
+        });
+      }
+
+      const listeRows =
+        listeRes.status === 'fulfilled' && Array.isArray(listeRes.value?.results) ? listeRes.value.results : [];
+      for (const r of listeRows) {
+        const coords = r?.c_geo || r?.geo_point_2d;
+        if (!r?.libelle || !coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lon))) continue;
+        const normKey = normalizeTransitText(r.libelle);
+        const existing = stopsMap.get(normKey);
+        if (existing) {
+          existing.commune = existing.commune || r.commune || '';
+          existing.department = existing.department || r.departemen || '';
+        } else {
+          const sLat = Number(coords.lat);
+          const sLon = Number(coords.lon);
+          stopsMap.set(normKey, {
+            id: String(r.code_uic || normKey),
+            uic: String(r.code_uic || ''),
+            name: String(r.libelle),
+            commune: String(r.commune || ''),
+            department: String(r.departemen || ''),
+            segment: '',
+            lat: sLat,
+            lon: sLon,
+            distanceKm: Number(haversineKm(lat, lon, sLat, sLon).toFixed(2)),
+            mode: 'rail',
+            source: 'SNCF Réseau Open Data',
+          });
+        }
+      }
+
+      const segWeight = (seg: string) => (seg === 'A' ? 0 : seg === 'B' ? 1 : seg === 'C' ? 2 : 3);
+      const stops = Array.from(stopsMap.values())
+        .sort((a, b) => {
+          const scoreA = a.distanceKm + segWeight(a.segment) * 1.5;
+          const scoreB = b.distanceKm + segWeight(b.segment) * 1.5;
+          return scoreA - scoreB;
+        })
+        .slice(0, limit);
+
+      const payload = {
+        source: 'SNCF Open Data (Gares de voyageurs & Réseau ferré national)',
+        center: { lat, lon, radiusKm },
+        totalCount: stops.length,
+        stops,
+      };
+      if (nearbyStopsCache.size > 150) nearbyStopsCache.clear();
+      nearbyStopsCache.set(cacheKey, { fetchedAt: now, payload });
+      return res.json(payload);
+    } catch {
+      if (cached) return res.json(cached.payload);
+      return res.status(502).json({ error: 'Référentiel gares nationales temporairement indisponible' });
     }
   });
 

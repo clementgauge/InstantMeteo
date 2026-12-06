@@ -145,6 +145,7 @@ export const FourWeekTrendsView: React.FC<FourWeekTrendsViewProps> = ({
           currentWeather={weather}
           seniorMode={seniorMode}
           tempUnit={tempUnit}
+          embeddedHeightClassName="h-[740px] sm:h-[820px]"
         />
       )}
 
