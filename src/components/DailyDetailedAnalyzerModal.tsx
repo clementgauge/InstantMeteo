@@ -196,11 +196,6 @@ export const DailyDetailedAnalyzerModal: React.FC<DailyDetailedAnalyzerModalProp
                   <span className="text-sm font-extrabold text-amber-300">{selectedDay.uvIndexMax} / 12</span>
                   <span className="text-[10px] text-slate-400 block">{selectedDay.sunshineHours}h soleil</span>
                 </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-center min-w-[95px]">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Isotherme 0°</span>
-                  <span className="text-sm font-extrabold text-blue-300">{selectedDay.isotherm0Meters} m</span>
-                  <span className="text-[10px] text-slate-400 block">LPN {selectedDay.snowRainLimitMeters}m</span>
-                </div>
               </div>
             </div>
 

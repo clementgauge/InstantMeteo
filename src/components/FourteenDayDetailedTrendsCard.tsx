@@ -95,7 +95,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
     const cc = station.countryCode || (station.isFrench ? 'FR' : '');
     if (cc) params.set('cc', cc);
     if (reloadNonce > 0) params.set('r', String(reloadNonce));
-    return `/assets/aistudio/tendances-14-jours__1__fde09a2a.html?${params.toString()}`;
+    return `/tendances-14-jours.html?${params.toString()}`;
   }, [
     station.latitude,
     station.longitude,

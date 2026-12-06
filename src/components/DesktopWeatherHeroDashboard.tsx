@@ -26,7 +26,6 @@ import {
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast, ClimateAnomaly, OutdoorActivityIndices } from '../types/weather';
 import { getClientGeographicBackdrop, fetchCityRealPhoto } from '../utils/geoBackdrops';
 import { calculateSolarEphemeris, calculateMoonPhase, getStationLiveClock, calculateOutdoorIndices } from '../services/ephemerisService';
-import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 import { getRichWeatherInfo } from '../utils/weatherIcons';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
 import { GrandDayAndWeekDetailedForecastCard } from './GrandDayAndWeekDetailedForecastCard';

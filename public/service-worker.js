@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v17';
+const CACHE_NAME = 'instant-meteo-v19';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -16,6 +16,7 @@ const STATIC_ASSETS = [
   '/icon-512.png',
   '/skymap',
   '/skymap.html',
+  '/transports-3d.html',
   '/assets/three-car.min.js',
   '/data/france-departements.geojson'
 ];
@@ -170,6 +171,13 @@ self.addEventListener('fetch', (event) => {
             (await caches.match('/skymap.html')) ||
             (await caches.match(event.request));
           if (cachedSky) return cachedSky;
+        }
+        if (url.pathname.includes('transports')) {
+          const cachedTransports =
+            (await caches.match('/transports-3d.html')) ||
+            (await caches.match('/transports-3d')) ||
+            (await caches.match(event.request));
+          if (cachedTransports) return cachedTransports;
         }
         const matched = await caches.match(event.request);
         if (matched) return matched;

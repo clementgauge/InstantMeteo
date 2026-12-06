@@ -1,0 +1,3124 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Instant Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Three.js r128 avec chargement sécurisé + fallback CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+            onerror="this.onerror=null;this.src='https://unpkg.com/three@0.128.0/build/three.min.js';"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        input, textarea, select {
+            user-select: text;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b1120;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            cursor: grab;
+            touch-action: none;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        .hud-glass {
+            background: rgba(12, 19, 34, 0.86);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(56, 189, 248, 0.65);
+        }
+        #labels-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            overflow: hidden;
+        }
+        .station-label {
+            position: absolute;
+            transform: translate(-50%, -100%);
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.15s ease, opacity 0.2s ease;
+            white-space: nowrap;
+        }
+        .station-label:hover {
+            transform: translate(-50%, -108%) scale(1.08);
+            z-index: 25;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.85; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+        .live-dot::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background-color: inherit;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        .badge-metro {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            font-weight: 800;
+            line-height: 1;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+        }
+        .badge-rer {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            font-weight: 800;
+            line-height: 1;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+        }
+    </style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+#geo-map{position:fixed;inset:0;z-index:6;background:#111b2b;display:none}body.geo #geo-map{display:block}body.geo #canvas-container,body.geo #labels-layer{visibility:hidden} .leaflet-container{font-family:Inter,sans-serif}.leaflet-control-attribution{font-size:10px!important}.leaflet-tooltip{background:#101b2d;color:white;border:1px solid #536478;border-radius:7px;box-shadow:none}.vehicle-pin{background:none;border:0}.vehicle-pin span{display:flex;align-items:center;justify-content:center;width:30px;height:24px;border:2px solid white;border-radius:8px;color:white;font-size:10px;font-weight:800;box-shadow:0 2px 8px #0009}.geo-tools{position:fixed;right:14px;bottom:76px;z-index:21;display:none;gap:6px;flex-direction:column}body.geo .geo-tools{display:flex}.geo-tools button{background:#111c30;color:#fff;border:1px solid #42536a;border-radius:10px;padding:10px 13px;font-size:12px}.geo-tools button:hover{background:#25405c}#city-select,#map-mode{background:#101b2d;color:#e5f2ff;border:1px solid #475569;border-radius:9px;padding:8px;font-size:12px;min-width:0}#map-note{position:fixed;bottom:66px;left:354px;z-index:19;display:none;background:#101b2de8;border:1px solid #475569;border-radius:9px;padding:7px 10px;font-size:11px;color:#cbd5e1;max-width:340px}body.geo #map-note{display:block} @media(max-width:640px){#map-note{left:12px;bottom:62px;max-width:220px}#left-sidebar{top:128px}.geo-tools{bottom:120px}#detail-panel{top:128px}} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#142139;color:white}
+#context-menu{position:fixed;z-index:60;min-width:220px;background:rgba(13,20,33,.96);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.45);padding:10px;display:none}#context-menu.open{display:block}#context-menu .ctx-title{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#7dd3fc;font-weight:800;padding:2px 8px 8px}#context-menu button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;color:#f8fafc;padding:10px 12px;border-radius:12px;font-size:13px;text-align:left;transition:background .18s ease,color .18s ease}#context-menu button:hover{background:rgba(51,65,85,.65);color:#fff}#context-menu button i{width:14px;color:#93c5fd;text-align:center}#context-menu .ctx-sep{height:1px;background:rgba(71,85,105,.6);margin:8px 4px}.onboard-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:35;display:none;align-items:center;gap:12px;background:rgba(11,17,32,.92);border:1px solid rgba(100,116,139,.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 45px rgba(0,0,0,.38);border-radius:999px;padding:10px 12px 10px 14px;max-width:min(92vw,720px)}.onboard-bar.active{display:flex}.onboard-pill{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(15,23,42,.92);border:1px solid rgba(71,85,105,.55);color:#fff;font-size:13px;font-weight:700}.onboard-pill .dot{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 6px rgba(34,197,94,.12)}.onboard-route{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:999px;font-size:13px;font-weight:800;padding:0 8px;box-shadow:0 2px 8px rgba(0,0,0,.25)}.onboard-ghost{display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:13px;font-weight:600}.onboard-actions{display:flex;align-items:center;gap:8px;margin-left:auto}.onboard-btn{border:1px solid rgba(100,116,139,.55);border-radius:999px;background:#f8fafc;color:#111827;font-size:13px;font-weight:800;padding:8px 14px}.onboard-btn.secondary{background:rgba(30,41,59,.92);color:#fff}.leaflet-div-icon.vehicle-pin-adv{background:transparent;border:0}.leaflet-div-icon.vehicle-pin-adv .veh{position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:20px;border-radius:999px;border:2px solid rgba(255,255,255,.95);font-size:10px;font-weight:800;box-shadow:0 0 0 2px rgba(15,23,42,.35),0 10px 18px rgba(0,0,0,.35)}.leaflet-div-icon.vehicle-pin-adv .veh::after{content:'';position:absolute;inset:-6px;border-radius:999px;background:inherit;opacity:.18;filter:blur(6px);z-index:-1}.line-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:rgba(15,23,42,.7);border:1px solid rgba(71,85,105,.6);font-size:12px;color:#e5e7eb;font-weight:700}.mini-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.detail-soft{background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(11,17,32,.9));border:1px solid rgba(51,65,85,.6)}
+</style></head>
+<body>
+
+    <!-- Conteneur Rendu 3D WebGL (ou Fallback 2D) -->
+    <div id="canvas-container"></div>
+
+    <!-- Calque des étiquettes de stations projetées en 2D -->
+    <div id="labels-layer"></div>
+    <div id="geo-map" aria-label="Carte géographique des transports"></div>
+    <div id="map-note">Fond géographique • Tracés réseau • Horaires Mobilité France &amp; PRIM</div>
+    <div class="geo-tools">
+        <button id="geo-plus" title="Zoom avant">＋</button>
+        <button id="geo-minus" title="Zoom arrière">−</button>
+        <button id="geo-fit">Tout le réseau</button>
+        <button id="geo-theme">Fond clair / sombre</button>
+    </div>
+
+    <!-- Tooltip de survol dynamique -->
+    <div id="hover-tooltip" class="fixed z-40 pointer-events-none hidden hud-glass rounded-xl px-3.5 py-2.5 text-xs border border-sky-400/40 max-w-xs">
+        <div id="tooltip-content"></div>
+    </div>
+
+    <!-- BARRE SUPÉRIEURE (HUD Header) -->
+    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <!-- Retour + Logo & Titre -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <a href="/skymap" title="Retourner sur SkyMap 3D" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-1.5 text-xs font-bold text-white border border-slate-600/60 shrink-0">
+                <i class="fa-solid fa-chevron-left text-sky-400 text-[11px]"></i>
+                <span>SkyMap</span>
+            </a>
+            <a href="/" title="Accueil Instant Météo" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 py-2.5 hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-300 border border-slate-700/60 shrink-0">
+                <i class="fa-solid fa-cloud-sun text-cyan-300"></i>
+                <span>Météo</span>
+            </a>
+
+            <div class="hud-glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+                    <i class="fa-solid fa-train-subway text-white text-sm"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">Transports <span class="text-sky-400">3D</span></h1>
+                        <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">LIVE</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400 hidden md:block">Bus · Train · Métro · RER | PRIM &amp; Mobilité France</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Compteurs Trafic Live -->
+        <div class="hud-glass rounded-2xl px-4 py-2 hidden xl:flex items-center gap-5 pointer-events-auto text-xs">
+            <div class="flex items-center gap-2.5">
+                <span class="relative w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot"></span>
+                <div>
+                    <div class="text-slate-400 text-[10px] uppercase tracking-wider">Rames &amp; Bus 3D</div>
+                    <div id="stat-trains" class="font-mono font-bold text-sm text-white">0</div>
+                </div>
+            </div>
+            <div class="h-6 w-px bg-slate-700/70"></div>
+            <div>
+                <div class="text-slate-400 text-[10px] uppercase tracking-wider">Mobilité France</div>
+                <div id="stat-pan-calls" class="font-mono font-bold text-sm text-cyan-300">SIRI Live</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700/70"></div>
+            <div>
+                <div class="text-slate-400 text-[10px] uppercase tracking-wider">Heure Paris</div>
+                <div id="paris-clock" class="font-mono font-bold text-sm text-sky-300">--:--:--</div>
+            </div>
+        </div>
+
+        <!-- Boutons Horaires France, Mode Jour/Nuit, API PRIM & Menu Mobile -->
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            <button id="btn-open-mobilite" title="Horaires &amp; Perturbations France (Mobilité France PAN)" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-semibold border border-cyan-500/40 text-cyan-200">
+                <i class="fa-solid fa-clock text-cyan-400"></i>
+                <span class="hidden sm:inline">Horaires France</span>
+            </button>
+
+            <button id="btn-toggle-daynight" title="Basculer Jour / Nuit" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-medium border border-slate-700/60 text-amber-300">
+                <i id="daynight-icon" class="fa-solid fa-moon"></i>
+                <span id="daynight-label" class="hidden md:inline text-slate-200">Nuit</span>
+            </button>
+
+            <button id="btn-open-api" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-medium border border-slate-700/60">
+                <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                <span id="api-status-text" class="text-slate-200 max-w-[125px] sm:max-w-none truncate">Mobilité France Live</span>
+                <i class="fa-solid fa-sliders text-sky-400"></i>
+            </button>
+
+            <button id="btn-toggle-sidebar" class="hud-glass lg:hidden rounded-2xl p-2.5 text-slate-200 hover:text-sky-400 transition">
+                <i class="fa-solid fa-bars text-base"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- PANNEAU LATÉRAL GAUCHE : Recherche, Filtres, Lignes & Légende -->
+    <aside id="left-sidebar" class="fixed top-20 left-3 bottom-16 sm:bottom-3 w-[calc(100vw-24px)] sm:w-80 z-20 hud-glass rounded-2xl flex flex-col overflow-hidden transition-transform duration-300 translate-x-0">
+        <!-- Sélecteurs Secteur & Carte -->
+        <div class="p-3 border-b border-slate-800 grid grid-cols-2 gap-2">
+            <label class="text-xs text-slate-400">Ville / secteur<select id="city-select" class="block w-full mt-1"></select></label>
+            <label class="text-xs text-slate-400">Carte<select id="map-mode" class="block w-full mt-1"><option value="3d">3D immersive</option><option value="geo">Géographique</option></select></label>
+        </div>
+
+        <!-- Recherche -->
+        <div class="p-3.5 border-b border-slate-800/80">
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                <input id="search-input" type="text" placeholder="Gare, station, ligne (ex: Châtelet, Lyon)..."
+                    class="w-full bg-slate-900/90 border border-slate-700/70 focus:border-sky-400 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-400 outline-none transition">
+                <button id="btn-clear-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Filtres Mode -->
+            <div class="grid grid-cols-4 gap-1.5 mt-2.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800/70">
+                <button data-mode="ALL" class="mode-filter-btn active bg-sky-500/20 text-sky-300 border border-sky-400/30 rounded-lg py-1.5 text-xs font-semibold transition">
+                    Tous (15)
+                </button>
+                <button data-mode="METRO" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
+                    Métro (4)
+                </button>
+                <button data-mode="RER" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
+                    RER (5)
+                </button>
+                <button data-mode="BUS" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
+                    Bus (6)
+                </button>
+            </div>
+        </div>
+
+        <!-- Grille des lignes -->
+        <div class="p-3.5 border-b border-slate-800/80">
+            <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Lignes du réseau</span>
+                <button id="btn-reset-line-filter" class="text-[11px] text-sky-400 hover:underline hidden">Tout afficher</button>
+            </div>
+            <div id="lines-grid" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Liste interactive des stations, lignes & horaires Mobilité France -->
+        <div class="flex-1 overflow-y-auto p-3.5 space-y-2" id="sidebar-list"></div>
+
+        <!-- Légende interactive & Statut -->
+        <div class="p-3 bg-slate-950/80 border-t border-slate-800/80 space-y-1.5 text-[11px] text-slate-400">
+            <div class="flex items-center justify-between">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span> Trafic normal</span>
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span> Perturbé</span>
+                <span id="visible-trains-count" class="font-mono text-slate-300">0 rames</span>
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-slate-500 pt-1 border-t border-slate-800/60">
+                <span>PRIM • Mobilité France • IDFM Open Data</span>
+                <span id="webgl-status-badge" class="font-mono text-emerald-400">WebGL 3D OK</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- PANNEAU LATÉRAL DROIT : Fiche Voie / Station / Rame en direct -->
+    <aside id="detail-panel" class="fixed top-20 right-3 bottom-16 sm:bottom-auto sm:max-h-[calc(100vh-100px)] w-[calc(100vw-24px)] sm:w-96 z-30 hud-glass rounded-2xl flex flex-col overflow-hidden transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+        <div class="p-4 border-b border-slate-800/80 flex items-start justify-between gap-2 bg-slate-900/50">
+            <div id="detail-header"></div>
+            <button id="btn-close-detail" class="w-8 h-8 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition shrink-0">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+        <div id="detail-body" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+    </aside>
+
+    <!-- BANDEAU CAMÉRA EMBARQUÉE (Actif lors du suivi d'une rame) -->
+    <div id="tracking-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 hidden hud-glass rounded-2xl px-4 py-2.5 border border-sky-400/50 shadow-lg shadow-sky-500/20 flex items-center gap-3">
+        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping"></span>
+        <div class="text-xs">
+            <span class="text-slate-400">Caméra embarquée :</span>
+            <strong id="tracking-train-name" class="text-white ml-1 font-mono">RER A • ZEBU</strong>
+        </div>
+        <button id="btn-stop-tracking" class="ml-2 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-semibold transition">
+            Quitter
+        </button>
+    </div>
+
+    <div id="context-menu" aria-label="Menu contextuel">
+        <div class="ctx-title" id="context-title">Actions</div>
+        <button data-action="open"><i class="fa-solid fa-circle-info"></i><span>Ouvrir la fiche</span></button>
+        <button data-action="track"><i class="fa-solid fa-video"></i><span>Suivre ce véhicule</span></button>
+        <button data-action="goto"><i class="fa-solid fa-location-crosshairs"></i><span>Aller ici</span></button>
+        <div class="ctx-sep"></div>
+        <button data-action="home"><i class="fa-solid fa-house"></i><span>Définir comme maison</span></button>
+        <button data-action="work"><i class="fa-solid fa-briefcase"></i><span>Définir comme travail</span></button>
+    </div>
+
+    <div id="onboard-bar" class="onboard-bar">
+        <div class="onboard-pill"><span class="dot"></span><span>Vue embarquée</span></div>
+        <div class="onboard-ghost" id="onboard-line">—</div>
+        <div class="onboard-actions">
+            <button id="onboard-cabin" class="onboard-btn secondary">Cabine</button>
+            <button id="onboard-quit" class="onboard-btn">Quitter</button>
+        </div>
+    </div>
+
+    <!-- BARRE DE CONTRÔLES CAMÉRA 3D (Bas Droite) -->
+    <div class="fixed bottom-3 right-3 left-3 sm:left-auto z-20 flex items-center justify-center sm:justify-end gap-2 pointer-events-none">
+        <div class="hud-glass rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
+            <button id="cam-reset" title="Recentrer sur Paris" class="px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-compass text-sky-400"></i>
+                <span class="hidden sm:inline">Recentrer</span>
+            </button>
+            <div class="w-px h-5 bg-slate-700/70"></div>
+            <button id="cam-top" title="Vue Carte Géographique" class="px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-map text-indigo-400"></i>
+                <span class="hidden sm:inline">Vue Carte</span>
+            </button>
+            <div class="w-px h-5 bg-slate-700/70"></div>
+            <button id="cam-street" title="Vue Ras du Sol 3D" class="px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-eye text-emerald-400"></i>
+                <span class="hidden sm:inline">Immersif</span>
+            </button>
+            <div class="w-px h-5 bg-slate-700/70"></div>
+            <button id="btn-toggle-labels" title="Afficher/Masquer les noms de stations" class="px-3 py-2 rounded-xl bg-sky-500/20 text-sky-300 text-xs font-medium flex items-center gap-1.5 transition">
+                <i class="fa-solid fa-tag"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- MODALE HORAIRES & PERTURBATIONS FRANCE (MOBILITÉ FRANCE PAN + IDFM OPEN DATA) -->
+    <div id="mobilite-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="hud-glass rounded-2xl max-w-2xl w-full max-h-[88vh] flex flex-col border border-slate-700/80 shadow-2xl overflow-hidden">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3 bg-slate-900/60">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/30 flex items-center justify-center text-cyan-300 shrink-0">
+                        <i class="fa-solid fa-train text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-base text-white">Mobilité France &amp; Horaires Temps Réel</h2>
+                        <p class="text-[11px] text-slate-400">Point d'Accès National (transport.data.gouv.fr) • SIRI-Lite &amp; IDFM Open Data</p>
+                    </div>
+                </div>
+                <button id="btn-close-mobilite" class="text-slate-400 hover:text-white p-2 rounded-xl hover:bg-slate-800">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="p-4 border-b border-slate-800 space-y-2.5 bg-slate-950/50">
+                <div class="flex gap-2">
+                    <input id="mobilite-station-input" type="text" placeholder="Rechercher une gare en France (ex: Paris Nord, Lyon Part Dieu, Lille, Bordeaux)..."
+                        class="flex-1 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 outline-none">
+                    <button id="btn-search-mobilite" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition shrink-0">
+                        <i class="fa-solid fa-magnifying-glass mr-1"></i>Horaires
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                    <button data-pan-station="Châtelet les Halles" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">Châtelet les Halles</button>
+                    <button data-pan-station="Paris Nord" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">Paris Nord</button>
+                    <button data-pan-station="Paris Gare de Lyon" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">Gare de Lyon</button>
+                    <button data-pan-station="La Défense" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">La Défense</button>
+                    <button data-pan-station="Lyon Part Dieu" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">Lyon Part-Dieu</button>
+                    <button data-pan-station="Marseille Saint-Charles" class="pan-preset-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200">Marseille St-Charles</button>
+                </div>
+                <div class="flex gap-2 pt-1">
+                    <button data-pan-tab="departures" class="pan-tab-btn px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 text-xs font-semibold">Prochains départs</button>
+                    <button data-pan-tab="traffic" class="pan-tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white text-xs font-semibold">Perturbations France</button>
+                    <button data-pan-tab="datasets" class="pan-tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white text-xs font-semibold">Réseaux PAN &amp; IDFM</button>
+                </div>
+            </div>
+
+            <div id="mobilite-modal-body" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+        </div>
+    </div>
+
+    <!-- MODALE CONFIGURATION API PUBLICS (PRIM + MOBILITÉ FRANCE + IDFM OPEN DATA) -->
+    <div id="api-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="hud-glass rounded-2xl max-w-lg w-full p-6 border border-slate-700/80 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400">
+                        <i class="fa-solid fa-plug-circle-bolt text-lg"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-base text-white">Sources API Publiques Temps Réel</h2>
+                        <p class="text-xs text-slate-400">PRIM IDFM · Mobilité France (PAN) · IDFM Open Data</p>
+                    </div>
+                </div>
+                <button id="btn-close-api-modal" class="text-slate-400 hover:text-white p-1.5">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="bg-slate-900/80 rounded-xl p-3.5 border border-slate-800 text-xs text-slate-300 space-y-2 leading-relaxed">
+                <div class="flex items-center justify-between">
+                    <span><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>Mobilité France (PAN SIRI-Lite)</span>
+                    <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Actif sans clé</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i>IDFM Open Data (Lignes &amp; Arrêts)</span>
+                    <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Actif sans clé</span>
+                </div>
+                <p id="prim-server-status" class="text-slate-400 text-[11px] pt-1 border-t border-slate-800">
+                    Les requêtes PRIM passent désormais via le serveur sécurisé (zéro blocage CORS). Renseignez votre clé personnelle ci-dessous si aucune clé serveur n'est configurée.
+                </p>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Clé API PRIM optionnelle (<code class="text-sky-400">prim.iledefrance-mobilites.fr</code>)</label>
+                    <input id="input-prim-key" type="password" placeholder="Ex: 8f9a2b3c4d5e6f7a8b9c0d1e2f3a4b5c"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white outline-none">
+                </div>
+            </div>
+
+            <div id="api-test-feedback" class="hidden rounded-xl p-3 text-xs"></div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2 pt-2">
+                <button id="btn-use-sim" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+                    Mobilité France + Simulation
+                </button>
+                <button id="btn-test-api" class="px-4 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-xs font-bold text-white shadow-lg shadow-sky-500/25 transition flex items-center gap-2">
+                    <i class="fa-solid fa-satellite-dish"></i>
+                    Tester &amp; Connecter PRIM
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        "use strict";
+
+        // =========================================================================
+        // 0. SÉCURITÉ & ÉCHAPPEMENT HTML DES FLUX API EXTERNES
+        // =========================================================================
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        // =========================================================================
+        // 1. DONNÉES DU RÉSEAU PARISIEN (STATIONS & LIGNES MÉTRO 1,4,6,14 + RER A-E + BUS)
+        // =========================================================================
+        const STATIONS_DATA = [
+            { id: "ST_DEFENSE", name: "La Défense", x: -24.5, z: -8.5, major: true, stopRef: "STIF:StopArea:SP:71517:", lines: ["M1", "RERA", "RERE"] },
+            { id: "ST_ETOILE", name: "Charles de Gaulle - Étoile", x: -13.2, z: -4.2, major: true, stopRef: "STIF:StopArea:SP:71347:", lines: ["M1", "M6", "RERA"] },
+            { id: "ST_STLAZARE", name: "Gare Saint-Lazare", x: -7.5, z: -5.8, major: true, stopRef: "STIF:StopArea:SP:71370:", lines: ["M14", "RERE"] },
+            { id: "ST_CONCORDE", name: "Concorde", x: -6.8, z: -1.8, major: false, stopRef: "STIF:StopArea:SP:71264:", lines: ["M1"] },
+            { id: "ST_CHATELET", name: "Châtelet - Les Halles", x: 0.2, z: -0.5, major: true, stopRef: "STIF:StopArea:SP:474151:", lines: ["M1", "M4", "M14", "RERA", "RERB", "RERD"] },
+            { id: "ST_GARE_NORD", name: "Gare du Nord", x: 2.2, z: -9.6, major: true, stopRef: "STIF:StopArea:SP:71410:", lines: ["M4", "RERB", "RERD", "RERE"] },
+            { id: "ST_GARE_EST", name: "Gare de l'Est", x: 3.1, z: -7.6, major: true, stopRef: "STIF:StopArea:SP:71393:", lines: ["M4"] },
+            { id: "ST_BASTILLE", name: "Bastille", x: 6.5, z: 1.4, major: true, stopRef: "STIF:StopArea:SP:71186:", lines: ["M1"] },
+            { id: "ST_GARE_LYON", name: "Gare de Lyon", x: 7.6, z: 4.5, major: true, stopRef: "STIF:StopArea:SP:73626:", lines: ["M1", "M14", "RERA", "RERD"] },
+            { id: "ST_NATION", name: "Nation", x: 13.5, z: 3.2, major: true, stopRef: "STIF:StopArea:SP:71147:", lines: ["M1", "M6", "RERA"] },
+            { id: "ST_VINCENNES", name: "Château de Vincennes", x: 21.5, z: 4.8, major: false, stopRef: "STIF:StopArea:SP:71103:", lines: ["M1", "RERA"] },
+            { id: "ST_MONTPARNASSE", name: "Montparnasse - Bienvenüe", x: -6.2, z: 6.8, major: true, stopRef: "STIF:StopArea:SP:71032:", lines: ["M4", "M6"] },
+            { id: "ST_DENFERT", name: "Denfert-Rochereau", x: -3.5, z: 9.8, major: true, stopRef: "STIF:StopArea:SP:70955:", lines: ["M4", "M6", "RERB"] },
+            { id: "ST_ITALIE", name: "Place d'Italie", x: 2.5, z: 10.2, major: true, stopRef: "STIF:StopArea:SP:70940:", lines: ["M6"] },
+            { id: "ST_BERCY", name: "Bercy", x: 8.8, z: 6.8, major: false, stopRef: "STIF:StopArea:SP:71080:", lines: ["M6", "M14"] },
+            { id: "ST_INVALIDES", name: "Invalides", x: -8.2, z: 0.4, major: true, stopRef: "STIF:StopArea:SP:71219:", lines: ["RERC"] },
+            { id: "ST_TROCADERO", name: "Trocadéro", x: -15.4, z: -0.5, major: false, stopRef: "STIF:StopArea:SP:71248:", lines: ["M6"] },
+            { id: "ST_ST_MICHEL", name: "Saint-Michel Notre-Dame", x: -0.3, z: 1.6, major: true, stopRef: "STIF:StopArea:SP:73620:", lines: ["M4", "RERB", "RERC"] },
+            { id: "ST_AUSTERLITZ", name: "Gare d'Austerlitz", x: 5.2, z: 5.6, major: true, stopRef: "STIF:StopArea:SP:71065:", lines: ["RERC"] },
+            { id: "ST_CLIGNANCOURT", name: "Porte de Clignancourt", x: 0.5, z: -15.2, major: false, stopRef: "STIF:StopArea:SP:71590:", lines: ["M4"] },
+            { id: "ST_BAGNEUX", name: "Bagneux - Lucie Aubrac", x: -4.2, z: 17.5, major: false, stopRef: "STIF:StopArea:SP:478921:", lines: ["M4"] },
+            { id: "ST_ST_DENIS", name: "Saint-Denis Pleyel", x: -1.8, z: -19.5, major: true, stopRef: "STIF:StopArea:SP:482100:", lines: ["M14", "RERD"] },
+            { id: "ST_ORLY", name: "Aéroport d'Orly", x: 3.8, z: 22.0, major: true, stopRef: "STIF:StopArea:SP:482150:", lines: ["M14"] },
+            { id: "ST_CDG", name: "Aéroport CDG 2 TGV", x: 16.5, z: -23.0, major: true, stopRef: "STIF:StopArea:SP:73699:", lines: ["RERB"] },
+            { id: "ST_MASSY", name: "Massy - Palaiseau", x: -11.5, z: 22.5, major: true, stopRef: "STIF:StopArea:SP:70701:", lines: ["RERB", "RERC"] },
+            { id: "ST_VERSAILLES", name: "Versailles Château Rive Gauche", x: -26.5, z: 12.0, major: true, stopRef: "STIF:StopArea:SP:70750:", lines: ["RERC"] },
+            { id: "ST_NANTERRE", name: "Nanterre - La Folie", x: -27.5, z: -10.5, major: false, stopRef: "STIF:StopArea:SP:482300:", lines: ["RERE"] },
+            { id: "ST_TOURNAN", name: "Val de Fontenay / Tournan", x: 24.5, z: -4.5, major: false, stopRef: "STIF:StopArea:SP:71490:", lines: ["RERE"] }
+        ];
+
+        const LINES_DATA = [
+            {
+                id: "M1", code: "1", name: "Métro 1", mode: "METRO", rollingStock: "MP05 Automatique (3 voitures)",
+                lineRef: "STIF:Line::C01371:",
+                color: "#FFCE00", textColor: "#090d16", altitude: 0.45, elevated: false,
+                speedKmh: 30, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Circulation fluide sur l'ensemble de la ligne entre La Défense et Château de Vincennes.",
+                frequencySec: 110, trainCount: 12,
+                missions: ["M1-EST", "M1-OUE"],
+                stations: ["ST_DEFENSE", "ST_ETOILE", "ST_CONCORDE", "ST_CHATELET", "ST_BASTILLE", "ST_GARE_LYON", "ST_NATION", "ST_VINCENNES"]
+            },
+            {
+                id: "M4", code: "4", name: "Métro 4", mode: "METRO", rollingStock: "MP14 Automatique (3 voitures)",
+                lineRef: "STIF:Line::C01374:",
+                color: "#C04191", textColor: "#ffffff", altitude: 0.36, elevated: false,
+                speedKmh: 29, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Rames automatiques MP14 en circulation régulière sur tout l'axe Nord-Sud.",
+                frequencySec: 125, trainCount: 11,
+                missions: ["M4-SUD", "M4-NRD"],
+                stations: ["ST_CLIGNANCOURT", "ST_GARE_NORD", "ST_GARE_EST", "ST_CHATELET", "ST_ST_MICHEL", "ST_MONTPARNASSE", "ST_DENFERT", "ST_BAGNEUX"]
+            },
+            {
+                id: "M6", code: "6", name: "Métro 6", mode: "METRO", rollingStock: "MP89 / MF01 Viaduc (3 voitures)",
+                lineRef: "STIF:Line::C01376:",
+                color: "#83C491", textColor: "#090d16", altitude: 1.42, elevated: true,
+                speedKmh: 28, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Circulation nominale sur le viaduc aérien de Passy / Bir-Hakeim et Bercy.",
+                frequencySec: 140, trainCount: 10,
+                missions: ["M6-NAT", "M6-ETO"],
+                stations: ["ST_ETOILE", "ST_TROCADERO", "ST_MONTPARNASSE", "ST_DENFERT", "ST_ITALIE", "ST_BERCY", "ST_NATION"]
+            },
+            {
+                id: "M14", code: "14", name: "Métro 14", mode: "METRO", rollingStock: "MP14 Express (3 voitures)",
+                lineRef: "STIF:Line::C01384:",
+                color: "#662483", textColor: "#ffffff", altitude: 0.28, elevated: false,
+                speedKmh: 42, status: "Trafic normal (Automatique)", statusLevel: "ok",
+                statusDetail: "Liaison express Saint-Denis Pleyel ↔ Aéroport d'Orly assurée à 100%.",
+                frequencySec: 95, trainCount: 14,
+                missions: ["M14-ORL", "M14-STD"],
+                stations: ["ST_ST_DENIS", "ST_STLAZARE", "ST_CHATELET", "ST_GARE_LYON", "ST_BERCY", "ST_ORLY"]
+            },
+            {
+                id: "RERA", code: "A", name: "RER A", mode: "RER", rollingStock: "MI09 Deux Niveaux (4 voitures)",
+                lineRef: "STIF:Line::C01742:",
+                color: "#E3051C", textColor: "#ffffff", altitude: 0.65, elevated: false,
+                speedKmh: 65, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Tronçon central La Défense ↔ Vincennes fluide. Rames MI09 à deux niveaux en service nominal.",
+                frequencySec: 150, trainCount: 12,
+                missions: ["ZEBU", "NELY", "QYAN", "UPAC", "TEDI"],
+                stations: ["ST_DEFENSE", "ST_ETOILE", "ST_CHATELET", "ST_GARE_LYON", "ST_NATION", "ST_VINCENNES"]
+            },
+            {
+                id: "RERB", code: "B", name: "RER B", mode: "RER", rollingStock: "MI79 / MI84 Rénové (4 voitures)",
+                lineRef: "STIF:Line::C01743:",
+                color: "#5291CE", textColor: "#ffffff", altitude: 0.74, elevated: false,
+                speedKmh: 62, status: "Travaux en soirée", statusLevel: "warn",
+                statusDetail: "Circulation normale en journée. Vérifiez les éventuelles adaptations en soirée sur le tronçon Nord.",
+                frequencySec: 180, trainCount: 10,
+                missions: ["EPIT", "KALI", "ICAR", "PIPO", "LOLA"],
+                stations: ["ST_CDG", "ST_GARE_NORD", "ST_CHATELET", "ST_ST_MICHEL", "ST_DENFERT", "ST_MASSY"]
+            },
+            {
+                id: "RERC", code: "C", name: "RER C", mode: "RER", rollingStock: "Z2N Deux Niveaux (4 voitures)",
+                lineRef: "STIF:Line::C01727:",
+                color: "#FFBE00", textColor: "#090d16", altitude: 0.52, elevated: false,
+                speedKmh: 58, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Desserte des quais de Seine (Invalides, Saint-Michel, Austerlitz) reliée aux horaires Mobilité France.",
+                frequencySec: 210, trainCount: 9,
+                missions: ["VICK", "JILL", "SARA", "BALI", "GOTA"],
+                stations: ["ST_VERSAILLES", "ST_INVALIDES", "ST_ST_MICHEL", "ST_AUSTERLITZ", "ST_MASSY"]
+            },
+            {
+                id: "RERD", code: "D", name: "RER D", mode: "RER", rollingStock: "RER NG / Z2N (4 voitures)",
+                lineRef: "STIF:Line::C01728:",
+                color: "#00814F", textColor: "#ffffff", altitude: 0.58, elevated: false,
+                speedKmh: 60, status: "Trafic normal", statusLevel: "ok",
+                statusDetail: "Tunnel Châtelet ↔ Gare du Nord fluide. Déploiement progressif des nouvelles rames RER NG.",
+                frequencySec: 200, trainCount: 9,
+                missions: ["ZACO", "ROVO", "FACA", "VUPE", "DICA"],
+                stations: ["ST_ST_DENIS", "ST_GARE_NORD", "ST_CHATELET", "ST_GARE_LYON"]
+            },
+            {
+                id: "RERE", code: "E", name: "RER E", mode: "RER", rollingStock: "RER NG Nouvelle Génération (4 voitures)",
+                lineRef: "STIF:Line::C01729:",
+                color: "#C04191", textColor: "#ffffff", altitude: 1.12, elevated: true,
+                speedKmh: 68, status: "Prolongement Nanterre actif", statusLevel: "ok",
+                statusDetail: "Rames RER NG en service entre Nanterre-La Folie et Tournan avec horaires temps réel Mobilité France.",
+                frequencySec: 190, trainCount: 8,
+                missions: ["EOLE", "TAVA", "HOCI", "PITU", "NATH"],
+                stations: ["ST_NANTERRE", "ST_DEFENSE", "ST_STLAZARE", "ST_GARE_NORD", "ST_TOURNAN"]
+            }
+        ];
+
+        const GEO_COORDS = [[48.892, 2.238], [48.874, 2.295], [48.876, 2.325], [48.8656, 2.321], [48.862, 2.347], [48.88, 2.355], [48.876, 2.359], [48.853, 2.369], [48.844, 2.374], [48.848, 2.396], [48.844, 2.44], [48.843, 2.324], [48.834, 2.332], [48.831, 2.356], [48.84, 2.379], [48.863, 2.314], [48.863, 2.287], [48.853, 2.345], [48.842, 2.365], [48.897, 2.344], [48.803, 2.317], [48.918, 2.345], [48.728, 2.366], [49.004, 2.571], [48.725, 2.258], [48.8, 2.128], [48.896, 2.223], [48.855, 2.489]];
+        STATIONS_DATA.forEach((st, i) => { [st.lat, st.lng] = GEO_COORDS[i]; });
+
+        const busStops = [
+            ['BUS_EIFFEL', 'Tour Eiffel', 48.8584, 2.2945, -13.8, 1.6],
+            ['BUS_OPERA', 'Opéra', 48.8708, 2.332, -5, -4],
+            ['BUS_REPUB', 'République', 48.8674, 2.363, 5, -4],
+            ['BUS_LUX', 'Luxembourg', 48.8468, 2.337, -1, 5],
+            ['BUS_HOTEL', 'Hôtel de Ville', 48.8565, 2.352, 2, 1],
+            ['BUS_PORTE', 'Porte de Saint-Cloud', 48.837, 2.256, -21, 8],
+            ['BUS_BOU', 'Boulogne – Centre', 48.839, 2.240, -24, 8],
+            ['BUS_VERS', 'Versailles – Centre', 48.804, 2.130, -26, 11]
+        ];
+        busStops.forEach(([id, name, lat, lng, x, z]) => STATIONS_DATA.push({ id, name, lat, lng, x, z, major: false, lines: [] }));
+
+        const busRoutes = [
+            ['42', '#14b8a6', ['ST_GARE_NORD', 'BUS_OPERA', 'ST_CONCORDE', 'BUS_EIFFEL', 'BUS_PORTE']],
+            ['72', '#f97316', ['BUS_HOTEL', 'ST_CONCORDE', 'BUS_EIFFEL', 'BUS_PORTE']],
+            ['38', '#8b5cf6', ['ST_GARE_NORD', 'ST_CHATELET', 'ST_ST_MICHEL', 'BUS_LUX', 'ST_DENFERT']],
+            ['91', '#ec4899', ['ST_BASTILLE', 'ST_GARE_LYON', 'ST_AUSTERLITZ', 'ST_MONTPARNASSE']],
+            ['96', '#0ea5e9', ['ST_MONTPARNASSE', 'ST_ST_MICHEL', 'BUS_HOTEL', 'BUS_REPUB']],
+            ['DEMO', '#84cc16', ['BUS_BOU', 'BUS_PORTE', 'BUS_VERS']]
+        ];
+        busRoutes.forEach(([code, color, stations]) => {
+            const id = 'BUS' + code;
+            LINES_DATA.push({
+                id, code, name: 'Bus ' + code, mode: 'BUS', rollingStock: 'Autobus urbain IDFM',
+                color, textColor: '#ffffff', altitude: 0.18, elevated: false, speedKmh: 18,
+                status: 'En circulation', statusLevel: 'ok',
+                statusDetail: 'Tracé routier urbain avec véhicules animés en continu.',
+                frequencySec: 480, trainCount: 4, missions: [code + ' A', code + ' B'], stations
+            });
+            stations.forEach(idSt => STATIONS_DATA.find(st => st.id === idSt).lines.push(id));
+        });
+
+        const STATIONS_MAP = Object.fromEntries(STATIONS_DATA.map(s => [s.id, s]));
+
+        // =========================================================================
+        // 2. ÉTAT GLOBAL DE L'APPLICATION
+        // =========================================================================
+        const AppState = {
+            apiKey: localStorage.getItem('instant_transports_prim_key') || '',
+            primServerConfigured: false,
+            isPrimConnected: false,
+            mobiliteOnline: false,
+            idfmOpenDataOnline: false,
+            mobiliteTrafficAlerts: [],
+            idfmLinesCache: {},
+            isNight: true,
+            isWebGL: false,
+            modeFilter: 'ALL',
+            lineFilter: null,
+            searchQuery: '',
+            showLabels: true,
+            selectedStationId: null,
+            selectedTrainId: null,
+            selectedLineId: null,
+            trackedTrainId: null,
+            trains: [],
+            stationMeshes: {},
+            lineGroups: {},
+            lineVisuals: {},
+            labelElements: {},
+            eiffelBeacon: null,
+            contextTarget: null,
+            homePlace: localStorage.getItem('instant_transports_home') || '',
+            workPlace: localStorage.getItem('instant_transports_work') || '',
+            panTab: 'departures'
+        };
+
+        // =========================================================================
+        // 3. UTILITAIRES UI & CALCULS HORAIRES + API PUBLIQUES
+        // =========================================================================
+        function renderLineBadge(line, size = 'md') {
+            const dims = size === 'lg' ? 'w-8 h-8 text-sm' : size === 'sm' ? 'w-5 h-5 text-[10px]' : 'w-6 h-6 text-xs';
+            const cls = line.mode === 'RER' ? 'badge-rer' : 'badge-metro';
+            return `<span class="${cls} ${dims} shrink-0" style="background-color:${line.color};color:${line.textColor};">${escapeHtml(line.code)}</span>`;
+        }
+
+        function formatWaitTime(sec) {
+            if (sec <= 20) return "À quai";
+            if (sec < 60) return "1 min";
+            const mins = Math.round(sec / 60);
+            if (mins >= 60) {
+                const h = Math.floor(mins / 60);
+                const m = mins % 60;
+                return `${h}h${String(m).padStart(2, '0')}`;
+            }
+            return `${mins} min`;
+        }
+
+        function formatClockTime(isoStr) {
+            if (!isoStr) return '';
+            const d = new Date(isoStr);
+            if (Number.isNaN(d.getTime())) return '';
+            return d.toLocaleTimeString('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' });
+        }
+
+        function colorMix(hex, amount = 0.18) {
+            const n = parseInt(String(hex).replace('#', ''), 16);
+            const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+            const mix = v => Math.max(0, Math.min(255, Math.round(v + (255 - v) * amount)));
+            return `#${[mix(r), mix(g), mix(b)].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+        }
+
+        function getTrainNextStopInfo(train) {
+            const stList = train.line.stations;
+            const totalSegments = stList.length - 1;
+            const exactPos = train.progress * totalSegments;
+
+            let nextIdx;
+            if (train.direction === 1) {
+                nextIdx = Math.min(stList.length - 1, Math.ceil(exactPos));
+            } else {
+                nextIdx = Math.max(0, Math.floor(exactPos));
+            }
+
+            const distSegments = Math.abs(exactPos - nextIdx);
+            const segProgress = distSegments / Math.max(1, totalSegments);
+            const etaSeconds = Math.max(5, Math.round(segProgress / Math.max(0.001, train.speed)));
+
+            return {
+                nextStationId: stList[nextIdx],
+                nextStationName: STATIONS_MAP[stList[nextIdx]]?.name || "Prochaine gare",
+                terminusName: STATIONS_MAP[train.terminusId]?.name || "Terminus",
+                etaSeconds
+            };
+        }
+
+        function updateApiStatusBadge() {
+            const dot = document.getElementById('api-status-dot');
+            const text = document.getElementById('api-status-text');
+            if (AppState.isPrimConnected && AppState.mobiliteOnline) {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                text.textContent = 'PRIM + Mobilité France';
+            } else if (AppState.isPrimConnected) {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+                text.textContent = 'API PRIM Live';
+            } else if (AppState.mobiliteOnline) {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400';
+                text.textContent = 'Mobilité France Live';
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+                text.textContent = 'Positions 3D simulées';
+            }
+        }
+
+        async function bootstrapPublicTransitApis() {
+            try {
+                const cfgRes = await fetch('/api/transit/config');
+                if (cfgRes.ok) {
+                    const cfg = await cfgRes.json();
+                    AppState.primServerConfigured = Boolean(cfg.primConfigured);
+                    if (AppState.primServerConfigured || AppState.apiKey) {
+                        const headers = AppState.apiKey ? { 'x-prim-apikey': AppState.apiKey } : {};
+                        const testPrim = await fetch('/api/transit/prim/stop-monitoring?monitoringRef=STIF%3AStopArea%3ASP%3A474151%3A', { headers });
+                        AppState.isPrimConnected = testPrim.ok;
+                    }
+                    const serverNote = document.getElementById('prim-server-status');
+                    if (serverNote && AppState.primServerConfigured) {
+                        serverNote.innerHTML = '<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> Clé API PRIM déjà configurée côté serveur : flux temps réel IDFM actif.';
+                    }
+                }
+            } catch (_) {}
+
+            try {
+                const [depRes, sxRes, idfmRes] = await Promise.all([
+                    fetch('/api/transit/mobilite-france/departures?limit=1'),
+                    fetch('/api/transit/mobilite-france/traffic?limit=15'),
+                    fetch('/api/transit/idfm-public/lines?limit=25')
+                ]);
+                if (depRes.ok) {
+                    const depJson = await depRes.json();
+                    AppState.mobiliteOnline = true;
+                    const statEl = document.getElementById('stat-pan-calls');
+                    if (statEl && depJson.totalCallsInFeed) {
+                        statEl.textContent = `${depJson.totalCallsInFeed.toLocaleString('fr-FR')} arrêts`;
+                    }
+                }
+                if (sxRes.ok) {
+                    const sxJson = await sxRes.json();
+                    AppState.mobiliteTrafficAlerts = Array.isArray(sxJson.alerts) ? sxJson.alerts : [];
+                    AppState.mobiliteOnline = true;
+                }
+                if (idfmRes.ok) {
+                    const idfmJson = await idfmRes.json();
+                    AppState.idfmOpenDataOnline = true;
+                    if (Array.isArray(idfmJson.lines)) {
+                        idfmJson.lines.forEach(l => {
+                            if (l.code) AppState.idfmLinesCache[String(l.code).toUpperCase()] = l;
+                        });
+                    }
+                }
+            } catch (_) {}
+
+            updateApiStatusBadge();
+        }
+
+        function matchLocalLineFromName(lineName, fallbackMode) {
+            const raw = String(lineName || '').toUpperCase().trim();
+            const found = LINES_DATA.find(l => {
+                if (raw === l.code.toUpperCase() || raw === l.name.toUpperCase()) return true;
+                if (raw.includes('RER ' + l.code.toUpperCase())) return true;
+                if (l.mode === 'METRO' && (raw === 'M' + l.code || raw === 'METRO ' + l.code)) return true;
+                return false;
+            });
+            if (found) return found;
+            return {
+                id: 'EXT_' + raw.replace(/[^A-Z0-9]/g, '').slice(0, 6),
+                code: raw.slice(0, 5) || (fallbackMode === 'rail' ? 'TRN' : 'BUS'),
+                name: lineName || 'Train',
+                mode: fallbackMode === 'rail' ? 'RER' : 'METRO',
+                color: '#0284c7',
+                textColor: '#ffffff'
+            };
+        }
+
+        async function fetchStationDepartures(station) {
+            const liveResults = [];
+            let activeSource = 'LIVE 3D';
+
+            // 1. Requête serveur PRIM IDFM si disponible (clé utilisateur ou serveur)
+            if ((AppState.isPrimConnected || AppState.primServerConfigured || AppState.apiKey) && station.stopRef) {
+                try {
+                    const headers = AppState.apiKey ? { 'x-prim-apikey': AppState.apiKey } : {};
+                    const res = await fetch(`/api/transit/prim/stop-monitoring?monitoringRef=${encodeURIComponent(station.stopRef)}`, { headers });
+                    if (res.ok) {
+                        const data = await res.json();
+                        const visits = data?.Siri?.ServiceDelivery?.StopMonitoringDelivery?.[0]?.MonitoredStopVisit || [];
+                        if (visits.length > 0) {
+                            AppState.isPrimConnected = true;
+                            activeSource = 'API PRIM';
+                            visits.slice(0, 6).forEach(v => {
+                                const mvj = v.MonitoredVehicleJourney || {};
+                                const lineName = mvj.PublishedLineName?.[0]?.value || "1";
+                                const matchedLine = LINES_DATA.find(l => l.lineRef && l.lineRef === mvj.LineRef?.value)
+                                    || LINES_DATA.find(l => l.code.toUpperCase() === lineName.toUpperCase())
+                                    || LINES_DATA[0];
+                                const expIso = mvj.MonitoredCall?.ExpectedDepartureTime || mvj.MonitoredCall?.ExpectedArrivalTime;
+                                const expectedTime = new Date(expIso || Date.now() + 180000);
+                                const waitSeconds = Math.max(10, Math.round((expectedTime.getTime() - Date.now()) / 1000));
+                                liveResults.push({
+                                    lineObj: matchedLine,
+                                    lineId: matchedLine.id,
+                                    destination: mvj.DestinationName?.[0]?.value || "Direction Terminus",
+                                    mission: mvj.VehicleJourneyName?.[0]?.value || matchedLine.missions[0],
+                                    waitSeconds,
+                                    clockTime: formatClockTime(expIso),
+                                    delayMinutes: 0,
+                                    platform: mvj.MonitoredCall?.DeparturePlatformName?.value || '',
+                                    sourceLabel: 'PRIM IDFM',
+                                    trainId: null
+                                });
+                            });
+                        }
+                    }
+                } catch (_) {}
+            }
+
+            // 2. Requête temps réel publique Mobilité France (PAN transport.data.gouv.fr — sans clé)
+            try {
+                const panRes = await fetch(`/api/transit/mobilite-france/departures?q=${encodeURIComponent(station.name)}&limit=6`);
+                if (panRes.ok) {
+                    const panData = await panRes.json();
+                    const deps = Array.isArray(panData?.departures) ? panData.departures : [];
+                    if (deps.length > 0) {
+                        AppState.mobiliteOnline = true;
+                        activeSource = activeSource === 'API PRIM' ? 'PRIM + Mobilité France' : 'Mobilité France (PAN)';
+                        deps.slice(0, 6).forEach(d => {
+                            const matchedLine = matchLocalLineFromName(d.line, d.mode);
+                            liveResults.push({
+                                lineObj: matchedLine,
+                                lineId: matchedLine.id,
+                                destination: d.destination || 'Terminus',
+                                mission: d.trainNumber || d.line,
+                                waitSeconds: Number(d.waitSeconds || 0),
+                                clockTime: formatClockTime(d.expectedDeparture),
+                                delayMinutes: Number(d.delayMinutes || 0),
+                                platform: d.platform || '',
+                                sourceLabel: 'Mobilité France',
+                                trainId: null
+                            });
+                        });
+                    }
+                }
+            } catch (_) {}
+
+            // 3. Complément temps réel basé sur la position physique des rames 3D en circulation
+            const simResults = [];
+            station.lines.forEach(lineId => {
+                const line = LINES_DATA.find(l => l.id === lineId);
+                if (!line) return;
+                const stIdx = line.stations.indexOf(station.id);
+                if (stIdx === -1) return;
+                const stProgress = stIdx / Math.max(1, line.stations.length - 1);
+
+                const lineTrains = AppState.trains.filter(t => t.lineId === lineId);
+                lineTrains.forEach(tr => {
+                    const approachingForward = tr.direction === 1 && tr.progress <= stProgress + 0.02;
+                    const approachingBackward = tr.direction === -1 && tr.progress >= stProgress - 0.02;
+                    if (approachingForward || approachingBackward) {
+                        const dist = Math.abs(stProgress - tr.progress);
+                        const waitSeconds = Math.max(10, Math.round(dist / Math.max(0.002, tr.speed)));
+                        simResults.push({
+                            lineObj: line,
+                            lineId: line.id,
+                            destination: STATIONS_MAP[tr.terminusId]?.name || "Terminus",
+                            mission: tr.missionCode,
+                            waitSeconds,
+                            clockTime: '',
+                            delayMinutes: 0,
+                            platform: '',
+                            sourceLabel: 'Rame 3D',
+                            trainId: tr.id
+                        });
+                    }
+                });
+            });
+
+            if (simResults.length === 0 && liveResults.length === 0) {
+                station.lines.forEach((lineId, idx) => {
+                    const line = LINES_DATA.find(l => l.id === lineId);
+                    if (!line) return;
+                    const termId = line.stations[line.stations.length - 1] === station.id ? line.stations[0] : line.stations[line.stations.length - 1];
+                    simResults.push({
+                        lineObj: line,
+                        lineId: line.id,
+                        destination: STATIONS_MAP[termId]?.name || "Terminus",
+                        mission: line.missions[0],
+                        waitSeconds: 60 + idx * 75,
+                        clockTime: '',
+                        delayMinutes: 0,
+                        platform: '',
+                        sourceLabel: 'Estimé',
+                        trainId: null
+                    });
+                });
+            }
+
+            const merged = liveResults.length >= 4
+                ? [...liveResults, ...simResults.slice(0, 3)]
+                : [...liveResults, ...simResults];
+
+            merged.sort((a, b) => a.waitSeconds - b.waitSeconds);
+            return {
+                source: activeSource,
+                departures: merged.slice(0, 8)
+            };
+        }
+
+        // =========================================================================
+        // 4. MOTEUR DE RENDU 3D THREE.JS + CONTRÔLES CAMÉRA NATIFS
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const labelsLayer = document.getElementById('labels-layer');
+        let scene, camera, renderer;
+        let ambientLight, dirLight, hemiLight, groundMat, blockMat, seineMat;
+        const interactiveObjects = [];
+
+        const CamCtrl = {
+            target: { x: 0, y: 0, z: 0 },
+            spherical: { radius: 48, phi: 0.88, theta: 0.05 },
+            targetGoal: null,
+            sphericalGoal: null,
+            isDragging: false,
+            dragMode: 'ORBIT',
+            lastPtr: { x: 0, y: 0 },
+            pinchDist: 0
+        };
+
+        function updateCameraFromSpherical() {
+            if (!camera) return;
+            const r = Math.max(5, Math.min(105, CamCtrl.spherical.radius));
+            const phi = Math.max(0.12, Math.min(Math.PI / 2 - 0.04, CamCtrl.spherical.phi));
+            const theta = CamCtrl.spherical.theta;
+
+            CamCtrl.spherical.radius = r;
+            CamCtrl.spherical.phi = phi;
+
+            const sinPhi = Math.sin(phi);
+            camera.position.set(
+                CamCtrl.target.x + r * sinPhi * Math.sin(theta),
+                CamCtrl.target.y + r * Math.cos(phi),
+                CamCtrl.target.z + r * sinPhi * Math.cos(theta)
+            );
+            camera.lookAt(CamCtrl.target.x, CamCtrl.target.y, CamCtrl.target.z);
+        }
+
+        function focusCameraOn(tx, ty, tz, radius = 26, phi = 0.82) {
+            stopTrainTracking();
+            CamCtrl.targetGoal = { x: tx, y: ty, z: tz };
+            CamCtrl.sphericalGoal = { radius, phi, theta: CamCtrl.spherical.theta };
+        }
+
+        function initWebGLScene() {
+            if (typeof THREE === 'undefined') {
+                throw new Error("Three.js non chargé");
+            }
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b1120);
+            scene.fog = new THREE.FogExp2(0x0b1120, 0.0065);
+
+            camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 350);
+            updateCameraFromSpherical();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            container.innerHTML = '';
+            container.appendChild(renderer.domElement);
+
+            hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 1.35);
+            scene.add(hemiLight);
+
+            ambientLight = new THREE.AmbientLight(0x475569, 1.1);
+            scene.add(ambientLight);
+
+            dirLight = new THREE.DirectionalLight(0xe0f2fe, 1.45);
+            dirLight.position.set(28, 52, 24);
+            scene.add(dirLight);
+
+            buildParisEnvironment();
+            buildNetwork3D();
+            bindNativeCameraEvents(renderer.domElement);
+            bindRaycastingEvents(renderer.domElement);
+
+            AppState.isWebGL = true;
+            document.getElementById('webgl-status-badge').textContent = 'WebGL 3D Actif';
+        }
+
+        function buildParisEnvironment() {
+            groundMat = new THREE.MeshStandardMaterial({ color: 0x090f1d, roughness: 0.88, metalness: 0.1 });
+            const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -0.05;
+            scene.add(ground);
+
+            const gridHelper = new THREE.GridHelper(160, 80, 0x1e293b, 0x111827);
+            scene.add(gridHelper);
+
+            const parkMat = new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.9, transparent: true, opacity: 0.6 });
+            const boulogne = new THREE.Mesh(new THREE.CircleGeometry(4.8, 32), parkMat);
+            boulogne.rotation.x = -Math.PI / 2;
+            boulogne.scale.set(0.8, 1.3, 1);
+            boulogne.position.set(-20.5, 0.01, -1.5);
+            scene.add(boulogne);
+
+            const vincennes = new THREE.Mesh(new THREE.CircleGeometry(5.2, 32), parkMat);
+            vincennes.rotation.x = -Math.PI / 2;
+            vincennes.scale.set(1.3, 0.85, 1);
+            vincennes.position.set(22.5, 0.01, 6.8);
+            scene.add(vincennes);
+
+            const periphPoints = [];
+            for (let i = 0; i <= 96; i++) {
+                const theta = (i / 96) * Math.PI * 2;
+                periphPoints.push(new THREE.Vector3(Math.cos(theta) * 16.5, 0.04, Math.sin(theta) * 12.2));
+            }
+            const periphCurve = new THREE.CatmullRomCurve3(periphPoints, true);
+            const periphMesh = new THREE.Mesh(
+                new THREE.TubeGeometry(periphCurve, 120, 0.14, 8, true),
+                new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.75 })
+            );
+            scene.add(periphMesh);
+
+            const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+            blockMat = new THREE.MeshStandardMaterial({
+                color: 0x162033, roughness: 0.6, metalness: 0.3, transparent: true, opacity: 0.82
+            });
+            const cityBlocks = new THREE.InstancedMesh(blockGeo, blockMat, 260);
+            const dummy = new THREE.Object3D();
+            let idx = 0;
+            for (let i = 0; i < 360 && idx < 260; i++) {
+                const angle = (i * 2.39996) % (Math.PI * 2);
+                const dist = 2.6 + ((i * 7) % 27);
+                const bx = Math.cos(angle) * dist * 1.15;
+                const bz = Math.sin(angle) * dist * 0.85;
+                const seineZApprox = Math.sin(bx * 0.14) * 3.2 + 1.5;
+                if (Math.abs(bz - seineZApprox) < 2.4) continue;
+
+                const h = 0.28 + ((i * 13) % 10) * (dist < 14 ? 0.09 : 0.05);
+                const w = 0.6 + ((i * 5) % 8) * 0.11;
+                dummy.position.set(bx, h / 2, bz);
+                dummy.scale.set(w, h, w);
+                dummy.updateMatrix();
+                cityBlocks.setMatrixAt(idx++, dummy.matrix);
+            }
+            cityBlocks.count = idx;
+            scene.add(cityBlocks);
+
+            const seineCoords = [
+                new THREE.Vector3(-34, 0.06, 13.5),
+                new THREE.Vector3(-25, 0.06, 8.5),
+                new THREE.Vector3(-19, 0.06, 2.2),
+                new THREE.Vector3(-14.5, 0.06, 0.8),
+                new THREE.Vector3(-8.2, 0.06, -0.4),
+                new THREE.Vector3(-1.5, 0.06, 0.8),
+                new THREE.Vector3(3.8, 0.06, 3.2),
+                new THREE.Vector3(8.5, 0.06, 7.2),
+                new THREE.Vector3(15.0, 0.06, 13.5),
+                new THREE.Vector3(24.0, 0.06, 21.0)
+            ];
+            const seineCurve = new THREE.CatmullRomCurve3(seineCoords);
+            const seineGeo = new THREE.TubeGeometry(seineCurve, 150, 0.82, 8, false);
+            seineGeo.scale(1, 0.12, 1);
+            seineMat = new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.9 });
+            scene.add(new THREE.Mesh(seineGeo, seineMat));
+
+            const islandMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+            const ileCite = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.14, 16), islandMat);
+            ileCite.scale.set(2.3, 1, 0.75);
+            ileCite.rotation.y = -0.25;
+            ileCite.position.set(-0.3, 0.08, 1.15);
+            scene.add(ileCite);
+
+            const ileStLouis = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.14, 14), islandMat);
+            ileStLouis.scale.set(1.8, 1, 0.65);
+            ileStLouis.rotation.y = -0.35;
+            ileStLouis.position.set(1.45, 0.08, 1.85);
+            scene.add(ileStLouis);
+
+            [0.24, 0.41, 0.54, 0.65].forEach(t => {
+                const pt = seineCurve.getPointAt(t);
+                const tan = seineCurve.getTangentAt(t);
+                const bridge = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.32, 0.15, 1.95),
+                    new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6, roughness: 0.3 })
+                );
+                bridge.position.set(pt.x, 0.14, pt.z);
+                bridge.lookAt(pt.x + tan.x, 0.14, pt.z + tan.z);
+                scene.add(bridge);
+            });
+
+            // Tour Eiffel + Phare scintillant
+            const eiffelGroup = new THREE.Group();
+            eiffelGroup.position.set(-13.8, 0, 1.6);
+            const towerMat = new THREE.MeshStandardMaterial({
+                color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.65, wireframe: true
+            });
+            const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.25, 1.6, 4), towerMat);
+            s1.position.y = 0.8;
+            const s2 = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.65, 1.8, 4), towerMat);
+            s2.position.y = 2.5;
+            const s3 = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.2, 4), towerMat);
+            s3.position.y = 4.5;
+            eiffelGroup.add(s1, s2, s3);
+
+            AppState.eiffelBeacon = new THREE.Mesh(
+                new THREE.SphereGeometry(0.22, 8, 8),
+                new THREE.MeshBasicMaterial({ color: 0xfef08a })
+            );
+            AppState.eiffelBeacon.position.y = 5.65;
+            eiffelGroup.add(AppState.eiffelBeacon);
+            scene.add(eiffelGroup);
+
+            // Arc de Triomphe
+            const arcGroup = new THREE.Group();
+            arcGroup.position.set(-13.2, 0, -4.2);
+            arcGroup.rotation.y = -0.35;
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x334155, roughness: 0.45 });
+            const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.35, 0.75), stoneMat);
+            p1.position.set(-0.48, 0.675, 0);
+            const p2 = p1.clone();
+            p2.position.x = 0.48;
+            const entab = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.52, 0.82), stoneMat);
+            entab.position.set(0, 1.55, 0);
+            arcGroup.add(p1, p2, entab);
+            scene.add(arcGroup);
+
+            // Notre-Dame de Paris
+            const ndGroup = new THREE.Group();
+            ndGroup.position.set(-0.2, 0.14, 1.15);
+            ndGroup.rotation.y = -0.25;
+            const ndNave = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.55, 0.42), stoneMat);
+            ndNave.position.y = 0.275;
+            const ndTower1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 0.18), stoneMat);
+            ndTower1.position.set(-0.42, 0.46, 0.12);
+            const ndTower2 = ndTower1.clone();
+            ndTower2.position.z = -0.12;
+            const ndSpire = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.65, 6), stoneMat);
+            ndSpire.position.set(0.08, 0.82, 0);
+            ndGroup.add(ndNave, ndTower1, ndTower2, ndSpire);
+            scene.add(ndGroup);
+
+            // Sacré-Cœur
+            const sacreCoeur = new THREE.Group();
+            sacreCoeur.position.set(0.2, 0, -12.6);
+            const whiteMarble = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x38bdf8, emissiveIntensity: 0.3 });
+            const hill = new THREE.Mesh(new THREE.ConeGeometry(2.4, 0.9, 16), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+            hill.position.y = 0.45;
+            const basilicaBase = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.8, 1.3), whiteMarble);
+            basilicaBase.position.y = 1.2;
+            const mainDome = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), whiteMarble);
+            mainDome.scale.set(1, 1.45, 1);
+            mainDome.position.y = 1.85;
+            sacreCoeur.add(hill, basilicaBase, mainDome);
+            scene.add(sacreCoeur);
+
+            // Grande Arche de La Défense
+            const archeGroup = new THREE.Group();
+            archeGroup.position.set(-25.4, 0, -9.0);
+            archeGroup.rotation.y = 0.35;
+            const archeMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, emissive: 0x38bdf8, emissiveIntensity: 0.35 });
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.5, 1.8), archeMat);
+            leftPillar.position.set(-0.9, 1.25, 0);
+            const rightPillar = leftPillar.clone();
+            rightPillar.position.x = 0.9;
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.45, 1.8), archeMat);
+            topBar.position.set(0, 2.3, 0);
+            archeGroup.add(leftPillar, rightPillar, topBar);
+
+            const glassTowerMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x0284c7, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.15 });
+            [[-1.8, -1.5, 3.8], [1.9, -1.2, 3.2], [-1.4, 1.6, 2.9]].forEach(([dx, dz, h]) => {
+                const tower = new THREE.Mesh(new THREE.BoxGeometry(0.75, h, 0.75), glassTowerMat);
+                tower.position.set(dx, h / 2, dz);
+                archeGroup.add(tower);
+            });
+            scene.add(archeGroup);
+        }
+
+        function buildNetwork3D() {
+            STATIONS_DATA.forEach(station => {
+                const group = new THREE.Group();
+                group.position.set(station.x, 0.12, station.z);
+
+                const radius = station.major ? 0.44 : 0.28;
+                const height = station.major ? 0.62 : 0.36;
+
+                const cylMat = new THREE.MeshStandardMaterial({
+                    color: station.major ? 0xf8fafc : 0xcbd5e1,
+                    emissive: station.major ? 0x38bdf8 : 0x334155,
+                    emissiveIntensity: station.major ? 0.65 : 0.35,
+                    roughness: 0.2,
+                    metalness: 0.45
+                });
+                const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.15, height, 24), cylMat);
+                mesh.position.y = height / 2;
+                mesh.userData = { type: 'STATION', stationId: station.id };
+                group.add(mesh);
+                interactiveObjects.push(mesh);
+
+                if (station.major) {
+                    const ring = new THREE.Mesh(
+                        new THREE.RingGeometry(radius * 1.38, radius * 1.72, 32),
+                        new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+                    );
+                    ring.rotation.x = -Math.PI / 2;
+                    ring.position.y = 0.03;
+                    group.add(ring);
+
+                    const platformMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x94a3b8, emissiveIntensity: 0.18, roughness: 0.88 });
+                    const trackPlatformA = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.34), platformMat);
+                    const trackPlatformB = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.34), platformMat);
+                    trackPlatformA.position.set(0, 0.05, -0.42);
+                    trackPlatformB.position.set(0, 0.05, 0.42);
+                    group.add(trackPlatformA, trackPlatformB);
+                    for (let i = 0; i < 6; i++) {
+                        const deco = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.07), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.55 }));
+                        deco.position.set(-0.55 + i * 0.22, 0.14, (i % 2 === 0 ? -0.42 : 0.42));
+                        group.add(deco);
+                    }
+                }
+
+                scene.add(group);
+                AppState.stationMeshes[station.id] = { group, mesh, data: station };
+
+                const labelEl = document.createElement('div');
+                labelEl.className = 'station-label';
+                labelEl.innerHTML = `
+                    <div class="px-2 py-0.5 rounded-md bg-slate-950/85 border border-slate-700/80 shadow-lg flex items-center gap-1.5 backdrop-blur-sm">
+                        <span class="w-1.5 h-1.5 rounded-full ${station.major ? 'bg-sky-400' : 'bg-slate-400'}"></span>
+                        <span class="text-[10px] ${station.major ? 'font-bold text-white' : 'font-medium text-slate-300'}">${escapeHtml(station.name)}</span>
+                    </div>
+                `;
+                labelEl.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openStationDetails(station.id);
+                });
+                labelsLayer.appendChild(labelEl);
+                AppState.labelElements[station.id] = labelEl;
+            });
+
+            LINES_DATA.forEach(line => {
+                const lineGroup = new THREE.Group();
+                const points = line.stations.map(stId => {
+                    const st = STATIONS_MAP[stId];
+                    return new THREE.Vector3(st.x, line.altitude, st.z);
+                });
+
+                const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.22);
+                line.curve = curve;
+                const curveLength = curve.getLength();
+                const segments = Math.max(120, Math.round(curveLength * 4.5));
+
+                const ballastRadius = line.mode === 'RER' ? 0.18 : 0.14;
+                const ballastGeo = new THREE.TubeGeometry(curve, segments, ballastRadius, 8, false);
+                ballastGeo.scale(1, 0.35, 1);
+                const ballastMat = new THREE.MeshStandardMaterial({
+                    color: line.color, emissive: line.color, emissiveIntensity: 0.48, roughness: 0.4, metalness: 0.3
+                });
+                const ballastMesh = new THREE.Mesh(ballastGeo, ballastMat);
+                ballastMesh.position.y = -0.02;
+                lineGroup.add(ballastMesh);
+
+                const railOffset = line.mode === 'RER' ? 0.085 : 0.065;
+                const leftRailPts = [];
+                const rightRailPts = [];
+                const upVec = new THREE.Vector3(0, 1, 0);
+
+                for (let i = 0; i <= segments; i++) {
+                    const t = i / segments;
+                    const pt = curve.getPointAt(t);
+                    const tan = curve.getTangentAt(t).normalize();
+                    const side = new THREE.Vector3().crossVectors(tan, upVec).normalize();
+
+                    leftRailPts.push(pt.clone().addScaledVector(side, -railOffset).add(new THREE.Vector3(0, 0.035, 0)));
+                    rightRailPts.push(pt.clone().addScaledVector(side, railOffset).add(new THREE.Vector3(0, 0.035, 0)));
+                }
+
+                const railMat = new THREE.MeshStandardMaterial({
+                    color: 0xf1f5f9, emissive: line.color, emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.2
+                });
+                lineGroup.add(
+                    new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftRailPts), segments, 0.018, 5, false), railMat),
+                    new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightRailPts), segments, 0.018, 5, false), railMat)
+                );
+
+                const sleeperCount = Math.floor(curveLength * 2.2);
+                const sleepersInst = new THREE.InstancedMesh(
+                    new THREE.BoxGeometry(railOffset * 2.7, 0.022, 0.06),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 }),
+                    sleeperCount
+                );
+                const dummy = new THREE.Object3D();
+                for (let i = 0; i < sleeperCount; i++) {
+                    const t = i / Math.max(1, sleeperCount - 1);
+                    const pt = curve.getPointAt(t);
+                    const tan = curve.getTangentAt(t);
+                    dummy.position.set(pt.x, pt.y + 0.015, pt.z);
+                    dummy.lookAt(pt.x + tan.x, pt.y + 0.015, pt.z + tan.z);
+                    dummy.updateMatrix();
+                    sleepersInst.setMatrixAt(i, dummy.matrix);
+                }
+                lineGroup.add(sleepersInst);
+
+                if (line.elevated) {
+                    const pillarCount = Math.floor(curveLength / 2.3);
+                    const pillarsInst = new THREE.InstancedMesh(
+                        new THREE.CylinderGeometry(0.11, 0.15, line.altitude, 10),
+                        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55, metalness: 0.25 }),
+                        pillarCount
+                    );
+                    for (let i = 1; i < pillarCount; i++) {
+                        const t = i / pillarCount;
+                        const pt = curve.getPointAt(t);
+                        dummy.position.set(pt.x, line.altitude / 2, pt.z);
+                        dummy.rotation.set(0, 0, 0);
+                        dummy.updateMatrix();
+                        pillarsInst.setMatrixAt(i, dummy.matrix);
+                    }
+                    lineGroup.add(pillarsInst);
+                }
+
+                const glowMat = new THREE.MeshBasicMaterial({ color: line.color, transparent: true, opacity: 0.16 });
+                lineGroup.add(new THREE.Mesh(
+                    new THREE.TubeGeometry(curve, Math.round(segments * 0.7), ballastRadius * 2.3, 8, false),
+                    glowMat
+                ));
+
+                const trackHitBox = new THREE.Mesh(
+                    new THREE.TubeGeometry(curve, Math.round(segments * 0.6), ballastRadius * 3.4, 6, false),
+                    new THREE.MeshBasicMaterial({ visible: false })
+                );
+                trackHitBox.userData = { type: 'TRACK', lineId: line.id };
+                lineGroup.add(trackHitBox);
+                interactiveObjects.push(trackHitBox);
+
+                AppState.lineVisuals[line.id] = { ballastMat, glowMat };
+                scene.add(lineGroup);
+                AppState.lineGroups[line.id] = lineGroup;
+
+                for (let i = 0; i < line.trainCount; i++) {
+                    const direction = i % 2 === 0 ? 1 : -1;
+                    const progress = (i / line.trainCount + ((i * 17) % 10) * 0.004) % 1;
+                    const missionCode = line.missions[i % line.missions.length];
+                    const terminusId = direction === 1 ? line.stations[line.stations.length - 1] : line.stations[0];
+
+                    const trainObj = createArticulatedTrain(line, direction, progress, missionCode, terminusId, i);
+                    lineGroup.add(trainObj.rootGroup);
+                    AppState.trains.push(trainObj);
+                    trainObj.hitBoxes.forEach(hb => interactiveObjects.push(hb));
+                }
+            });
+        }
+
+        function createArticulatedTrain(line, direction, progress, missionCode, terminusId, index) {
+            const rootGroup = new THREE.Group();
+            const isRER = line.mode === 'RER';
+            const carCount = line.mode === "BUS" ? 1 : isRER ? 4 : 3;
+            const carLength = line.mode === "BUS" ? 0.65 : isRER ? 0.56 : 0.44;
+            const carGap = isRER ? 0.61 : 0.48;
+            const carWidth = isRER ? 0.25 : 0.21;
+            const carHeight = isRER ? 0.29 : 0.21;
+
+            const trainId = `${line.id}_TR_${index + 1}`;
+            const cars = [];
+            const bellows = [];
+            const hitBoxes = [];
+
+            const bodyColor = line.color;
+            const hullMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.22, metalness: 0.38, emissive: new THREE.Color(bodyColor), emissiveIntensity: line.mode === 'BUS' ? 0.22 : 0.16 });
+            const idfmBlueMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const lineColorMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(colorMix(line.color, 0.18)) });
+            const roofMat = new THREE.MeshStandardMaterial({ color: line.mode === 'RER' ? 0xf8fafc : 0x111827, roughness: 0.56, metalness: 0.44 });
+            const windowMat = new THREE.MeshBasicMaterial({ color: line.mode === 'BUS' ? 0x0f172a : 0xf8fafc });
+            const windshieldMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.9 });
+            const bellowMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+
+            for (let c = 0; c < carCount; c++) {
+                const carGroup = new THREE.Group();
+                const isLead = (c === 0);
+                const isTail = (c === carCount - 1);
+
+                const chassis = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.86, 0.055, carLength * 0.92), roofMat);
+                chassis.position.y = 0.045;
+                carGroup.add(chassis);
+
+                const body = new THREE.Mesh(new THREE.BoxGeometry(carWidth, carHeight, carLength), hullMat);
+                body.position.y = 0.07 + carHeight / 2;
+                carGroup.add(body);
+
+                const sideAccent = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.02, carHeight * 0.22, carLength * 0.86), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: line.mode === 'BUS' ? 0.14 : 0.26 }));
+                sideAccent.position.y = 0.07 + carHeight * 0.46;
+                carGroup.add(sideAccent);
+
+                const roof = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.88, 0.035, carLength * 0.96), roofMat);
+                roof.position.y = 0.07 + carHeight + 0.015;
+                carGroup.add(roof);
+
+                const lineStripe = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.03, 0.038, carLength * 0.98), lineColorMat);
+                lineStripe.position.y = 0.07 + carHeight * 0.86;
+                carGroup.add(lineStripe);
+
+                const idfmStripe = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.03, 0.025, carLength * 0.98), idfmBlueMat);
+                idfmStripe.position.y = 0.09;
+                carGroup.add(idfmStripe);
+
+                if (isRER) {
+                    const winLow = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.02, 0.045, carLength * 0.78), windowMat);
+                    winLow.position.y = 0.145;
+                    const winHigh = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.02, 0.048, carLength * 0.78), windowMat);
+                    winHigh.position.y = 0.255;
+                    carGroup.add(winLow, winHigh);
+
+                    if (c === 1) {
+                        const panto = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.65, 0.06, 0.12), roofMat);
+                        panto.position.y = 0.07 + carHeight + 0.05;
+                        carGroup.add(panto);
+                    }
+                } else {
+                    const winMetro = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.02, 0.065, carLength * 0.8), windowMat);
+                    winMetro.position.y = 0.07 + carHeight * 0.56;
+                    carGroup.add(winMetro);
+                    if (line.mode !== 'BUS') {
+                        const doorBand = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 1.02, 0.028, carLength * 0.84), new THREE.MeshBasicMaterial({ color: 0x111827, transparent: true, opacity: 0.35 }));
+                        doorBand.position.y = 0.07 + carHeight * 0.33;
+                        carGroup.add(doorBand);
+                    }
+                }
+
+                if (isLead || isTail) {
+                    const zSign = isLead ? 1 : -1;
+                    const nose = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.94, carHeight * 0.88, 0.09), hullMat);
+                    nose.position.set(0, 0.07 + carHeight * 0.46, zSign * (carLength * 0.5 + 0.03));
+                    nose.rotation.x = zSign * -0.14;
+                    carGroup.add(nose);
+
+                    const windshield = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.78, carHeight * 0.42, 0.03), windshieldMat);
+                    windshield.position.set(0, 0.07 + carHeight * 0.62, zSign * (carLength * 0.5 + 0.075));
+                    windshield.rotation.x = zSign * -0.14;
+                    carGroup.add(windshield);
+
+                    const lampMat = new THREE.MeshBasicMaterial({ color: isLead ? 0xe0f2fe : 0xf43f5e });
+                    [-1, 1].forEach(sideSign => {
+                        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), lampMat);
+                        lamp.position.set(sideSign * carWidth * 0.32, 0.11, zSign * (carLength * 0.5 + 0.078));
+                        carGroup.add(lamp);
+                    });
+                }
+
+                const hitBox = new THREE.Mesh(
+                    new THREE.BoxGeometry(carWidth * 2.4, carHeight * 2.5, carLength * 1.25),
+                    new THREE.MeshBasicMaterial({ visible: false })
+                );
+                hitBox.position.y = 0.07 + carHeight / 2;
+                hitBox.userData = { type: 'TRAIN', trainId };
+                carGroup.add(hitBox);
+                hitBoxes.push(hitBox);
+
+                rootGroup.add(carGroup);
+                cars.push(carGroup);
+
+                if (c < carCount - 1) {
+                    const bellow = new THREE.Mesh(new THREE.BoxGeometry(carWidth * 0.84, carHeight * 0.86, 0.12), bellowMat);
+                    rootGroup.add(bellow);
+                    bellows.push(bellow);
+                }
+            }
+
+            const loadRates = ["Modérée (42%)", "Confortable (58%)", "Soutenue (76%)", "Forte (88%)"];
+
+            return {
+                id: trainId,
+                lineId: line.id,
+                line,
+                direction,
+                progress,
+                speed: (line.id === 'M14' ? 0.019 : line.mode === 'RER' ? 0.016 : 0.013) * (0.93 + ((index * 3) % 5) * 0.03),
+                missionCode,
+                terminusId,
+                occupancy: loadRates[index % loadRates.length],
+                dwellTimer: 0,
+                lastStationIndex: -1,
+                carGap,
+                cars,
+                bellows,
+                rootGroup,
+                hitBoxes
+            };
+        }
+
+        const contextMenuEl = document.getElementById('context-menu');
+        const contextTitleEl = document.getElementById('context-title');
+        const onboardBarEl = document.getElementById('onboard-bar');
+
+        function hideContextMenu() {
+            if (contextMenuEl) contextMenuEl.classList.remove('open');
+        }
+
+        function updateOnboardBar(train) {
+            if (!onboardBarEl) return;
+            if (!train || AppState.trackedTrainId !== train.id) {
+                onboardBarEl.classList.remove('active');
+                return;
+            }
+            const info = getTrainNextStopInfo(train);
+            const routeColor = train.line.color;
+            document.getElementById('onboard-line').innerHTML = `
+                <span class="onboard-route" style="background:${routeColor};color:${train.line.textColor}">${escapeHtml(train.line.code)}</span>
+                <span>→ ${escapeHtml(info.terminusName)}</span>`;
+            onboardBarEl.classList.add('active');
+        }
+
+        function showContextMenu(clientX, clientY, target) {
+            if (!contextMenuEl || !target) return;
+            AppState.contextTarget = target;
+            const label = target.kind === 'train' ? `${target.train.line.name} • ${target.train.missionCode}` : target.kind === 'station' ? target.station.name : target.line.name;
+            contextTitleEl.textContent = label;
+            contextMenuEl.querySelector('[data-action=track]').style.display = target.kind === 'train' ? 'flex' : 'none';
+            const canGoto = target.kind === 'station' || target.kind === 'train';
+            contextMenuEl.querySelector('[data-action=goto]').style.display = canGoto ? 'flex' : 'none';
+            contextMenuEl.style.left = `${Math.min(window.innerWidth - 250, clientX)}px`;
+            contextMenuEl.style.top = `${Math.min(window.innerHeight - 240, clientY)}px`;
+            contextMenuEl.classList.add('open');
+        }
+
+        function bindNativeCameraEvents(domEl) {
+            domEl.addEventListener('contextmenu', e => e.preventDefault());
+
+            domEl.addEventListener('pointerdown', (e) => {
+                hideContextMenu();
+                CamCtrl.isDragging = true;
+                CamCtrl.dragMode = (e.button === 2 || e.shiftKey) ? 'PAN' : 'ORBIT';
+                CamCtrl.lastPtr = { x: e.clientX, y: e.clientY };
+                CamCtrl.targetGoal = null;
+                CamCtrl.sphericalGoal = null;
+            });
+
+            window.addEventListener('pointermove', (e) => {
+                if (!CamCtrl.isDragging) return;
+                const dx = e.clientX - CamCtrl.lastPtr.x;
+                const dy = e.clientY - CamCtrl.lastPtr.y;
+                CamCtrl.lastPtr = { x: e.clientX, y: e.clientY };
+
+                if (AppState.trackedTrainId && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+                    stopTrainTracking();
+                }
+
+                if (CamCtrl.dragMode === 'ORBIT') {
+                    CamCtrl.spherical.theta -= dx * 0.0065;
+                    CamCtrl.spherical.phi -= dy * 0.0065;
+                } else {
+                    const panSpeed = CamCtrl.spherical.radius * 0.0014;
+                    const sinT = Math.sin(CamCtrl.spherical.theta);
+                    const cosT = Math.cos(CamCtrl.spherical.theta);
+                    CamCtrl.target.x -= (dx * cosT + dy * sinT) * panSpeed;
+                    CamCtrl.target.z -= (-dx * sinT + dy * cosT) * panSpeed;
+                }
+                updateCameraFromSpherical();
+            });
+
+            window.addEventListener('pointerup', () => {
+                CamCtrl.isDragging = false;
+            });
+
+            domEl.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                CamCtrl.targetGoal = null;
+                CamCtrl.sphericalGoal = null;
+                CamCtrl.spherical.radius *= (e.deltaY > 0 ? 1.09 : 0.91);
+                updateCameraFromSpherical();
+            }, { passive: false });
+
+            domEl.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 2) {
+                    CamCtrl.isDragging = false;
+                    CamCtrl.pinchDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                }
+            }, { passive: true });
+
+            domEl.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 2 && CamCtrl.pinchDist > 0) {
+                    const newDist = Math.hypot(
+                        e.touches[0].clientX - e.touches[1].clientX,
+                        e.touches[0].clientY - e.touches[1].clientY
+                    );
+                    const ratio = CamCtrl.pinchDist / Math.max(10, newDist);
+                    CamCtrl.spherical.radius *= ratio;
+                    CamCtrl.pinchDist = newDist;
+                    updateCameraFromSpherical();
+                }
+            }, { passive: true });
+        }
+
+        const tooltip = document.getElementById('hover-tooltip');
+        const tooltipContent = document.getElementById('tooltip-content');
+
+        function highlightTrack3D(activeLineId) {
+            Object.entries(AppState.lineVisuals).forEach(([lId, vis]) => {
+                const isHighlighted = (lId === activeLineId);
+                vis.ballastMat.emissiveIntensity = isHighlighted ? 1.25 : 0.48;
+                vis.glowMat.opacity = isHighlighted ? 0.45 : 0.16;
+            });
+        }
+
+        function bindRaycastingEvents(domEl) {
+            const raycaster = new THREE.Raycaster();
+            const pointer = new THREE.Vector2();
+            let downPos = { x: 0, y: 0 };
+
+            const getHit = (clientX, clientY) => {
+                pointer.x = (clientX / window.innerWidth) * 2 - 1;
+                pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(pointer, camera);
+
+                const visibleTargets = interactiveObjects.filter(obj => {
+                    let p = obj.parent;
+                    while (p) {
+                        if (p.visible === false) return false;
+                        p = p.parent;
+                    }
+                    return true;
+                });
+
+                const hits = raycaster.intersectObjects(visibleTargets, false);
+                return hits.find(i => i.object.userData.type === 'TRAIN')
+                    || hits.find(i => i.object.userData.type === 'STATION')
+                    || hits[0]
+                    || null;
+            };
+
+            domEl.addEventListener('pointerdown', (e) => {
+                downPos = { x: e.clientX, y: e.clientY };
+            });
+
+            domEl.addEventListener('pointermove', (e) => {
+                if (CamCtrl.isDragging) {
+                    tooltip.classList.add('hidden');
+                    return;
+                }
+                const hitObj = getHit(e.clientX, e.clientY);
+                if (hitObj) {
+                    const hit = hitObj.object.userData;
+                    domEl.style.cursor = 'pointer';
+
+                    if (hit.type === 'TRAIN') {
+                        const train = AppState.trains.find(t => t.id === hit.trainId);
+                        if (train) {
+                            highlightTrack3D(train.lineId);
+                            const info = getTrainNextStopInfo(train);
+                            tooltipContent.innerHTML = `
+                                <div class="flex items-center gap-2 mb-1">
+                                    ${renderLineBadge(train.line, 'sm')}
+                                    <span class="font-bold text-white">${escapeHtml(train.line.name)}</span>
+                                    <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">${escapeHtml(train.missionCode)}</span>
+                                </div>
+                                <div class="text-[11px] text-slate-300">Dir. <strong>${escapeHtml(info.terminusName)}</strong></div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">Prochain arrêt : ${escapeHtml(info.nextStationName)} (${formatWaitTime(info.etaSeconds)})</div>
+                            `;
+                        }
+                    } else if (hit.type === 'STATION') {
+                        const st = STATIONS_MAP[hit.stationId];
+                        if (st) {
+                            tooltipContent.innerHTML = `
+                                <div class="font-bold text-white text-xs mb-1">${escapeHtml(st.name)}</div>
+                                <div class="flex items-center gap-1 flex-wrap">
+                                    ${st.lines.map(lId => {
+                                        const l = LINES_DATA.find(item => item.id === lId);
+                                        return l ? renderLineBadge(l, 'sm') : '';
+                                    }).join('')}
+                                </div>
+                            `;
+                        }
+                    } else if (hit.type === 'TRACK') {
+                        const line = LINES_DATA.find(l => l.id === hit.lineId);
+                        if (line) {
+                            highlightTrack3D(line.id);
+                            tooltipContent.innerHTML = `
+                                <div class="flex items-center gap-2 mb-1">
+                                    ${renderLineBadge(line, 'sm')}
+                                    <span class="font-bold text-white">${escapeHtml(line.name)}</span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded ${line.statusLevel === 'ok' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${escapeHtml(line.status)}</span>
+                                </div>
+                                <div class="text-[10px] text-sky-300"><i class="fa-solid fa-hand-pointer mr-1"></i>Cliquer sur la voie pour les infos en direct</div>
+                            `;
+                        }
+                    }
+
+                    tooltip.style.left = `${Math.min(window.innerWidth - 245, e.clientX + 14)}px`;
+                    tooltip.style.top = `${Math.min(window.innerHeight - 95, e.clientY + 14)}px`;
+                    tooltip.classList.remove('hidden');
+                } else {
+                    domEl.style.cursor = 'grab';
+                    tooltip.classList.add('hidden');
+                    const activeLine = AppState.selectedLineId || (AppState.selectedTrainId ? AppState.trains.find(t => t.id === AppState.selectedTrainId)?.lineId : null);
+                    highlightTrack3D(activeLine);
+                }
+            });
+
+            domEl.addEventListener('pointerup', (e) => {
+                if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+                const hitObj = getHit(e.clientX, e.clientY);
+                if (!hitObj) { hideContextMenu(); return; }
+                const hit = hitObj.object.userData;
+                if (hit.type === 'TRAIN') openTrainDetails(hit.trainId);
+                else if (hit.type === 'STATION') openStationDetails(hit.stationId);
+                else if (hit.type === 'TRACK') openLineDetails(hit.lineId);
+            });
+
+            domEl.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                const hitObj = getHit(e.clientX, e.clientY);
+                if (!hitObj) { hideContextMenu(); return; }
+                const hit = hitObj.object.userData;
+                if (hit.type === 'TRAIN') {
+                    const train = AppState.trains.find(t => t.id === hit.trainId);
+                    if (train) showContextMenu(e.clientX, e.clientY, { kind: 'train', train });
+                } else if (hit.type === 'STATION') {
+                    const station = STATIONS_MAP[hit.stationId];
+                    if (station) showContextMenu(e.clientX, e.clientY, { kind: 'station', station });
+                } else if (hit.type === 'TRACK') {
+                    const line = LINES_DATA.find(l => l.id === hit.lineId);
+                    if (line) showContextMenu(e.clientX, e.clientY, { kind: 'line', line });
+                }
+            });
+        }
+
+        // =========================================================================
+        // 5. FALLBACK CANVAS 2D AUTOMATIQUE SI WEBGL EST INDISPONIBLE
+        // =========================================================================
+        let fallbackCanvas = null, fallbackCtx = null;
+
+        function initFallback2D() {
+            AppState.isWebGL = false;
+            document.getElementById('webgl-status-badge').textContent = 'Mode Carte 2D';
+            document.getElementById('webgl-status-badge').className = 'font-mono text-sky-400';
+
+            container.innerHTML = '';
+            fallbackCanvas = document.createElement('canvas');
+            fallbackCanvas.width = window.innerWidth;
+            fallbackCanvas.height = window.innerHeight;
+            container.appendChild(fallbackCanvas);
+            fallbackCtx = fallbackCanvas.getContext('2d');
+
+            const scale = Math.min(fallbackCanvas.width, fallbackCanvas.height) / 56;
+            const cx0 = fallbackCanvas.width * 0.52;
+            const cy0 = fallbackCanvas.height * 0.48;
+            const toScreen2D = (wx, wz) => ({ sx: cx0 + wx * scale, sy: cy0 + wz * scale });
+
+            fallbackCanvas.addEventListener('click', (e) => {
+                const rect = fallbackCanvas.getBoundingClientRect();
+                const cx = e.clientX - rect.left;
+                const cy = e.clientY - rect.top;
+                for (const st of STATIONS_DATA) {
+                    const { sx, sy } = toScreen2D(st.x, st.z);
+                    if (Math.hypot(cx - sx, cy - sy) < 14) {
+                        openStationDetails(st.id);
+                        return;
+                    }
+                }
+            });
+        }
+
+        function renderFallback2DFrame() {
+            if (!fallbackCtx || !fallbackCanvas) return;
+            if (fallbackCanvas.width !== window.innerWidth || fallbackCanvas.height !== window.innerHeight) {
+                fallbackCanvas.width = window.innerWidth;
+                fallbackCanvas.height = window.innerHeight;
+            }
+            const ctx = fallbackCtx;
+            ctx.fillStyle = AppState.isNight ? '#0b1120' : '#e2e8f0';
+            ctx.fillRect(0, 0, fallbackCanvas.width, fallbackCanvas.height);
+
+            const scale = Math.min(fallbackCanvas.width, fallbackCanvas.height) / 56;
+            const cx0 = fallbackCanvas.width * 0.52;
+            const cy0 = fallbackCanvas.height * 0.48;
+            const toPt = (wx, wz) => ({ x: cx0 + wx * scale, y: cy0 + wz * scale });
+
+            LINES_DATA.forEach(line => {
+                if (AppState.modeFilter !== 'ALL' && line.mode !== AppState.modeFilter) return;
+                if (AppState.lineFilter && AppState.lineFilter !== line.id) return;
+
+                ctx.strokeStyle = line.color;
+                ctx.lineWidth = line.mode === 'RER' ? 4 : 3;
+                ctx.beginPath();
+                line.stations.forEach((stId, idx) => {
+                    const st = STATIONS_MAP[stId];
+                    const p = toPt(st.x, st.z);
+                    if (idx === 0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.stroke();
+            });
+
+            STATIONS_DATA.forEach(st => {
+                const p = toPt(st.x, st.z);
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, st.major ? 5 : 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            AppState.trains.forEach(tr => {
+                if (AppState.modeFilter !== 'ALL' && tr.line.mode !== AppState.modeFilter) return;
+                if (AppState.lineFilter && AppState.lineFilter !== tr.lineId) return;
+                const sts = tr.line.stations;
+                const f = tr.progress * (sts.length - 1);
+                const i0 = Math.floor(f);
+                const i1 = Math.min(sts.length - 1, i0 + 1);
+                const frac = f - i0;
+                const s0 = STATIONS_MAP[sts[i0]];
+                const s1 = STATIONS_MAP[sts[i1]];
+                const p = toPt(s0.x + (s1.x - s0.x) * frac, s0.z + (s1.z - s0.z) * frac);
+                ctx.fillStyle = tr.line.color;
+                ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
+            });
+        }
+
+        // =========================================================================
+        // 6. SIMULATION TEMPS RÉEL DES RAMES ARTICULÉES
+        // =========================================================================
+        function updateTrainsSimulation(dt) {
+            const hour = new Date().getHours();
+            const mult = ((hour >= 7 && hour <= 10) || (hour >= 16 && hour <= 20)) ? 1.15 : (hour >= 1 && hour <= 5) ? 0.5 : 1.0;
+
+            AppState.trains.forEach(train => {
+                const curve = train.line.curve;
+                const curveLen = curve ? curve.getLength() : 30;
+                const deltaTPerCar = (train.carGap || 0.5) / Math.max(1, curveLen);
+
+                if (train.dwellTimer > 0) {
+                    train.dwellTimer -= dt;
+                } else {
+                    train.progress += train.speed * dt * mult * train.direction;
+                    const minT = AppState.isWebGL ? deltaTPerCar * (train.cars.length - 1) + 0.01 : 0.01;
+                    const maxT = 1 - minT;
+
+                    if (train.progress >= maxT) {
+                        train.progress = maxT;
+                        train.direction = -1;
+                        train.terminusId = train.line.stations[0];
+                        train.dwellTimer = 1.5;
+                    } else if (train.progress <= minT) {
+                        train.progress = minT;
+                        train.direction = 1;
+                        train.terminusId = train.line.stations[train.line.stations.length - 1];
+                        train.dwellTimer = 1.5;
+                    }
+
+                    const stCount = train.line.stations.length - 1;
+                    const exactStFloat = train.progress * stCount;
+                    const nearestStIdx = Math.round(exactStFloat);
+                    if (Math.abs(exactStFloat - nearestStIdx) < 0.012 && train.lastStationIndex !== nearestStIdx) {
+                        train.lastStationIndex = nearestStIdx;
+                        train.dwellTimer = 0.85;
+                    }
+                }
+
+                if (!AppState.isWebGL || !curve || train.cars.length === 0) return;
+
+                const carPositions = [];
+                for (let c = 0; c < train.cars.length; c++) {
+                    const carT = Math.min(0.995, Math.max(0.005, train.progress - c * deltaTPerCar * train.direction));
+                    const pos = curve.getPointAt(carT);
+                    const lookT = Math.min(0.999, Math.max(0.001, carT + 0.008 * train.direction));
+                    const targetPos = curve.getPointAt(lookT);
+
+                    const carMesh = train.cars[c];
+                    carMesh.position.copy(pos);
+                    if (pos.distanceToSquared(targetPos) > 0.000001) {
+                        carMesh.lookAt(targetPos);
+                    }
+                    carPositions.push(pos);
+                }
+
+                for (let b = 0; b < train.bellows.length; b++) {
+                    const p1 = carPositions[b];
+                    const p2 = carPositions[b + 1];
+                    const bellowMesh = train.bellows[b];
+                    bellowMesh.position.lerpVectors(p1, p2, 0.5);
+                    bellowMesh.position.y += 0.16;
+                    if (p1.distanceToSquared(p2) > 0.000001) {
+                        bellowMesh.lookAt(p1.x, p1.y + 0.16, p1.z);
+                    }
+                }
+            });
+        }
+
+        // =========================================================================
+        // 7. INTERFACE UTILISATEUR : SIDEBAR, FICHES VOIE / STATION / TRAIN
+        // =========================================================================
+        function renderLinesGrid() {
+            const grid = document.getElementById('lines-grid');
+            const resetBtn = document.getElementById('btn-reset-line-filter');
+            resetBtn.classList.toggle('hidden', !AppState.lineFilter);
+
+            const filteredLines = LINES_DATA.filter(l => AppState.modeFilter === 'ALL' || l.mode === AppState.modeFilter);
+            grid.innerHTML = filteredLines.map(line => {
+                const isSelected = AppState.lineFilter === line.id;
+                const ringStyle = isSelected ? 'ring-2 ring-sky-400 scale-110' : 'opacity-90 hover:opacity-100 hover:scale-105';
+                return `
+                    <button data-line-id="${line.id}" title="${escapeHtml(line.name)} — ${escapeHtml(line.status)}" class="transition ${ringStyle}">
+                        ${renderLineBadge(line, 'md')}
+                    </button>
+                `;
+            }).join('');
+
+            grid.querySelectorAll('[data-line-id]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const lId = btn.dataset.lineId;
+                    AppState.lineFilter = AppState.lineFilter === lId ? null : lId;
+                    updateNetworkVisibility();
+                    renderLinesGrid();
+                    renderSidebarList();
+                    if (AppState.lineFilter) openLineDetails(lId);
+                });
+            });
+        }
+
+        let sidebarLiveSearchTimer = null;
+        let sidebarPanMatches = [];
+
+        async function fetchSidebarPanSearch(q) {
+            if (!q || q.trim().length < 2) {
+                sidebarPanMatches = [];
+                renderSidebarList(false);
+                return;
+            }
+            try {
+                const res = await fetch(`/api/transit/mobilite-france/departures?q=${encodeURIComponent(q.trim())}&limit=5`);
+                if (res.ok) {
+                    const json = await res.json();
+                    sidebarPanMatches = Array.isArray(json.departures) ? json.departures : [];
+                    renderSidebarList(false);
+                }
+            } catch (_) {}
+        }
+
+        function renderSidebarList(triggerRemote = true) {
+            const listEl = document.getElementById('sidebar-list');
+            const q = AppState.searchQuery.trim().toLowerCase();
+
+            if (triggerRemote) {
+                clearTimeout(sidebarLiveSearchTimer);
+                if (q.length >= 2) {
+                    sidebarLiveSearchTimer = setTimeout(() => fetchSidebarPanSearch(q), 280);
+                } else {
+                    sidebarPanMatches = [];
+                }
+            }
+
+            const matchingLines = LINES_DATA.filter(l => {
+                const modeOk = AppState.modeFilter === 'ALL' || l.mode === AppState.modeFilter;
+                const lineOk = !AppState.lineFilter || l.id === AppState.lineFilter;
+                const queryOk = !q || l.name.toLowerCase().includes(q) || l.code.toLowerCase() === q;
+                return modeOk && lineOk && queryOk;
+            });
+
+            const matchingStations = STATIONS_DATA.filter(st => {
+                const modeOk = AppState.modeFilter === 'ALL' || st.lines.some(lId => LINES_DATA.find(l => l.id === lId)?.mode === AppState.modeFilter);
+                const lineOk = !AppState.lineFilter || st.lines.includes(AppState.lineFilter);
+                const queryOk = !q || st.name.toLowerCase().includes(q);
+                return modeOk && lineOk && queryOk;
+            }).sort((a, b) => (b.major - a.major) || a.name.localeCompare(b.name));
+
+            let html = '';
+
+            if (q.length >= 2 && sidebarPanMatches.length > 0) {
+                html += `<div class="text-[10px] font-semibold uppercase tracking-wider text-cyan-300 px-1 flex items-center justify-between">
+                    <span>Horaires France (PAN)</span>
+                    <span class="font-mono text-[9px] text-emerald-300">Direct</span>
+                </div>`;
+                html += sidebarPanMatches.map(d => {
+                    const tm = formatClockTime(d.expectedDeparture) || formatWaitTime(d.waitSeconds);
+                    const delayBadge = d.delayMinutes > 0
+                        ? `<span class="text-[10px] text-amber-300">+${d.delayMinutes} min</span>`
+                        : `<span class="text-[10px] text-emerald-400">À l'heure</span>`;
+                    return `
+                        <div class="px-3 py-2 rounded-xl bg-cyan-950/40 border border-cyan-500/30 space-y-0.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-white truncate">${escapeHtml(d.station)}</span>
+                                <span class="font-mono text-xs font-bold text-cyan-300 shrink-0">${escapeHtml(tm)}</span>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+                                <span class="truncate">${escapeHtml(d.line)} → ${escapeHtml(d.destination)}</span>
+                                ${delayBadge}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            if (matchingLines.length > 0 && (!q || matchingLines.length <= 4)) {
+                html += `<div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1">État des voies (${matchingLines.length})</div>`;
+                html += matchingLines.map(line => `
+                    <button data-open-line="${line.id}" class="w-full text-left px-3 py-2 rounded-xl bg-slate-900/60 hover:bg-slate-800/90 border border-slate-800/80 flex items-center justify-between gap-2 transition">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${renderLineBadge(line, 'sm')}
+                            <span class="text-xs font-semibold text-white truncate">${escapeHtml(line.name)}</span>
+                        </div>
+                        <span class="text-[10px] font-medium ${line.statusLevel === 'ok' ? 'text-emerald-400' : 'text-amber-300'} shrink-0">
+                            ${line.statusLevel === 'ok' ? 'Normal' : 'Perturbé'}
+                        </span>
+                    </button>
+                `).join('');
+            }
+
+            html += `<div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 px-1 pt-2">Stations &amp; Pôles (${matchingStations.length})</div>`;
+            html += matchingStations.map(st => {
+                const isSelected = AppState.selectedStationId === st.id;
+                const badges = st.lines.map(lId => {
+                    const l = LINES_DATA.find(item => item.id === lId);
+                    return l ? renderLineBadge(l, 'sm') : '';
+                }).join('');
+
+                return `
+                    <button data-open-station="${st.id}" class="w-full text-left px-3 py-2.5 rounded-xl ${isSelected ? 'bg-sky-500/20 border-sky-400/50' : 'bg-slate-900/50 hover:bg-slate-800/80 border-slate-800/70'} border flex items-center justify-between gap-2 transition">
+                        <div class="min-w-0">
+                            <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(st.name)}</div>
+                            <div class="flex items-center gap-1 mt-1 flex-wrap">${badges}</div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-[10px] text-slate-500"></i>
+                    </button>
+                `;
+            }).join('');
+
+            listEl.innerHTML = html;
+
+            listEl.querySelectorAll('[data-open-line]').forEach(btn => {
+                btn.addEventListener('click', () => openLineDetails(btn.dataset.openLine));
+            });
+            listEl.querySelectorAll('[data-open-station]').forEach(btn => {
+                btn.addEventListener('click', () => openStationDetails(btn.dataset.openStation));
+            });
+        }
+
+        function updateNetworkVisibility() {
+            let visibleTrains = 0;
+
+            LINES_DATA.forEach(line => {
+                const modeMatch = AppState.modeFilter === 'ALL' || line.mode === AppState.modeFilter;
+                const lineMatch = !AppState.lineFilter || AppState.lineFilter === line.id;
+                const isVisible = modeMatch && lineMatch;
+
+                if (AppState.lineGroups[line.id]) {
+                    AppState.lineGroups[line.id].visible = isVisible;
+                }
+                if (isVisible) {
+                    visibleTrains += line.trainCount;
+                }
+            });
+
+            STATIONS_DATA.forEach(st => {
+                const stObj = AppState.stationMeshes[st.id];
+                if (!stObj) return;
+                const modeMatch = AppState.modeFilter === 'ALL' || st.lines.some(lId => LINES_DATA.find(l => l.id === lId)?.mode === AppState.modeFilter);
+                const lineMatch = !AppState.lineFilter || st.lines.includes(AppState.lineFilter);
+                stObj.group.visible = modeMatch && lineMatch;
+            });
+
+            document.getElementById('stat-trains').textContent = visibleTrains;
+            document.getElementById('visible-trains-count').textContent = `${visibleTrains} rames`;
+        }
+
+        let detailRefreshInterval = null;
+
+        // 1) Fiche Voie / Ligne en direct (avec PRIM + Mobilité France SIRI-SX + IDFM Open Data)
+        async function openLineDetails(lineId) {
+            const line = LINES_DATA.find(l => l.id === lineId);
+            if (!line) return;
+
+            AppState.selectedLineId = lineId;
+            AppState.selectedStationId = null;
+            AppState.selectedTrainId = null;
+            stopTrainTracking();
+            highlightTrack3D(lineId);
+
+            const panel = document.getElementById('detail-panel');
+            const header = document.getElementById('detail-header');
+            const body = document.getElementById('detail-body');
+
+            const statusBadge = line.statusLevel === 'ok'
+                ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-semibold">Trafic normal</span>`
+                : `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-semibold">Perturbé</span>`;
+
+            header.innerHTML = `
+                <div class="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-sky-400 mb-1">
+                    <i class="fa-solid fa-route"></i> Voie &amp; Ligne en direct
+                </div>
+                <div class="flex items-center gap-2.5">
+                    ${renderLineBadge(line, 'lg')}
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-extrabold text-base text-white">${escapeHtml(line.name)}</h2>
+                            ${statusBadge}
+                        </div>
+                        <div class="text-[11px] text-slate-400">${escapeHtml(line.rollingStock)}</div>
+                    </div>
+                </div>
+            `;
+
+            const renderLineLiveContent = async () => {
+                if (AppState.selectedLineId !== lineId) return;
+
+                let liveMessage = line.statusDetail;
+                let sourceBadge = "LIVE 3D";
+                let operatorInfo = '';
+
+                const idfmInfo = AppState.idfmLinesCache[line.code.toUpperCase()];
+                if (idfmInfo && idfmInfo.operator) {
+                    operatorInfo = `Opérateur : ${idfmInfo.operator}${idfmInfo.accessible ? ' · Accessible PMR' : ''}`;
+                    sourceBadge = 'IDFM Open Data';
+                }
+
+                if ((AppState.isPrimConnected || AppState.primServerConfigured || AppState.apiKey) && line.lineRef) {
+                    try {
+                        const headers = AppState.apiKey ? { 'x-prim-apikey': AppState.apiKey } : {};
+                        const res = await fetch(`/api/transit/prim/general-message?lineRef=${encodeURIComponent(line.lineRef)}`, { headers });
+                        if (res.ok) {
+                            const json = await res.json();
+                            const msgs = json?.Siri?.ServiceDelivery?.GeneralMessageDelivery?.[0]?.InfoMessage || [];
+                            if (msgs.length > 0) {
+                                const txt = msgs[0]?.Content?.Message?.[0]?.MessageText?.value;
+                                if (txt) liveMessage = txt;
+                            }
+                            sourceBadge = "API PRIM";
+                        }
+                    } catch (_) {}
+                }
+
+                let panAlertsHtml = '';
+                try {
+                    const sxRes = await fetch(`/api/transit/mobilite-france/traffic?q=${encodeURIComponent(line.name)}&limit=3`);
+                    if (sxRes.ok) {
+                        const sxJson = await sxRes.json();
+                        const alerts = Array.isArray(sxJson.alerts) ? sxJson.alerts : [];
+                        if (alerts.length > 0) {
+                            sourceBadge = sourceBadge === 'API PRIM' ? 'PRIM + Mobilité France' : 'Mobilité France (PAN)';
+                            panAlertsHtml = alerts.map(a => `
+                                <div class="p-2.5 rounded-xl bg-amber-950/40 border border-amber-500/30 space-y-1">
+                                    <div class="text-[11px] font-bold text-amber-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${escapeHtml(a.summary)}</div>
+                                    ${a.detail ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(a.detail.slice(0, 240))}${a.detail.length > 240 ? '…' : ''}</p>` : ''}
+                                </div>
+                            `).join('');
+                        }
+                    }
+                } catch (_) {}
+
+                const activeTrainsOnLine = AppState.trains.filter(t => t.lineId === lineId);
+                const firstSt = STATIONS_MAP[line.stations[0]]?.name || "";
+                const lastSt = STATIONS_MAP[line.stations[line.stations.length - 1]]?.name || "";
+
+                const stationsListHtml = line.stations.map((stId, idx) => {
+                    const st = STATIONS_MAP[stId];
+                    if (!st) return '';
+                    const isTerminus = idx === 0 || idx === line.stations.length - 1;
+                    return `
+                        <button data-goto-station="${st.id}" class="w-full text-left px-2.5 py-2 rounded-xl bg-slate-900/60 hover:bg-slate-800 border border-slate-800/80 flex items-center justify-between gap-2 transition">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${line.color};"></span>
+                                <span class="text-xs ${isTerminus ? 'font-bold text-white' : 'text-slate-300'} truncate">${escapeHtml(st.name)}</span>
+                            </div>
+                            <span class="text-[10px] font-mono text-slate-400 shrink-0">${isTerminus ? 'Terminus' : 'Gare'}</span>
+                        </button>
+                    `;
+                }).join('');
+
+                body.innerHTML = `
+                    <div class="p-3.5 rounded-xl bg-slate-900/90 border ${line.statusLevel === 'ok' ? 'border-emerald-500/30' : 'border-amber-500/40'} space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold ${line.statusLevel === 'ok' ? 'text-emerald-400' : 'text-amber-300'} flex items-center gap-1.5">
+                                <i class="fa-solid ${line.statusLevel === 'ok' ? 'fa-circle-check' : 'fa-triangle-exclamation'}"></i>
+                                ${escapeHtml(line.status)}
+                            </span>
+                            <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">${escapeHtml(sourceBadge)}</span>
+                        </div>
+                        <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(liveMessage)}</p>
+                        ${operatorInfo ? `<div class="text-[10px] text-slate-400 pt-1 border-t border-slate-800">${escapeHtml(operatorInfo)}</div>` : ''}
+                    </div>
+
+                    ${panAlertsHtml}
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 text-center">
+                            <div class="text-[10px] text-slate-400">Vitesse</div>
+                            <div class="font-mono font-bold text-sm text-white mt-0.5">${line.speedKmh} km/h</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 text-center">
+                            <div class="text-[10px] text-slate-400">Fréquence</div>
+                            <div class="font-mono font-bold text-sm text-sky-300 mt-0.5">~${Math.round(line.frequencySec / 60)} min</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 text-center">
+                            <div class="text-[10px] text-slate-400">Infrastructure</div>
+                            <div class="font-mono font-bold text-xs text-slate-200 mt-1">${line.elevated ? 'Viaduc' : 'Tunnel'}</div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-isolate-line" class="py-2.5 px-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-400/30 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-filter"></i>
+                            ${AppState.lineFilter === lineId ? 'Tout afficher' : 'Isoler la ligne'}
+                        </button>
+                        <button id="btn-track-line-train" class="py-2.5 px-3 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-400/30 text-xs font-semibold transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-video"></i>
+                            Suivre une rame
+                        </button>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <span class="font-semibold uppercase tracking-wider">Parcours (${line.stations.length} pôles)</span>
+                            <span class="text-[10px] truncate max-w-[160px]">${escapeHtml(firstSt)} ↔ ${escapeHtml(lastSt)}</span>
+                        </div>
+                        <div class="space-y-1.5">${stationsListHtml}</div>
+                    </div>
+                `;
+
+                document.getElementById('btn-isolate-line').addEventListener('click', () => {
+                    AppState.lineFilter = AppState.lineFilter === lineId ? null : lineId;
+                    updateNetworkVisibility();
+                    renderLinesGrid();
+                    renderSidebarList();
+                    renderLineLiveContent();
+                });
+
+                document.getElementById('btn-track-line-train').addEventListener('click', () => {
+                    if (activeTrainsOnLine.length > 0) {
+                        openTrainDetails(activeTrainsOnLine[0].id);
+                        startTrainTracking(activeTrainsOnLine[0].id);
+                    }
+                });
+
+                body.querySelectorAll('[data-goto-station]').forEach(btn => {
+                    btn.addEventListener('click', () => openStationDetails(btn.dataset.gotoStation));
+                });
+            };
+
+            panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+            await renderLineLiveContent();
+            clearInterval(detailRefreshInterval);
+            detailRefreshInterval = setInterval(renderLineLiveContent, 12000);
+        }
+
+        // 2) Fiche Station
+        async function openStationDetails(stationId) {
+            const station = STATIONS_MAP[stationId];
+            if (!station) return;
+
+            AppState.selectedStationId = stationId;
+            AppState.selectedTrainId = null;
+            AppState.selectedLineId = null;
+            highlightTrack3D(null);
+            stopTrainTracking();
+            renderSidebarList(false);
+            focusCameraOn(station.x, 0.5, station.z, 20, 0.78);
+
+            const panel = document.getElementById('detail-panel');
+            const header = document.getElementById('detail-header');
+            const body = document.getElementById('detail-body');
+
+            const badgesHtml = station.lines.map(lId => {
+                const l = LINES_DATA.find(item => item.id === lId);
+                return l ? renderLineBadge(l, 'md') : '';
+            }).join('');
+
+            header.innerHTML = `
+                <div class="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-sky-400 mb-1">
+                    <i class="fa-solid fa-location-dot"></i> Station / Gare en direct
+                </div>
+                <h2 class="font-extrabold text-base text-white leading-tight">${escapeHtml(station.name)}</h2>
+                <div class="flex items-center gap-1.5 mt-2 flex-wrap">${badgesHtml}</div>
+            `;
+
+            body.innerHTML = `<div class="py-6 text-center text-xs text-slate-400"><i class="fa-solid fa-circle-notch fa-spin text-sky-400 mr-1.5"></i>Chargement des horaires PRIM &amp; Mobilité France...</div>`;
+            panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+
+            const refreshDepartures = async () => {
+                if (AppState.selectedStationId !== stationId) return;
+                const { source, departures } = await fetchStationDepartures(station);
+
+                let html = `
+                    <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2 gap-2">
+                        <span class="font-semibold uppercase tracking-wider">Prochains passages</span>
+                        <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-800 text-cyan-300 truncate">${escapeHtml(source)}</span>
+                    </div>
+                    <div class="space-y-2">
+                `;
+
+                departures.forEach(dep => {
+                    const line = dep.lineObj || LINES_DATA[0];
+                    const delayInfo = dep.delayMinutes > 0
+                        ? `<span class="text-amber-300 font-semibold">+${dep.delayMinutes} min</span>`
+                        : '';
+                    const platformInfo = dep.platform ? `<span class="text-slate-300">Voie ${escapeHtml(dep.platform)}</span>` : '';
+
+                    html += `
+                        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                ${renderLineBadge(line, 'md')}
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-white truncate">${escapeHtml(dep.destination)}</div>
+                                    <div class="text-[10px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                        <span class="px-1.5 py-0.2 bg-slate-800 rounded text-sky-300">${escapeHtml(dep.mission)}</span>
+                                        <span>${escapeHtml(dep.sourceLabel || '')}</span>
+                                        ${platformInfo}
+                                        ${delayInfo}
+                                        ${dep.trainId ? `<button data-track-train="${dep.trainId}" class="text-sky-400 hover:underline"><i class="fa-solid fa-video mr-0.5"></i>Rame 3D</button>` : ''}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="text-right shrink-0">
+                                <div class="font-mono text-xs font-bold text-amber-300 bg-slate-950/80 px-2.5 py-1 rounded-lg border border-slate-800">
+                                    ${formatWaitTime(dep.waitSeconds)}
+                                </div>
+                                ${dep.clockTime ? `<div class="text-[9px] font-mono text-slate-400 mt-0.5">${escapeHtml(dep.clockTime)}</div>` : ''}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                html += `</div><div class="pt-3 border-t border-slate-800/80 space-y-2">
+                    <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Correspondances &amp; État trafic</div>
+                    ${station.lines.map(lId => {
+                        const l = LINES_DATA.find(item => item.id === lId);
+                        if (!l) return '';
+                        return `
+                            <button data-goto-line="${l.id}" class="w-full flex items-center justify-between text-xs bg-slate-900/50 hover:bg-slate-800 px-2.5 py-2 rounded-lg transition">
+                                <div class="flex items-center gap-2">
+                                    ${renderLineBadge(l, 'sm')}
+                                    <span class="text-slate-200 font-medium">${escapeHtml(l.name)}</span>
+                                </div>
+                                <span class="${l.statusLevel === 'ok' ? 'text-emerald-400' : 'text-amber-400'} text-[11px] font-medium">${escapeHtml(l.status)}</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>`;
+
+                body.innerHTML = html;
+
+                body.querySelectorAll('[data-track-train]').forEach(btn => {
+                    btn.addEventListener('click', () => openTrainDetails(btn.dataset.trackTrain));
+                });
+                body.querySelectorAll('[data-goto-line]').forEach(btn => {
+                    btn.addEventListener('click', () => openLineDetails(btn.dataset.gotoLine));
+                });
+            };
+
+            await refreshDepartures();
+            clearInterval(detailRefreshInterval);
+            detailRefreshInterval = setInterval(refreshDepartures, 8000);
+        }
+
+        // 3) Fiche Rame / Train 3D
+        function openTrainDetails(trainId) {
+            const train = AppState.trains.find(t => t.id === trainId);
+            if (!train) return;
+
+            AppState.selectedTrainId = trainId;
+            AppState.selectedStationId = null;
+            AppState.selectedLineId = null;
+            highlightTrack3D(train.lineId);
+
+            const panel = document.getElementById('detail-panel');
+            const header = document.getElementById('detail-header');
+            const body = document.getElementById('detail-body');
+
+            header.innerHTML = `
+                <div class="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-emerald-400 mb-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Rame en circulation
+                </div>
+                <div class="flex items-center gap-2.5">
+                    ${renderLineBadge(train.line, 'lg')}
+                    <div>
+                        <h2 class="font-extrabold text-base text-white">${escapeHtml(train.line.name)}</h2>
+                        <div class="text-xs font-mono text-sky-300">Mission ${escapeHtml(train.missionCode)} • ${train.line.mode === 'BUS' ? 'Autobus' : train.line.mode === 'RER' ? '4 voitures' : '3 voitures'}</div>
+                    </div>
+                </div>
+            `;
+
+            const updateTrainCard = () => {
+                if (AppState.selectedTrainId !== trainId) return;
+                const info = getTrainNextStopInfo(train);
+                const isTracking = AppState.trackedTrainId === trainId;
+
+                const stopIndex = train.line.stations.indexOf(info.nextStationId);
+                const previewStops = train.direction === 1
+                    ? train.line.stations.slice(Math.max(0, stopIndex), Math.min(train.line.stations.length, stopIndex + 6))
+                    : train.line.stations.slice(Math.max(0, stopIndex - 5), stopIndex + 1).reverse();
+                body.innerHTML = `
+                    <div class="p-4 rounded-2xl detail-soft space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Destination</div>
+                                <div class="text-lg font-extrabold text-white mt-0.5">${escapeHtml(info.terminusName)}</div>
+                                <div class="text-xs text-slate-400 mt-1">Mission ${escapeHtml(train.missionCode)} • ${escapeHtml(train.line.rollingStock)}</div>
+                            </div>
+                            <div class="line-chip">${renderLineBadge(train.line, 'sm')} <span>${escapeHtml(train.line.mode)}</span></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Prochain arrêt</div>
+                                <div class="text-sm font-semibold text-sky-300 mt-0.5">${escapeHtml(info.nextStationName)}</div>
+                            </div>
+                            <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400">Arrivée</div>
+                                <div class="text-sm font-mono font-bold text-amber-300 mt-0.5">${formatWaitTime(info.etaSeconds)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btn-follow-train" class="py-3 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition shadow-lg ${isTracking ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-slate-100 text-slate-950 border border-white/40'}">
+                            <i class="fa-solid ${isTracking ? 'fa-video-slash' : 'fa-video'}"></i>
+                            ${isTracking ? 'Quitter la vue' : 'Vue embarquée 3D'}
+                        </button>
+                        <button id="btn-isolate-current-line" class="py-3 px-4 rounded-xl bg-slate-900/70 border border-slate-800 text-white font-bold text-xs">
+                            Isoler la ligne
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                            <div class="text-[10px] text-slate-400">Vitesse</div>
+                            <div class="font-mono font-bold text-xs text-white mt-0.5">${train.dwellTimer > 0 ? '0 km/h (À quai)' : `${train.line.speedKmh} km/h`}</div>
+                        </div>
+                        <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                            <div class="text-[10px] text-slate-400">Affluence</div>
+                            <div class="font-mono font-bold text-xs text-sky-300 mt-0.5">${escapeHtml(train.occupancy)}</div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <span class="font-semibold uppercase tracking-wider">Parcours immédiat</span>
+                            <span>${train.direction === 1 ? 'sens aller' : 'sens retour'}</span>
+                        </div>
+                        <div class="space-y-2">
+                            ${previewStops.map((stId, idx) => {
+                                const st = STATIONS_MAP[stId];
+                                const eta = Math.max(0, info.etaSeconds + idx * Math.round(train.line.frequencySec / 4));
+                                return `<button data-route-station="${st.id}" class="w-full p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 hover:bg-slate-800 text-left flex items-center justify-between gap-3"><div class="flex items-center gap-2 min-w-0"><span class="w-3 h-3 rounded-full border-2 border-white/85" style="background:${idx===0?train.line.color:'#0f172a'}"></span><span class="text-sm ${idx===0?'font-bold text-white':'text-slate-300'} truncate">${escapeHtml(st.name)}</span></div><div class="text-right shrink-0"><div class="text-sm font-bold ${idx===0?'text-white':'text-slate-200'}">${idx===0?"à l'approche":formatWaitTime(eta)}</div></div></button>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+
+                document.getElementById('btn-follow-train').addEventListener('click', () => {
+                    if (AppState.trackedTrainId === trainId) stopTrainTracking();
+                    else startTrainTracking(trainId);
+                    updateTrainCard();
+                });
+                document.getElementById('btn-isolate-current-line').addEventListener('click', () => {
+                    AppState.lineFilter = train.lineId;
+                    updateNetworkVisibility();
+                    renderLinesGrid();
+                    renderSidebarList();
+                });
+                body.querySelectorAll('[data-route-station]').forEach(btn => btn.addEventListener('click', () => openStationDetails(btn.dataset.routeStation)));
+            };
+
+            panel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+            updateTrainCard();
+            clearInterval(detailRefreshInterval);
+            detailRefreshInterval = setInterval(updateTrainCard, 1000);
+        }
+
+        function startTrainTracking(trainId) {
+            const train = AppState.trains.find(t => t.id === trainId);
+            if (!train) return;
+            AppState.trackedTrainId = trainId;
+            document.getElementById('tracking-train-name').textContent = `${train.line.name} • ${train.missionCode}`;
+            document.getElementById('tracking-banner').classList.remove('hidden');
+            updateOnboardBar(train);
+        }
+
+        function stopTrainTracking() {
+            AppState.trackedTrainId = null;
+            document.getElementById('tracking-banner').classList.add('hidden');
+            updateOnboardBar(null);
+        }
+
+        // =========================================================================
+        // 8. MODALE HORAIRES FRANCE (MOBILITÉ FRANCE PAN + IDFM OPEN DATA)
+        // =========================================================================
+        const mobiliteModal = document.getElementById('mobilite-modal');
+        const mobiliteInput = document.getElementById('mobilite-station-input');
+        const mobiliteBody = document.getElementById('mobilite-modal-body');
+
+        async function loadMobiliteModalContent() {
+            const q = mobiliteInput.value.trim();
+            mobiliteBody.innerHTML = `<div class="py-8 text-center text-xs text-slate-400"><i class="fa-solid fa-circle-notch fa-spin text-cyan-400 mr-1.5"></i>Interrogation de Mobilité France (transport.data.gouv.fr)...</div>`;
+
+            try {
+                if (AppState.panTab === 'departures') {
+                    const url = q
+                        ? `/api/transit/mobilite-france/departures?q=${encodeURIComponent(q)}&limit=20`
+                        : `/api/transit/mobilite-france/departures?q=Paris&limit=20`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('Flux indisponible');
+                    const data = await res.json();
+                    const deps = Array.isArray(data.departures) ? data.departures : [];
+                    if (deps.length === 0) {
+                        mobiliteBody.innerHTML = `<div class="p-4 rounded-xl bg-slate-900/70 border border-slate-800 text-xs text-slate-300 text-center">Aucun départ proche trouvé pour « ${escapeHtml(q || 'Paris')} ». Essayez un nom de grande gare (ex : Paris Nord, Lyon Part Dieu, Versailles, Bordeaux).</div>`;
+                        return;
+                    }
+                    mobiliteBody.innerHTML = `
+                        <div class="flex items-center justify-between text-[11px] text-slate-400 pb-1">
+                            <span>${escapeHtml(data.source)}</span>
+                            <span class="font-mono text-cyan-300">${deps.length} / ${data.matchCount || deps.length} départs</span>
+                        </div>
+                        ${deps.map(d => {
+                            const tm = formatClockTime(d.expectedDeparture) || formatWaitTime(d.waitSeconds);
+                            const delayBadge = d.delayMinutes > 0
+                                ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">+${d.delayMinutes} min</span>`
+                                : `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">À l'heure</span>`;
+                            return `
+                                <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-3">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="flex items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px] font-bold">${escapeHtml(d.line)}</span>
+                                            <span class="text-xs font-bold text-white truncate">${escapeHtml(d.station)}</span>
+                                        </div>
+                                        <div class="text-xs text-slate-300 truncate">→ ${escapeHtml(d.destination)}</div>
+                                        <div class="text-[10px] font-mono text-slate-400 flex items-center gap-2">
+                                            ${d.trainNumber ? `<span>Train ${escapeHtml(d.trainNumber)}</span>` : ''}
+                                            ${d.platform ? `<span class="text-cyan-300">Voie ${escapeHtml(d.platform)}</span>` : ''}
+                                            ${delayBadge}
+                                        </div>
+                                    </div>
+                                    <div class="text-right shrink-0">
+                                        <div class="font-mono text-sm font-bold text-cyan-300">${escapeHtml(tm)}</div>
+                                        <div class="text-[10px] font-mono text-slate-400">dans ${formatWaitTime(d.waitSeconds)}</div>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    `;
+                } else if (AppState.panTab === 'traffic') {
+                    const url = q
+                        ? `/api/transit/mobilite-france/traffic?q=${encodeURIComponent(q)}&limit=20`
+                        : `/api/transit/mobilite-france/traffic?limit=20`;
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error('Flux perturbations indisponible');
+                    const data = await res.json();
+                    const alerts = Array.isArray(data.alerts) ? data.alerts : [];
+                    if (alerts.length === 0) {
+                        mobiliteBody.innerHTML = `<div class="p-4 rounded-xl bg-emerald-950/30 border border-emerald-500/30 text-xs text-emerald-200 text-center">Aucune perturbation correspondante signalée en ce moment sur le flux national SIRI-SX.</div>`;
+                        return;
+                    }
+                    mobiliteBody.innerHTML = alerts.map(a => `
+                        <div class="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs font-bold text-amber-300">${escapeHtml(a.summary)}</span>
+                                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${escapeHtml(a.participant)}</span>
+                            </div>
+                            ${a.detail ? `<p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(a.detail)}</p>` : ''}
+                        </div>
+                    `).join('');
+                } else {
+                    const [panDsRes, idfmRes] = await Promise.all([
+                        fetch(`/api/transit/mobilite-france/datasets?q=${encodeURIComponent(q)}`),
+                        fetch(`/api/transit/idfm-public/lines?q=${encodeURIComponent(q)}&limit=12`)
+                    ]);
+                    const panDs = panDsRes.ok ? await panDsRes.json() : { datasets: [] };
+                    const idfm = idfmRes.ok ? await idfmRes.json() : { lines: [] };
+
+                    let html = `<div class="text-[11px] font-semibold uppercase tracking-wider text-cyan-300">Jeux de données temps réel Mobilité France (${panDs.realtimeCount || 0} flux RT)</div>`;
+                    html += (panDs.datasets || []).slice(0, 8).map(d => `
+                        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-white truncate">${escapeHtml(d.title)}</div>
+                                <div class="text-[10px] text-slate-400 truncate">${escapeHtml(d.aom)} · ${escapeHtml((d.modes || []).join(', '))}</div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono shrink-0 ${d.hasRealtime ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${d.hasRealtime ? 'Temps réel' : 'Horaires'}</span>
+                        </div>
+                    `).join('');
+
+                    html += `<div class="text-[11px] font-semibold uppercase tracking-wider text-sky-300 pt-2">Référentiel Lignes IDFM Open Data (${idfm.totalCount || 0} lignes)</div>`;
+                    html += (idfm.lines || []).slice(0, 8).map(l => `
+                        <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="px-2 py-0.5 rounded font-bold text-xs shrink-0" style="background:${escapeHtml(l.color)};color:${escapeHtml(l.textColor)}">${escapeHtml(l.code)}</span>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-white truncate">${escapeHtml(l.routeLabel || l.name)}</div>
+                                    <div class="text-[10px] text-slate-400 truncate">${escapeHtml(l.operator)} · ${escapeHtml(l.mode)}</div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('');
+
+                    mobiliteBody.innerHTML = html;
+                }
+            } catch (_) {
+                mobiliteBody.innerHTML = `<div class="p-4 rounded-xl bg-rose-950/40 border border-rose-500/30 text-xs text-rose-200 text-center">Impossible de joindre les données publiques Mobilité France pour le moment.</div>`;
+            }
+        }
+
+        document.getElementById('btn-open-mobilite').addEventListener('click', () => {
+            mobiliteModal.classList.remove('hidden');
+            loadMobiliteModalContent();
+        });
+        document.getElementById('btn-close-mobilite').addEventListener('click', () => mobiliteModal.classList.add('hidden'));
+        document.getElementById('btn-search-mobilite').addEventListener('click', loadMobiliteModalContent);
+        mobiliteInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadMobiliteModalContent(); });
+        document.querySelectorAll('.pan-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                mobiliteInput.value = btn.dataset.panStation;
+                AppState.panTab = 'departures';
+                document.querySelectorAll('.pan-tab-btn').forEach(b => {
+                    const active = b.dataset.panTab === 'departures';
+                    b.className = active
+                        ? 'pan-tab-btn px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 text-xs font-semibold'
+                        : 'pan-tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white text-xs font-semibold';
+                });
+                loadMobiliteModalContent();
+            });
+        });
+        document.querySelectorAll('.pan-tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                AppState.panTab = btn.dataset.panTab;
+                document.querySelectorAll('.pan-tab-btn').forEach(b => {
+                    const active = b.dataset.panTab === AppState.panTab;
+                    b.className = active
+                        ? 'pan-tab-btn px-3 py-1.5 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 text-xs font-semibold'
+                        : 'pan-tab-btn px-3 py-1.5 rounded-lg text-slate-400 hover:text-white text-xs font-semibold';
+                });
+                loadMobiliteModalContent();
+            });
+        });
+
+        // =========================================================================
+        // 9. ÉVÉNEMENTS UI (BOUTONS CAMÉRA, MODALE PRIM, FILTRES, JOUR/NUIT)
+        // =========================================================================
+        document.getElementById('btn-stop-tracking').addEventListener('click', stopTrainTracking);
+        document.getElementById('onboard-quit').addEventListener('click', stopTrainTracking);
+        document.getElementById('onboard-cabin').addEventListener('click', () => {
+            if (!AppState.trackedTrainId) return;
+            const train = AppState.trains.find(t => t.id === AppState.trackedTrainId);
+            if (train) {
+                CamCtrl.spherical.radius = 6.7;
+                CamCtrl.spherical.phi = 1.03;
+                updateOnboardBar(train);
+            }
+        });
+        document.addEventListener('pointerdown', (e) => {
+            if (contextMenuEl && !contextMenuEl.contains(e.target)) hideContextMenu();
+        });
+        contextMenuEl.querySelectorAll('[data-action]').forEach(btn => btn.addEventListener('click', () => {
+            const target = AppState.contextTarget;
+            if (!target) return;
+            const action = btn.dataset.action;
+            if (action === 'open') {
+                if (target.kind === 'train') openTrainDetails(target.train.id);
+                else if (target.kind === 'station') openStationDetails(target.station.id);
+                else if (target.kind === 'line') openLineDetails(target.line.id);
+            } else if (action === 'track' && target.kind === 'train') {
+                openTrainDetails(target.train.id);
+                startTrainTracking(target.train.id);
+            } else if (action === 'goto') {
+                if (target.kind === 'station') focusCameraOn(target.station.x, .5, target.station.z, 16, .9);
+                if (target.kind === 'train') openTrainDetails(target.train.id);
+            } else if (action === 'home') {
+                const label = target.kind === 'station' ? target.station.name : target.kind === 'train' ? getTrainNextStopInfo(target.train).nextStationName : target.line.name;
+                AppState.homePlace = label; localStorage.setItem('instant_transports_home', label);
+            } else if (action === 'work') {
+                const label = target.kind === 'station' ? target.station.name : target.kind === 'train' ? getTrainNextStopInfo(target.train).nextStationName : target.line.name;
+                AppState.workPlace = label; localStorage.setItem('instant_transports_work', label);
+            }
+            hideContextMenu();
+        }));
+
+        document.getElementById('btn-close-detail').addEventListener('click', () => {
+            AppState.selectedStationId = null;
+            AppState.selectedTrainId = null;
+            AppState.selectedLineId = null;
+            highlightTrack3D(null);
+            clearInterval(detailRefreshInterval);
+            document.getElementById('detail-panel').classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+            renderSidebarList(false);
+        });
+
+        document.getElementById('cam-reset').addEventListener('click', () => focusCameraOn(0, 0, 0, 48, 0.88));
+        document.getElementById('cam-top').addEventListener('click', () => focusCameraOn(0, 0, 0, 62, 0.14));
+        document.getElementById('cam-street').addEventListener('click', () => focusCameraOn(-2, 0.8, 0, 14, 1.18));
+
+        document.getElementById('btn-toggle-labels').addEventListener('click', (e) => {
+            AppState.showLabels = !AppState.showLabels;
+            labelsLayer.style.display = AppState.showLabels ? 'block' : 'none';
+            e.currentTarget.classList.toggle('bg-sky-500/20', AppState.showLabels);
+            e.currentTarget.classList.toggle('text-sky-300', AppState.showLabels);
+        });
+
+        document.querySelectorAll('.mode-filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.mode-filter-btn').forEach(b => {
+                    b.classList.remove('active', 'bg-sky-500/20', 'text-sky-300', 'border', 'border-sky-400/30');
+                    b.classList.add('text-slate-400');
+                });
+                btn.classList.add('active', 'bg-sky-500/20', 'text-sky-300', 'border', 'border-sky-400/30');
+                btn.classList.remove('text-slate-400');
+
+                AppState.modeFilter = btn.dataset.mode;
+                AppState.lineFilter = null;
+                updateNetworkVisibility();
+                renderLinesGrid();
+                renderSidebarList(false);
+            });
+        });
+
+        document.getElementById('btn-reset-line-filter').addEventListener('click', () => {
+            AppState.lineFilter = null;
+            updateNetworkVisibility();
+            renderLinesGrid();
+            renderSidebarList(false);
+        });
+
+        const searchInput = document.getElementById('search-input');
+        const btnClearSearch = document.getElementById('btn-clear-search');
+        searchInput.addEventListener('input', (e) => {
+            AppState.searchQuery = e.target.value;
+            btnClearSearch.classList.toggle('hidden', !AppState.searchQuery);
+            renderSidebarList(true);
+        });
+        btnClearSearch.addEventListener('click', () => {
+            searchInput.value = '';
+            AppState.searchQuery = '';
+            sidebarPanMatches = [];
+            btnClearSearch.classList.add('hidden');
+            renderSidebarList(false);
+        });
+
+        const leftSidebar = document.getElementById('left-sidebar');
+        let sidebarOpen = window.innerWidth >= 1024;
+        if (!sidebarOpen) leftSidebar.classList.add('-translate-x-[110%]');
+        document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+            sidebarOpen = !sidebarOpen;
+            leftSidebar.classList.toggle('-translate-x-[110%]', !sidebarOpen);
+        });
+
+        // Modale API IDFM PRIM (proxifiée sans CORS par le serveur)
+        const apiModal = document.getElementById('api-modal');
+        const inputPrimKey = document.getElementById('input-prim-key');
+        const apiFeedback = document.getElementById('api-test-feedback');
+        inputPrimKey.value = AppState.apiKey;
+
+        document.getElementById('btn-open-api').addEventListener('click', () => apiModal.classList.remove('hidden'));
+        document.getElementById('btn-close-api-modal').addEventListener('click', () => apiModal.classList.add('hidden'));
+        document.getElementById('btn-use-sim').addEventListener('click', () => {
+            AppState.isPrimConnected = false;
+            updateApiStatusBadge();
+            apiModal.classList.add('hidden');
+        });
+
+        document.getElementById('btn-test-api').addEventListener('click', async () => {
+            const key = inputPrimKey.value.trim();
+            if (!key && !AppState.primServerConfigured) {
+                apiFeedback.className = 'rounded-xl p-3 text-xs bg-rose-500/20 text-rose-300 border border-rose-500/30';
+                apiFeedback.textContent = "Veuillez saisir une clé API PRIM valide.";
+                apiFeedback.classList.remove('hidden');
+                return;
+            }
+            if (key) {
+                AppState.apiKey = key;
+                localStorage.setItem('instant_transports_prim_key', key);
+            }
+
+            apiFeedback.className = 'rounded-xl p-3 text-xs bg-sky-500/20 text-sky-300 border border-sky-500/30';
+            apiFeedback.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> Test de connexion via le serveur PRIM...`;
+            apiFeedback.classList.remove('hidden');
+
+            try {
+                const headers = key ? { 'x-prim-apikey': key } : {};
+                const res = await fetch('/api/transit/prim/stop-monitoring?monitoringRef=STIF%3AStopArea%3ASP%3A474151%3A', { headers });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+                AppState.isPrimConnected = true;
+                updateApiStatusBadge();
+                apiFeedback.className = 'rounded-xl p-3 text-xs bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+                apiFeedback.innerHTML = `<i class="fa-solid fa-circle-check mr-1.5"></i> Connexion API IDFM PRIM réussie !`;
+            } catch (err) {
+                AppState.isPrimConnected = false;
+                updateApiStatusBadge();
+                apiFeedback.className = 'rounded-xl p-3 text-xs bg-amber-500/20 text-amber-200 border border-amber-500/30';
+                apiFeedback.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1.5"></i> Clé refusée ou service PRIM indisponible (${escapeHtml(err.message)}). Mobilité France PAN reste actif.`;
+            }
+        });
+
+        document.getElementById('btn-toggle-daynight').addEventListener('click', () => {
+            AppState.isNight = !AppState.isNight;
+            const icon = document.getElementById('daynight-icon');
+            const label = document.getElementById('daynight-label');
+
+            if (AppState.isWebGL && scene) {
+                if (AppState.isNight) {
+                    scene.background.setHex(0x0b1120);
+                    scene.fog.color.setHex(0x0b1120);
+                    groundMat.color.setHex(0x090f1d);
+                    blockMat.color.setHex(0x162033);
+                    ambientLight.intensity = 1.1;
+                    dirLight.intensity = 1.45;
+                } else {
+                    scene.background.setHex(0xdbeafe);
+                    scene.fog.color.setHex(0xdbeafe);
+                    groundMat.color.setHex(0xe2e8f0);
+                    blockMat.color.setHex(0xcbd5e1);
+                    ambientLight.intensity = 1.75;
+                    dirLight.intensity = 1.85;
+                }
+            }
+            icon.className = AppState.isNight ? 'fa-solid fa-moon' : 'fa-solid fa-sun text-amber-400';
+            label.textContent = AppState.isNight ? 'Nuit' : 'Jour';
+        });
+
+        function updateParisClock() {
+            document.getElementById('paris-clock').textContent = new Date().toLocaleTimeString('fr-FR', {
+                timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit', second: '2-digit'
+            });
+        }
+        setInterval(updateParisClock, 1000);
+        updateParisClock();
+
+        // =========================================================================
+        // 10. PROJECTION LABELS 3D -> 2D & BOUCLE D'ANIMATION PRINCIPALE
+        // =========================================================================
+        function updateStationLabels() {
+            if (!AppState.showLabels || !AppState.isWebGL || !camera) return;
+            const tempVec = new THREE.Vector3();
+
+            STATIONS_DATA.forEach(st => {
+                const el = AppState.labelElements[st.id];
+                if (!el) return;
+
+                if (!st.major && CamCtrl.spherical.radius > 44 && AppState.selectedStationId !== st.id) {
+                    el.style.display = 'none';
+                    return;
+                }
+
+                const matchMode = AppState.modeFilter === 'ALL' || st.lines.some(lId => LINES_DATA.find(l => l.id === lId)?.mode === AppState.modeFilter);
+                const matchLine = !AppState.lineFilter || st.lines.includes(AppState.lineFilter);
+                if (!matchMode || !matchLine) {
+                    el.style.display = 'none';
+                    return;
+                }
+
+                tempVec.set(st.x, 0.9, st.z);
+                tempVec.project(camera);
+                if (tempVec.z > 1) {
+                    el.style.display = 'none';
+                    return;
+                }
+
+                el.style.display = 'block';
+                el.style.left = `${(tempVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+                el.style.top = `${(-tempVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+            });
+        }
+
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min((now - lastTime) / 1000, 0.1);
+            lastTime = now;
+
+            updateTrainsSimulation(dt);
+            refreshGeo(now);
+
+            if (AppState.isWebGL && renderer && scene && camera) {
+                if (AppState.eiffelBeacon) {
+                    const s = 0.85 + Math.sin(now * 0.005) * 0.35;
+                    AppState.eiffelBeacon.scale.set(s, s, s);
+                }
+
+                if (AppState.trackedTrainId) {
+                    const tracked = AppState.trains.find(t => t.id === AppState.trackedTrainId);
+                    if (tracked && tracked.cars.length > 0) {
+                        const leadPos = tracked.cars[0].position;
+                        CamCtrl.target.x += (leadPos.x - CamCtrl.target.x) * 0.14;
+                        CamCtrl.target.y += (leadPos.y - CamCtrl.target.y) * 0.14;
+                        CamCtrl.target.z += (leadPos.z - CamCtrl.target.z) * 0.14;
+                        CamCtrl.spherical.radius += (8.5 - CamCtrl.spherical.radius) * 0.08;
+                        CamCtrl.spherical.phi += (0.95 - CamCtrl.spherical.phi) * 0.08;
+                        updateCameraFromSpherical();
+                        updateOnboardBar(tracked);
+                    }
+                } else if (CamCtrl.targetGoal && CamCtrl.sphericalGoal) {
+                    CamCtrl.target.x += (CamCtrl.targetGoal.x - CamCtrl.target.x) * 0.12;
+                    CamCtrl.target.y += (CamCtrl.targetGoal.y - CamCtrl.target.y) * 0.12;
+                    CamCtrl.target.z += (CamCtrl.targetGoal.z - CamCtrl.target.z) * 0.12;
+                    CamCtrl.spherical.radius += (CamCtrl.sphericalGoal.radius - CamCtrl.spherical.radius) * 0.12;
+                    CamCtrl.spherical.phi += (CamCtrl.sphericalGoal.phi - CamCtrl.spherical.phi) * 0.12;
+                    updateCameraFromSpherical();
+
+                    if (Math.abs(CamCtrl.targetGoal.x - CamCtrl.target.x) < 0.05 && Math.abs(CamCtrl.sphericalGoal.radius - CamCtrl.spherical.radius) < 0.1) {
+                        CamCtrl.targetGoal = null;
+                        CamCtrl.sphericalGoal = null;
+                    }
+                }
+
+                updateStationLabels();
+                renderer.render(scene, camera);
+            } else {
+                renderFallback2DFrame();
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            if (AppState.isWebGL && camera && renderer) {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        });
+
+        const cities = {
+            'Île-de-France': [48.85, 2.35, 10, 0, 0, 70],
+            'Paris': [48.8566, 2.3522, 12, 0, 0, 42],
+            'Saint-Denis': [48.936, 2.358, 13, -1.8, -19.5, 20],
+            'Nanterre / La Défense': [48.895, 2.23, 13, -25, -9, 20],
+            'Vincennes': [48.847, 2.438, 14, 21.5, 4.8, 16],
+            'Boulogne-Billancourt': [48.839, 2.24, 13, -24, 8, 18],
+            'Versailles': [48.804, 2.13, 13, -26.5, 12, 18],
+            'Massy': [48.725, 2.258, 13, -11.5, 22.5, 18],
+            'Orly': [48.73, 2.37, 12, 3.8, 22, 20],
+            'Roissy CDG': [49.004, 2.571, 12, 16.5, -23, 20],
+            'Bagneux': [48.803, 2.317, 14, -4.2, 17.5, 18]
+        };
+        let geoMap, geoTiles, geoGroup, geoVehicles, geoMarkers = {}, geoDark = true, geoSignature = '', geoLast = 0;
+        const citySelect = document.getElementById('city-select'), mapMode = document.getElementById('map-mode');
+        Object.keys(cities).forEach(n => citySelect.add(new Option(n, n)));
+        citySelect.value = 'Paris';
+        mapMode.value = '3d';
+
+        function cityFocus() {
+            const [lat, lng, z, x, w, r] = cities[citySelect.value];
+            if (geoMap) geoMap.flyTo([lat, lng], z, { duration: .7 });
+            focusCameraOn(x, 0, w, r, .75);
+        }
+        function setTiles() {
+            if (geoTiles) geoTiles.remove();
+            geoTiles = L.tileLayer(
+                geoDark ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png' : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+                { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }
+            ).addTo(geoMap);
+        }
+        function visibleLine(l) {
+            return (AppState.modeFilter === 'ALL' || l.mode === AppState.modeFilter) && (!AppState.lineFilter || AppState.lineFilter === l.id);
+        }
+        function geoPoint(t) {
+            const a = t.line.stations.map(id => STATIONS_MAP[id]);
+            const p = Math.max(0, Math.min(.999999, t.progress)) * (a.length - 1), i = Math.floor(p), f = p - i;
+            return [a[i].lat + (a[i + 1].lat - a[i].lat) * f, a[i].lng + (a[i + 1].lng - a[i].lng) * f];
+        }
+        function geoAngle(t) {
+            const a = t.line.stations.map(id => STATIONS_MAP[id]);
+            const p = Math.max(0, Math.min(.999999, t.progress)) * (a.length - 1), i = Math.floor(p), n = Math.min(a.length - 1, i + 1);
+            return Math.atan2(a[n].lat - a[i].lat, a[n].lng - a[i].lng) * 180 / Math.PI;
+        }
+        function refreshGeo(now) {
+            if (!geoMap || !document.body.classList.contains('geo') || now - geoLast < 180) return;
+            geoLast = now;
+            const sig = [AppState.modeFilter, AppState.lineFilter, AppState.showLabels].join('|');
+            if (sig !== geoSignature) {
+                geoSignature = sig;
+                geoGroup.clearLayers();
+                geoVehicles.clearLayers();
+                geoMarkers = {};
+                LINES_DATA.filter(visibleLine).forEach(l => {
+                    const pts = l.stations.map(id => [STATIONS_MAP[id].lat, STATIONS_MAP[id].lng]);
+                    L.polyline(pts, { color: '#101827', weight: 8, opacity: .8, interactive: false }).addTo(geoGroup);
+                    L.polyline(pts, { color: l.color, weight: l.mode === 'BUS' ? 4 : 5, opacity: .9, dashArray: l.mode === 'BUS' ? '6 8' : null })
+                        .addTo(geoGroup)
+                        .on('click', () => openLineDetails(l.id))
+                        .on('contextmenu', ev => showContextMenu(ev.originalEvent.clientX, ev.originalEvent.clientY, { kind: 'line', line: l }))
+                        .bindTooltip(l.name + ' • tracé réseau', { sticky: true });
+                });
+                STATIONS_DATA.filter(st => st.lines.some(id => visibleLine(LINES_DATA.find(l => l.id === id)))).forEach(st => {
+                    const m = L.circleMarker([st.lat, st.lng], { radius: st.major ? 6 : 4, color: '#fff', weight: 2, fillColor: '#142139', fillOpacity: 1 })
+                        .addTo(geoGroup)
+                        .on('click', () => openStationDetails(st.id))
+                        .on('contextmenu', ev => showContextMenu(ev.originalEvent.clientX, ev.originalEvent.clientY, { kind: 'station', station: st }));
+                    m.bindTooltip(st.name, { permanent: AppState.showLabels && st.major, direction: 'top', offset: [0, -5] });
+                });
+            }
+            AppState.trains.filter(t => visibleLine(t.line)).forEach(t => {
+                if (!geoMarkers[t.id]) {
+                    const icon = L.divIcon({
+                        className: 'vehicle-pin-adv',
+                        html: `<div class="veh" style="background:${t.line.color};color:${t.line.textColor};transform:rotate(${geoAngle(t)}deg)">${escapeHtml(t.line.code)}</div>`,
+                        iconSize: [36, 24],
+                        iconAnchor: [18, 12]
+                    });
+                    geoMarkers[t.id] = L.marker(geoPoint(t), { icon })
+                        .addTo(geoVehicles)
+                        .on('click', () => openTrainDetails(t.id))
+                        .on('contextmenu', ev => showContextMenu(ev.originalEvent.clientX, ev.originalEvent.clientY, { kind: 'train', train: t }))
+                        .bindTooltip(t.line.name + ' · en circulation');
+                } else {
+                    geoMarkers[t.id].setLatLng(geoPoint(t));
+                    const el = geoMarkers[t.id].getElement();
+                    if (el) {
+                        const veh = el.querySelector('.veh');
+                        if (veh) veh.style.transform = `rotate(${geoAngle(t)}deg)`;
+                    }
+                }
+            });
+            if (AppState.trackedTrainId && geoMarkers[AppState.trackedTrainId]) {
+                geoMap.panTo(geoMarkers[AppState.trackedTrainId].getLatLng(), { animate: false });
+            }
+        }
+        function setMapMode() {
+            const useGeo = mapMode.value === 'geo';
+            if (useGeo && typeof L === 'undefined') {
+                mapMode.value = '3d';
+                document.getElementById('webgl-status-badge').textContent = 'Fond géographique indisponible';
+                return;
+            }
+            document.body.classList.toggle('geo', useGeo);
+            if (useGeo) {
+                if (!geoMap) {
+                    geoMap = L.map('geo-map', { zoomControl: false, preferCanvas: true }).setView([48.8566, 2.3522], 12);
+                    setTiles();
+                    geoGroup = L.layerGroup().addTo(geoMap);
+                    geoVehicles = L.layerGroup().addTo(geoMap);
+                    L.control.scale({ position: 'bottomright', imperial: false }).addTo(geoMap);
+                }
+                geoMap.invalidateSize();
+                cityFocus();
+                geoSignature = '';
+            }
+        }
+
+        citySelect.addEventListener('change', cityFocus);
+        mapMode.addEventListener('change', setMapMode);
+        document.getElementById('geo-plus').onclick = () => geoMap && geoMap.zoomIn();
+        document.getElementById('geo-minus').onclick = () => geoMap && geoMap.zoomOut();
+        document.getElementById('geo-fit').onclick = () => geoMap && geoMap.fitBounds(STATIONS_DATA.map(s => [s.lat, s.lng]), { padding: [35, 35] });
+        document.getElementById('geo-theme').onclick = () => { geoDark = !geoDark; setTiles(); };
+        document.getElementById('cam-reset').onclick = cityFocus;
+        document.getElementById('cam-top').onclick = () => { mapMode.value = 'geo'; setMapMode(); };
+        document.getElementById('cam-street').onclick = () => {
+            mapMode.value = '3d';
+            setMapMode();
+            const c = cities[citySelect.value];
+            focusCameraOn(c[3], .8, c[4], 14, 1.18);
+        };
+
+        function boot() {
+            try {
+                initWebGLScene();
+            } catch (err) {
+                console.warn("Bascule vers le rendu 2D de secours :", err);
+                initFallback2D();
+            }
+            renderLinesGrid();
+            renderSidebarList(false);
+            updateNetworkVisibility();
+            updateApiStatusBadge();
+            setMapMode();
+            bootstrapPublicTransitApis();
+            requestAnimationFrame(animate);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot);
+        } else {
+            boot();
+        }
+    })();
+    </script>
+</body>
+</html>

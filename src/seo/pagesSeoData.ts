@@ -2116,6 +2116,10 @@ export function localizeSkyMapHtml(
     /(<a\s+href=")(?:\/direct|\/)("[^>]*id="backToInstantMeteo"[^>]*title=")Retourner à Instant Météo("[^>]*>[\s\S]*?<\/svg>\s*)Instant Météo(<\/a>)/i,
     '$1/en$2Back to Instant Weather$3Instant Weather$4'
   );
+  html = html.replace(
+    /(<a\s+href="\/transports-3d\.html"[^>]*id="chipTransit"[^>]*title=")Carte 3D Bus, Train, Métro &amp; RER en temps réel("[^>]*>[\s\S]*?<\/svg>\s*<span>)Bus, Train, Métro(<\/span><\/a>)/i,
+    '$1Live 3D Bus, Train, Metro &amp; RER Map$2Bus, Train, Metro$3'
+  );
   return html;
 }
 

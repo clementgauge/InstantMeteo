@@ -3763,6 +3763,21 @@ async function startServer() {
     sendSkyMapHtml(res, locale, req.method === 'HEAD');
   });
 
+  // Route propre pour la carte Transports 3D (Bus, Train, Métro & RER)
+  app.get(['/transports', '/transports-3d'], (req, res) => {
+    const publicTransports = path.join(publicPath, 'transports-3d.html');
+    const distTransports = path.join(distPath, 'transports-3d.html');
+    const targetFile = fs.existsSync(publicTransports) ? publicTransports : distTransports;
+    if (!fs.existsSync(targetFile)) {
+      res.status(404).setHeader('X-Robots-Tag', 'noindex, nofollow').send('Transports 3D not found');
+      return;
+    }
+    res.status(200);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(targetFile);
+  });
+
   // API persistante du registre mondial d'altitudes des localités
   const ALTITUDES_DB_FILE = path.join(process.cwd(), 'data', 'world_altitudes_registry.json');
   const worldAltRegistry = new Map<string, RecordedAltitudeEntry>();
@@ -4056,6 +4071,564 @@ async function startServer() {
     }
   });
 
+  // =============================================================
+  // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)
+  // =============================================================
+  const TRANSIT_REF_REGEX = /^[A-Za-z0-9:_-]{2,80}$/;
+  const TRANSIT_API_KEY_REGEX = /^[A-Za-z0-9._-]{8,128}$/;
+
+  const normalizeTransitText = (input: string): string =>
+    (input || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const decodeXmlAndStripHtml = (raw: string): string => {
+    if (!raw) return '';
+    const decoded = raw
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'")
+      .replace(/&amp;/g, '&')
+      .replace(/&nbsp;/g, ' ');
+    return decoded
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<\/p>/gi, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  const extractXmlTagValue = (block: string, tagName: string): string => {
+    const m = block.match(new RegExp(`<${tagName}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagName}>`, 'i'));
+    return m ? decodeXmlAndStripHtml(m[1]) : '';
+  };
+
+  const extractFrenchXmlTagValue = (block: string, tagName: string): string => {
+    const frMatch = block.match(new RegExp(`<${tagName}[^>]*xml:lang=["']FR["'][^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'i'));
+    if (frMatch) return decodeXmlAndStripHtml(frMatch[1]);
+    return extractXmlTagValue(block, tagName);
+  };
+
+  const STATION_SEARCH_ALIASES: Record<string, string[]> = {
+    'gare du nord': ['paris nord', 'gare du nord'],
+    'gare de l est': ['paris est', 'gare de l est'],
+    'gare de lyon': ['paris gare de lyon', 'gare de lyon'],
+    'gare saint lazare': ['paris saint lazare', 'haussmann saint lazare', 'saint lazare'],
+    'gare d austerlitz': ['paris austerlitz', 'austerlitz'],
+    'montparnasse bienvenue': ['paris montparnasse', 'montparnasse'],
+    'chatelet les halles': ['chatelet les halles', 'chatelet'],
+    'charles de gaulle etoile': ['charles de gaulle etoile', 'etoile'],
+    'la defense': ['la defense', 'la grande arche de la defense'],
+    'aeroport cdg 2 tgv': ['roissy charles de gaulle', 'charles de gaulle', 'aeroport cdg'],
+    'aeroport d orly': ['orly', 'pont de rungis aeroport d orly'],
+    'massy palaiseau': ['massy palaiseau', 'massy tgv'],
+    'versailles chateau rive gauche': ['versailles chateau', 'versailles'],
+    'denfert rochereau': ['denfert rochereau'],
+    'saint michel notre dame': ['saint michel notre dame', 'st michel notre dame'],
+  };
+
+  const expandStationTerms = (query: string): string[] => {
+    const norm = normalizeTransitText(query);
+    if (!norm) return [];
+    const terms = new Set<string>([norm]);
+    for (const [aliasKey, synonyms] of Object.entries(STATION_SEARCH_ALIASES)) {
+      if (norm.includes(aliasKey) || aliasKey.includes(norm)) {
+        synonyms.forEach((s) => terms.add(s));
+      }
+    }
+    return Array.from(terms).filter((t) => t.length >= 2);
+  };
+
+  interface ParsedMobiliteCall {
+    station: string;
+    stationNorm: string;
+    line: string;
+    lineNorm: string;
+    mode: string;
+    origin: string;
+    destination: string;
+    trainNumber: string;
+    aimedTime: string;
+    expectedTime: string;
+    expectedMs: number;
+    delayMinutes: number;
+    platform: string;
+    status: string;
+  }
+
+  interface ParsedMobiliteSituation {
+    id: string;
+    participant: string;
+    severity: string;
+    summary: string;
+    detail: string;
+    startTime: string;
+    endTime: string;
+    searchTextNorm: string;
+  }
+
+  let mobiliteEtCache: { fetchedAt: number; updatedAt: string; calls: ParsedMobiliteCall[] } | null = null;
+  let mobiliteEtInflight: Promise<{ updatedAt: string; calls: ParsedMobiliteCall[] }> | null = null;
+
+  let mobiliteSxCache: { fetchedAt: number; updatedAt: string; situations: ParsedMobiliteSituation[] } | null = null;
+  let mobiliteSxInflight: Promise<{ updatedAt: string; situations: ParsedMobiliteSituation[] }> | null = null;
+
+  const idfmProxyCache = new Map<string, { fetchedAt: number; payload: any }>();
+  const panDatasetsCache = new Map<string, { fetchedAt: number; payload: any }>();
+
+  async function getMobiliteFranceEstimatedCalls(): Promise<{ updatedAt: string; calls: ParsedMobiliteCall[] }> {
+    const now = Date.now();
+    if (mobiliteEtCache && now - mobiliteEtCache.fetchedAt < 60_000) {
+      return { updatedAt: mobiliteEtCache.updatedAt, calls: mobiliteEtCache.calls };
+    }
+    if (mobiliteEtInflight) {
+      return mobiliteEtInflight;
+    }
+
+    mobiliteEtInflight = (async () => {
+      const response = await fetch('https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-estimated-timetable', {
+        signal: AbortSignal.timeout(20_000),
+        headers: { 'Accept': 'application/xml, text/xml', 'User-Agent': 'InstantMeteo-Transports/1.0' },
+      });
+      if (!response.ok) {
+        throw new Error(`PAN SIRI ET HTTP ${response.status}`);
+      }
+      const xml = await response.text();
+      const calls: ParsedMobiliteCall[] = [];
+      const journeyRegex = /<EstimatedVehicleJourney>([\s\S]*?)<\/EstimatedVehicleJourney>/g;
+      let jm: RegExpExecArray | null;
+
+      while ((jm = journeyRegex.exec(xml)) !== null) {
+        const jBlock = jm[1];
+        const line = extractXmlTagValue(jBlock, 'PublishedLineName') || extractXmlTagValue(jBlock, 'LineRef') || 'Train';
+        const lineNorm = normalizeTransitText(line);
+        const mode = extractXmlTagValue(jBlock, 'VehicleMode') || 'rail';
+        const origin = extractXmlTagValue(jBlock, 'OriginName');
+        const destination = extractXmlTagValue(jBlock, 'DestinationName') || 'Terminus';
+        const trainNumber = extractXmlTagValue(jBlock, 'TrainNumberRef');
+
+        const callRegex = /<EstimatedCall>([\s\S]*?)<\/EstimatedCall>/g;
+        let cm: RegExpExecArray | null;
+        while ((cm = callRegex.exec(jBlock)) !== null) {
+          const cBlock = cm[1];
+          const station = extractXmlTagValue(cBlock, 'StopPointName');
+          if (!station) continue;
+          const aimedTime = extractXmlTagValue(cBlock, 'AimedDepartureTime') || extractXmlTagValue(cBlock, 'AimedArrivalTime');
+          const expectedTime = extractXmlTagValue(cBlock, 'ExpectedDepartureTime') || extractXmlTagValue(cBlock, 'ExpectedArrivalTime') || aimedTime;
+          if (!expectedTime) continue;
+          const expectedMs = Date.parse(expectedTime);
+          if (!Number.isFinite(expectedMs)) continue;
+          const aimedMs = Date.parse(aimedTime || expectedTime);
+          const delayMinutes = Number.isFinite(aimedMs) ? Math.max(0, Math.round((expectedMs - aimedMs) / 60_000)) : 0;
+          const platform = extractXmlTagValue(cBlock, 'DeparturePlatformName') || extractXmlTagValue(cBlock, 'ArrivalPlatformName');
+          const depStatus = extractXmlTagValue(cBlock, 'DepartureStatus') || extractXmlTagValue(cBlock, 'ArrivalStatus') || 'onTime';
+
+          calls.push({
+            station,
+            stationNorm: normalizeTransitText(station),
+            line,
+            lineNorm,
+            mode,
+            origin,
+            destination,
+            trainNumber,
+            aimedTime: aimedTime || expectedTime,
+            expectedTime,
+            expectedMs,
+            delayMinutes,
+            platform,
+            status: depStatus,
+          });
+        }
+      }
+
+      const updatedAt = new Date().toISOString();
+      mobiliteEtCache = { fetchedAt: Date.now(), updatedAt, calls };
+      return { updatedAt, calls };
+    })().finally(() => {
+      mobiliteEtInflight = null;
+    });
+
+    return mobiliteEtInflight;
+  }
+
+  async function getMobiliteFranceSituations(): Promise<{ updatedAt: string; situations: ParsedMobiliteSituation[] }> {
+    const now = Date.now();
+    if (mobiliteSxCache && now - mobiliteSxCache.fetchedAt < 60_000) {
+      return { updatedAt: mobiliteSxCache.updatedAt, situations: mobiliteSxCache.situations };
+    }
+    if (mobiliteSxInflight) {
+      return mobiliteSxInflight;
+    }
+
+    mobiliteSxInflight = (async () => {
+      const response = await fetch('https://proxy.transport.data.gouv.fr/resource/sncf-siri-lite-situation-exchange', {
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'Accept': 'application/xml, text/xml', 'User-Agent': 'InstantMeteo-Transports/1.0' },
+      });
+      if (!response.ok) {
+        throw new Error(`PAN SIRI SX HTTP ${response.status}`);
+      }
+      const xml = await response.text();
+      const situations: ParsedMobiliteSituation[] = [];
+      const sitRegex = /<PtSituationElement>([\s\S]*?)<\/PtSituationElement>/g;
+      let sm: RegExpExecArray | null;
+
+      while ((sm = sitRegex.exec(xml)) !== null) {
+        const sBlock = sm[1];
+        const summary = extractFrenchXmlTagValue(sBlock, 'Summary');
+        const detail = extractFrenchXmlTagValue(sBlock, 'Detail');
+        if (!summary && !detail) continue;
+
+        const id = extractXmlTagValue(sBlock, 'SituationNumber') || `sx-${situations.length + 1}`;
+        const participant = extractXmlTagValue(sBlock, 'ParticipantRef') || 'PAN';
+        const severity = extractXmlTagValue(sBlock, 'Severity') || 'normal';
+        const startTime = extractXmlTagValue(sBlock, 'StartTime');
+        const endTime = extractXmlTagValue(sBlock, 'EndTime');
+
+        situations.push({
+          id,
+          participant,
+          severity,
+          summary: summary || 'Information trafic',
+          detail,
+          startTime,
+          endTime,
+          searchTextNorm: normalizeTransitText(`${summary} ${detail} ${participant}`),
+        });
+      }
+
+      const updatedAt = new Date().toISOString();
+      mobiliteSxCache = { fetchedAt: Date.now(), updatedAt, situations };
+      return { updatedAt, situations };
+    })().finally(() => {
+      mobiliteSxInflight = null;
+    });
+
+    return mobiliteSxInflight;
+  }
+
+  app.get('/api/transit/config', (_req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      primConfigured: Boolean(process.env.PRIM_API_KEY && process.env.PRIM_API_KEY.trim()),
+      mobiliteFrance: true,
+      idfmOpenData: true,
+      sources: [
+        { id: 'prim', name: 'PRIM Île-de-France Mobilités', authRequired: !Boolean(process.env.PRIM_API_KEY) },
+        { id: 'mobilite-france', name: 'Mobilité France (transport.data.gouv.fr)', authRequired: false },
+        { id: 'idfm-opendata', name: 'IDFM Open Data', authRequired: false },
+      ],
+    });
+  });
+
+  app.get('/api/transit/prim/stop-monitoring', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    const monitoringRef = String(req.query.monitoringRef || '').trim();
+    if (!TRANSIT_REF_REGEX.test(monitoringRef)) {
+      return res.status(400).json({ error: 'Paramètre monitoringRef invalide' });
+    }
+    const headerKey = String(req.get('x-prim-apikey') || '').trim();
+    const apiKey = (headerKey && TRANSIT_API_KEY_REGEX.test(headerKey) ? headerKey : '') || (process.env.PRIM_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(401).json({ needsApiKey: true, error: 'Clé API PRIM requise (env ou en-tête x-prim-apikey)' });
+    }
+
+    try {
+      const upstreamUrl = `https://prim.iledefrance-mobilites.fr/marketplace/stop-monitoring?MonitoringRef=${encodeURIComponent(monitoringRef)}`;
+      const upstream = await fetch(upstreamUrl, {
+        signal: AbortSignal.timeout(9000),
+        headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
+      });
+      if (!upstream.ok) {
+        return res.status(upstream.status).json({ error: `PRIM HTTP ${upstream.status}` });
+      }
+      const payload = await upstream.json();
+      return res.json(payload);
+    } catch {
+      return res.status(502).json({ error: 'API PRIM temporairement inaccessible' });
+    }
+  });
+
+  app.get('/api/transit/prim/general-message', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    const lineRef = String(req.query.lineRef || '').trim();
+    if (lineRef && !TRANSIT_REF_REGEX.test(lineRef)) {
+      return res.status(400).json({ error: 'Paramètre lineRef invalide' });
+    }
+    const headerKey = String(req.get('x-prim-apikey') || '').trim();
+    const apiKey = (headerKey && TRANSIT_API_KEY_REGEX.test(headerKey) ? headerKey : '') || (process.env.PRIM_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(401).json({ needsApiKey: true, error: 'Clé API PRIM requise (env ou en-tête x-prim-apikey)' });
+    }
+
+    try {
+      const qs = lineRef ? `?LineRef=${encodeURIComponent(lineRef)}` : '';
+      const upstreamUrl = `https://prim.iledefrance-mobilites.fr/marketplace/general-message${qs}`;
+      const upstream = await fetch(upstreamUrl, {
+        signal: AbortSignal.timeout(9000),
+        headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
+      });
+      if (!upstream.ok) {
+        return res.status(upstream.status).json({ error: `PRIM HTTP ${upstream.status}` });
+      }
+      const payload = await upstream.json();
+      return res.json(payload);
+    } catch {
+      return res.status(502).json({ error: 'API PRIM messages trafic indisponible' });
+    }
+  });
+
+  app.get('/api/transit/mobilite-france/departures', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    const qRaw = String(req.query.q || req.query.station || '').trim().slice(0, 80);
+    const lineRaw = String(req.query.line || '').trim().slice(0, 40);
+    const limit = Math.max(1, Math.min(40, parseInt(String(req.query.limit || '14'), 10) || 14));
+
+    try {
+      const { updatedAt, calls } = await getMobiliteFranceEstimatedCalls();
+      const stationTerms = expandStationTerms(qRaw);
+      const lineNorm = normalizeTransitText(lineRaw);
+      const nowMs = Date.now() - 120_000;
+
+      const upcoming = calls.filter((c) => {
+        if (c.expectedMs < nowMs) return false;
+        if (stationTerms.length > 0 && !stationTerms.some((t) => c.stationNorm.includes(t))) {
+          return false;
+        }
+        if (lineNorm && !c.lineNorm.includes(lineNorm)) {
+          return false;
+        }
+        return true;
+      });
+
+      upcoming.sort((a, b) => a.expectedMs - b.expectedMs);
+      const results = upcoming.slice(0, limit).map((c) => ({
+        station: c.station,
+        line: c.line,
+        mode: c.mode,
+        origin: c.origin,
+        destination: c.destination,
+        trainNumber: c.trainNumber,
+        aimedDeparture: c.aimedTime,
+        expectedDeparture: c.expectedTime,
+        waitSeconds: Math.max(0, Math.round((c.expectedMs - Date.now()) / 1000)),
+        delayMinutes: c.delayMinutes,
+        platform: c.platform,
+        status: c.status,
+      }));
+
+      return res.json({
+        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+        updatedAt,
+        totalCallsInFeed: calls.length,
+        matchCount: upcoming.length,
+        departures: results,
+      });
+    } catch {
+      if (mobiliteEtCache) {
+        return res.json({
+          source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+          updatedAt: mobiliteEtCache.updatedAt,
+          stale: true,
+          departures: [],
+        });
+      }
+      return res.status(502).json({ error: 'Flux horaires Mobilité France indisponible' });
+    }
+  });
+
+  app.get('/api/transit/mobilite-france/traffic', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=45');
+    const qRaw = String(req.query.q || req.query.line || '').trim().slice(0, 80);
+    const limit = Math.max(1, Math.min(40, parseInt(String(req.query.limit || '15'), 10) || 15));
+
+    try {
+      const { updatedAt, situations } = await getMobiliteFranceSituations();
+      const qNorm = normalizeTransitText(qRaw);
+      const filtered = qNorm ? situations.filter((s) => s.searchTextNorm.includes(qNorm)) : situations;
+
+      return res.json({
+        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)',
+        updatedAt,
+        totalAlerts: situations.length,
+        alerts: filtered.slice(0, limit).map((s) => ({
+          id: s.id,
+          participant: s.participant,
+          severity: s.severity,
+          summary: s.summary,
+          detail: s.detail,
+          startTime: s.startTime,
+          endTime: s.endTime,
+        })),
+      });
+    } catch {
+      if (mobiliteSxCache) {
+        return res.json({
+          source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)',
+          updatedAt: mobiliteSxCache.updatedAt,
+          stale: true,
+          alerts: mobiliteSxCache.situations.slice(0, limit),
+        });
+      }
+      return res.status(502).json({ error: 'Flux perturbations Mobilité France indisponible' });
+    }
+  });
+
+  app.get('/api/transit/mobilite-france/datasets', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const qRaw = String(req.query.q || '').trim().slice(0, 80);
+    const cacheKey = normalizeTransitText(qRaw) || '__default__';
+    const now = Date.now();
+    const cached = panDatasetsCache.get(cacheKey);
+    if (cached && now - cached.fetchedAt < 300_000) {
+      return res.json(cached.payload);
+    }
+
+    try {
+      const url = qRaw
+        ? `https://transport.data.gouv.fr/api/datasets?q=${encodeURIComponent(qRaw)}`
+        : 'https://transport.data.gouv.fr/api/datasets';
+      const upstream = await fetch(url, {
+        signal: AbortSignal.timeout(10_000),
+        headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' },
+      });
+      if (!upstream.ok) {
+        throw new Error(`PAN Datasets HTTP ${upstream.status}`);
+      }
+      const list = await upstream.json();
+      const rows = Array.isArray(list) ? list : [];
+      const rtRows = rows
+        .filter((d: any) => d && (d.has_realtime || (Array.isArray(d.modes) && d.modes.length > 0)))
+        .slice(0, 18)
+        .map((d: any) => ({
+          id: d.id,
+          title: d.title || d.slug,
+          aom: d.aom?.name || d.region?.name || 'France',
+          modes: Array.isArray(d.modes) ? d.modes : [],
+          hasRealtime: Boolean(d.has_realtime),
+          pageUrl: d.page_url || '',
+        }));
+      const payload = {
+        source: 'Point d’Accès National transport.data.gouv.fr',
+        totalCount: rows.length,
+        realtimeCount: rows.filter((d: any) => d?.has_realtime).length,
+        datasets: rtRows,
+      };
+      if (panDatasetsCache.size > 100) panDatasetsCache.clear();
+      panDatasetsCache.set(cacheKey, { fetchedAt: now, payload });
+      return res.json(payload);
+    } catch {
+      if (cached) return res.json(cached.payload);
+      return res.status(502).json({ error: 'Catalogue Mobilité France indisponible' });
+    }
+  });
+
+  app.get('/api/transit/idfm-public/lines', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const qRaw = String(req.query.q || '').trim().slice(0, 60);
+    const modeRaw = String(req.query.mode || '').trim().toLowerCase().slice(0, 20);
+    const limit = Math.max(1, Math.min(50, parseInt(String(req.query.limit || '20'), 10) || 20));
+    const cacheKey = `lines:${normalizeTransitText(qRaw)}:${modeRaw}:${limit}`;
+    const now = Date.now();
+    const cached = idfmProxyCache.get(cacheKey);
+    if (cached && now - cached.fetchedAt < 300_000) {
+      return res.json(cached.payload);
+    }
+
+    try {
+      const clauses: string[] = [];
+      if (modeRaw && ['metro', 'rail', 'bus', 'tram'].includes(modeRaw)) {
+        clauses.push(`transportmode='${modeRaw}'`);
+      }
+      const safeQ = qRaw.replace(/["'\\]/g, '').trim();
+      if (safeQ) {
+        clauses.push(`search(name_line, "${safeQ}") OR search(shortname_groupoflines, "${safeQ}")`);
+      }
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (clauses.length > 0) params.set('where', clauses.join(' AND '));
+
+      const upstream = await fetch(
+        `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/referentiel-des-lignes/records?${params.toString()}`,
+        { signal: AbortSignal.timeout(9000), headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' } }
+      );
+      if (!upstream.ok) throw new Error(`IDFM Lines HTTP ${upstream.status}`);
+      const raw = await upstream.json();
+      const lines = (Array.isArray(raw?.results) ? raw.results : []).map((r: any) => ({
+        id: r.id_line,
+        lineRef: r.id_line ? `STIF:Line::${r.id_line}:` : '',
+        code: r.shortname_line || r.name_line,
+        name: r.name_line,
+        routeLabel: r.shortname_groupoflines || '',
+        mode: r.transportmode || 'bus',
+        operator: r.operatorname || '',
+        network: r.networkname || '',
+        color: r.colourweb_hexa ? `#${String(r.colourweb_hexa).replace(/^#/, '')}` : '#38bdf8',
+        textColor: r.textcolourweb_hexa ? `#${String(r.textcolourweb_hexa).replace(/^#/, '')}` : '#ffffff',
+        accessible: r.accessibility === 'true' || r.accessibility === true,
+      }));
+      const payload = { source: 'IDFM Open Data (Référentiel des lignes)', totalCount: raw?.total_count || lines.length, lines };
+      if (idfmProxyCache.size > 200) idfmProxyCache.clear();
+      idfmProxyCache.set(cacheKey, { fetchedAt: now, payload });
+      return res.json(payload);
+    } catch {
+      if (cached) return res.json(cached.payload);
+      return res.status(502).json({ error: 'Référentiel lignes IDFM indisponible' });
+    }
+  });
+
+  app.get('/api/transit/idfm-public/stops', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    const qRaw = String(req.query.q || '').trim().slice(0, 60);
+    const limit = Math.max(1, Math.min(30, parseInt(String(req.query.limit || '15'), 10) || 15));
+    const safeQ = qRaw.replace(/["'\\]/g, '').trim();
+    const cacheKey = `stops:${normalizeTransitText(safeQ)}:${limit}`;
+    const now = Date.now();
+    const cached = idfmProxyCache.get(cacheKey);
+    if (cached && now - cached.fetchedAt < 300_000) {
+      return res.json(cached.payload);
+    }
+
+    try {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (safeQ) {
+        params.set('where', `search(zdaname, "${safeQ}") OR search(zdatown, "${safeQ}")`);
+      }
+      const upstream = await fetch(
+        `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/zones-d-arrets/records?${params.toString()}`,
+        { signal: AbortSignal.timeout(9000), headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' } }
+      );
+      if (!upstream.ok) throw new Error(`IDFM Stops HTTP ${upstream.status}`);
+      const raw = await upstream.json();
+      const stops = (Array.isArray(raw?.results) ? raw.results : []).map((r: any) => ({
+        id: r.zdaid,
+        stopRef: r.zdaid ? `STIF:StopArea:SP:${r.zdaid}:` : '',
+        name: r.zdaname || '',
+        town: r.zdatown || '',
+        type: r.zdatype || '',
+      }));
+      const payload = { source: 'IDFM Open Data (Zones d’arrêts)', totalCount: raw?.total_count || stops.length, stops };
+      if (idfmProxyCache.size > 200) idfmProxyCache.clear();
+      idfmProxyCache.set(cacheKey, { fetchedAt: now, payload });
+      return res.json(payload);
+    } catch {
+      if (cached) return res.json(cached.payload);
+      return res.status(502).json({ error: 'Référentiel arrêts IDFM indisponible' });
+    }
+  });
+
   // Routes directes pour les outils HTML embarqués (/assets/aistudio/* -> noindex, nofollow)
   app.get('/assets/aistudio/carte-catastrophes_6__98caa0f3.html', (req, res) => {
     const primaryPath = path.join(publicPath, 'assets', 'aistudio', 'carte-catastrophes_6__98caa0f3.html');
@@ -4069,15 +4642,20 @@ async function startServer() {
     return res.sendFile(distFilePath);
   });
 
-  app.get('/assets/aistudio/tendances-14-jours__1__fde09a2a.html', (req, res) => {
-    const primaryPath = path.join(publicPath, 'assets', 'aistudio', 'tendances-14-jours__1__fde09a2a.html');
+  app.get([
+    '/tendances-14-jours.html',
+    '/tendances-14-jours',
+    '/assets/aistudio/tendances-14-jours.min_aa5d51aa.html',
+    '/assets/aistudio/tendances-14-jours__1__fde09a2a.html'
+  ], (req, res) => {
+    const primaryPath = path.join(publicPath, 'tendances-14-jours.html');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     if (fs.existsSync(primaryPath)) {
       return res.sendFile(primaryPath);
     }
-    const distFilePath = path.join(distPath, 'assets', 'aistudio', 'tendances-14-jours__1__fde09a2a.html');
+    const distFilePath = path.join(distPath, 'tendances-14-jours.html');
     return res.sendFile(distFilePath);
   });
 

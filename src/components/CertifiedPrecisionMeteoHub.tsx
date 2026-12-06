@@ -24,16 +24,9 @@ import {
   Snowflake,
   ThermometerSnowflake,
   ShieldAlert,
-  ArrowDownRight,
   TrendingDown
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
-import {
-  calculatePhysicalIsotherm0,
-  calculateWetBulbZero,
-  computeHumidityCalibratedLapseRate,
-  computeLocalAltitudeState
-} from '../utils/isothermCalculations';
 
 interface CertifiedPrecisionMeteoHubProps {
   weather: CurrentWeather;
@@ -42,7 +35,7 @@ interface CertifiedPrecisionMeteoHubProps {
   tempUnit?: 'C' | 'F';
 }
 
-type MetricCategory = 'SYNTHESIS' | 'FROST_COLD' | 'ALTITUDE' | 'THERMO' | 'AEROLOGY' | 'CLOUDS' | 'SOLAR' | 'HYDRO' | 'AIR_QUALITY';
+type MetricCategory = 'SYNTHESIS' | 'FROST_COLD' | 'THERMO' | 'AEROLOGY' | 'CLOUDS' | 'SOLAR' | 'HYDRO' | 'AIR_QUALITY';
 
 export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProps> = ({
   weather,
@@ -78,27 +71,6 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
   const et0 = weather.evapotranspirationEt0Mm ?? weather.altitudeMetrics?.evapotranspirationEt0 ?? 3.5;
   const soilMoist = weather.soilMoisturePct ?? 45;
   
-  // Advanced Snow, Freezing, Isotherm and LPN physics
-  const calibratedLapse = -Number(
-    (computeHumidityCalibratedLapseRate(weather.humidity, weather.precipitation, weather.temperature, cloudTotal) * 100).toFixed(2)
-  );
-  const iso0 =
-    weather.isotherm0Meters ??
-    weather.altitudeMetrics?.isotherm0Altitude ??
-    calculatePhysicalIsotherm0({
-      stationAltitude: station.altitude,
-      temperature: weather.temperature,
-      relativeHumidity: weather.humidity,
-      precipitationMm: weather.precipitation,
-      modelFreezingHeight: weather.freezingLevelHeight ?? null
-    });
-  const tw0 =
-    weather.altitudeMetrics?.wetBulbZeroAltitudeMeters ??
-    calculateWetBulbZero(iso0, weather.temperature, weather.humidity, station.altitude);
-  const lpnNominal = weather.snowRainLimitMeters ?? weather.altitudeMetrics?.snowRainLimitAltitude ?? Math.max(0, iso0 - 300);
-  const lpnIsothermie = Math.max(0, lpnNominal - 300);
-  const ltn = weather.altitudeMetrics?.groundSnowLimitAltitude ?? Math.max(0, lpnNominal - 150);
-  
   // Snow depth & fresh snow metrics
   const isSnowSeason = station.altitude >= 600 || weather.temperature <= 4;
   const snowDepthCm = weather.snowDepthCm ?? (station.altitude >= 2000 ? 120 : station.altitude >= 1500 ? 65 : station.altitude >= 1000 ? 25 : station.altitude >= 600 ? 5 : 0);
@@ -120,7 +92,6 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
   const categories: { id: MetricCategory; label: string; icon: any; badge?: string }[] = [
     { id: 'SYNTHESIS', label: 'Synthèse Directe', icon: Sparkles },
     { id: 'FROST_COLD', label: '🧊 Gelées, Sol & Inversions', icon: ThermometerSnowflake, badge: frostLevel },
-    { id: 'ALTITUDE', label: '⛰️ Isotherme 0°C & LPN', icon: Mountain, badge: `Iso 0: ${iso0}m` },
     { id: 'THERMO', label: 'Thermodynamique & Confort', icon: Thermometer, badge: 'Point de rosée' },
     { id: 'AEROLOGY', label: 'Aérologie & Barométrie', icon: Gauge, badge: 'QNH / QFE' },
     { id: 'CLOUDS', label: 'Néphologie & Plafond', icon: Cloud, badge: 'LCL & Étages' },
@@ -725,106 +696,6 @@ export const CertifiedPrecisionMeteoHub: React.FC<CertifiedPrecisionMeteoHubProp
                 <div className="text-[11px] text-slate-400">Tx &le; 0.0°C</div>
                 <p className="text-[10px] text-slate-400 mt-1">La température reste négative 24h sur 24.</p>
               </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 4. ULTRA-PRO ISOTHERM 0°C, WET BULB TW=0 & LPN VIEW */}
-      {activeCategory === 'ALTITUDE' && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="p-4 rounded-2xl bg-cyan-950/30 border border-cyan-800/40 space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-cyan-400">
-                <span className="flex items-center gap-1.5"><Mountain className="h-4 w-4" /> Isotherme 0°C (Libre)</span>
-                <span className="text-slate-500">Air Libre</span>
-              </div>
-              <div className="text-3xl font-black text-white">{iso0} <span className="text-sm font-normal text-cyan-300">m</span></div>
-              <p className="text-[11px] text-slate-400">
-                Formule : Z₀ + (T₀ / gradient × 100) — std 0,65 °C/100 m (0,50 humide à 1,00 °C sec) ou ballon-sonde en inversion.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-teal-400">
-                <span className="flex items-center gap-1.5"><Droplets className="h-4 w-4" /> Isotherme Tw = 0°C</span>
-                <span className="text-slate-500">Bulbe Humide</span>
-              </div>
-              <div className="text-3xl font-black text-white">{tw0} <span className="text-sm font-normal text-teal-300">m</span></div>
-              <p className="text-[11px] text-slate-400">
-                Niveau d'équilibre évaporatif : les flocons ne fondent pas au-dessus de cette altitude.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-blue-400">
-                <span className="flex items-center gap-1.5"><Layers className="h-4 w-4" /> LPN Nominale</span>
-                <span className="text-slate-500">Fusion 50%</span>
-              </div>
-              <div className="text-3xl font-black text-white">{lpnNominal} <span className="text-sm font-normal text-blue-300">m</span></div>
-              <p className="text-[11px] text-slate-400">
-                Altitude de transition où la neige se transforme en pluie sous précipitations faibles.
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-1">
-              <div className="flex items-center justify-between text-xs font-bold text-indigo-400">
-                <span className="flex items-center gap-1.5"><ArrowDownRight className="h-4 w-4" /> LPN Isothermie</span>
-                <span className="text-slate-500">Fortes Pluies</span>
-              </div>
-              <div className="text-3xl font-black text-white">{lpnIsothermie} <span className="text-sm font-normal text-indigo-300">m</span></div>
-              <p className="text-[11px] text-slate-400">
-                Rabattement de la neige par refroidissement de la couche d'air sous fortes averses (-300m).
-              </p>
-            </div>
-          </div>
-
-          {/* Vertical Tropospheric Profile Sounding Table */}
-          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <Gauge className="h-4 w-4 text-blue-400" />
-                Radiosondage & Profil Vertical de Température et Pression
-              </span>
-              <span className="text-[10px] text-slate-400 font-bold bg-slate-900 px-2 py-0.5 rounded border border-slate-700">
-                Gradient calibré : {weather.altitudeMetrics?.lapseRate ?? calibratedLapse} °C / 100m
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-center text-xs">
-              {[
-                { label: 'Niveau Mer (0 m)', alt: 0, press: qnh },
-                { label: `Station (${station.altitude} m)`, alt: station.altitude, press: qfe },
-                { label: 'FL 050 (1 500 m)', alt: 1500, press: 850 },
-                { label: 'FL 070 (2 100 m)', alt: 2100, press: 790 },
-                { label: 'FL 100 (3 000 m)', alt: 3000, press: 700 },
-                { label: 'FL 140 (4 200 m)', alt: 4200, press: 600 },
-              ].map((tier, idx) => {
-                const state = computeLocalAltitudeState({
-                  targetAltitudeMeters: tier.alt,
-                  stationAltitudeMeters: station.altitude,
-                  stationTempC: weather.temperature,
-                  stationHumidityPct: weather.humidity,
-                  precipitationMm: weather.precipitation,
-                  isotherm0Meters: iso0,
-                  cloudCoverPct: cloudTotal,
-                  isValleyInversionActive: weather.topographicAnalysis?.valleyInversion?.isActive,
-                  valleyBottomTempC: weather.topographicAnalysis?.valleyInversion?.valleyBottomTemp
-                });
-                return (
-                <div key={idx} className="p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 space-y-1">
-                  <div className="text-[11px] font-bold text-slate-400">{tier.label}</div>
-                  <div className={`text-lg font-black ${state.airTemperatureC <= 0 ? 'text-cyan-400' : 'text-amber-400'}`}>
-                    {formatTemp(state.airTemperatureC)}
-                  </div>
-                  <div className="text-[10px] text-cyan-300 font-semibold">
-                    HR {state.humidityPct}% • Tw {formatTemp(state.wetBulbTemperatureC)}
-                  </div>
-                  <div className="text-[10px] text-slate-500 font-mono">
-                    {tier.press} hPa • {state.localLapseRateCPer100m > 0 ? `+${state.localLapseRateCPer100m.toFixed(2)}` : state.localLapseRateCPer100m.toFixed(2)}°C/100m
-                  </div>
-                </div>
-              );})}
             </div>
           </div>
         </div>

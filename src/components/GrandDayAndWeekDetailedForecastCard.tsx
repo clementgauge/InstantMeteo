@@ -23,7 +23,6 @@ import {
   CheckCircle2,
   AlertCircle,
   Zap,
-  Mountain,
   Shirt,
   HeartPulse
 } from 'lucide-react';
@@ -43,7 +42,6 @@ import { getNormalsForStation } from '../data/climateNormals';
 import { getThermalTierForTemp } from '../utils/thermalTiers';
 import { getRichWeatherInfo, getRainRiskExplanation, getDetailedCloudCover, getOctasFromPercent, getHonestDayWeather } from '../utils/weatherIcons';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
-import { calculatePhysicalIsotherm0 } from '../utils/isothermCalculations';
 
 interface GrandDayAndWeekDetailedForecastCardProps {
   station: LocationPoint;
@@ -69,9 +67,8 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
   const [activeTab, setActiveTab] = useState<'day' | 'week' | 'curve' | 'all168h'>('day');
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(0);
   const [selectedHourIdx, setSelectedHourIdx] = useState<number>(0);
-  const [hourlyMetricFilter, setHourlyMetricFilter] = useState<'all' | 'temp' | 'rain' | 'wind' | 'convection' | 'clouds' | 'trend' | 'isotherm'>('all');
+  const [hourlyMetricFilter, setHourlyMetricFilter] = useState<'all' | 'temp' | 'rain' | 'wind' | 'convection' | 'clouds' | 'trend'>('all');
   const [showRainRiskExplanation, setShowRainRiskExplanation] = useState<boolean>(false);
-  const isElevationOver100m = (station.altitude ?? 0) >= 100;
 
   const formatTemp = (celsius: number) => {
     if (tempUnit === 'F') {
@@ -525,15 +522,6 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                           {h.windSpeed} <span className="text-[9px] text-slate-500 dark:text-slate-400">(raf.{h.windGust ?? Math.round(h.windSpeed * 1.3)})</span> {h.windDirectionCompass}
                         </span>
                       </div>
-
-                      {isElevationOver100m && (
-                        <div className="flex justify-between text-indigo-600 dark:text-indigo-300 pt-0.5 border-t border-slate-200 dark:border-slate-800/60 font-mono text-[9px]">
-                          <span>🏔️ Iso 0°C</span>
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })} m
-                          </span>
-                        </div>
-                      )}
                     </div>
                   </div>
                 );
@@ -1087,8 +1075,6 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   {selectedDay.thermalTierSummary || "Douceur de saison."}
                 </p>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                  <span>Isotherme 0°C : <strong className="text-slate-800 dark:text-slate-200">{selectedDay.isotherm0Altitude ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: selectedDay.tempMean ?? ((selectedDay.tempMin + selectedDay.tempMax) / 2), precipitationMm: selectedDay.rainMm })} m</strong></span>
-                  <span>•</span>
                   <span>Évapotranspiration : <strong className="text-slate-800 dark:text-slate-200">{selectedDay.et0Mm || 3.5} mm</strong></span>
                 </div>
               </div>
@@ -1157,18 +1143,6 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                           <span>Vent</span>
                           <span>{h.windSpeed} km/h {h.windDirectionCompass}</span>
                         </div>
-
-                        {isElevationOver100m && (
-                          <div className="text-[9px] text-sky-700 dark:text-sky-300 pt-1 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between font-mono font-semibold" title={`Altitude station: ${station.altitude} m • Écart: ${h.isothermStationDelta ?? Math.round((h.isotherm0Meters ?? 0) - (station.altitude ?? 0))} m`}>
-                            <span className="flex items-center gap-0.5">
-                              <Mountain className="h-2.5 w-2.5 text-sky-500 dark:text-sky-400" />
-                              <span>Iso 0°C</span>
-                            </span>
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })} m
-                            </span>
-                          </div>
-                        )}
                       </div>
                     </div>
                   );
@@ -1245,16 +1219,6 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               >
                 ⚡ Orage
               </button>
-              {isElevationOver100m && (
-                <button
-                  onClick={() => setHourlyMetricFilter('isotherm')}
-                  className={`px-2.5 py-1 rounded-lg font-semibold transition cursor-pointer ${
-                    hourlyMetricFilter === 'isotherm' ? 'bg-[#0284C7] text-white shadow-xs' : 'text-sky-700 dark:text-sky-400 hover:text-sky-900 dark:hover:text-white border border-sky-300 dark:border-sky-800/40'
-                  }`}
-                >
-                  🏔️ Iso 0°C ({station.altitude}m)
-                </button>
-              )}
             </div>
           </div>
 
@@ -1323,15 +1287,6 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                                 <div className="mt-1 flex items-center justify-between text-[9px] text-amber-700 dark:text-amber-300 font-mono">
                                   <span>Orage : {h.thunderstormProbability ?? 0}%</span>
                                   <span>CAPE : {h.convectiveCape ?? 0}</span>
-                                </div>
-                              )}
-
-                              {(hourlyMetricFilter === 'all' || hourlyMetricFilter === 'isotherm') && isElevationOver100m && (
-                                <div className="mt-1 flex items-center justify-between text-[9px] font-mono text-sky-700 dark:text-sky-300 bg-slate-100 dark:bg-slate-950 px-1 py-0.5 rounded border border-slate-200 dark:border-slate-800">
-                                  <span>Iso 0°C :</span>
-                                  <span className="font-bold text-slate-900 dark:text-white">
-                                    {h.isotherm0Meters ?? calculatePhysicalIsotherm0({ stationAltitude: station.altitude ?? 0, temperature: h.temperature, relativeHumidity: h.humidity, precipitationMm: h.rainMm })}m
-                                  </span>
                                 </div>
                               )}
                             </div>

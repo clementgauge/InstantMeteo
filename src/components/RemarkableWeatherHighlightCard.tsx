@@ -11,7 +11,6 @@ import {
   Eye, 
   MapPin, 
   Layers,
-  ThermometerSnowflake,
   Activity,
   ArrowRight
 } from 'lucide-react';
@@ -130,7 +129,6 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
     precipitationMm: weather.precipitation ?? 0,
     modelFreezingHeight: weather.isotherm0Meters ?? weather.altitudeMetrics?.isotherm0Altitude ?? hourly[0]?.isotherm0Meters ?? null
   });
-  const isotherm0 = isoDiag.isotherm0Meters;
   const lpn = isoDiag.snowRainLimitMeters;
 
   const isSnowInPlainsLikely = hasSnowRisk && isPlainZone && (
@@ -158,7 +156,7 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
     { name: 'Aiguille du Midi (74)', region: 'Massif du Mont-Blanc 3842m', gust: 118, speed: 85, dir: 'Ouest', alert: 'Blizzard d\'altitude' }
   ];
 
-  // Stations nationales emblématiques de référence neige & isotherme
+  // Stations nationales emblématiques de référence neige
   const NATIONAL_SNOW_BENCHMARKS = [
     { name: 'Col de Porte (38)', region: 'Chartreuse 1325m', alt: 1325, lpn: lpn, snowRisk: lpn <= 1400 ? 'Chutes en cours' : 'Sec / Doux', state: 'Référence nivo Météo-France' },
     { name: 'Mont Aigoual (30)', region: 'Cévennes 1567m', alt: 1567, lpn: lpn, snowRisk: lpn <= 1600 ? 'Flocons probables' : 'Sec', state: 'Crête cévenole' },
@@ -535,20 +533,13 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
                       ? `Conditions propices aux flocons sous abri (${currentTemp}°C) avec risque de tenue temporaire au sol et ralentissements routiers.`
                       : isOffSeasonSnowAlert
                         ? `Période sensible (${now.toLocaleDateString('fr-FR', { month: 'long' })}) : risque de neige précoce ou tardive surveillé sur la végétation.`
-                        : `Atmosphère stable : Isotherme 0°C situé à ${isotherm0} m, limite pluie-neige estimée à ${lpn} m.`}
+                        : `Atmosphère stable : conditions neigeuses limitées à la montagne (limite pluie-neige estimée à ${lpn} m).`}
                   </div>
                 </div>
               </div>
 
               {/* Physical Nivological Metrics */}
               <div className="rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-400 flex items-center gap-1">
-                    <ThermometerSnowflake className="h-3.5 w-3.5 text-cyan-400" />
-                    <span>Isotherme 0°C :</span>
-                  </span>
-                  <span className="font-mono font-bold text-white">{isotherm0} m</span>
-                </div>
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-slate-400 flex items-center gap-1">
                     <Layers className="h-3.5 w-3.5 text-sky-400" />
@@ -567,12 +558,12 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
             </div>
           </div>
 
-          {/* National Benchmarks Radar for Snow & Freezing Level */}
+          {/* National Benchmarks Radar for Snow */}
           <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5 text-cyan-400" />
-                <span>Points de Référence Nivologique &amp; Isotherme en France</span>
+                <span>Points de Référence Nivologique en France</span>
               </span>
               <span className="text-[10px] text-slate-400">Réseau nivo-météorologique</span>
             </div>
