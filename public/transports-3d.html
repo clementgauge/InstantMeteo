@@ -140,8 +140,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-#geo-map{position:fixed;inset:0;z-index:6;background:#111b2b;display:none}body.geo #geo-map{display:block}body.geo #canvas-container,body.geo #labels-layer{visibility:hidden} .leaflet-container{font-family:Inter,sans-serif}.leaflet-control-attribution{font-size:10px!important}.leaflet-tooltip{background:#101b2d;color:white;border:1px solid #536478;border-radius:7px;box-shadow:none}.vehicle-pin{background:none;border:0}.vehicle-pin span{display:flex;align-items:center;justify-content:center;width:30px;height:24px;border:2px solid white;border-radius:8px;color:white;font-size:10px;font-weight:800;box-shadow:0 2px 8px #0009}.geo-tools{position:fixed;right:14px;bottom:76px;z-index:21;display:none;gap:6px;flex-direction:column}body.geo .geo-tools{display:flex}.geo-tools button{background:#111c30;color:#fff;border:1px solid #42536a;border-radius:10px;padding:10px 13px;font-size:12px}.geo-tools button:hover{background:#25405c}#city-select,#map-mode{background:#101b2d;color:#e5f2ff;border:1px solid #475569;border-radius:9px;padding:8px;font-size:12px;min-width:0}#map-note{position:fixed;bottom:66px;left:354px;z-index:19;display:none;background:#101b2de8;border:1px solid #475569;border-radius:9px;padding:7px 10px;font-size:11px;color:#cbd5e1;max-width:340px}body.geo #map-note{display:block} @media(max-width:640px){#map-note{left:12px;bottom:62px;max-width:220px}#left-sidebar{top:128px}.geo-tools{bottom:120px}#detail-panel{top:128px}} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#142139;color:white}
-#context-menu{position:fixed;z-index:60;min-width:220px;background:rgba(13,20,33,.96);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.45);padding:10px;display:none}#context-menu.open{display:block}#context-menu .ctx-title{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#7dd3fc;font-weight:800;padding:2px 8px 8px}#context-menu button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;color:#f8fafc;padding:10px 12px;border-radius:12px;font-size:13px;text-align:left;transition:background .18s ease,color .18s ease}#context-menu button:hover{background:rgba(51,65,85,.65);color:#fff}#context-menu button i{width:14px;color:#93c5fd;text-align:center}#context-menu .ctx-sep{height:1px;background:rgba(71,85,105,.6);margin:8px 4px}.onboard-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:35;display:none;align-items:center;gap:12px;background:rgba(11,17,32,.92);border:1px solid rgba(100,116,139,.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 45px rgba(0,0,0,.38);border-radius:999px;padding:10px 12px 10px 14px;max-width:min(92vw,720px)}.onboard-bar.active{display:flex}.onboard-pill{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(15,23,42,.92);border:1px solid rgba(71,85,105,.55);color:#fff;font-size:13px;font-weight:700}.onboard-pill .dot{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 6px rgba(34,197,94,.12)}.onboard-route{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:999px;font-size:13px;font-weight:800;padding:0 8px;box-shadow:0 2px 8px rgba(0,0,0,.25)}.onboard-ghost{display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:13px;font-weight:600}.onboard-actions{display:flex;align-items:center;gap:8px;margin-left:auto}.onboard-btn{border:1px solid rgba(100,116,139,.55);border-radius:999px;background:#f8fafc;color:#111827;font-size:13px;font-weight:800;padding:8px 14px}.onboard-btn.secondary{background:rgba(30,41,59,.92);color:#fff}.leaflet-div-icon.vehicle-pin-adv{background:transparent;border:0}.leaflet-div-icon.vehicle-pin-adv .veh{position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:20px;border-radius:999px;border:2px solid rgba(255,255,255,.95);font-size:10px;font-weight:800;box-shadow:0 0 0 2px rgba(15,23,42,.35),0 10px 18px rgba(0,0,0,.35)}.leaflet-div-icon.vehicle-pin-adv .veh::after{content:'';position:absolute;inset:-6px;border-radius:999px;background:inherit;opacity:.18;filter:blur(6px);z-index:-1}.line-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:rgba(15,23,42,.7);border:1px solid rgba(71,85,105,.6);font-size:12px;color:#e5e7eb;font-weight:700}.mini-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.detail-soft{background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(11,17,32,.9));border:1px solid rgba(51,65,85,.6)}
+#geo-map{position:fixed;inset:0;z-index:6;background:#111b2b;display:none}body.geo #geo-map{display:block}body.geo #canvas-container,body.geo #labels-layer{visibility:hidden} .leaflet-container{font-family:Inter,sans-serif}.leaflet-control-attribution{font-size:10px!important}.leaflet-tooltip{background:#101b2d;color:white;border:1px solid #536478;border-radius:7px;box-shadow:none}.vehicle-pin{background:none;border:0}.vehicle-pin span{display:flex;align-items:center;justify-content:center;width:30px;height:24px;border:2px solid white;border-radius:8px;color:white;font-size:10px;font-weight:800;box-shadow:0 2px 8px #0009}.geo-tools{position:fixed;right:14px;bottom:76px;z-index:21;display:none;gap:6px;flex-direction:column}body.geo .geo-tools{display:flex}.geo-tools button{background:#111c30;color:#fff;border:1px solid #42536a;border-radius:10px;padding:10px 13px;font-size:12px}.geo-tools button:hover{background:#25405c}#city-select,#map-mode{background:#101b2d;color:#e5f2ff;border:1px solid #475569;border-radius:9px;padding:8px;font-size:12px;min-width:0}#map-note{position:fixed;bottom:66px;left:354px;z-index:19;display:none;background:#101b2de8;border:1px solid #475569;border-radius:9px;padding:7px 10px;font-size:11px;color:#cbd5e1;max-width:340px}body.geo #map-note{display:block}body.tracking-active #cam-controls-bar{opacity:0;pointer-events:none;transform:translateY(14px)}@media(max-width:1023px){#map-note{left:12px;bottom:72px;max-width:calc(100vw - 82px)}}@media(max-width:640px){#left-sidebar{top:74px;bottom:74px}#detail-panel{top:74px;bottom:74px}.geo-tools{bottom:74px}.onboard-bar{bottom:14px;padding:8px 12px;gap:8px;flex-wrap:wrap;justify-content:center;border-radius:18px}.onboard-pill{padding:5px 9px;font-size:11px}.onboard-ghost{font-size:12px}.onboard-btn{padding:6px 11px;font-size:12px}} .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#142139;color:white}
+#context-menu{position:fixed;z-index:60;min-width:220px;background:rgba(13,20,33,.96);border:1px solid rgba(148,163,184,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.45);padding:10px;display:none}#context-menu.open{display:block}#context-menu .ctx-title{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#7dd3fc;font-weight:800;padding:2px 8px 8px}#context-menu button{width:100%;display:flex;align-items:center;gap:10px;border:0;background:transparent;color:#f8fafc;padding:10px 12px;border-radius:12px;font-size:13px;text-align:left;transition:background .18s ease,color .18s ease}#context-menu button:hover{background:rgba(51,65,85,.65);color:#fff}#context-menu button i{width:14px;color:#93c5fd;text-align:center}#context-menu .ctx-sep{height:1px;background:rgba(71,85,105,.6);margin:8px 4px}.onboard-bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:35;display:none;align-items:center;gap:12px;background:rgba(11,17,32,.92);border:1px solid rgba(100,116,139,.4);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 45px rgba(0,0,0,.38);border-radius:999px;padding:10px 12px 10px 14px;max-width:min(94vw,720px)}.onboard-bar.active{display:flex}.onboard-pill{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;background:rgba(15,23,42,.92);border:1px solid rgba(71,85,105,.55);color:#fff;font-size:13px;font-weight:700}.onboard-pill .dot{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 6px rgba(34,197,94,.12)}.onboard-route{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:999px;font-size:13px;font-weight:800;padding:0 8px;box-shadow:0 2px 8px rgba(0,0,0,.25)}.onboard-ghost{display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:13px;font-weight:600}.onboard-actions{display:flex;align-items:center;gap:8px;margin-left:auto}.onboard-btn{border:1px solid rgba(100,116,139,.55);border-radius:999px;background:#f8fafc;color:#111827;font-size:13px;font-weight:800;padding:8px 14px}.onboard-btn.secondary{background:rgba(30,41,59,.92);color:#fff}.leaflet-div-icon.vehicle-pin-adv{background:transparent;border:0}.leaflet-div-icon.vehicle-pin-adv .veh{position:relative;display:flex;align-items:center;justify-content:center;width:34px;height:20px;border-radius:999px;border:2px solid rgba(255,255,255,.95);font-size:10px;font-weight:800;box-shadow:0 0 0 2px rgba(15,23,42,.35),0 10px 18px rgba(0,0,0,.35)}.leaflet-div-icon.vehicle-pin-adv .veh::after{content:'';position:absolute;inset:-6px;border-radius:999px;background:inherit;opacity:.18;filter:blur(6px);z-index:-1}.line-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:rgba(15,23,42,.7);border:1px solid rgba(71,85,105,.6);font-size:12px;color:#e5e7eb;font-weight:700}.mini-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.detail-soft{background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(11,17,32,.9));border:1px solid rgba(51,65,85,.6)}
 </style></head>
 <body>
 
@@ -165,26 +165,26 @@
     </div>
 
     <!-- BARRE SUPÉRIEURE (HUD Header) -->
-    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <header class="fixed top-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
         <!-- Retour + Logo & Titre -->
-        <div class="flex items-center gap-2 pointer-events-auto">
-            <a href="/skymap" title="Retourner sur SkyMap 3D" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-1.5 text-xs font-bold text-white border border-slate-600/60 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0">
+            <a id="btn-back-skymap" href="/skymap" title="Retourner sur SkyMap 3D" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center gap-1.5 text-xs font-bold text-white border border-slate-600/60 shrink-0">
                 <i class="fa-solid fa-chevron-left text-sky-400 text-[11px]"></i>
                 <span>SkyMap</span>
             </a>
-            <a href="/" title="Accueil Instant Météo" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 py-2.5 hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-300 border border-slate-700/60 shrink-0">
+            <a id="btn-back-meteo" href="/" title="Accueil Instant Météo" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 py-2.5 hidden sm:flex items-center gap-1.5 text-xs font-semibold text-slate-300 border border-slate-700/60 shrink-0">
                 <i class="fa-solid fa-cloud-sun text-cyan-300"></i>
                 <span>Météo</span>
             </a>
 
-            <div class="hud-glass rounded-2xl px-3.5 py-2 flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
-                    <i class="fa-solid fa-train-subway text-white text-sm"></i>
+            <div class="hud-glass rounded-2xl px-2.5 sm:px-3.5 py-1.5 sm:py-2 flex items-center gap-2 sm:gap-2.5 min-w-0">
+                <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+                    <i class="fa-solid fa-train-subway text-white text-xs sm:text-sm"></i>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                        <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-white">Transports <span class="text-sky-400">3D</span></h1>
-                        <span class="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">LIVE</span>
+                        <h1 class="font-extrabold text-xs sm:text-base tracking-tight text-white truncate">Transports <span class="text-sky-400">3D</span></h1>
+                        <span class="hidden sm:inline-block text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">LIVE</span>
                     </div>
                     <p class="text-[10px] text-slate-400 hidden md:block">Bus · Train · Métro · RER | PRIM &amp; Mobilité France</p>
                 </div>
@@ -192,7 +192,7 @@
         </div>
 
         <!-- Compteurs Trafic Live -->
-        <div class="hud-glass rounded-2xl px-4 py-2 hidden xl:flex items-center gap-5 pointer-events-auto text-xs">
+        <div class="hud-glass rounded-2xl px-4 py-2 hidden xl:flex items-center gap-5 pointer-events-auto text-xs tabular-nums">
             <div class="flex items-center gap-2.5">
                 <span class="relative w-2.5 h-2.5 rounded-full bg-emerald-400 live-dot"></span>
                 <div>
@@ -213,28 +213,37 @@
         </div>
 
         <!-- Boutons Horaires France, Mode Jour/Nuit, API PRIM & Menu Mobile -->
-        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-            <button id="btn-open-mobilite" title="Horaires &amp; Perturbations France (Mobilité France PAN)" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-semibold border border-cyan-500/40 text-cyan-200">
+        <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto shrink-0">
+            <button id="btn-open-mobilite" title="Horaires &amp; Perturbations France (Mobilité France PAN)" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-xs font-semibold border border-cyan-500/40 text-cyan-200">
                 <i class="fa-solid fa-clock text-cyan-400"></i>
                 <span class="hidden sm:inline">Horaires France</span>
             </button>
 
-            <button id="btn-toggle-daynight" title="Basculer Jour / Nuit" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-medium border border-slate-700/60 text-amber-300">
+            <button id="btn-toggle-daynight" title="Basculer Jour / Nuit" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-xs font-medium border border-slate-700/60 text-amber-300">
                 <i id="daynight-icon" class="fa-solid fa-moon"></i>
                 <span id="daynight-label" class="hidden md:inline text-slate-200">Nuit</span>
             </button>
 
-            <button id="btn-open-api" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-3 py-2.5 flex items-center gap-2 text-xs font-medium border border-slate-700/60">
-                <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
-                <span id="api-status-text" class="text-slate-200 max-w-[125px] sm:max-w-none truncate">Mobilité France Live</span>
+            <button id="btn-open-api" title="Sources API Publiques &amp; PRIM" class="hud-glass hover:bg-slate-800/90 transition rounded-2xl px-2.5 sm:px-3 py-2 sm:py-2.5 flex items-center gap-1.5 sm:gap-2 text-xs font-medium border border-slate-700/60">
+                <span id="api-status-dot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shrink-0"></span>
+                <span id="api-status-text" class="hidden sm:inline text-slate-200 max-w-[140px] lg:max-w-none truncate">Mobilité France Live</span>
                 <i class="fa-solid fa-sliders text-sky-400"></i>
             </button>
 
-            <button id="btn-toggle-sidebar" class="hud-glass lg:hidden rounded-2xl p-2.5 text-slate-200 hover:text-sky-400 transition">
-                <i class="fa-solid fa-bars text-base"></i>
+            <button id="btn-toggle-sidebar" aria-label="Afficher le panneau lignes et stations" class="hud-glass lg:hidden rounded-2xl px-2.5 py-2 text-slate-200 hover:text-sky-400 transition">
+                <i class="fa-solid fa-bars text-sm"></i>
             </button>
         </div>
     </header>
+
+    <!-- Bandeau Secteur National (si position SkyMap ou ville hors Île-de-France) -->
+    <div id="national-sector-banner" class="hidden fixed top-[74px] sm:top-20 left-1/2 -translate-x-1/2 z-10 hud-glass rounded-2xl px-3.5 py-2 border border-cyan-400/40 flex items-center gap-2.5 text-xs max-w-[92vw]">
+        <i class="fa-solid fa-location-dot text-cyan-400 shrink-0"></i>
+        <span id="national-sector-label" class="text-slate-100 font-medium truncate">Horaires France actifs</span>
+        <button id="btn-national-departures" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/30 font-semibold shrink-0 transition">
+            Voir départs
+        </button>
+    </div>
 
     <!-- PANNEAU LATÉRAL GAUCHE : Recherche, Filtres, Lignes & Légende -->
     <aside id="left-sidebar" class="fixed top-20 left-3 bottom-16 sm:bottom-3 w-[calc(100vw-24px)] sm:w-80 z-20 hud-glass rounded-2xl flex flex-col overflow-hidden transition-transform duration-300 translate-x-0">
@@ -256,18 +265,18 @@
             </div>
 
             <!-- Filtres Mode -->
-            <div class="grid grid-cols-4 gap-1.5 mt-2.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800/70">
-                <button data-mode="ALL" class="mode-filter-btn active bg-sky-500/20 text-sky-300 border border-sky-400/30 rounded-lg py-1.5 text-xs font-semibold transition">
-                    Tous (15)
+            <div class="grid grid-cols-4 gap-1.5 mt-2.5 bg-slate-950/60 p-1 rounded-xl border border-slate-800/70 tabular-nums">
+                <button data-mode="ALL" class="mode-filter-btn active bg-sky-500/20 text-sky-300 border border-sky-400/30 rounded-lg py-1.5 text-[11px] font-semibold transition">
+                    Tous (<span id="count-all">15</span>)
                 </button>
-                <button data-mode="METRO" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
-                    Métro (4)
+                <button data-mode="METRO" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-[11px] font-semibold transition">
+                    Métro (<span id="count-metro">4</span>)
                 </button>
-                <button data-mode="RER" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
-                    RER (5)
+                <button data-mode="RER" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-[11px] font-semibold transition">
+                    RER (<span id="count-rer">5</span>)
                 </button>
-                <button data-mode="BUS" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-xs font-semibold transition">
-                    Bus (6)
+                <button data-mode="BUS" class="mode-filter-btn text-slate-400 hover:text-white rounded-lg py-1.5 text-[11px] font-semibold transition">
+                    Bus (<span id="count-bus">6</span>)
                 </button>
             </div>
         </div>
@@ -341,9 +350,9 @@
     </div>
 
     <!-- BARRE DE CONTRÔLES CAMÉRA 3D (Bas Droite) -->
-    <div class="fixed bottom-3 right-3 left-3 sm:left-auto z-20 flex items-center justify-center sm:justify-end gap-2 pointer-events-none">
+    <div id="cam-controls-bar" class="fixed bottom-3 right-3 left-3 sm:left-auto z-20 flex items-center justify-center sm:justify-end gap-2 pointer-events-none transition-all duration-200">
         <div class="hud-glass rounded-2xl p-1.5 flex items-center gap-1.5 pointer-events-auto">
-            <button id="cam-reset" title="Recentrer sur Paris" class="px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
+            <button id="cam-reset" title="Recentrer sur le secteur" class="px-3 py-2 rounded-xl hover:bg-slate-800 text-xs font-medium text-slate-200 flex items-center gap-1.5 transition">
                 <i class="fa-solid fa-compass text-sky-400"></i>
                 <span class="hidden sm:inline">Recentrer</span>
             </button>
@@ -627,7 +636,7 @@
             ['38', '#8b5cf6', ['ST_GARE_NORD', 'ST_CHATELET', 'ST_ST_MICHEL', 'BUS_LUX', 'ST_DENFERT']],
             ['91', '#ec4899', ['ST_BASTILLE', 'ST_GARE_LYON', 'ST_AUSTERLITZ', 'ST_MONTPARNASSE']],
             ['96', '#0ea5e9', ['ST_MONTPARNASSE', 'ST_ST_MICHEL', 'BUS_HOTEL', 'BUS_REPUB']],
-            ['DEMO', '#84cc16', ['BUS_BOU', 'BUS_PORTE', 'BUS_VERS']]
+            ['171', '#84cc16', ['BUS_BOU', 'BUS_PORTE', 'BUS_VERS']]
         ];
         busRoutes.forEach(([code, color, stations]) => {
             const id = 'BUS' + code;
@@ -1017,6 +1026,16 @@
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             container.innerHTML = '';
             container.appendChild(renderer.domElement);
+
+            renderer.domElement.addEventListener('webglcontextlost', (e) => {
+                e.preventDefault();
+                initFallback2D();
+            });
+            renderer.domElement.addEventListener('webglcontextrestored', () => {
+                try {
+                    initWebGLScene();
+                } catch (_) {}
+            });
 
             hemiLight = new THREE.HemisphereLight(0xbae6fd, 0x1e293b, 1.35);
             scene.add(hemiLight);
@@ -2116,11 +2135,19 @@
 
         let detailRefreshInterval = null;
 
+        function closeMobileSidebar() {
+            if (window.innerWidth < 1024 && typeof leftSidebar !== 'undefined' && leftSidebar) {
+                sidebarOpen = false;
+                leftSidebar.classList.add('-translate-x-[110%]');
+            }
+        }
+
         // 1) Fiche Voie / Ligne en direct (avec PRIM + Mobilité France SIRI-SX + IDFM Open Data)
         async function openLineDetails(lineId) {
             const line = LINES_DATA.find(l => l.id === lineId);
             if (!line) return;
 
+            closeMobileSidebar();
             AppState.selectedLineId = lineId;
             AppState.selectedStationId = null;
             AppState.selectedTrainId = null;
@@ -2298,6 +2325,7 @@
             const station = STATIONS_MAP[stationId];
             if (!station) return;
 
+            closeMobileSidebar();
             AppState.selectedStationId = stationId;
             AppState.selectedTrainId = null;
             AppState.selectedLineId = null;
@@ -2305,6 +2333,9 @@
             stopTrainTracking();
             renderSidebarList(false);
             focusCameraOn(station.x, 0.5, station.z, 20, 0.78);
+            if (geoMap && document.body.classList.contains('geo') && typeof station.lat === 'number') {
+                geoMap.flyTo([station.lat, station.lng], Math.max(geoMap.getZoom(), 14), { duration: 0.6 });
+            }
 
             const panel = document.getElementById('detail-panel');
             const header = document.getElementById('detail-header');
@@ -2519,7 +2550,9 @@
         function startTrainTracking(trainId) {
             const train = AppState.trains.find(t => t.id === trainId);
             if (!train) return;
+            closeMobileSidebar();
             AppState.trackedTrainId = trainId;
+            document.body.classList.add('tracking-active');
             document.getElementById('tracking-train-name').textContent = `${train.line.name} • ${train.missionCode}`;
             document.getElementById('tracking-banner').classList.remove('hidden');
             updateOnboardBar(train);
@@ -2527,6 +2560,7 @@
 
         function stopTrainTracking() {
             AppState.trackedTrainId = null;
+            document.body.classList.remove('tracking-active');
             document.getElementById('tracking-banner').classList.add('hidden');
             updateOnboardBar(null);
         }
@@ -2731,15 +2765,12 @@
             renderSidebarList(false);
         });
 
-        document.getElementById('cam-reset').addEventListener('click', () => focusCameraOn(0, 0, 0, 48, 0.88));
-        document.getElementById('cam-top').addEventListener('click', () => focusCameraOn(0, 0, 0, 62, 0.14));
-        document.getElementById('cam-street').addEventListener('click', () => focusCameraOn(-2, 0.8, 0, 14, 1.18));
-
         document.getElementById('btn-toggle-labels').addEventListener('click', (e) => {
             AppState.showLabels = !AppState.showLabels;
             labelsLayer.style.display = AppState.showLabels ? 'block' : 'none';
             e.currentTarget.classList.toggle('bg-sky-500/20', AppState.showLabels);
             e.currentTarget.classList.toggle('text-sky-300', AppState.showLabels);
+            geoSignature = '';
         });
 
         document.querySelectorAll('.mode-filter-btn').forEach(btn => {
@@ -2837,8 +2868,10 @@
             }
         });
 
-        document.getElementById('btn-toggle-daynight').addEventListener('click', () => {
-            AppState.isNight = !AppState.isNight;
+        function applyDayNightTheme(isNight) {
+            AppState.isNight = Boolean(isNight);
+            geoDark = AppState.isNight;
+            if (geoMap) setTiles();
             const icon = document.getElementById('daynight-icon');
             const label = document.getElementById('daynight-label');
 
@@ -2861,6 +2894,10 @@
             }
             icon.className = AppState.isNight ? 'fa-solid fa-moon' : 'fa-solid fa-sun text-amber-400';
             label.textContent = AppState.isNight ? 'Nuit' : 'Jour';
+        }
+
+        document.getElementById('btn-toggle-daynight').addEventListener('click', () => {
+            applyDayNightTheme(!AppState.isNight);
         });
 
         function updateParisClock() {
@@ -2965,28 +3002,98 @@
         });
 
         const cities = {
-            'Île-de-France': [48.85, 2.35, 10, 0, 0, 70],
-            'Paris': [48.8566, 2.3522, 12, 0, 0, 42],
-            'Saint-Denis': [48.936, 2.358, 13, -1.8, -19.5, 20],
-            'Nanterre / La Défense': [48.895, 2.23, 13, -25, -9, 20],
-            'Vincennes': [48.847, 2.438, 14, 21.5, 4.8, 16],
-            'Boulogne-Billancourt': [48.839, 2.24, 13, -24, 8, 18],
-            'Versailles': [48.804, 2.13, 13, -26.5, 12, 18],
-            'Massy': [48.725, 2.258, 13, -11.5, 22.5, 18],
-            'Orly': [48.73, 2.37, 12, 3.8, 22, 20],
-            'Roissy CDG': [49.004, 2.571, 12, 16.5, -23, 20],
-            'Bagneux': [48.803, 2.317, 14, -4.2, 17.5, 18]
+            'Île-de-France': [48.85, 2.35, 10, 0, 0, 70, false],
+            'Paris': [48.8566, 2.3522, 12, 0, 0, 42, false],
+            'Saint-Denis': [48.936, 2.358, 13, -1.8, -19.5, 20, false],
+            'Nanterre / La Défense': [48.895, 2.23, 13, -25, -9, 20, false],
+            'Vincennes': [48.847, 2.438, 14, 21.5, 4.8, 16, false],
+            'Boulogne-Billancourt': [48.839, 2.24, 13, -24, 8, 18, false],
+            'Versailles': [48.804, 2.13, 13, -26.5, 12, 18, false],
+            'Massy': [48.725, 2.258, 13, -11.5, 22.5, 18, false],
+            'Orly': [48.73, 2.37, 12, 3.8, 22, 20, false],
+            'Roissy CDG': [49.004, 2.571, 12, 16.5, -23, 20, false],
+            'Bagneux': [48.803, 2.317, 14, -4.2, 17.5, 18, false],
+            'Lyon': [45.7604, 4.8594, 13, 0, 0, 42, true],
+            'Marseille': [43.3027, 5.3806, 13, 0, 0, 42, true],
+            'Lille': [50.6366, 3.0698, 13, 0, 0, 42, true],
+            'Bordeaux': [44.8258, -0.5567, 13, 0, 0, 42, true],
+            'Toulouse': [43.6112, 1.4536, 13, 0, 0, 42, true],
+            'Nantes': [47.2172, -1.5419, 13, 0, 0, 42, true],
+            'Strasbourg': [48.5851, 7.7343, 13, 0, 0, 42, true],
+            'Nice': [43.7048, 7.2619, 13, 0, 0, 42, true]
         };
         let geoMap, geoTiles, geoGroup, geoVehicles, geoMarkers = {}, geoDark = true, geoSignature = '', geoLast = 0;
+        let activeNationalBannerCity = '';
+        let customFocusGeo = null;
         const citySelect = document.getElementById('city-select'), mapMode = document.getElementById('map-mode');
         Object.keys(cities).forEach(n => citySelect.add(new Option(n, n)));
         citySelect.value = 'Paris';
         mapMode.value = '3d';
 
-        function cityFocus() {
-            const [lat, lng, z, x, w, r] = cities[citySelect.value];
-            if (geoMap) geoMap.flyTo([lat, lng], z, { duration: .7 });
+        function updateBackLinks(lat, lng, zoom) {
+            const backSky = document.getElementById('btn-back-skymap');
+            if (!backSky) return;
+            const params = new URLSearchParams(window.location.search);
+            const fromParam = params.get('from');
+            const basePath = fromParam === 'en-skymap' ? '/en/skymap' : '/skymap';
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                backSky.href = `${basePath}#${lat.toFixed(4)},${lng.toFixed(4)},${(zoom || 12).toFixed(1)}`;
+            } else {
+                backSky.href = basePath;
+            }
+        }
+
+        function updateNationalBanner(cityLabel) {
+            const banner = document.getElementById('national-sector-banner');
+            const labelEl = document.getElementById('national-sector-label');
+            if (!banner || !labelEl) return;
+            if (!cityLabel) {
+                banner.classList.add('hidden');
+                activeNationalBannerCity = '';
+                return;
+            }
+            activeNationalBannerCity = cityLabel;
+            labelEl.textContent = `${cityLabel} · Horaires nationaux Mobilité France (PAN)`;
+            banner.classList.remove('hidden');
+        }
+
+        function updateModeFilterCounts() {
+            const allEl = document.getElementById('count-all');
+            const metroEl = document.getElementById('count-metro');
+            const rerEl = document.getElementById('count-rer');
+            const busEl = document.getElementById('count-bus');
+            if (allEl) allEl.textContent = LINES_DATA.length;
+            if (metroEl) metroEl.textContent = LINES_DATA.filter(l => l.mode === 'METRO').length;
+            if (rerEl) rerEl.textContent = LINES_DATA.filter(l => l.mode === 'RER').length;
+            if (busEl) busEl.textContent = LINES_DATA.filter(l => l.mode === 'BUS').length;
+        }
+
+        function cityFocus(triggerNationalSearch = false) {
+            const entry = cities[citySelect.value] || cities['Paris'];
+            const [lat, lng, z, x, w, r, isNational] = entry;
+            const targetLat = customFocusGeo ? customFocusGeo.lat : lat;
+            const targetLng = customFocusGeo ? customFocusGeo.lng : lng;
+            const targetZoom = customFocusGeo ? customFocusGeo.zoom : z;
+
+            if (isNational) {
+                if (mapMode.value !== 'geo') {
+                    mapMode.value = 'geo';
+                    setMapMode(false);
+                }
+                updateNationalBanner(citySelect.value);
+                if (triggerNationalSearch) {
+                    searchInput.value = citySelect.value;
+                    AppState.searchQuery = citySelect.value;
+                    btnClearSearch.classList.remove('hidden');
+                    renderSidebarList(true);
+                }
+            } else if (!customFocusGeo) {
+                updateNationalBanner('');
+            }
+
+            if (geoMap) geoMap.flyTo([targetLat, targetLng], targetZoom, { duration: .7 });
             focusCameraOn(x, 0, w, r, .75);
+            updateBackLinks(targetLat, targetLng, targetZoom);
         }
         function setTiles() {
             if (geoTiles) geoTiles.remove();
@@ -3060,7 +3167,7 @@
                 geoMap.panTo(geoMarkers[AppState.trackedTrainId].getLatLng(), { animate: false });
             }
         }
-        function setMapMode() {
+        function setMapMode(shouldFocus = true) {
             const useGeo = mapMode.value === 'geo';
             if (useGeo && typeof L === 'undefined') {
                 mapMode.value = '3d';
@@ -3075,27 +3182,94 @@
                     geoGroup = L.layerGroup().addTo(geoMap);
                     geoVehicles = L.layerGroup().addTo(geoMap);
                     L.control.scale({ position: 'bottomright', imperial: false }).addTo(geoMap);
+                    geoMap.on('moveend', () => {
+                        const c = geoMap.getCenter();
+                        updateBackLinks(c.lat, c.lng, geoMap.getZoom());
+                    });
                 }
                 geoMap.invalidateSize();
-                cityFocus();
+                if (shouldFocus) cityFocus(false);
                 geoSignature = '';
             }
         }
 
-        citySelect.addEventListener('change', cityFocus);
-        mapMode.addEventListener('change', setMapMode);
+        function applySkyMapQueryContext() {
+            const params = new URLSearchParams(window.location.search);
+            const lat = parseFloat(params.get('lat') || '');
+            const lng = parseFloat(params.get('lon') || params.get('lng') || '');
+            const zoom = parseFloat(params.get('z') || '12.5');
+            const cityParam = (params.get('city') || '').trim();
+
+            updateBackLinks(Number.isFinite(lat) ? lat : 48.8566, Number.isFinite(lng) ? lng : 2.3522, Number.isFinite(zoom) ? zoom : 12);
+
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+            const inIdf = lat >= 48.55 && lat <= 49.15 && lng >= 1.9 && lng <= 2.8;
+            if (inIdf) {
+                let bestName = 'Paris';
+                let bestDist = Infinity;
+                Object.entries(cities).forEach(([name, vals]) => {
+                    if (vals[6]) return;
+                    const d = Math.hypot(lat - vals[0], lng - vals[1]);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        bestName = name;
+                    }
+                });
+                citySelect.value = bestName;
+                customFocusGeo = { lat, lng, zoom: Number.isFinite(zoom) ? Math.max(11, Math.min(16, zoom)) : 12.5 };
+                cityFocus(false);
+                return;
+            }
+
+            // Hors Île-de-France : bascule en vue géographique centrée sur la ville SkyMap + flux Mobilité France PAN
+            let matchedCity = '';
+            Object.entries(cities).forEach(([name, vals]) => {
+                if (vals[6] && Math.hypot(lat - vals[0], lng - vals[1]) < 0.35) {
+                    matchedCity = name;
+                }
+            });
+            if (matchedCity) citySelect.value = matchedCity;
+            const displayCity = cityParam || matchedCity || 'Secteur France';
+            customFocusGeo = { lat, lng, zoom: Number.isFinite(zoom) ? Math.max(11, Math.min(15, zoom)) : 13 };
+            mapMode.value = 'geo';
+            setMapMode(true);
+            updateNationalBanner(displayCity);
+            if (displayCity && displayCity !== 'Secteur France') {
+                searchInput.value = displayCity;
+                AppState.searchQuery = displayCity;
+                btnClearSearch.classList.remove('hidden');
+                renderSidebarList(true);
+            }
+        }
+
+        document.getElementById('btn-national-departures').addEventListener('click', () => {
+            mobiliteInput.value = activeNationalBannerCity || citySelect.value;
+            AppState.panTab = 'departures';
+            mobiliteModal.classList.remove('hidden');
+            loadMobiliteModalContent();
+        });
+
+        citySelect.addEventListener('change', () => {
+            customFocusGeo = null;
+            cityFocus(true);
+        });
+        mapMode.addEventListener('change', () => setMapMode(true));
         document.getElementById('geo-plus').onclick = () => geoMap && geoMap.zoomIn();
         document.getElementById('geo-minus').onclick = () => geoMap && geoMap.zoomOut();
         document.getElementById('geo-fit').onclick = () => geoMap && geoMap.fitBounds(STATIONS_DATA.map(s => [s.lat, s.lng]), { padding: [35, 35] });
-        document.getElementById('geo-theme').onclick = () => { geoDark = !geoDark; setTiles(); };
-        document.getElementById('cam-reset').onclick = cityFocus;
-        document.getElementById('cam-top').onclick = () => { mapMode.value = 'geo'; setMapMode(); };
-        document.getElementById('cam-street').onclick = () => {
+        document.getElementById('geo-theme').onclick = () => applyDayNightTheme(!AppState.isNight);
+        document.getElementById('cam-reset').addEventListener('click', () => cityFocus(false));
+        document.getElementById('cam-top').addEventListener('click', () => {
+            mapMode.value = mapMode.value === 'geo' ? '3d' : 'geo';
+            setMapMode(true);
+        });
+        document.getElementById('cam-street').addEventListener('click', () => {
             mapMode.value = '3d';
-            setMapMode();
-            const c = cities[citySelect.value];
+            setMapMode(false);
+            const c = cities[citySelect.value] || cities['Paris'];
             focusCameraOn(c[3], .8, c[4], 14, 1.18);
-        };
+        });
 
         function boot() {
             try {
@@ -3104,11 +3278,13 @@
                 console.warn("Bascule vers le rendu 2D de secours :", err);
                 initFallback2D();
             }
+            updateModeFilterCounts();
             renderLinesGrid();
             renderSidebarList(false);
             updateNetworkVisibility();
             updateApiStatusBadge();
-            setMapMode();
+            setMapMode(false);
+            applySkyMapQueryContext();
             bootstrapPublicTransitApis();
             requestAnimationFrame(animate);
         }

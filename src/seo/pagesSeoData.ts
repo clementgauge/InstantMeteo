@@ -2120,6 +2120,10 @@ export function localizeSkyMapHtml(
     /(<a\s+href="\/transports-3d\.html"[^>]*id="chipTransit"[^>]*title=")Carte 3D Bus, Train, Métro &amp; RER en temps réel("[^>]*>[\s\S]*?<\/svg>\s*<span>)Bus, Train, Métro(<\/span><\/a>)/i,
     '$1Live 3D Bus, Train, Metro &amp; RER Map$2Bus, Train, Metro$3'
   );
+  html = html.replace(
+    /(<a\s+href="\/transports-3d\.html"[^>]*id="routeTransitLink"[^>]*title=")Carte 3D Bus, Train, Métro &amp; RER en temps réel("[^>]*>[\s\S]*?<\/svg>\s*<span>)Bus, Train, Métro &amp; RER en temps réel(<\/span>)/i,
+    '$1Live 3D Bus, Train, Metro &amp; RER Map$2Live Bus, Train, Metro &amp; RER$3'
+  );
   return html;
 }
 

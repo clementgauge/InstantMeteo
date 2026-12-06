@@ -4508,21 +4508,55 @@ async function startServer() {
       }
       const list = await upstream.json();
       const rows = Array.isArray(list) ? list : [];
-      const rtRows = rows
-        .filter((d: any) => d && (d.has_realtime || (Array.isArray(d.modes) && d.modes.length > 0)))
+      const qNorm = normalizeTransitText(qRaw);
+      const filteredRows = qNorm
+        ? rows.filter((d: any) => {
+            if (!d) return false;
+            const hay = normalizeTransitText([
+              d.title,
+              d.slug,
+              d.publisher?.name,
+              ...(Array.isArray(d.covered_area) ? d.covered_area.map((a: any) => a?.nom || a?.name || '') : []),
+              ...(Array.isArray(d.tags) ? d.tags : []),
+            ].join(' '));
+            return hay.includes(qNorm);
+          })
+        : rows;
+
+      const isRealtimeDataset = (d: any) =>
+        Array.isArray(d?.resources) &&
+        d.resources.some((r: any) => Boolean(r?.is_realtime) || /gtfs-rt|siri/i.test(String(r?.format || '')));
+
+      const extractModes = (d: any): string[] => {
+        const out = new Set<string>();
+        if (Array.isArray(d?.sub_types)) {
+          d.sub_types.forEach((s: string) => { if (s) out.add(String(s)); });
+        }
+        if (Array.isArray(d?.resources)) {
+          d.resources.forEach((r: any) => {
+            if (r?.format && /siri|gtfs/i.test(String(r.format))) out.add(String(r.format));
+          });
+        }
+        if (out.size === 0 && d?.type) out.add(String(d.type));
+        return Array.from(out).slice(0, 4);
+      };
+
+      const rtRows = filteredRows
+        .filter((d: any) => d && (d.type === 'public-transit' || isRealtimeDataset(d)))
+        .sort((a: any, b: any) => Number(isRealtimeDataset(b)) - Number(isRealtimeDataset(a)))
         .slice(0, 18)
         .map((d: any) => ({
           id: d.id,
           title: d.title || d.slug,
-          aom: d.aom?.name || d.region?.name || 'France',
-          modes: Array.isArray(d.modes) ? d.modes : [],
-          hasRealtime: Boolean(d.has_realtime),
+          aom: d.publisher?.name || d.covered_area?.[0]?.nom || d.covered_area?.[0]?.name || 'France',
+          modes: extractModes(d),
+          hasRealtime: isRealtimeDataset(d),
           pageUrl: d.page_url || '',
         }));
       const payload = {
         source: 'Point d’Accès National transport.data.gouv.fr',
-        totalCount: rows.length,
-        realtimeCount: rows.filter((d: any) => d?.has_realtime).length,
+        totalCount: filteredRows.length,
+        realtimeCount: filteredRows.filter(isRealtimeDataset).length,
         datasets: rtRows,
       };
       if (panDatasetsCache.size > 100) panDatasetsCache.clear();
