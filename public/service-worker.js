@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v23';
+const CACHE_NAME = 'instant-meteo-v30';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -18,6 +18,7 @@ const STATIC_ASSETS = [
   '/skymap.html',
   '/transports-3d.html',
   '/assets/three-car.min.js',
+  '/assets/three-transit.min.js',
   '/data/france-departements.geojson'
 ];
 

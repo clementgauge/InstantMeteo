@@ -27,6 +27,28 @@ import {
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
+
+// Chargement sécurisé du fichier .env local (ignoré par Git) si des variables manquent dans process.env
+try {
+  const localEnvPath = path.join(process.cwd(), '.env');
+  if (fs.existsSync(localEnvPath)) {
+    const rawEnv = fs.readFileSync(localEnvPath, 'utf8');
+    for (const rawLine of rawEnv.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const k = line.slice(0, eq).trim();
+      const v = line.slice(eq + 1).trim().replace(/^["']|["']$/g, '');
+      if (k && v && !process.env[k]) {
+        process.env[k] = v;
+      }
+    }
+  }
+} catch {
+  // Ignore si .env indisponible
+}
+
 const MODEL_FAST = process.env.GEMINI_MODEL_FAST || 'gemini-4-hydrogen';
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
@@ -4325,11 +4347,56 @@ async function startServer() {
     return mobiliteSxInflight;
   }
 
+  const PRIM_QUOTA_FILE = '/tmp/instantmeteo-prim-quota.json';
+  const PRIM_DAILY_HARD_LIMIT = 920; // Safety margin below 1000/day PRIM quota
+  const PRIM_BG_SOFT_LIMIT = 760;    // Reserve remaining calls for interactive stop lookups
+  let primQuotaState: { date: string; used: number } = (() => {
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (fs.existsSync(PRIM_QUOTA_FILE)) {
+        const raw = JSON.parse(fs.readFileSync(PRIM_QUOTA_FILE, 'utf8'));
+        if (raw && raw.date === today && Number.isFinite(Number(raw.used))) {
+          return { date: today, used: Math.max(0, Number(raw.used)) };
+        }
+      }
+    } catch {}
+    return { date: today, used: 0 };
+  })();
+
+  function getPrimQuotaSnapshot() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (primQuotaState.date !== today) {
+      primQuotaState = { date: today, used: 0 };
+    }
+    return {
+      date: primQuotaState.date,
+      used: primQuotaState.used,
+      limit: 1000,
+      hardCap: PRIM_DAILY_HARD_LIMIT,
+      remaining: Math.max(0, 1000 - primQuotaState.used),
+    };
+  }
+
+  function consumePrimQuota(units: number, isPriority: boolean): boolean {
+    const snap = getPrimQuotaSnapshot();
+    const limit = isPriority ? PRIM_DAILY_HARD_LIMIT : PRIM_BG_SOFT_LIMIT;
+    if (snap.used + units > limit) return false;
+    primQuotaState.used += units;
+    try {
+      fs.writeFileSync(PRIM_QUOTA_FILE, JSON.stringify(primQuotaState), { mode: 0o600 });
+    } catch {}
+    return true;
+  }
+
+  const primStopCache = new Map<string, { fetchedAt: number; payload: any }>();
+  const primStopInflight = new Map<string, Promise<any>>();
+
   app.get('/api/transit/config', (_req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       primConfigured: Boolean(process.env.PRIM_API_KEY && process.env.PRIM_API_KEY.trim()),
+      primQuota: getPrimQuotaSnapshot(),
       mobiliteFrance: true,
       idfmOpenData: true,
       sources: [
@@ -4353,19 +4420,52 @@ async function startServer() {
       return res.status(401).json({ needsApiKey: true, error: 'Clé API PRIM requise (env ou en-tête x-prim-apikey)' });
     }
 
-    try {
+    const now = Date.now();
+    const cached = primStopCache.get(monitoringRef);
+    if (cached && now - cached.fetchedAt < 180_000) {
+      return res.json(cached.payload);
+    }
+
+    const existingFlight = primStopInflight.get(monitoringRef);
+    if (existingFlight) {
+      try {
+        const data = await existingFlight;
+        return res.json(data);
+      } catch {}
+    }
+
+    if (!consumePrimQuota(1, true)) {
+      if (cached) return res.json({ ...cached.payload, stale: true, quotaPreserved: true });
+      return res.status(429).json({ quotaReached: true, error: 'Quota journalier PRIM préservé (1000 req/j max)' });
+    }
+
+    const task = (async () => {
       const upstreamUrl = `https://prim.iledefrance-mobilites.fr/marketplace/stop-monitoring?MonitoringRef=${encodeURIComponent(monitoringRef)}`;
       const upstream = await fetch(upstreamUrl, {
         signal: AbortSignal.timeout(9000),
         headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
       });
       if (!upstream.ok) {
-        return res.status(upstream.status).json({ error: `PRIM HTTP ${upstream.status}` });
+        const err = new Error(`PRIM HTTP ${upstream.status}`);
+        (err as any).status = upstream.status;
+        throw err;
       }
       const payload = await upstream.json();
+      if (primStopCache.size > 160) primStopCache.clear();
+      primStopCache.set(monitoringRef, { fetchedAt: Date.now(), payload });
+      return payload;
+    })();
+
+    primStopInflight.set(monitoringRef, task);
+    try {
+      const payload = await task;
       return res.json(payload);
-    } catch {
-      return res.status(502).json({ error: 'API PRIM temporairement inaccessible' });
+    } catch (e: any) {
+      if (cached) return res.json({ ...cached.payload, stale: true });
+      const st = Number(e?.status);
+      return res.status(st >= 400 && st < 600 ? st : 502).json({ error: st ? `PRIM HTTP ${st}` : 'API PRIM temporairement inaccessible' });
+    } finally {
+      primStopInflight.delete(monitoringRef);
     }
   });
 
@@ -4434,46 +4534,62 @@ async function startServer() {
       });
     }
 
-    const keyHash = crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12);
+    const keyHash = headerKey ? crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12) : 'shared';
     const now = Date.now();
     const cached = primTrafficCache.get(keyHash);
-    if (cached && now - cached.fetchedAt < 45_000) {
+    // 25-minute shared cache to stay well under the 1,000 PRIM calls/day global budget
+    if (cached && now - cached.fetchedAt < 1_500_000) {
       return res.json(cached.payload);
     }
 
-    try {
-      const lrUrl = 'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/line_reports/line_reports?count=250';
-      const upstream = await fetch(lrUrl, {
-        signal: AbortSignal.timeout(10_000),
-        headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
+    if (!consumePrimQuota(5, false)) {
+      if (cached) return res.json({ ...cached.payload, stale: true, quotaPreserved: true });
+      return res.json({
+        source: 'PRIM Île-de-France Mobilités (Quota journalier préservé)',
+        updatedAt: new Date().toISOString(),
+        totalDisruptions: 0,
+        summaryByMode: { METRO: 0, RAIL: 0, TRAM: 0, BUS: 0 },
+        lineStatuses: [],
+        disruptions: [],
+        quotaPreserved: true,
       });
+    }
 
-      if (upstream.ok) {
-        const page1 = await upstream.json();
-        const allDisruptions: any[] = Array.isArray(page1?.disruptions) ? [...page1.disruptions] : [];
-        const allReports: any[] = Array.isArray(page1?.line_reports) ? [...page1.line_reports] : [];
+    try {
+      const hdrs = { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' };
+      const modeEndpoints = [
+        'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/physical_modes/physical_mode:Metro/line_reports?count=40',
+        'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/physical_modes/physical_mode:RapidTransit/line_reports?count=40',
+        'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/physical_modes/physical_mode:LocalTrain/line_reports?count=40',
+        'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/physical_modes/physical_mode:Tramway/line_reports?count=40',
+        'https://prim.iledefrance-mobilites.fr/marketplace/v2/navitia/line_reports/line_reports?count=100',
+      ];
 
-        // Fetch page 2 if more than 250 reports exist across IDF
-        const totalRes = Number(page1?.pagination?.total_result || 0);
-        if (totalRes > 250) {
-          try {
-            const p2 = await fetch(`${lrUrl}&start_page=1`, {
-              signal: AbortSignal.timeout(8000),
-              headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
-            });
-            if (p2.ok) {
-              const page2 = await p2.json();
-              if (Array.isArray(page2?.disruptions)) allDisruptions.push(...page2.disruptions);
-              if (Array.isArray(page2?.line_reports)) allReports.push(...page2.line_reports);
-            }
-          } catch {
-            // Keep page 1 if page 2 times out
-          }
+      const settled = await Promise.all(
+        modeEndpoints.map((url) =>
+          fetch(url, { signal: AbortSignal.timeout(9500), headers: hdrs })
+            .then(async (r) => ({ status: r.status, ok: r.ok, json: r.ok ? await r.json() : null }))
+            .catch(() => ({ status: 502, ok: false, json: null }))
+        )
+      );
+
+      const firstOk = settled.find((s) => s.ok && s.json);
+      if (firstOk) {
+        const allDisruptions: any[] = [];
+        const allReports: any[] = [];
+        for (const s of settled) {
+          if (!s.ok || !s.json) continue;
+          if (Array.isArray(s.json.disruptions)) allDisruptions.push(...s.json.disruptions);
+          if (Array.isArray(s.json.line_reports)) allReports.push(...s.json.line_reports);
         }
 
         const disruptionById = new Map<string, any>();
         for (const d of allDisruptions) {
           if (!d?.id) continue;
+          const tags = Array.isArray(d.tags) ? d.tags : [];
+          // Ignorer les pannes d'ascenseurs/escalators ponctuelles pour refléter le trafic réel des rames
+          if (tags.some((t: any) => /ascenseur|escalator|acces/i.test(String(t)))) continue;
+
           const msgs = Array.isArray(d.messages) ? d.messages : [];
           const bestMsgObj =
             msgs.find((m: any) => Array.isArray(m?.channel?.types) && m.channel.types.includes('web')) ||
@@ -4501,7 +4617,7 @@ async function startServer() {
         const flatDisruptions: any[] = [];
         const seenFlat = new Set<string>();
 
-        const registerLineImpact = (lineObj: any, dInfo: any) => {
+        const registerLineImpact = (lineObj: any, dInfo: any | null) => {
           if (!lineObj) return;
           const lineIdRaw = String(lineObj.id || '');
           const idfmCode = lineIdRaw.split(':').pop() || lineIdRaw;
@@ -4521,60 +4637,71 @@ async function startServer() {
             commercialMode: modeName || mode,
             color: colorHex,
             textColor: textHex,
-            level: 'PERTURBE' as const,
+            level: 'NORMAL' as 'NORMAL' | 'PERTURBE' | 'TRAVAUX' | 'INTERROMPU',
             activeCount: 0,
             futureCount: 0,
             disruptions: [] as any[],
           };
 
-          const isFuture = dInfo.status === 'future';
-          if (isFuture) prev.futureCount += 1;
-          else if (dInfo.status !== 'past') prev.activeCount += 1;
+          if (dInfo) {
+            const isFuture = dInfo.status === 'future';
+            if (isFuture) prev.futureCount += 1;
+            else if (dInfo.status !== 'past') prev.activeCount += 1;
 
-          const rank = (lvl: string) => (lvl === 'INTERROMPU' ? 3 : lvl === 'TRAVAUX' ? 2 : 1);
-          if (!isFuture && rank(dInfo.severityLevel) >= rank(prev.level)) {
-            prev.level = dInfo.severityLevel;
-          }
-          if (prev.disruptions.length < 6 && dInfo.message) {
-            prev.disruptions.push({
-              id: dInfo.id,
-              status: dInfo.status,
-              severityLevel: dInfo.severityLevel,
-              severityName: dInfo.severityName,
-              cause: dInfo.cause,
-              message: dInfo.message,
-              begin: dInfo.begin,
-              end: dInfo.end,
-            });
+            const rank = (lvl: string) => (lvl === 'INTERROMPU' ? 3 : lvl === 'TRAVAUX' ? 2 : lvl === 'PERTURBE' ? 1 : 0);
+            if (!isFuture && rank(dInfo.severityLevel) > rank(prev.level)) {
+              prev.level = dInfo.severityLevel;
+            }
+            if (prev.disruptions.length < 6 && dInfo.message && !prev.disruptions.some((x: any) => x.id === dInfo.id)) {
+              prev.disruptions.push({
+                id: dInfo.id,
+                status: dInfo.status,
+                severityLevel: dInfo.severityLevel,
+                severityName: dInfo.severityName,
+                cause: dInfo.cause,
+                message: dInfo.message,
+                begin: dInfo.begin,
+                end: dInfo.end,
+              });
+            }
+
+            const flatKey = `${dInfo.id}:${key}`;
+            if (!seenFlat.has(flatKey) && dInfo.status !== 'past') {
+              seenFlat.add(flatKey);
+              flatDisruptions.push({
+                id: dInfo.id,
+                lineId: idfmCode,
+                lineCode: code,
+                lineName: String(lineObj.name || code),
+                mode,
+                color: colorHex,
+                textColor: textHex,
+                status: dInfo.status,
+                severityLevel: dInfo.severityLevel,
+                severityName: dInfo.severityName,
+                message: dInfo.message,
+                begin: dInfo.begin,
+                end: dInfo.end,
+              });
+            }
           }
           lineStatusesMap.set(key, prev);
-
-          const flatKey = `${dInfo.id}:${key}`;
-          if (!seenFlat.has(flatKey) && dInfo.status !== 'past') {
-            seenFlat.add(flatKey);
-            flatDisruptions.push({
-              id: dInfo.id,
-              lineId: idfmCode,
-              lineCode: code,
-              lineName: String(lineObj.name || code),
-              mode,
-              color: colorHex,
-              textColor: textHex,
-              status: dInfo.status,
-              severityLevel: dInfo.severityLevel,
-              severityName: dInfo.severityName,
-              message: dInfo.message,
-              begin: dInfo.begin,
-              end: dInfo.end,
-            });
-          }
         };
 
         for (const lr of allReports) {
           const lineObj = lr?.line;
+          if (!lineObj) continue;
+          registerLineImpact(lineObj, null);
+          const lineLinks = Array.isArray(lineObj.links) ? lineObj.links : [];
+          for (const lk of lineLinks) {
+            if (lk?.type === 'disruption' && lk?.id) {
+              const dInfo = disruptionById.get(String(lk.id));
+              if (dInfo) registerLineImpact(lineObj, dInfo);
+            }
+          }
           const ptObjs = Array.isArray(lr?.pt_objects) ? lr.pt_objects : [];
           for (const po of ptObjs) {
-            const links = Array.isArray(po?.line?.links) ? po.line.links : Array.isArray(lineObj?.links) ? lineObj.links : [];
+            const links = Array.isArray(po?.line?.links) ? po.line.links : [];
             for (const lk of links) {
               if (lk?.type === 'disruption' && lk?.id) {
                 const dInfo = disruptionById.get(String(lk.id));
@@ -4584,7 +4711,7 @@ async function startServer() {
           }
         }
 
-        // Also map disruptions directly from impacted_objects when pt_objects links weren't present
+        // Map disruptions directly from impacted_objects when present
         for (const d of allDisruptions) {
           const dInfo = disruptionById.get(String(d?.id || ''));
           if (!dInfo) continue;
@@ -4605,7 +4732,7 @@ async function startServer() {
 
         const payload = {
           source: 'PRIM Île-de-France Mobilités — Messages Info Trafic (v2)',
-          endpointUsed: 'line_reports_v2',
+          endpointUsed: 'line_reports_v2_all_modes',
           updatedAt: new Date().toISOString(),
           totalDisruptions: flatDisruptions.length,
           summaryByMode,
@@ -4616,6 +4743,8 @@ async function startServer() {
         primTrafficCache.set(keyHash, { fetchedAt: now, payload });
         return res.json(payload);
       }
+
+      const upstream = { status: settled[0]?.status || 502 };
 
       // Fallback automatically to SIRI Lite general-message if user subscribed to SIRI instead of Navitia v2
       if (upstream.status === 403 || upstream.status === 404) {
@@ -4719,6 +4848,168 @@ async function startServer() {
       if (cached) return res.json(cached.payload);
       return res.status(502).json({ error: 'API PRIM Prochains passages (requête globale) indisponible' });
     }
+  });
+
+  const primLineEtasCache = new Map<string, { fetchedAt: number; journeys: any[] }>();
+  const primLineEtasInflight = new Map<string, Promise<any[]>>();
+
+  app.get('/api/transit/prim/lines-etas', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    const rawIds = String(req.query.lineIds || '').trim();
+    const lineIds = Array.from(
+      new Set(
+        rawIds
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => /^[A-Za-z0-9_-]{2,24}$/.test(s))
+      )
+    ).slice(0, 3); // Max 3 lines per batch to conserve 1,000/day PRIM quota
+
+    if (!lineIds.length) {
+      return res.json({ byLine: {}, quota: getPrimQuotaSnapshot(), updatedAt: new Date().toISOString() });
+    }
+
+    const headerKey = String(req.get('x-prim-apikey') || '').trim();
+    const apiKey = (headerKey && TRANSIT_API_KEY_REGEX.test(headerKey) ? headerKey : '') || (process.env.PRIM_API_KEY || '').trim();
+    if (!apiKey) {
+      return res.status(401).json({ needsApiKey: true, error: 'Clé API PRIM requise' });
+    }
+
+    const keyHash = headerKey ? crypto.createHash('sha256').update(apiKey).digest('hex').slice(0, 12) : 'shared';
+    const nowMs = Date.now();
+    const byLine: Record<string, any[]> = {};
+    const toFetch: string[] = [];
+
+    const nearStopsParam = String(req.query.nearStops || '').trim().slice(0, 500);
+    const nearStopTokens = nearStopsParam
+      ? nearStopsParam.split('|').map((s) => normalizeTransitText(s)).filter((s) => s.length >= 3).slice(0, 15)
+      : [];
+
+    const pickLocalJourneys = (list: any[]) => {
+      const active = list
+        .map((j) => ({
+          ...j,
+          waitSeconds: Math.max(12, Math.round((j.arrivalMs - nowMs) / 1000)),
+        }))
+        .filter((j) => j.waitSeconds > 5 && j.waitSeconds <= 1800);
+      if (nearStopTokens.length) {
+        const localMatches = active.filter((j) => {
+          const st = normalizeTransitText(j.nextStop || '');
+          return st && nearStopTokens.some((tok) => st.includes(tok) || tok.includes(st));
+        });
+        if (localMatches.length > 0) return localMatches.slice(0, 6);
+      }
+      return active.slice(0, 6);
+    };
+
+    for (const id of lineIds) {
+      const cKey = `${keyHash}:${id}`;
+      const hit = primLineEtasCache.get(cKey);
+      // 6-minute global shared cache; countdowns remain exact via arrivalMs - nowMs
+      if (hit && nowMs - hit.fetchedAt < 360_000) {
+        byLine[id] = pickLocalJourneys(hit.journeys);
+      } else {
+        toFetch.push(id);
+      }
+    }
+
+    if (toFetch.length > 0) {
+      await Promise.all(
+        toFetch.map(async (id) => {
+          const cKey = `${keyHash}:${id}`;
+          const existingFlight = primLineEtasInflight.get(cKey);
+          if (existingFlight) {
+            try {
+              byLine[id] = await existingFlight;
+              return;
+            } catch {}
+          }
+          if (!consumePrimQuota(1, false)) {
+            const stale = primLineEtasCache.get(cKey);
+            byLine[id] = stale
+              ? stale.journeys.map((j) => ({ ...j, waitSeconds: Math.max(12, Math.round((j.arrivalMs - nowMs) / 1000)) }))
+              : [];
+            return;
+          }
+
+          const task = (async () => {
+            const url = `https://prim.iledefrance-mobilites.fr/marketplace/estimated-timetable?LineRef=${encodeURIComponent(`STIF:Line::${id}:`)}`;
+            const r = await fetch(url, {
+              signal: AbortSignal.timeout(7000),
+              headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
+            });
+            if (!r.ok) return [];
+            const json = await r.json();
+            const frames = json?.Siri?.ServiceDelivery?.EstimatedTimetableDelivery?.[0]?.EstimatedJourneyVersionFrame;
+            const rawJourneys = Array.isArray(frames) && Array.isArray(frames[0]?.EstimatedVehicleJourney)
+              ? frames[0].EstimatedVehicleJourney
+              : [];
+
+            const parsed: any[] = [];
+            for (const vj of rawJourneys) {
+              const calls = Array.isArray(vj?.EstimatedCalls?.EstimatedCall) ? vj.EstimatedCalls.EstimatedCall : [];
+              for (const call of calls) {
+                const iso = call?.ExpectedArrivalTime || call?.AimedArrivalTime || call?.ExpectedDepartureTime || call?.AimedDepartureTime;
+                if (!iso) continue;
+                const arrivalMs = new Date(iso).getTime();
+                if (!Number.isFinite(arrivalMs)) continue;
+                const diffSec = Math.round((arrivalMs - nowMs) / 1000);
+                if (diffSec < -20 || diffSec > 1800) continue;
+
+                const dirRef = String(vj?.DirectionRef?.value || (parsed.length % 2 === 0 ? 'Aller' : 'Retour'));
+                const dest = String(
+                  vj?.DestinationName?.[0]?.value ||
+                  vj?.DestinationShortName?.[0]?.value ||
+                  vj?.DirectionName?.[0]?.value ||
+                  ''
+                ).trim();
+                const stopName = String(call?.StopPointName?.[0]?.value || '').trim();
+                parsed.push({
+                  directionRef: dirRef,
+                  destination: dest,
+                  nextStop: stopName,
+                  arrivalTimeIso: String(iso),
+                  arrivalMs,
+                  waitSeconds: Math.max(12, diffSec),
+                  atStop: Boolean(call?.VehicleAtStop),
+                  proximityText: String(call?.ArrivalProximityText || ''),
+                });
+                break; // First upcoming stop for this vehicle journey
+              }
+            }
+
+            parsed.sort((a, b) => a.waitSeconds - b.waitSeconds);
+            const picked: any[] = [];
+            const seenKeys = new Set<string>();
+            for (const item of parsed) {
+              const dk = `${item.directionRef}:${item.destination}:${item.nextStop}`;
+              if (!seenKeys.has(dk) || picked.length < 18) {
+                seenKeys.add(dk);
+                picked.push(item);
+              }
+              if (picked.length >= 40) break;
+            }
+
+            if (primLineEtasCache.size > 80) primLineEtasCache.clear();
+            primLineEtasCache.set(cKey, { fetchedAt: nowMs, journeys: picked });
+            return pickLocalJourneys(picked);
+          })();
+
+          primLineEtasInflight.set(cKey, task);
+          try {
+            byLine[id] = await task;
+          } catch {
+            const stale = primLineEtasCache.get(cKey);
+            byLine[id] = stale ? pickLocalJourneys(stale.journeys) : [];
+          } finally {
+            primLineEtasInflight.delete(cKey);
+          }
+        })
+      );
+    }
+
+    return res.json({ byLine, quota: getPrimQuotaSnapshot(), updatedAt: new Date(nowMs).toISOString() });
   });
 
   app.get('/api/transit/mobilite-france/departures', async (req, res) => {
@@ -5039,6 +5330,8 @@ async function startServer() {
     return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   };
 
+  let idfmRefCatalogCache: { fetchedAt: number; rows: any[] } | null = null;
+
   app.get('/api/transit/idfm-public/idf-network', async (req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'public, max-age=600');
@@ -5046,7 +5339,11 @@ async function startServer() {
     const lon = Number.isFinite(Number(req.query.lon)) ? Number(req.query.lon) : 2.3522;
     const clampedLat = Math.max(48.0, Math.min(49.4, lat));
     const clampedLon = Math.max(1.3, Math.min(3.6, lon));
-    const cacheKey = `idfnet:${clampedLat.toFixed(2)}:${clampedLon.toFixed(2)}`;
+    const isFull = req.query.full === '1';
+    const radiusKm = Math.max(1.5, Math.min(10, Number(req.query.radiusKm) || 3.5));
+    const cacheKey = isFull
+      ? `idfnet:full:${clampedLat.toFixed(2)}:${clampedLon.toFixed(2)}`
+      : `idfnet:local:${clampedLat.toFixed(2)}:${clampedLon.toFixed(2)}:${radiusKm.toFixed(1)}`;
     const now = Date.now();
     const cached = idfmProxyCache.get(cacheKey);
     if (cached && now - cached.fetchedAt < 600_000) {
@@ -5055,23 +5352,84 @@ async function startServer() {
 
     try {
       const pointWkt = `geom'POINT(${clampedLon.toFixed(5)} ${clampedLat.toFixed(5)})'`;
-      const refUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/referentiel-des-lignes/records?limit=100&where=${encodeURIComponent("transportmode IN ('metro','rail','tram')")}`;
-      const tracesRailUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=100&where=${encodeURIComponent("route_type IN ('Metro','Rail','Tram')")}`;
-      const tracesBusUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=24&where=${encodeURIComponent(`route_type='Bus' AND within_distance(shape, ${pointWkt}, 3km)`)}`;
-      const garesLocalUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/records?limit=80&where=${encodeURIComponent(`within_distance(geo_point_2d, ${pointWkt}, 28km)`)}`;
-      const garesHubsUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/records?limit=60&where=${encodeURIComponent("principal='1'")}`;
-
       const hdrs = { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' };
-      const [refRes, tracesRailRes, tracesBusRes, garesLocalRes, garesHubsRes] = await Promise.allSettled([
-        fetch(refUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
+
+      // Cache global line metadata catalog once per hour across all users
+      let refRows: any[] = [];
+      if (idfmRefCatalogCache && now - idfmRefCatalogCache.fetchedAt < 3_600_000) {
+        refRows = idfmRefCatalogCache.rows;
+      } else {
+        const refUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/referentiel-des-lignes/records?limit=100&where=${encodeURIComponent("transportmode IN ('metro','rail','tram')")}`;
+        const refJson = await fetch(refUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        refRows = Array.isArray(refJson?.results) ? refJson.results : [];
+        if (refRows.length > 0) {
+          idfmRefCatalogCache = { fetchedAt: now, rows: refRows };
+        }
+      }
+
+      const busRadius = Math.min(3.0, Math.max(1.2, radiusKm * 0.75));
+      const tracesMetroUrl = isFull
+        ? `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=20&where=${encodeURIComponent("route_type='Subway'")}`
+        : `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=10&where=${encodeURIComponent(`route_type='Subway' AND within_distance(shape, ${pointWkt}, ${radiusKm.toFixed(1)}km)`)}`;
+
+      const tracesRailUrl = isFull
+        ? `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=70&where=${encodeURIComponent("route_type IN ('Rail','Tram')")}`
+        : `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=10&where=${encodeURIComponent(`route_type IN ('Rail','Tram') AND within_distance(shape, ${pointWkt}, ${radiusKm.toFixed(1)}km)`)}`;
+
+      const tracesBusUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=${isFull ? 20 : 14}&where=${encodeURIComponent(`route_type='Bus' AND NOT startswith(route_short_name,'N') AND within_distance(shape, ${pointWkt}, ${busRadius.toFixed(1)}km)`)}`;
+      const garesLocalUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/records?limit=${isFull ? 45 : 24}&where=${encodeURIComponent(`within_distance(geo_point_2d, ${pointWkt}, ${(isFull ? 25 : radiusKm).toFixed(1)}km)`)}`;
+      const busStopsLocalUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets-lignes/records?limit=100&where=${encodeURIComponent(`within_distance(pointgeo, ${pointWkt}, ${Math.min(2.6, radiusKm).toFixed(1)}km)`)}`;
+
+      const [tracesMetroRes, tracesRailRes, tracesBusRes, garesLocalRes, busStopsRes] = await Promise.allSettled([
+        fetch(tracesMetroUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
         fetch(tracesRailUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
         fetch(tracesBusUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
         fetch(garesLocalUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
-        fetch(garesHubsUrl, { signal: AbortSignal.timeout(9000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
+        isFull
+          ? Promise.resolve(null)
+          : fetch(busStopsLocalUrl, { signal: AbortSignal.timeout(8000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)),
       ]);
+
+      // Extract contiguous road/track segments inside radius FIRST so curves & street turns stay crisp!
+      const clipPolylineOrdered = (rawCoords: any[], maxPts: number): [number, number][][] => {
+        if (!Array.isArray(rawCoords) || rawCoords.length < 2) return [];
+        if (isFull) {
+          const pts = downsampleLineCoords(rawCoords, maxPts);
+          return pts.length >= 2 ? [pts] : [];
+        }
+        const maxClipDist = radiusKm + 1.6;
+        const subSegments: [number, number][][] = [];
+        let current: [number, number][] = [];
+        for (let i = 0; i < rawCoords.length; i++) {
+          const p = rawCoords[i];
+          const pLon = Number(p?.[0]);
+          const pLat = Number(p?.[1]);
+          if (!Number.isFinite(pLon) || !Number.isFinite(pLat)) continue;
+          const d = haversineKm(clampedLat, clampedLon, pLat, pLon);
+          if (d <= maxClipDist) {
+            if (current.length === 0 && i > 0) {
+              const prev = rawCoords[i - 1];
+              if (Number.isFinite(Number(prev?.[0])) && Number.isFinite(Number(prev?.[1]))) {
+                current.push([Number(prev[0]), Number(prev[1])]);
+              }
+            }
+            current.push([pLon, pLat]);
+          } else if (current.length > 0) {
+            current.push([pLon, pLat]);
+            if (current.length >= 2) subSegments.push(current);
+            current = [];
+          }
+        }
+        if (current.length >= 2) subSegments.push(current);
+        return subSegments
+          .sort((a, b) => b.length - a.length)
+          .slice(0, 2)
+          .map((seg) => downsampleLineCoords(seg, maxPts));
+      };
 
       const traceMap = new Map<string, any>();
       const allTraceRows = [
+        ...(tracesMetroRes.status === 'fulfilled' && Array.isArray(tracesMetroRes.value?.results) ? tracesMetroRes.value.results : []),
         ...(tracesRailRes.status === 'fulfilled' && Array.isArray(tracesRailRes.value?.results) ? tracesRailRes.value.results : []),
         ...(tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : []),
       ];
@@ -5081,14 +5439,14 @@ async function startServer() {
         if (!rid) continue;
         const geom = tr?.shape?.geometry;
         let segments: [number, number][][] = [];
+        const localMaxPts = isFull ? 80 : 240;
         if (geom?.type === 'LineString' && Array.isArray(geom.coordinates)) {
-          const pts = downsampleLineCoords(geom.coordinates, 80);
-          if (pts.length >= 2) segments = [pts];
+          segments = clipPolylineOrdered(geom.coordinates, localMaxPts);
         } else if (geom?.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
-          segments = geom.coordinates
-            .slice(0, 6)
-            .map((branch: any) => downsampleLineCoords(branch, 55))
-            .filter((pts: any[]) => pts.length >= 2);
+          for (const branch of geom.coordinates.slice(0, isFull ? 4 : 6)) {
+            segments.push(...clipPolylineOrdered(branch, localMaxPts));
+          }
+          segments = segments.sort((a, b) => b.length - a.length).slice(0, isFull ? 4 : 3);
         }
         traceMap.set(rid, {
           routeType: String(tr.route_type || ''),
@@ -5099,12 +5457,15 @@ async function startServer() {
         });
       }
 
-      const refRows = refRes.status === 'fulfilled' && Array.isArray(refRes.value?.results) ? refRes.value.results : [];
       const linesMap = new Map<string, any>();
 
       for (const r of refRows) {
         if (!r?.id_line) continue;
         const id = String(r.id_line);
+        const trace = traceMap.get(id);
+        // When NOT in full-IDF catalog mode, only include lines physically passing near the user
+        if (!isFull && (!trace || !trace.segments.length)) continue;
+
         const rawMode = String(r.transportmode || '').toLowerCase();
         const subMode = String(r.transportsubmode || '').toLowerCase();
         const net = String(r.networkname || '');
@@ -5116,7 +5477,6 @@ async function startServer() {
         else if (rawMode === 'bus') mode = 'BUS';
         else mode = 'RAIL';
 
-        const trace = traceMap.get(id);
         const isRer = normalizeTransitText(net).includes('rer') || ['A', 'B', 'C', 'D', 'E'].includes(code.toUpperCase());
         const isTransilien = normalizeTransitText(net).includes('transilien') || subMode.includes('suburban');
         const categoryLabel =
@@ -5142,8 +5502,40 @@ async function startServer() {
         });
       }
 
-      // Add nearby IDF Bus lines from geo traces around sector
-      for (const tr of (tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : [])) {
+      // Ensure any local Metro/Rail/Tram trace passing near the user is never dropped if missing from refRows
+      if (!isFull) {
+        for (const [id, trace] of traceMap.entries()) {
+          if (linesMap.has(id) || !trace.segments.length) continue;
+          const rt = String(trace.routeType || '').toLowerCase();
+          if (rt === 'bus') continue;
+          const code = String(trace.shortName || id).trim();
+          const mode: 'METRO' | 'RAIL' | 'TRAM' = rt === 'subway' ? 'METRO' : rt === 'tram' ? 'TRAM' : 'RAIL';
+          const isRer = ['A', 'B', 'C', 'D', 'E'].includes(code.toUpperCase());
+          linesMap.set(id, {
+            id,
+            lineRef: `STIF:Line::${id}:`,
+            code: mode === 'RAIL' && isRer ? `RER ${code}` : mode === 'METRO' && !code.startsWith('M') ? `M${code}` : code,
+            rawCode: code,
+            name: mode === 'METRO' ? `Métro ${code}` : mode === 'TRAM' ? `Tram ${code}` : isRer ? `RER ${code}` : `Train ${code}`,
+            shortRoute: String(trace.longName || 'Proximité'),
+            mode,
+            network: mode === 'METRO' ? 'RATP Métro' : mode === 'TRAM' ? 'Tramway IDF' : 'SNCF / RER',
+            operator: '',
+            color: trace.color || (mode === 'METRO' ? '#0ea5e9' : '#d946ef'),
+            textColor: '#ffffff',
+            segments: trace.segments,
+          });
+        }
+      }
+
+      // Add nearby IDF Bus lines (prioritizing daytime regular buses over Noctilien N* unless few regular lines)
+      const rawBusTraces = tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : [];
+      const sortedBusTraces = rawBusTraces.slice().sort((a: any, b: any) => {
+        const aNight = /^N\d/i.test(String(a?.route_short_name || '')) ? 1 : 0;
+        const bNight = /^N\d/i.test(String(b?.route_short_name || '')) ? 1 : 0;
+        return aNight - bNight;
+      });
+      for (const tr of sortedBusTraces) {
         const id = String(tr?.route_id || '').replace(/^IDFM:/i, '');
         if (!id || linesMap.has(id)) continue;
         const trace = traceMap.get(id);
@@ -5155,7 +5547,7 @@ async function startServer() {
           code: code.slice(0, 8),
           rawCode: code,
           name: `Bus ${code}${tr.route_long_name && tr.route_long_name !== code ? ` · ${tr.route_long_name}` : ''}`,
-          shortRoute: String(tr.networkname || tr.operatorname || 'Bus Île-de-France'),
+          shortRoute: String(tr.networkname || tr.operatorname || 'Bus local'),
           mode: 'BUS',
           network: String(tr.networkname || 'Bus IDF'),
           operator: String(tr.operatorname || ''),
@@ -5165,12 +5557,9 @@ async function startServer() {
         });
       }
 
-      // Merge local & principal IDF gares/stations
+      // Merge strictly local stations (gares/métros + nearby bus stops)
       const stationsMap = new Map<string, any>();
-      const rawGares = [
-        ...(garesLocalRes.status === 'fulfilled' && Array.isArray(garesLocalRes.value?.results) ? garesLocalRes.value.results : []),
-        ...(garesHubsRes.status === 'fulfilled' && Array.isArray(garesHubsRes.value?.results) ? garesHubsRes.value.results : []),
-      ];
+      const rawGares = garesLocalRes.status === 'fulfilled' && Array.isArray(garesLocalRes.value?.results) ? garesLocalRes.value.results : [];
       for (const g of rawGares) {
         const pt = g?.geo_point_2d;
         const name = String(g?.nom_gares || g?.nom_zda || '').trim();
@@ -5203,13 +5592,74 @@ async function startServer() {
         }
       }
 
-      const lines = Array.from(linesMap.values());
+      // Add all local stops from arrets-lignes (Bus, Métro, RER/Tram stops) — 0 PRIM quota
+      const rawBusStops = busStopsRes.status === 'fulfilled' && Array.isArray(busStopsRes.value?.results) ? busStopsRes.value.results : [];
+      for (const bs of rawBusStops) {
+        const name = String(bs?.stop_name || '').trim();
+        const bLat = Number(bs?.stop_lat);
+        const bLon = Number(bs?.stop_lon);
+        if (!name || !Number.isFinite(bLat) || !Number.isFinite(bLon)) continue;
+        const rawModeStr = normalizeTransitText(String(bs?.mode || 'bus'));
+        const stopKind: 'bus' | 'metro' | 'rail' = rawModeStr.includes('rail')
+          ? 'rail'
+          : rawModeStr.includes('metro') || rawModeStr.includes('tram')
+            ? 'metro'
+            : 'bus';
+        const key = `${stopKind.toUpperCase()}_${normalizeTransitText(name)}`;
+        const lineShort = String(bs?.shortname || '').trim();
+        const lineId = String(bs?.id || '').replace(/^IDFM:/i, '');
+        const prev = stationsMap.get(key);
+        if (prev) {
+          if (lineShort && !prev.lines.includes(lineShort) && prev.lines.length < 6) {
+            prev.lines.push(lineShort);
+          }
+          if (lineId && Array.isArray(prev.lineIds) && !prev.lineIds.includes(lineId)) {
+            prev.lineIds.push(lineId);
+          }
+        } else {
+          const nearbySame = Array.from(stationsMap.values()).find(
+            (s) => normalizeTransitText(s.name) === normalizeTransitText(name) && haversineKm(s.lat, s.lon, bLat, bLon) < 0.2
+          );
+          if (nearbySame) {
+            if (lineShort && !nearbySame.lines.includes(lineShort) && nearbySame.lines.length < 6) {
+              nearbySame.lines.push(lineShort);
+            }
+            if (lineId) {
+              if (!Array.isArray(nearbySame.lineIds)) nearbySame.lineIds = [];
+              if (!nearbySame.lineIds.includes(lineId)) nearbySame.lineIds.push(lineId);
+            }
+          } else {
+            stationsMap.set(key, {
+              id: `IDF_BS_${String(bs.stop_id || key).replace(/[^a-zA-Z0-9_]/g, '')}`,
+              name,
+              lat: bLat,
+              lon: bLon,
+              lines: lineShort ? [lineShort] : ['Bus'],
+              lineIds: lineId ? [lineId] : [],
+              kind: stopKind,
+              stopRef: '',
+              operator: String(bs.operator_name || ''),
+              principal: false,
+            });
+          }
+        }
+      }
+
+      const allLinesArr = Array.from(linesMap.values());
+      const lines = isFull
+        ? allLinesArr.slice(0, 160)
+        : [
+            ...allLinesArr.filter((l) => l.mode !== 'BUS').slice(0, 11),
+            ...allLinesArr.filter((l) => l.mode === 'BUS').slice(0, 11),
+          ];
       const stations = Array.from(stationsMap.values())
         .sort((a, b) => haversineKm(clampedLat, clampedLon, a.lat, a.lon) - haversineKm(clampedLat, clampedLon, b.lat, b.lon))
-        .slice(0, 120);
+        .slice(0, isFull ? 40 : 75);
 
       const payload = {
-        source: 'IDFM Open Data (Référentiel Lignes + Tracés IDF + Emplacement des Gares)',
+        source: isFull ? 'IDFM Open Data (Référentiel complet IDF)' : `IDFM Open Data (Proximité ${radiusKm} km)`,
+        radiusKm,
+        isFull,
         updatedAt: new Date().toISOString(),
         counts: {
           totalLines: lines.length,
@@ -5227,7 +5677,7 @@ async function startServer() {
       return res.json(payload);
     } catch {
       if (cached) return res.json(cached.payload);
-      return res.status(502).json({ error: 'Réseau complet Île-de-France indisponible' });
+      return res.status(502).json({ error: 'Réseau Île-de-France indisponible' });
     }
   });
 
