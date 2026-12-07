@@ -967,6 +967,9 @@
       <button id="btn-toggle-daynight" title="Mode Nuit / Jour" class="rail-btn">
         <i id="daynight-icon" class="fa-solid fa-moon" style="color:#fbbf24;"></i>
       </button>
+      <button id="btn-open-idf-traffic" title="Trafic complet Île-de-France (Métro, RER, Transilien, Tram, Bus)" class="rail-btn">
+        <i class="fa-solid fa-traffic-light" style="color:#f59e0b;"></i>
+      </button>
       <button id="btn-open-mobilite" title="Horaires nationaux Mobilité France" class="rail-btn">
         <i class="fa-solid fa-clock" style="color:#22d3ee;"></i>
       </button>
@@ -1040,7 +1043,12 @@
 
       <div class="section-kicker">
         <span>Lignes actives <span style="font-weight:400;color:#94a3b8;">(en direct)</span></span>
-        <button id="btn-reset-line-filter" class="hidden" style="font-size:11px;color:#38bdf8;font-weight:600;">Tout voir</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btn-open-idf-card" style="font-size:11px;color:#fbbf24;font-weight:700;padding:2px 7px;border-radius:7px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.35);">
+            Trafic IDF ›
+          </button>
+          <button id="btn-reset-line-filter" class="hidden" style="font-size:11px;color:#38bdf8;font-weight:600;">Tout voir</button>
+        </div>
       </div>
 
       <div id="active-lines-list"></div>
@@ -1249,13 +1257,47 @@
     </div>
   </div>
 
+  <!-- Full Île-de-France Live Traffic Modal -->
+  <div id="idf-traffic-modal" class="modal-backdrop hidden">
+    <div class="modal-card glass-card" style="max-width:740px;">
+      <div style="padding:14px 18px;border-bottom:1px solid rgba(148,163,184,0.16);display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(15,23,42,0.75);">
+        <div>
+          <h2 style="margin:0;font-size:15px;font-weight:700;"><i class="fa-solid fa-traffic-light" style="color:#f59e0b;margin-right:7px;"></i>Trafic Île-de-France au complet</h2>
+          <p id="idf-traffic-subtitle" style="margin:2px 0 0;font-size:11px;color:#94a3b8;">RER A–E · Transilien H–V · Métro 1–14 · Tram T1–T14 · Bus IDF</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="btn-refresh-idf-traffic" style="padding:6px 10px;border-radius:9px;background:rgba(14,165,233,0.18);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;font-size:11px;font-weight:700;">
+            <i class="fa-solid fa-rotate" style="margin-right:4px;"></i>Actualiser
+          </button>
+          <button id="btn-close-idf-traffic" style="padding:6px 9px;border-radius:9px;background:rgba(30,41,59,0.85);color:#cbd5e1;">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div style="padding:10px 18px;border-bottom:1px solid rgba(148,163,184,0.14);display:flex;flex-direction:column;gap:8px;">
+        <div id="idf-traffic-summary" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;"></div>
+        <div id="idf-traffic-filters" style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button data-idf-filter="ALL" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;background:rgba(34,211,238,0.2);color:#67e8f9;font-size:12px;font-weight:600;">Tout IDF</button>
+          <button data-idf-filter="RAIL" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;color:#94a3b8;font-size:12px;font-weight:600;">RER &amp; Transilien</button>
+          <button data-idf-filter="METRO" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;color:#94a3b8;font-size:12px;font-weight:600;">Métro</button>
+          <button data-idf-filter="TRAM" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;color:#94a3b8;font-size:12px;font-weight:600;">Tramway</button>
+          <button data-idf-filter="BUS" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;color:#94a3b8;font-size:12px;font-weight:600;">Bus IDF</button>
+          <button data-idf-filter="DISRUPTED" class="idf-filter-btn" style="padding:5px 10px;border-radius:8px;color:#fbbf24;font-size:12px;font-weight:600;">Perturbées uniquement</button>
+        </div>
+      </div>
+
+      <div id="idf-traffic-body" style="padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;flex:1;"></div>
+    </div>
+  </div>
+
   <!-- PRIM & Public APIs Modal -->
   <div id="api-modal" class="modal-backdrop hidden">
-    <div class="modal-card glass-card" style="max-width:480px;padding:18px;gap:12px;">
+    <div class="modal-card glass-card" style="max-width:540px;padding:18px;gap:12px;overflow-y:auto;">
       <div style="display:flex;align-items:center;justify-content:space-between;">
         <div>
           <h2 style="margin:0;font-size:15px;font-weight:700;">Sources API Publiques Temps Réel</h2>
-          <p style="margin:2px 0 0;font-size:11px;color:#94a3b8;">PRIM IDFM · Mobilité France (PAN) · Open-Meteo</p>
+          <p style="margin:2px 0 0;font-size:11px;color:#94a3b8;">PRIM IDFM · Mobilité France (PAN) · Open Data IDF</p>
         </div>
         <button id="btn-close-api-modal" style="padding:6px 9px;border-radius:9px;background:rgba(30,41,59,0.85);color:#cbd5e1;">
           <i class="fa-solid fa-xmark"></i>
@@ -1263,17 +1305,22 @@
       </div>
       <div style="padding:10px 12px;border-radius:12px;background:rgba(15,23,42,0.75);border:1px solid rgba(148,163,184,0.16);font-size:12px;display:flex;flex-direction:column;gap:6px;">
         <div style="display:flex;justify-content:space-between;"><span>Mobilité France PAN (SIRI-Lite)</span><strong style="color:#34d399;">Actif</strong></div>
-        <div style="display:flex;justify-content:space-between;"><span>IDFM &amp; SNCF Open Data</span><strong style="color:#34d399;">Actif</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>IDFM Open Data (Lignes, Tracés &amp; Gares IDF)</span><strong style="color:#34d399;">Actif</strong></div>
         <div id="prim-server-status" style="color:#94a3b8;font-size:11px;">Vérification PRIM…</div>
       </div>
+      <div style="padding:10px 12px;border-radius:12px;background:rgba(14,165,233,0.09);border:1px solid rgba(56,189,248,0.28);font-size:11.5px;color:#cbd5e1;line-height:1.45;">
+        <div style="font-weight:700;color:#7dd3fc;margin-bottom:5px;">APIs exactes à souscrire sur prim.iledefrance-mobilites.fr :</div>
+        <div>1. <strong>Calculateur Île-de-France Mobilités – Messages Info Trafic (v2)</strong> <span style="color:#94a3b8;">(tout le trafic IDF : Métro, RER, Transilien, Tram, Bus)</span></div>
+        <div style="margin-top:3px;">2. <strong>Prochains passages - requête unitaire</strong> <span style="color:#94a3b8;">(+ optionnel :</span> <strong>requête globale</strong> <span style="color:#94a3b8;">et</span> <strong>Messages info trafic SIRI</strong><span style="color:#94a3b8;">)</span></div>
+      </div>
       <div>
-        <label for="input-prim-key" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Clé API PRIM optionnelle (prim.iledefrance-mobilites.fr)</label>
-        <input id="input-prim-key" type="password" placeholder="Clé API PRIM…"
+        <label for="input-prim-key" style="display:block;font-size:12px;font-weight:600;margin-bottom:5px;">Clé API PRIM (prim.iledefrance-mobilites.fr)</label>
+        <input id="input-prim-key" type="password" placeholder="Collez votre apikey PRIM…"
           style="width:100%;background:rgba(2,6,23,0.85);border:1px solid rgba(148,163,184,0.3);border-radius:10px;padding:9px 11px;color:#fff;font-family:'JetBrains Mono',monospace;font-size:12px;outline:none;">
       </div>
       <div id="api-test-feedback" class="hidden" style="padding:9px 11px;border-radius:10px;font-size:12px;"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button id="btn-use-sim" style="padding:8px 12px;border-radius:10px;background:rgba(30,41,59,0.85);font-size:12px;font-weight:600;">Mode PAN seul</button>
+        <button id="btn-use-sim" style="padding:8px 12px;border-radius:10px;background:rgba(30,41,59,0.85);font-size:12px;font-weight:600;">Mode sans clé PRIM</button>
         <button id="btn-test-api" style="padding:8px 14px;border-radius:10px;background:#0ea5e9;color:#fff;font-size:12px;font-weight:700;">Tester &amp; Connecter PRIM</button>
       </div>
     </div>
@@ -1342,7 +1389,7 @@
     var startLat = Number.isFinite(pLat) ? pLat : 48.8592;
     var startLon = Number.isFinite(pLon) ? pLon : 2.3422;
     var startZoom = Number.isFinite(pZoom) ? Math.max(11, Math.min(16.5, pZoom)) : 14.1;
-    var isIDF = startLat >= 48.25 && startLat <= 49.25 && startLon >= 1.55 && startLon <= 3.15;
+    var isIDF = startLat >= 48.10 && startLat <= 49.26 && startLon >= 1.44 && startLon <= 3.56;
 
     var backSkyMapBtn = document.getElementById('btn-back-skymap');
     var backMeteoBtn = document.getElementById('btn-back-meteo');
@@ -1350,7 +1397,7 @@
       backSkyMapBtn.href = '/en/skymap' + (Number.isFinite(pLat) && Number.isFinite(pLon) ? '#' + pLat.toFixed(4) + ',' + pLon.toFixed(4) + ',' + (Number.isFinite(pZoom) ? Math.round(pZoom) : 13) : '');
       backMeteoBtn.href = '/en';
     } else {
-      backSkyMapBtn.href = '/skymap' + (Number.isFinite(pLat) && Number.isFinite(pLon) ? '#' + pLat.toFixed(4) + ',' + pLon.toFixed(4) + ',' + (Number.isFinite(pZoom) ? Math.round(pZoom) : 13) : '');
+      backSkyMapBtn.href = '/skymap' + (Number.isFinite(pLat) && Number.isFinite(pLon) ? '#' + pLat.toFixed(4) + ',' + pLat.toFixed(4) + ',' + (Number.isFinite(pZoom) ? Math.round(pZoom) : 13) : '');
       backMeteoBtn.href = '/';
     }
 
@@ -1476,6 +1523,9 @@
       userGps: Number.isFinite(pUlat) && Number.isFinite(pUlon) ? { lat: pUlat, lon: pUlon, live: true } : null,
       stations: isIDF ? IDF_STATIONS.slice() : [],
       lines: isIDF ? IDF_LINES.slice() : [],
+      idfCatalogLines: [],
+      idfTraffic: null,
+      idfTrafficFilter: 'ALL',
       vehicles: [],
       weather: null,
       rainViewerHost: '',
@@ -1642,10 +1692,38 @@
     // -------------------------------------------------------------------------
     // UI RENDERING: LEFT LINES, NEARBY STOPS, NEXT PASSAGES
     // -------------------------------------------------------------------------
+    function normCodeKey(code) {
+      return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
+    function getLineTrafficStatus(line) {
+      if (!state.idfTraffic || !Array.isArray(state.idfTraffic.lineStatuses)) {
+        return { level: 'NORMAL', label: 'Normal', dotColor: '#34d399', disruptions: [] };
+      }
+      var lRaw = normCodeKey(line.rawCode || line.code);
+      var lId = String(line.id || '').toUpperCase();
+      var found = state.idfTraffic.lineStatuses.find(function (ls) {
+        if (lId && String(ls.id || '').toUpperCase() === lId) return true;
+        var sCode = normCodeKey(ls.code);
+        return sCode && (sCode === lRaw || ('M' + sCode) === lRaw || ('RER' + sCode) === lRaw) && (ls.mode === line.mode || (line.mode === 'RAIL' && ls.mode === 'RAIL'));
+      });
+      if (!found || found.activeCount === 0) {
+        return { level: 'NORMAL', label: 'Normal', dotColor: '#34d399', disruptions: found ? found.disruptions : [] };
+      }
+      if (found.level === 'INTERROMPU') {
+        return { level: 'INTERROMPU', label: 'Interrompu', dotColor: '#ef4444', disruptions: found.disruptions || [] };
+      }
+      if (found.level === 'TRAVAUX') {
+        return { level: 'TRAVAUX', label: 'Travaux', dotColor: '#f59e0b', disruptions: found.disruptions || [] };
+      }
+      return { level: 'PERTURBE', label: 'Perturbé', dotColor: '#fbbf24', disruptions: found.disruptions || [] };
+    }
+
     function isLineVisible(line) {
       if (state.selectedLineId && line.id !== state.selectedLineId) return false;
-      if (state.activeMode !== 'ALL' && line.mode !== state.activeMode) return false;
-      return true;
+      if (state.activeMode === 'ALL') return true;
+      if (state.activeMode === 'RAIL') return line.mode === 'RAIL' || line.mode === 'TRAM';
+      return line.mode === state.activeMode;
     }
 
     function renderLinesList() {
@@ -1654,22 +1732,26 @@
       resetBtn.classList.toggle('hidden', !state.selectedLineId && state.activeMode === 'ALL');
 
       var rows = state.lines.filter(function (l) {
-        return state.activeMode === 'ALL' || l.mode === state.activeMode;
+        if (state.activeMode === 'ALL') return true;
+        if (state.activeMode === 'RAIL') return l.mode === 'RAIL' || l.mode === 'TRAM';
+        return l.mode === state.activeMode;
       });
       if (!rows.length) {
         el.innerHTML = '<div style="font-size:12px;color:#94a3b8;padding:8px;">Aucune ligne active pour ce filtre.</div>';
         return;
       }
-      el.innerHTML = rows.map(function (line, i) {
+      el.innerHTML = rows.slice(0, 40).map(function (line, i) {
         var isSel = state.selectedLineId === line.id;
+        var st = getLineTrafficStatus(line);
         var mins = (i % 5) + 2;
+        var statusTxt = st.level === 'NORMAL' ? (mins + ' min') : st.label;
         return '<button class="active-line-row ' + (isSel ? 'selected' : '') + '" data-line-id="' + escapeHtml(line.id) + '">' +
           '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
             '<span class="line-tag" style="background:' + escapeHtml(line.color) + ';color:' + escapeHtml(line.textColor) + ';">' + escapeHtml(line.code) + '</span>' +
             '<span style="color:#f1f5f9;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(line.shortRoute || line.name) + '</span>' +
           '</div>' +
-          '<span style="display:inline-flex;align-items:center;gap:5px;color:#34d399;font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums;">' +
-            '<span style="width:6px;height:6px;border-radius:50%;background:#34d399;display:inline-block;"></span>' + mins + ' min' +
+          '<span style="display:inline-flex;align-items:center;gap:5px;color:' + st.dotColor + ';font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums;">' +
+            '<span style="width:6px;height:6px;border-radius:50%;background:' + st.dotColor + ';display:inline-block;"></span>' + escapeHtml(statusTxt) +
           '</span>' +
         '</button>';
       }).join('');
@@ -1684,7 +1766,7 @@
           var targetLine = state.lines.find(function (x) { return x.id === lid; });
           if (targetLine && targetLine.coords.length) {
             var mid = targetLine.coords[Math.floor(targetLine.coords.length / 2)];
-            flyToCoord(mid[1], mid[0], 14.2);
+            flyToCoord(mid[1], mid[0], 13.5);
           }
         });
       });
@@ -1906,13 +1988,29 @@
     function updateBottomAlertBanner() {
       var cur = state.weather && state.weather.current;
       var alerts = state.mobiliteAlerts || [];
+      var idfDisr = (state.idfTraffic && Array.isArray(state.idfTraffic.disruptions)) ? state.idfTraffic.disruptions : [];
       var titleEl = document.getElementById('alert-banner-title');
       var textEl = document.getElementById('alert-banner-text');
+      var tripTrafficEl = document.getElementById('trip-traffic-state');
+
+      if (tripTrafficEl) {
+        if (state.isIDF && idfDisr.length > 0) {
+          tripTrafficEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ' + idfDisr.length + ' perturb. IDF';
+          tripTrafficEl.style.color = '#fbbf24';
+        } else {
+          tripTrafficEl.innerHTML = '<i class="fa-solid fa-wifi"></i> Trafic fluide';
+          tripTrafficEl.style.color = '#22d3ee';
+        }
+      }
 
       if (cur && (Number(cur.precipitation) > 0.1 || Number(cur.wind_speed_10m) >= 45 || Number(cur.weather_code) >= 51)) {
         titleEl.textContent = 'Alerte météo';
         titleEl.style.color = '#facc15';
         textEl.textContent = wmoText(cur.weather_code).label + ' (' + Number(cur.precipitation || 0).toFixed(1) + ' mm/h · vent ' + Math.round(cur.wind_speed_10m || 0) + ' km/h)';
+      } else if (state.isIDF && idfDisr.length > 0) {
+        titleEl.textContent = 'Trafic IDF (' + idfDisr.length + ')';
+        titleEl.style.color = '#fbbf24';
+        textEl.textContent = (idfDisr[0].lineCode || idfDisr[0].lineName || 'IDF') + ' : ' + (idfDisr[0].message || 'Perturbation signalée');
       } else if (alerts.length > 0) {
         titleEl.textContent = 'Info trafic PAN';
         titleEl.style.color = '#38bdf8';
@@ -2131,9 +2229,12 @@
     function syncMapTransitLayers() {
       if (!map || !state.mapReady || !map.getSource('transit-lines-src')) return;
       var features = state.lines.filter(isLineVisible).map(function (line) {
+        var useMulti = Array.isArray(line.segments) && line.segments.length > 1;
         return {
           type: 'Feature',
-          geometry: { type: 'LineString', coordinates: line.coords },
+          geometry: useMulti
+            ? { type: 'MultiLineString', coordinates: line.segments }
+            : { type: 'LineString', coordinates: line.coords },
           properties: { id: line.id, mode: line.mode, color: line.color, name: line.name }
         };
       });
@@ -2658,23 +2759,229 @@
       });
     }
 
-    async function jumpToSector(lat, lon, label) {
-      state.centerLat = lat;
-      state.centerLon = lon;
-      state.isIDF = lat >= 48.25 && lat <= 49.25 && lon >= 1.55 && lon <= 3.15;
-      flyToCoord(lat, lon, 13.8);
-      refreshWeather(lat, lon);
-      refreshRainViewer(lat, lon);
-      if (state.isIDF) {
-        state.stations = IDF_STATIONS.slice();
-        state.lines = IDF_LINES.slice();
-        document.getElementById('sector-tag').textContent = label || 'Paris / IDF';
+    async function loadWholeIdfNetwork(lat, lon, label) {
+      try {
+        var r = await fetch('/api/transit/idfm-public/idf-network?lat=' + lat.toFixed(4) + '&lon=' + lon.toFixed(4));
+        if (!r.ok) return;
+        var data = await r.json();
+        var apiLines = Array.isArray(data.lines) ? data.lines : [];
+        var apiStations = Array.isArray(data.stations) ? data.stations : [];
+        if (apiLines.length > 0) {
+          state.idfCatalogLines = apiLines;
+          var withCoords = [];
+          apiLines.forEach(function (l) {
+            if (!Array.isArray(l.segments) || l.segments.length === 0) return;
+            var mainSeg = l.segments.reduce(function (a, b) { return b.length > a.length ? b : a; }, l.segments[0]);
+            withCoords.push({
+              id: l.id,
+              code: l.code,
+              rawCode: l.rawCode,
+              name: l.name,
+              shortRoute: l.shortRoute,
+              mode: l.mode,
+              color: l.color,
+              textColor: l.textColor || '#ffffff',
+              count: l.mode === 'BUS' ? 2 : 2,
+              coords: mainSeg,
+              segments: l.segments,
+              stops: []
+            });
+          });
+
+          // Merge built-in iconic Paris core lines that might not duplicate exact ID, prioritizing Open Data full-IDF traces
+          var existingCodes = new Set(withCoords.map(function (x) { return normCodeKey(x.rawCode || x.code); }));
+          IDF_LINES.forEach(function (core) {
+            var ck = normCodeKey(core.code);
+            if (!existingCodes.has(ck)) {
+              withCoords.unshift(core);
+            }
+          });
+          state.lines = withCoords;
+        }
+        if (apiStations.length > 0) {
+          // Keep core IDF_STATIONS + add full IDF gares & stations not already within 250m
+          var mergedSt = IDF_STATIONS.slice();
+          apiStations.forEach(function (st) {
+            var dup = mergedSt.some(function (m) { return haversineKm(m.lat, m.lon, st.lat, st.lon) < 0.25; });
+            if (!dup) mergedSt.push(st);
+          });
+          state.stations = mergedSt;
+        }
+        document.getElementById('sector-tag').textContent = label || 'Île-de-France complet';
         buildVehiclesFromLines();
         renderLinesList();
         renderNearbyStops();
         syncMapTransitLayers();
         rebuildStationMarkers();
         rebuildVehicleMarkers();
+      } catch (_) {}
+    }
+
+    async function loadIdfTraffic(forceOpenRender) {
+      var headers = state.primKey ? { 'x-prim-apikey': state.primKey } : {};
+      try {
+        var r = await fetch('/api/transit/prim/idf-traffic', { headers: headers });
+        if (r.ok) {
+          var data = await r.json();
+          state.idfTraffic = data;
+          renderLinesList();
+          updateBottomAlertBanner();
+          if (forceOpenRender) renderIdfTrafficModal();
+          return;
+        }
+        var errBody = await r.json().catch(function () { return {}; });
+        state.idfTraffic = {
+          needsApiKey: Boolean(errBody.needsApiKey || r.status === 401),
+          error: errBody.error || ('PRIM HTTP ' + r.status),
+          disruptions: [],
+          lineStatuses: []
+        };
+      } catch (_) {
+        state.idfTraffic = { error: 'Flux PRIM temporairement inaccessible', disruptions: [], lineStatuses: [] };
+      }
+      renderLinesList();
+      if (forceOpenRender) renderIdfTrafficModal();
+    }
+
+    function renderIdfTrafficModal() {
+      var body = document.getElementById('idf-traffic-body');
+      var sumEl = document.getElementById('idf-traffic-summary');
+      var subEl = document.getElementById('idf-traffic-subtitle');
+      if (!body || !sumEl) return;
+
+      var catalog = (state.idfCatalogLines && state.idfCatalogLines.length)
+        ? state.idfCatalogLines
+        : state.lines;
+      var filter = state.idfTrafficFilter || 'ALL';
+      var primData = state.idfTraffic;
+      var hasPrimLive = Boolean(primData && !primData.needsApiKey && !primData.error && (Array.isArray(primData.lineStatuses) || Array.isArray(primData.disruptions)));
+
+      if (subEl) {
+        subEl.textContent = hasPrimLive
+          ? (primData.source || 'PRIM IDFM en direct')
+          : 'Référentiel complet IDFM + Alertes Mobilité France PAN (clé PRIM requise pour le statut RATP/Bus complet)';
+      }
+
+      var enriched = catalog.map(function (line) {
+        var st = getLineTrafficStatus(line);
+        return { line: line, status: st };
+      });
+
+      var totalCount = enriched.length;
+      var disruptedCount = enriched.filter(function (x) { return x.status.level !== 'NORMAL'; }).length;
+      var normalCount = Math.max(0, totalCount - disruptedCount);
+
+      sumEl.innerHTML =
+        '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">' +
+          '<span><strong style="color:#fff;">' + totalCount + '</strong> lignes IDF</span>' +
+          '<span style="color:#34d399;"><i class="fa-solid fa-circle-check"></i> ' + normalCount + ' normales</span>' +
+          '<span style="color:#fbbf24;"><i class="fa-solid fa-triangle-exclamation"></i> ' + disruptedCount + ' perturbées / travaux</span>' +
+        '</div>' +
+        (!hasPrimLive
+          ? '<button id="btn-idf-connect-prim" style="padding:5px 10px;border-radius:8px;background:#0ea5e9;color:#fff;font-size:11px;font-weight:700;">Connecter clé PRIM</button>'
+          : '<span style="font-size:11px;color:#34d399;font-weight:700;"><i class="fa-solid fa-tower-broadcast"></i> PRIM IDF actif</span>');
+
+      var btnConn = document.getElementById('btn-idf-connect-prim');
+      if (btnConn) {
+        btnConn.addEventListener('click', function () {
+          document.getElementById('idf-traffic-modal').classList.add('hidden');
+          document.getElementById('api-modal').classList.remove('hidden');
+        });
+      }
+
+      var filtered = enriched.filter(function (item) {
+        if (filter === 'DISRUPTED') return item.status.level !== 'NORMAL';
+        if (filter === 'ALL') return true;
+        return item.line.mode === filter;
+      });
+
+      var html = '';
+      if (!hasPrimLive) {
+        html += '<div style="padding:10px 12px;border-radius:11px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;color:#fde68a;">' +
+          '<strong>Statut temps réel complet PRIM non activé :</strong> souscrivez gratuitement à <strong>Calculateur Île-de-France Mobilités – Messages Info Trafic (v2)</strong> sur <code>prim.iledefrance-mobilites.fr</code> et collez votre clé dans ⚙ Réglages. En attendant, voici le réseau complet IDF et les alertes SNCF/RER PAN ci-dessous.' +
+        '</div>';
+      }
+
+      if (hasPrimLive && Array.isArray(primData.disruptions) && primData.disruptions.length > 0 && (filter === 'ALL' || filter === 'DISRUPTED')) {
+        html += '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#fbbf24;margin-top:2px;">Perturbations en cours (' + primData.disruptions.length + ')</div>';
+        primData.disruptions.slice(0, 12).forEach(function (d) {
+          var sevCol = d.severityLevel === 'INTERROMPU' ? '#ef4444' : d.severityLevel === 'TRAVAUX' ? '#f59e0b' : '#fbbf24';
+          html += '<div style="padding:9px 11px;border-radius:10px;background:rgba(15,23,42,0.78);border:1px solid rgba(250,204,21,0.25);">' +
+            '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">' +
+              '<span class="line-tag" style="background:' + escapeHtml(d.color || '#38bdf8') + ';color:' + escapeHtml(d.textColor || '#fff') + ';">' + escapeHtml(d.lineCode || d.lineName || 'IDF') + '</span>' +
+              '<strong style="font-size:12px;color:' + sevCol + ';">' + escapeHtml(d.severityName || d.severityLevel) + '</strong>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:#e2e8f0;line-height:1.4;">' + escapeHtml(d.message || 'Perturbation signalée') + '</div>' +
+          '</div>';
+        });
+      }
+
+      if (!hasPrimLive && Array.isArray(state.mobiliteAlerts) && state.mobiliteAlerts.length > 0 && (filter === 'ALL' || filter === 'RAIL' || filter === 'DISRUPTED')) {
+        html += '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#38bdf8;margin-top:2px;">Alertes SNCF / Transilien / RER (Mobilité France PAN)</div>';
+        state.mobiliteAlerts.slice(0, 5).forEach(function (a) {
+          html += '<div style="padding:9px 11px;border-radius:10px;background:rgba(15,23,42,0.78);border:1px solid rgba(56,189,248,0.25);">' +
+            '<div style="font-weight:700;font-size:12px;color:#7dd3fc;">' + escapeHtml(a.summary || 'Info trafic') + '</div>' +
+            '<div style="font-size:11px;color:#cbd5e1;margin-top:3px;">' + escapeHtml(a.detail || '') + '</div>' +
+          '</div>';
+        });
+      }
+
+      html += '<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#94a3b8;margin-top:4px;">Toutes les lignes (' + filtered.length + ')</div>';
+      html += '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;">' +
+        filtered.map(function (item) {
+          var l = item.line;
+          var st = item.status;
+          return '<button class="idf-line-card" data-line-id="' + escapeHtml(l.id) + '" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.74);border:1px solid rgba(148,163,184,0.16);text-align:left;">' +
+            '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+              '<span class="line-tag" style="background:' + escapeHtml(l.color) + ';color:' + escapeHtml(l.textColor || '#fff') + ';">' + escapeHtml(l.code) + '</span>' +
+              '<div style="min-width:0;">' +
+                '<div style="font-size:12px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(l.name) + '</div>' +
+                '<div style="font-size:10px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(l.network || l.shortRoute || '') + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span style="font-size:10.5px;font-weight:700;color:' + st.dotColor + ';white-space:nowrap;">● ' + escapeHtml(st.label) + '</span>' +
+          '</button>';
+        }).join('') +
+      '</div>';
+
+      body.innerHTML = html;
+      body.querySelectorAll('.idf-line-card').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var lid = btn.getAttribute('data-line-id');
+          document.getElementById('idf-traffic-modal').classList.add('hidden');
+          var targetLine = state.lines.find(function (x) { return x.id === lid; });
+          if (targetLine) {
+            state.selectedLineId = lid;
+            renderLinesList();
+            syncMapTransitLayers();
+            rebuildVehicleMarkers();
+            if (targetLine.coords && targetLine.coords.length) {
+              var mid = targetLine.coords[Math.floor(targetLine.coords.length / 2)];
+              flyToCoord(mid[1], mid[0], 12.6);
+            }
+          }
+        });
+      });
+    }
+
+    async function jumpToSector(lat, lon, label) {
+      state.centerLat = lat;
+      state.centerLon = lon;
+      state.isIDF = lat >= 48.10 && lat <= 49.26 && lon >= 1.44 && lon <= 3.56;
+      flyToCoord(lat, lon, 13.8);
+      refreshWeather(lat, lon);
+      refreshRainViewer(lat, lon);
+      if (state.isIDF) {
+        state.stations = IDF_STATIONS.slice();
+        state.lines = IDF_LINES.slice();
+        document.getElementById('sector-tag').textContent = label || 'Île-de-France';
+        buildVehiclesFromLines();
+        renderLinesList();
+        renderNearbyStops();
+        syncMapTransitLayers();
+        rebuildStationMarkers();
+        rebuildVehicleMarkers();
+        loadWholeIdfNetwork(lat, lon, label || 'Île-de-France complet');
       } else {
         await loadRegionalNetwork(lat, lon, label);
       }
@@ -2867,9 +3174,15 @@
         loadPanTab(activePanTab, document.getElementById('mobilite-station-input').value.trim());
       });
       document.getElementById('alert-banner-bar').addEventListener('click', function () {
-        activePanTab = 'traffic';
-        mobModal.classList.remove('hidden');
-        loadPanTab('traffic', '');
+        if (state.isIDF) {
+          document.getElementById('idf-traffic-modal').classList.remove('hidden');
+          renderIdfTrafficModal();
+          loadIdfTraffic(true);
+        } else {
+          activePanTab = 'traffic';
+          mobModal.classList.remove('hidden');
+          loadPanTab('traffic', '');
+        }
       });
       document.getElementById('btn-close-mobilite').addEventListener('click', function () {
         mobModal.classList.add('hidden');
@@ -2895,6 +3208,32 @@
         });
       });
 
+      // Full IDF Traffic Modal
+      var idfModal = document.getElementById('idf-traffic-modal');
+      var openIdfTrafficModal = function () {
+        idfModal.classList.remove('hidden');
+        renderIdfTrafficModal();
+        loadIdfTraffic(true);
+      };
+      document.getElementById('btn-open-idf-traffic').addEventListener('click', openIdfTrafficModal);
+      document.getElementById('btn-open-idf-card').addEventListener('click', openIdfTrafficModal);
+      document.getElementById('btn-close-idf-traffic').addEventListener('click', function () {
+        idfModal.classList.add('hidden');
+      });
+      document.getElementById('btn-refresh-idf-traffic').addEventListener('click', function () {
+        loadIdfTraffic(true);
+      });
+      document.querySelectorAll('.idf-filter-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.idfTrafficFilter = b.getAttribute('data-idf-filter') || 'ALL';
+          document.querySelectorAll('.idf-filter-btn').forEach(function (x) {
+            x.style.background = x === b ? 'rgba(34,211,238,0.2)' : 'transparent';
+            x.style.color = x === b ? '#67e8f9' : (x.getAttribute('data-idf-filter') === 'DISRUPTED' ? '#fbbf24' : '#94a3b8');
+          });
+          renderIdfTrafficModal();
+        });
+      });
+
       // PRIM API Modal
       var apiModal = document.getElementById('api-modal');
       var primInput = document.getElementById('input-prim-key');
@@ -2909,28 +3248,39 @@
         state.primKey = '';
         localStorage.removeItem('instant_prim_key');
         apiModal.classList.add('hidden');
+        loadIdfTraffic(false);
       });
       document.getElementById('btn-test-api').addEventListener('click', async function () {
         var key = primInput.value.trim();
         var fb = document.getElementById('api-test-feedback');
         fb.classList.remove('hidden');
-        fb.textContent = 'Test PRIM en cours…';
+        fb.style.background = 'rgba(14,165,233,0.14)';
+        fb.style.color = '#7dd3fc';
+        fb.textContent = 'Test des APIs PRIM (Info Trafic IDF + Prochains passages)…';
         try {
-          var res = await fetch('/api/transit/prim/stop-monitoring?monitoringRef=' + encodeURIComponent('STIF:StopArea:SP:474151:'), {
-            headers: key ? { 'x-prim-apikey': key } : {}
-          });
-          if (res.ok) {
+          var hdrs = key ? { 'x-prim-apikey': key } : {};
+          var results = await Promise.all([
+            fetch('/api/transit/prim/idf-traffic', { headers: hdrs }),
+            fetch('/api/transit/prim/stop-monitoring?monitoringRef=' + encodeURIComponent('STIF:StopArea:SP:474151:'), { headers: hdrs })
+          ]);
+          var trafficRes = results[0];
+          var stopRes = results[1];
+          if (trafficRes.ok || stopRes.ok) {
             if (key) {
               state.primKey = key;
               localStorage.setItem('instant_prim_key', key);
             }
+            var parts = [];
+            if (trafficRes.ok) parts.push('Messages Info Trafic IDF ✓');
+            if (stopRes.ok) parts.push('Prochains passages ✓');
             fb.style.background = 'rgba(16,185,129,0.18)';
             fb.style.color = '#6ee7b7';
-            fb.textContent = 'Connexion PRIM IDFM validée !';
+            fb.textContent = 'Connexion PRIM IDFM validée : ' + parts.join(' · ');
+            loadIdfTraffic(false);
           } else {
             fb.style.background = 'rgba(244,63,94,0.18)';
             fb.style.color = '#fda4af';
-            fb.textContent = 'Clé PRIM requise ou refusée (HTTP ' + res.status + '). Mobilité France reste actif.';
+            fb.textContent = 'Clé PRIM requise ou non abonnée (HTTP ' + trafficRes.status + '). Vérifiez la souscription à « Calculateur IDFM – Messages Info Trafic (v2) ».';
           }
         } catch (_) {
           fb.style.background = 'rgba(244,63,94,0.18)';
@@ -2955,15 +3305,19 @@
       fetch('/api/transit/config').then(function (r) { return r.json(); }).then(function (cfg) {
         state.primConfiguredServer = Boolean(cfg && cfg.primConfigured);
         var el = document.getElementById('prim-server-status');
-        if (el) el.textContent = state.primConfiguredServer ? 'Clé PRIM serveur détectée et active.' : 'Aucune clé serveur PRIM configurée (saisie optionnelle ci-dessous).';
+        if (el) el.textContent = state.primConfiguredServer ? 'Clé PRIM serveur détectée et active.' : 'Aucune clé serveur PRIM configurée (collez votre clé ci-dessous).';
+        if (state.primConfiguredServer || state.primKey) {
+          loadIdfTraffic(false);
+        }
       }).catch(function () {});
 
       if (state.isIDF) {
-        document.getElementById('sector-tag').textContent = pCity || 'Paris / IDF';
+        document.getElementById('sector-tag').textContent = pCity || 'Île-de-France';
         buildVehiclesFromLines();
         renderLinesList();
         renderNearbyStops();
         renderNextPassages();
+        loadWholeIdfNetwork(startLat, startLon, pCity || 'Île-de-France complet');
       } else {
         await loadRegionalNetwork(startLat, startLon, pCity || 'France Live');
       }
@@ -2981,7 +3335,7 @@
           }
         }).catch(function () {});
 
-      fetch('/api/transit/mobilite-france/traffic?limit=5')
+      fetch('/api/transit/mobilite-france/traffic?limit=10')
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (d && Array.isArray(d.alerts)) {
