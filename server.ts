@@ -5376,7 +5376,7 @@ async function startServer() {
         ? `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=70&where=${encodeURIComponent("route_type IN ('Rail','Tram')")}`
         : `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=10&where=${encodeURIComponent(`route_type IN ('Rail','Tram') AND within_distance(shape, ${pointWkt}, ${radiusKm.toFixed(1)}km)`)}`;
 
-      const tracesBusUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=${isFull ? 20 : 14}&where=${encodeURIComponent(`route_type='Bus' AND NOT startswith(route_short_name,'N') AND within_distance(shape, ${pointWkt}, ${busRadius.toFixed(1)}km)`)}`;
+      const tracesBusUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=${isFull ? 20 : 35}&where=${encodeURIComponent(`route_type='Bus' AND NOT startswith(route_short_name,'N') AND within_distance(shape, ${pointWkt}, ${busRadius.toFixed(1)}km)`)}`;
       const garesLocalUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/emplacement-des-gares-idf/records?limit=${isFull ? 45 : 24}&where=${encodeURIComponent(`within_distance(geo_point_2d, ${pointWkt}, ${(isFull ? 25 : radiusKm).toFixed(1)}km)`)}`;
       const busStopsLocalUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets-lignes/records?limit=100&where=${encodeURIComponent(`within_distance(pointgeo, ${pointWkt}, ${Math.min(2.6, radiusKm).toFixed(1)}km)`)}`;
 
@@ -5428,10 +5428,44 @@ async function startServer() {
       };
 
       const traceMap = new Map<string, any>();
+      const rawBusRowsInitial = tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : [];
+      const rawBusStopsEarly = busStopsRes.status === 'fulfilled' && Array.isArray(busStopsRes.value?.results) ? busStopsRes.value.results : [];
+
+      // Collect prioritized bus route IDs from closest local stops (so stops like Sarraut / Bus 6202 always get their line trace!)
+      const stopPriorityLineRank = new Map<string, number>();
+      const sortedNearbyBusStopRows = rawBusStopsEarly
+        .filter((bs: any) => Number.isFinite(Number(bs?.stop_lat)) && Number.isFinite(Number(bs?.stop_lon)))
+        .sort((a: any, b: any) =>
+          haversineKm(clampedLat, clampedLon, Number(a.stop_lat), Number(a.stop_lon)) -
+          haversineKm(clampedLat, clampedLon, Number(b.stop_lat), Number(b.stop_lon))
+        );
+      for (let i = 0; i < sortedNearbyBusStopRows.length; i++) {
+        const bs = sortedNearbyBusStopRows[i];
+        const lid = String(bs?.id || '').replace(/^IDFM:/i, '');
+        if (lid && !stopPriorityLineRank.has(lid) && !/^N\d/i.test(String(bs?.shortname || ''))) {
+          stopPriorityLineRank.set(lid, i);
+        }
+      }
+
+      const fetchedBusIds = new Set(rawBusRowsInitial.map((r: any) => String(r?.route_id || '').replace(/^IDFM:/i, '')));
+      const missingPriorityIds = !isFull
+        ? Array.from(stopPriorityLineRank.keys()).filter((id) => /^C0\d+$/i.test(id) && !fetchedBusIds.has(id)).slice(0, 14)
+        : [];
+      let extraBusRows: any[] = [];
+      if (missingPriorityIds.length > 0) {
+        try {
+          const inExpr = `route_id IN (${missingPriorityIds.map((id) => `'IDFM:${id}'`).join(',')})`;
+          const extraUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=20&where=${encodeURIComponent(inExpr)}`;
+          const extraJson = await fetch(extraUrl, { signal: AbortSignal.timeout(7000), headers: hdrs }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (Array.isArray(extraJson?.results)) extraBusRows = extraJson.results;
+        } catch {}
+      }
+
+      const combinedBusRows = [...rawBusRowsInitial, ...extraBusRows];
       const allTraceRows = [
         ...(tracesMetroRes.status === 'fulfilled' && Array.isArray(tracesMetroRes.value?.results) ? tracesMetroRes.value.results : []),
         ...(tracesRailRes.status === 'fulfilled' && Array.isArray(tracesRailRes.value?.results) ? tracesRailRes.value.results : []),
-        ...(tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : []),
+        ...combinedBusRows,
       ];
 
       for (const tr of allTraceRows) {
@@ -5528,12 +5562,16 @@ async function startServer() {
         }
       }
 
-      // Add nearby IDF Bus lines (prioritizing daytime regular buses over Noctilien N* unless few regular lines)
-      const rawBusTraces = tracesBusRes.status === 'fulfilled' && Array.isArray(tracesBusRes.value?.results) ? tracesBusRes.value.results : [];
-      const sortedBusTraces = rawBusTraces.slice().sort((a: any, b: any) => {
+      // Add nearby IDF Bus lines (prioritizing lines serving the closest stops, and daytime regular buses over Noctilien N*)
+      const sortedBusTraces = combinedBusRows.slice().sort((a: any, b: any) => {
         const aNight = /^N\d/i.test(String(a?.route_short_name || '')) ? 1 : 0;
         const bNight = /^N\d/i.test(String(b?.route_short_name || '')) ? 1 : 0;
-        return aNight - bNight;
+        if (aNight !== bNight) return aNight - bNight;
+        const aId = String(a?.route_id || '').replace(/^IDFM:/i, '');
+        const bId = String(b?.route_id || '').replace(/^IDFM:/i, '');
+        const aRank = stopPriorityLineRank.has(aId) ? (stopPriorityLineRank.get(aId) as number) : 9999;
+        const bRank = stopPriorityLineRank.has(bId) ? (stopPriorityLineRank.get(bId) as number) : 9999;
+        return aRank - bRank;
       });
       for (const tr of sortedBusTraces) {
         const id = String(tr?.route_id || '').replace(/^IDFM:/i, '');
@@ -5650,9 +5688,31 @@ async function startServer() {
         ? allLinesArr.slice(0, 160)
         : [
             ...allLinesArr.filter((l) => l.mode !== 'BUS').slice(0, 11),
-            ...allLinesArr.filter((l) => l.mode === 'BUS').slice(0, 11),
+            ...allLinesArr.filter((l) => l.mode === 'BUS').slice(0, 15),
           ];
+
+      // Filter stations in local mode so NO orphan stop floats without an active line/vehicle
+      const activeLineIdSet = new Set(lines.map((l) => l.id));
+      const activeLineCodeSet = new Set(lines.map((l) => normalizeTransitText(l.rawCode || l.code)));
+      const isStopConnectedToActiveLine = (st: any) => {
+        if (isFull) return true;
+        const ids: string[] = Array.isArray(st.lineIds) ? st.lineIds : [];
+        if (ids.some((id) => activeLineIdSet.has(id))) return true;
+        const codes: string[] = Array.isArray(st.lines) ? st.lines : [];
+        if (codes.some((c) => activeLineCodeSet.has(normalizeTransitText(c)))) return true;
+        for (const l of lines) {
+          const segs: any[] = Array.isArray(l.segments) ? l.segments : [];
+          for (const seg of segs) {
+            for (let i = 0; i < seg.length; i += 2) {
+              if (haversineKm(st.lat, st.lon, Number(seg[i][1]), Number(seg[i][0])) <= 0.14) return true;
+            }
+          }
+        }
+        return false;
+      };
+
       const stations = Array.from(stationsMap.values())
+        .filter(isStopConnectedToActiveLine)
         .sort((a, b) => haversineKm(clampedLat, clampedLon, a.lat, a.lon) - haversineKm(clampedLat, clampedLon, b.lat, b.lon))
         .slice(0, isFull ? 40 : 75);
 

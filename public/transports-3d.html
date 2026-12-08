@@ -142,45 +142,47 @@
       position: fixed;
       top: calc(12px + var(--safe-top));
       left: 12px;
-      bottom: calc(84px + var(--safe-bottom));
-      width: 54px;
+      bottom: auto;
+      height: auto;
+      width: 46px;
       z-index: 25;
       display: flex;
       flex-direction: column;
       align-items: center;
-      justify-content: space-between;
-      padding: 10px 6px;
-      border-radius: 20px;
+      gap: 7px;
+      padding: 8px 5px;
+      border-radius: 16px;
     }
 
     .rail-clock {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       color: #f8fafc;
       letter-spacing: -0.02em;
       text-align: center;
+      padding: 2px 0;
     }
 
     .rail-group {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       width: 100%;
     }
 
     .rail-btn {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
       color: #cbd5e1;
       background: rgba(15, 23, 42, 0.62);
       border: 1px solid var(--border-soft);
-      font-size: 15px;
+      font-size: 14px;
       transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
       text-decoration: none;
     }
@@ -195,7 +197,7 @@
       background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(14, 165, 233, 0.36));
       border-color: rgba(56, 189, 248, 0.78);
       color: #ffffff;
-      box-shadow: 0 0 16px rgba(14, 165, 233, 0.32);
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.32);
     }
 
     .rail-btn.gps-active {
@@ -205,7 +207,7 @@
     }
 
     .rail-sep {
-      width: 28px;
+      width: 22px;
       height: 1px;
       background: rgba(148, 163, 184, 0.22);
     }
@@ -213,13 +215,13 @@
     #left-hud-col {
       position: fixed;
       top: calc(12px + var(--safe-top));
-      left: 78px;
-      width: 312px;
+      left: 66px;
+      width: 268px;
       max-height: calc(100dvh - 108px - var(--safe-top) - var(--safe-bottom));
       z-index: 24;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       pointer-events: none;
     }
 
@@ -284,12 +286,13 @@
     }
 
     #live-transit-card {
-      padding: 13px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 7px;
       min-height: 0;
       overflow: hidden;
+      border-radius: 15px;
     }
 
     .card-title-row {
@@ -381,22 +384,22 @@
     }
 
     #active-lines-list {
-      max-height: 175px;
+      max-height: 155px;
     }
 
     .active-line-row {
       width: 100%;
-      min-height: 42px;
+      min-height: 36px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 7px 9px;
-      border-radius: 11px;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 10px;
       background: rgba(12, 20, 42, 0.68);
       border: 1px solid rgba(148, 163, 184, 0.14);
       text-align: left;
-      font-size: 12px;
+      font-size: 11.5px;
     }
 
     .active-line-row.selected {
@@ -478,16 +481,13 @@
       display: none !important;
     }
 
-    body.hide-weather-panel #weather-hud-card {
-      display: none !important;
-    }
-
     #right-hud-col {
       position: fixed;
       top: calc(56px + var(--safe-top));
       right: 12px;
-      bottom: calc(86px + var(--safe-bottom));
-      width: 310px;
+      bottom: auto;
+      max-height: calc(100dvh - 140px - var(--safe-top) - var(--safe-bottom));
+      width: 262px;
       z-index: 24;
       display: flex;
       flex-direction: column;
@@ -497,91 +497,11 @@
     }
 
     .right-card {
-      padding: 11px;
+      padding: 10px;
       display: flex;
       flex-direction: column;
       gap: 7px;
       flex-shrink: 0;
-    }
-
-    .wx-hero {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .wx-temp-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .wx-temp {
-      font-size: 25px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      color: #ffffff;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .wx-metrics-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      padding: 7px 10px;
-      border-radius: 12px;
-      background: rgba(15, 25, 48, 0.65);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      font-size: 11px;
-    }
-
-    .radar-mini-box {
-      position: relative;
-      height: 68px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      background: #0a1935;
-      cursor: pointer;
-    }
-
-    #radar-mini-canvas, #m-radar-mini-canvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .radar-mini-overlay {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(6, 13, 28, 0.12) 0%, rgba(6, 13, 28, 0.72) 100%);
-      display: flex;
-      align-items: flex-end;
-      justify-content: space-between;
-      padding: 6px 9px;
-      font-size: 11px;
-      color: #e2e8f0;
-      pointer-events: none;
-    }
-
-    .hourly-strip {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 4px;
-      text-align: center;
-    }
-
-    .hourly-cell {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      padding: 5px 2px;
-      border-radius: 9px;
-      background: rgba(15, 25, 48, 0.52);
-      font-size: 11px;
-      font-variant-numeric: tabular-nums;
     }
 
     .nearby-stop-row {
@@ -606,7 +526,7 @@
     /* Bottom Desktop HUD */
     #bottom-hud {
       position: fixed;
-      left: 78px;
+      left: 66px;
       right: 12px;
       bottom: calc(10px + var(--safe-bottom));
       z-index: 23;
@@ -827,8 +747,8 @@
     }
 
     @media (max-width: 1120px) and (min-width: 769px) {
-      #left-hud-col { width: 274px; }
-      #right-hud-col { width: 274px; }
+      #left-hud-col { width: 244px; }
+      #right-hud-col { width: 244px; }
       #legend-bar { display: none; }
     }
 
@@ -990,7 +910,7 @@
 
       .m-nav-tabs {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         border-top: 1px solid rgba(148, 163, 184, 0.16);
         padding: 4px 6px;
         gap: 4px;
@@ -1094,12 +1014,6 @@
         display: none !important;
       }
 
-      body.hide-weather-panel #m-wx-mini,
-      body.hide-weather-panel #m-wx-block,
-      body.hide-weather-panel #m-radar-mini-card {
-        display: none !important;
-      }
-
       .m-strip-toggle {
         min-height: 32px;
         padding: 3px 9px;
@@ -1153,12 +1067,8 @@
       <span id="m-sector-summary" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;">
         <span style="color:#22d3ee;font-weight:700;">Proximité 3 km</span> · <span id="m-veh-count">0 proches</span>
       </span>
-      <span id="m-wx-mini" style="white-space:nowrap;color:#fde047;font-weight:700;flex-shrink:0;">--°C</span>
       <button id="m-toggle-transit-block" class="m-strip-toggle" type="button" title="Afficher/Masquer Transports autour de moi">
         <i class="fa-solid fa-bus"></i><span>Transports</span>
-      </button>
-      <button id="m-toggle-weather-block" class="m-strip-toggle" type="button" title="Afficher/Masquer Météo">
-        <i class="fa-solid fa-cloud-sun"></i><span>Météo</span>
       </button>
     </div>
   </header>
@@ -1210,27 +1120,15 @@
         <div id="m-nearby-stops-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
 
-      <!-- Tab 3: Météo & Trafic IDF -->
+      <!-- Tab 3: Trafic IDF -->
       <div id="m-tab-traffic" class="m-tab-pane hidden" style="display:flex;flex-direction:column;gap:9px;">
-        <div id="m-wx-block" style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);">
           <div style="display:flex;align-items:center;gap:10px;">
-            <i id="m-wx-icon" class="fa-solid fa-cloud-sun" style="font-size:24px;color:#fde047;"></i>
+            <i class="fa-solid fa-traffic-light" style="font-size:20px;color:#34d399;"></i>
             <div>
-              <strong id="m-wx-temp" style="font-size:18px;">--°C</strong>
-              <div id="m-wx-desc" style="font-size:11.5px;color:#cbd5e1;">Open-Meteo live</div>
+              <strong style="font-size:13px;color:#f8fafc;">État du réseau local</strong>
+              <div id="m-traffic-summary-desc" style="font-size:11.5px;color:#94a3b8;">Consultez les perturbations bus, métro et train en temps réel.</div>
             </div>
-          </div>
-          <div style="text-align:right;font-size:11px;color:#94a3b8;">
-            <div id="m-wx-precip">-- mm/h</div>
-            <div id="m-wx-wind">-- km/h</div>
-          </div>
-        </div>
-
-        <div id="m-radar-mini-card" class="radar-mini-box" style="height:58px;">
-          <canvas id="m-radar-mini-canvas" width="286" height="64"></canvas>
-          <div class="radar-mini-overlay">
-            <span id="m-radar-time-label">RainViewer HD</span>
-            <span>Afficher sur carte ›</span>
           </div>
         </div>
 
@@ -1260,8 +1158,8 @@
        DESKTOP LEFT RAIL & HUD COLUMNS (>= 769PX)
        ======================================================================= -->
   <nav id="left-rail" class="glass-card" aria-label="Outils carte">
+    <div id="rail-clock" class="rail-clock">--:--</div>
     <div class="rail-group">
-      <div id="rail-clock" class="rail-clock">--:--</div>
       <a id="btn-back-skymap" href="/skymap" title="Retourner sur SkyMap" class="rail-btn">
         <i class="fa-solid fa-chevron-left"></i>
       </a>
@@ -1273,9 +1171,6 @@
     <div class="rail-sep"></div>
 
     <div class="rail-group">
-      <button id="btn-toggle-radar" title="Radar pluie sur la carte 3D" class="rail-btn active">
-        <i class="fa-solid fa-cloud-rain" style="color:#38bdf8;"></i>
-      </button>
       <button id="btn-toggle-daynight" title="Mode Nuit / Jour" class="rail-btn">
         <i id="daynight-icon" class="fa-solid fa-moon" style="color:#fbbf24;"></i>
       </button>
@@ -1328,10 +1223,6 @@
       <i class="fa-solid fa-bus" style="color:#facc15;"></i>
       <span>Transports</span>
     </button>
-    <button id="btn-toggle-weather-block" class="tool-pill-btn active" type="button" title="Afficher ou masquer la Météo">
-      <i class="fa-solid fa-cloud-sun" style="color:#fbbf24;"></i>
-      <span>Météo</span>
-    </button>
     <button id="btn-reset-cam" class="tool-pill-btn" title="Recentrer la caméra 3D">
       <i class="fa-solid fa-compass" style="color:#38bdf8;"></i>
       <span>Vue 3D</span>
@@ -1339,59 +1230,6 @@
   </div>
 
   <aside id="right-hud-col">
-    <div id="weather-hud-card" class="right-card glass-card">
-      <div class="card-title-row">
-        <div style="display:flex;align-items:center;gap:7px;">
-          <i class="fa-solid fa-cloud-sun" style="color:#fbbf24;"></i>
-          <span style="font-weight:700;font-size:14px;">Météo</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span id="wx-city-label" style="font-size:11px;color:#94a3b8;">Secteur</span>
-          <button id="btn-hide-weather" class="panel-hide-btn" type="button" title="Masquer le bloc Météo" aria-label="Masquer Météo">
-            <i class="fa-solid fa-eye-slash"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="wx-hero">
-        <div class="wx-temp-wrap">
-          <i id="wx-hero-icon" class="fa-solid fa-cloud-sun" style="font-size:28px;color:#fde047;"></i>
-          <span id="wx-temp" class="wx-temp">--°C</span>
-        </div>
-        <div style="text-align:right;">
-          <div id="wx-desc" style="font-size:13px;font-weight:600;color:#f8fafc;">Chargement…</div>
-          <div id="wx-rain-line" style="font-size:11px;color:#7dd3fc;">Open-Meteo live</div>
-        </div>
-      </div>
-
-      <div class="wx-metrics-grid">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <i class="fa-solid fa-droplet" style="color:#38bdf8;"></i>
-          <div>
-            <div style="color:#94a3b8;">Pluie</div>
-            <strong id="wx-precip" style="color:#f8fafc;">-- mm/h</strong>
-          </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <i class="fa-solid fa-wind" style="color:#7dd3fc;"></i>
-          <div>
-            <div style="color:#94a3b8;">Vent</div>
-            <strong id="wx-wind" style="color:#f8fafc;">-- km/h</strong>
-          </div>
-        </div>
-      </div>
-
-      <div id="radar-mini-card" class="radar-mini-box" title="Afficher/Masquer le radar pluie sur la carte 3D">
-        <canvas id="radar-mini-canvas" width="286" height="82"></canvas>
-        <div class="radar-mini-overlay">
-          <span id="radar-time-label">RainViewer HD</span>
-          <span id="radar-status-text" style="color:#38bdf8;font-weight:700;">Live ›</span>
-        </div>
-      </div>
-
-      <div id="wx-hourly-strip" class="hourly-strip"></div>
-    </div>
-
     <div class="right-card glass-card">
       <div class="card-title-row">
         <span style="font-weight:700;font-size:13px;"><i class="fa-solid fa-location-dot" style="color:#22d3ee;margin-right:6px;"></i>Arrêts les plus proches</span>
@@ -1427,11 +1265,11 @@
       </div>
 
       <button id="alert-banner-bar" class="glass-card" type="button" title="Voir le trafic complet IDF ou Mobilité France">
-        <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#facc15;white-space:nowrap;">
-          <i class="fa-solid fa-triangle-exclamation"></i>
-          <span id="alert-banner-title">Info météo</span>
+        <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#34d399;white-space:nowrap;">
+          <i class="fa-solid fa-traffic-light"></i>
+          <span id="alert-banner-title">Trafic réseau</span>
         </div>
-        <div id="alert-banner-text" style="font-size:12px;color:#e2e8f0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Analyse locale…</div>
+        <div id="alert-banner-text" style="font-size:12px;color:#e2e8f0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Trafic fluide sur votre secteur</div>
         <i class="fa-solid fa-chevron-right" style="font-size:11px;color:#94a3b8;flex-shrink:0;"></i>
       </button>
     </div>
@@ -1581,24 +1419,6 @@
       return km.toFixed(1).replace('.', ',') + ' km';
     }
 
-    function wmoText(code) {
-      var c = Number(code);
-      if (c === 0) return { label: 'Ciel dégagé', icon: 'fa-sun', color: '#fde047' };
-      if (c === 1 || c === 2) return { label: 'Peu nuageux', icon: 'fa-cloud-sun', color: '#fde047' };
-      if (c === 3) return { label: 'Nuageux', icon: 'fa-cloud', color: '#cbd5e1' };
-      if (c === 45 || c === 48) return { label: 'Brouillard', icon: 'fa-smog', color: '#94a3b8' };
-      if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return { label: 'Pluie légère', icon: 'fa-cloud-rain', color: '#38bdf8' };
-      if (c >= 71 && c <= 77) return { label: 'Neige', icon: 'fa-snowflake', color: '#e0f2fe' };
-      if (c >= 95) return { label: 'Orages', icon: 'fa-cloud-bolt', color: '#facc15' };
-      return { label: 'Variable', icon: 'fa-cloud-sun', color: '#cbd5e1' };
-    }
-
-    function windDirLabel(deg) {
-      var dirs = ['Nord', 'Nord-Est', 'Est', 'Sud-Est', 'Sud', 'Sud-Ouest', 'Ouest', 'Nord-Ouest'];
-      if (!Number.isFinite(Number(deg))) return '';
-      return dirs[Math.round(((Number(deg) % 360) / 45)) % 8];
-    }
-
     // -------------------------------------------------------------------------
     // URL PARAMS & RETURN LINKS (SkyMap + GPS Position)
     // -------------------------------------------------------------------------
@@ -1701,7 +1521,6 @@
     var state = {
       isIDF: isIDF,
       isDay: false,
-      radarVisible: true,
       activeMode: 'ALL',
       localRadiusKm: 3.0,
       selectedLineId: null,
@@ -1718,9 +1537,6 @@
       idfTraffic: null,
       idfTrafficFilter: 'ALL',
       vehicles: [],
-      weather: null,
-      rainViewerHost: '',
-      rainViewerFrames: [],
       mobiliteDepartures: [],
       mobiliteAlerts: [],
       primKey: localStorage.getItem('instant_prim_key') || '',
@@ -1729,12 +1545,10 @@
       lastEtasFetchAt: 0,
       lastEtasFetchLoc: null,
       showTransitBlock: localStorage.getItem('instant_hide_transit') !== '1',
-      showWeatherBlock: localStorage.getItem('instant_hide_weather') !== '1',
       routeGeo: null,
       mapReady: false,
       useFallback: false,
       lastNetworkFetch: null,
-      lastWeatherFetch: null,
       stopDeparturesCache: new Map(),
       mobileTab: 'lines'
     };
@@ -1820,19 +1634,7 @@
       var ref = getFocusCenter();
       var rad = state.localRadiusKm;
 
-      // 1. Keep up to 75 nearby stops (bus stops + metro + train/RER) so ALL stop points render on the 3D map
-      var nearStations = (state.allStations || []).map(function (st) {
-        return { st: st, dist: haversineKm(ref.lat, ref.lon, st.lat, st.lon) };
-      }).filter(function (item) {
-        return item.dist <= rad + 0.35;
-      }).sort(function (a, b) {
-        return a.dist - b.dist;
-      }).slice(0, 75).map(function (item) {
-        return item.st;
-      });
-      state.stations = nearStations;
-
-      // 2. Filter lines passing within localRadiusKm while preserving crisp multi-segment road curves
+      // 1. Filter lines passing within localRadiusKm FIRST so every stop stays anchored to a drawn route
       var nearLines = [];
       (state.allLines || []).forEach(function (line) {
         var clipped = clipCoordsToLocalRadius(line.coords, ref.lat, ref.lon, rad + 1.0);
@@ -1845,15 +1647,50 @@
         }
       });
 
-      // Sort by closest vertex distance to user & keep a balanced mix (max 9 bus + 9 rail/metro/tram)
       nearLines.sort(function (a, b) {
         var da = Math.min.apply(null, a.coords.map(function (c) { return haversineKm(ref.lat, ref.lon, c[1], c[0]); }));
         var db = Math.min.apply(null, b.coords.map(function (c) { return haversineKm(ref.lat, ref.lon, c[1], c[0]); }));
         return da - db;
       });
-      var nearRailMetro = nearLines.filter(function (l) { return l.mode !== 'BUS'; }).slice(0, 9);
-      var nearBus = nearLines.filter(function (l) { return l.mode === 'BUS'; }).slice(0, 9);
+      var nearRailMetro = nearLines.filter(function (l) { return l.mode !== 'BUS'; }).slice(0, 12);
+      var nearBus = nearLines.filter(function (l) { return l.mode === 'BUS'; }).slice(0, 15);
       state.lines = nearRailMetro.concat(nearBus);
+
+      // 2. Keep nearby stops ONLY if connected to an active drawn line (prevents orphan stops floating in empty space)
+      var activeLineIdSet = {};
+      var activeCodeSet = {};
+      state.lines.forEach(function (l) {
+        if (l.id) activeLineIdSet[String(l.id)] = true;
+        if (l.code) activeCodeSet[normCodeKey(l.code)] = true;
+        if (l.rawCode) activeCodeSet[normCodeKey(l.rawCode)] = true;
+      });
+
+      var isStopLinkedToActiveLine = function (st) {
+        if (!state.lines.length) return true;
+        if (Array.isArray(st.lineIds) && st.lineIds.some(function (id) { return activeLineIdSet[String(id)]; })) return true;
+        if (Array.isArray(st.lines) && st.lines.some(function (lc) { return activeCodeSet[normCodeKey(lc)]; })) return true;
+        return state.lines.some(function (l) {
+          var segs = Array.isArray(l.segments) && l.segments.length ? l.segments : [l.coords];
+          for (var si = 0; si < segs.length; si++) {
+            var sg = segs[si];
+            for (var pi = 0; pi < sg.length; pi++) {
+              if (haversineKm(st.lat, st.lon, sg[pi][1], sg[pi][0]) <= 0.16) return true;
+            }
+          }
+          return false;
+        });
+      };
+
+      var nearStations = (state.allStations || []).map(function (st) {
+        return { st: st, dist: haversineKm(ref.lat, ref.lon, st.lat, st.lon) };
+      }).filter(function (item) {
+        return item.dist <= rad + 0.35 && isStopLinkedToActiveLine(item.st);
+      }).sort(function (a, b) {
+        return a.dist - b.dist;
+      }).slice(0, 85).map(function (item) {
+        return item.st;
+      });
+      state.stations = nearStations;
 
       buildVehiclesFromLines();
       renderLinesList();
@@ -2000,10 +1837,10 @@
       var busNums = ['4187', '9104', '4203', '3512', '7741', '6029', '5832', '2918', '1844'];
       var bIdx = 0;
 
-      // Cap total active 3D vehicles around user to max 16 (keeps GPU crisp on phones)
-      var maxVehiclesPerLine = state.lines.length > 8 ? 1 : 2;
+      // Cap total active 3D vehicles around user to max 26 so every visible local bus/train line runs live
+      var maxVehiclesPerLine = state.lines.length > 14 ? 1 : 2;
       state.lines.forEach(function (line, lineIdx) {
-        if (!line.coords || line.coords.length < 2 || list.length >= 16) return;
+        if (!line.coords || line.coords.length < 2 || list.length >= 26) return;
         var lineLengthKm = computePolylineLengthKm(line.coords);
         var lineLengthMeters = lineLengthKm * 1000;
         var stopSpacingKm = line.mode === 'BUS' ? 0.42 : line.mode === 'METRO' ? 0.58 : line.mode === 'TRAM' ? 0.52 : 1.25;
@@ -2018,7 +1855,7 @@
         }
 
         var count = Math.min(maxVehiclesPerLine, line.count || 2);
-        for (var i = 0; i < count && list.length < 16; i++) {
+        for (var i = 0; i < count && list.length < 26; i++) {
           var dir = i % 2 === 0 ? 1 : -1;
           var progress = (i / Math.max(1, count) + (lineIdx * 0.17)) % 1;
           if (dir === 1 && progress >= 0.92) dir = -1;
@@ -2143,19 +1980,44 @@
         return tex;
       }
 
-      function makeLitWindowsTexture(bgHex, winHex, rows) {
+      function makeLitWindowsTexture(bgHex, winHex, rows, withDoors) {
         var c = document.createElement('canvas');
-        c.width = 256; c.height = 64;
+        c.width = 512;
+        c.height = rows === 2 ? 128 : 64;
         var ctx = c.getContext('2d');
         ctx.fillStyle = bgHex;
-        ctx.fillRect(0, 0, 256, 64);
-        ctx.fillStyle = winHex;
-        var cols = 10;
-        for (var r = 0; r < rows; r++) {
-          var y = rows === 2 ? (r === 0 ? 8 : 36) : 16;
-          var h = rows === 2 ? 18 : 28;
-          for (var i = 0; i < cols; i++) {
-            ctx.fillRect(10 + i * 24, y, 16, h);
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        // Sleek horizontal aluminum trim band
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.22)';
+        ctx.fillRect(0, rows === 2 ? 61 : 4, c.width, 4);
+
+        var cols = 14;
+        var stepX = (c.width - 28) / cols;
+        for (var i = 0; i < cols; i++) {
+          var wx = 14 + i * stepX;
+          if (withDoors && (i === 2 || i === 11)) {
+            // Sliding metallic passenger doors with vertical glass panes
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(wx - 2, 10, 26, c.height - 14);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.fillRect(wx, 12, 22, c.height - 18);
+            ctx.fillStyle = winHex;
+            ctx.fillRect(wx + 3, 18, 7, rows === 2 ? 42 : 24);
+            ctx.fillRect(wx + 12, 18, 7, rows === 2 ? 42 : 24);
+            continue;
+          }
+          for (var r = 0; r < rows; r++) {
+            var y = rows === 2 ? (r === 0 ? 14 : 74) : 15;
+            var h = rows === 2 ? 36 : 30;
+            // Dark recessed window bezel + glowing illuminated glass
+            ctx.fillStyle = '#070e1c';
+            ctx.fillRect(wx - 1.5, y - 1.5, 24, h + 3);
+            var grad = ctx.createLinearGradient(0, y, 0, y + h);
+            grad.addColorStop(0, winHex);
+            grad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = grad;
+            ctx.fillRect(wx, y, 21, h);
           }
         }
         var tex = new THREE.CanvasTexture(c);
@@ -2264,174 +2126,282 @@
         return { root: root, cars: [root], isArticulated: false };
       }
 
-      // 2. COMPOSITE 3D ARTICULATED METRO TRAINSET (2 Cars + Sloped Cab + Gangway + Window Strip)
-      function buildMetroCar(colorHex, hasFrontSlope) {
+      // 2. COMPOSITE 3D ARTICULATED METRO TRAINSET (3 Cars + Sleek Nose + LED Route Bar + Roof HVAC + Gangways)
+      function buildMetroCar(colorHex, cabMode) {
         var car = new THREE.Group();
-        addGroundShadow(car, 4.4, 14.2);
+        addGroundShadow(car, 4.4, 14.0);
 
-        if (!metroWindowTexture) metroWindowTexture = makeLitWindowsTexture('#0f233f', '#7dd3fc', 1);
+        if (!metroWindowTexture) metroWindowTexture = makeLitWindowsTexture('#0f233f', '#7dd3fc', 1, true);
 
         var paintMat = new THREE.MeshPhysicalMaterial({
           color: colorHex || '#0ea5e9',
-          roughness: 0.22,
-          metalness: 0.28,
-          clearcoat: 0.85
+          roughness: 0.2,
+          metalness: 0.3,
+          clearcoat: 0.9
         });
-        var pearlMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.3, metalness: 0.35 });
+        var pearlMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.26, metalness: 0.42 });
+        var darkChassisMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.8, metalness: 0.25 });
         var winMat = new THREE.MeshStandardMaterial({
           map: metroWindowTexture,
-          roughness: 0.15,
-          metalness: 0.2,
+          roughness: 0.14,
+          metalness: 0.22,
           emissive: '#38bdf8',
           emissiveMap: metroWindowTexture,
-          emissiveIntensity: 0.45
+          emissiveIntensity: 0.48
         });
 
-        // Lower steel skirt + bogies
-        var under = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.58, 12.2), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.8 }));
-        under.position.set(0, 0.65, 0);
+        var under = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.56, 11.8), darkChassisMat);
+        under.position.set(0, 0.62, 0);
         car.add(under);
 
-        // Main livery hull
-        var lowerHull = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.05, 12.4), paintMat);
-        lowerHull.position.set(0, 1.42, 0);
+        var lowerHull = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.98, 12.0), paintMat);
+        lowerHull.position.set(0, 1.38, 0);
         car.add(lowerHull);
 
-        // Window band
-        var midBand = new THREE.Mesh(new THREE.BoxGeometry(2.82, 1.05, 12.1), winMat);
-        midBand.position.set(0, 2.42, 0);
+        var midBand = new THREE.Mesh(new THREE.BoxGeometry(2.84, 1.08, 11.75), winMat);
+        midBand.position.set(0, 2.38, 0);
         car.add(midBand);
 
-        // Pearl white sleek roof
-        var roof = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.34, 12.1), pearlMat);
-        roof.position.set(0, 3.08, 0);
+        var roof = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.3, 11.85), pearlMat);
+        roof.position.set(0, 3.04, 0);
         car.add(roof);
 
-        // Aerodynamic nose cone (+Z)
-        if (hasFrontSlope) {
-          var nose = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.9, 1.25), paintMat);
-          nose.position.set(0, 1.88, 6.25);
-          nose.rotation.x = -0.22;
+        // Twin HVAC pods on roof
+        var acMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.38, metalness: 0.25 });
+        [-2.8, 2.8].forEach(function (zOff) {
+          var ac = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 2.2), acMat);
+          ac.position.set(0, 3.28, zOff);
+          car.add(ac);
+        });
+
+        if (cabMode === 'front' || cabMode === 'rear') {
+          var isFront = cabMode === 'front';
+          var nose = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.92, 1.3), paintMat);
+          nose.position.set(0, 1.86, 6.02);
+          nose.rotation.x = -0.24;
           car.add(nose);
 
+          var bumper = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.46, 0.72), darkChassisMat);
+          bumper.position.set(0, 0.9, 6.32);
+          car.add(bumper);
+
           var windshield = new THREE.Mesh(
-            new THREE.BoxGeometry(2.15, 0.92, 0.25),
-            new THREE.MeshPhysicalMaterial({ color: '#071326', roughness: 0.08, clearcoat: 1 })
+            new THREE.BoxGeometry(2.28, 0.96, 0.24),
+            new THREE.MeshPhysicalMaterial({ color: '#050f21', roughness: 0.06, clearcoat: 1, emissive: '#0c4a6e', emissiveIntensity: 0.35 })
           );
-          windshield.position.set(0, 2.38, 6.72);
-          windshield.rotation.x = -0.22;
+          windshield.position.set(0, 2.34, 6.52);
+          windshield.rotation.x = -0.24;
           car.add(windshield);
 
-          [-0.85, 0.85].forEach(function (xOff) {
-            var hl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.22, 0.14), new THREE.MeshBasicMaterial({ color: '#e0f2fe' }));
-            hl.position.set(xOff, 1.15, 6.86);
+          var destLed = new THREE.Mesh(
+            new THREE.BoxGeometry(1.55, 0.22, 0.12),
+            new THREE.MeshBasicMaterial({ color: isFront ? '#38bdf8' : '#f43f5e' })
+          );
+          destLed.position.set(0, 2.88, 6.46);
+          car.add(destLed);
+
+          var lampMat = new THREE.MeshBasicMaterial({ color: isFront ? '#f0f9ff' : '#ef4444' });
+          [-0.9, 0.9].forEach(function (xOff) {
+            var hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.22, 0.14), lampMat);
+            hl.position.set(xOff, 1.24, 6.66);
             car.add(hl);
           });
         }
 
-        // Accordion connector block at rear (-Z)
-        var gangway = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.1, 0.8), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 }));
-        gangway.position.set(0, 1.85, -6.4);
-        car.add(gangway);
+        if (cabMode !== 'rear') {
+          var gangway = new THREE.Mesh(new THREE.BoxGeometry(1.96, 2.1, 0.75), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 }));
+          gangway.position.set(0, 1.82, -6.15);
+          car.add(gangway);
+        }
 
-        addWheelPair(car, 4.1, 1.25, 0.45);
-        addWheelPair(car, -4.1, 1.25, 0.45);
+        addWheelPair(car, 3.9, 1.25, 0.44);
+        addWheelPair(car, -3.9, 1.25, 0.44);
         return car;
       }
 
       function createMetroMesh(colorHex) {
-        var car1 = buildMetroCar(colorHex, true);
-        var car2 = buildMetroCar(colorHex, false);
-        car2.rotation.y = Math.PI;
-        return { root: car1, cars: [car1, car2], isArticulated: true, carSpacingMeters: 13.4 };
+        var car1 = buildMetroCar(colorHex, 'front');
+        var car2 = buildMetroCar(colorHex, 'middle');
+        var car3 = buildMetroCar(colorHex, 'rear');
+        car3.rotation.y = Math.PI;
+        return { root: car1, cars: [car1, car2, car3], isArticulated: true, carSpacingMeters: 12.6 };
       }
 
-      // 3. COMPOSITE 3D DOUBLE-DECKER RER / TRANSILIEN TRAIN + PANTOGRAPHS
-      function buildRailCar(colorHex, isLead) {
+      // 3. COMPOSITE 3D DOUBLE-DECKER RER / TRANSILIEN TRAIN (3 Cars + Aero Nose + Roof Busbar + Diamond Pantograph)
+      function buildRailCar(colorHex, cabMode) {
         var car = new THREE.Group();
-        addGroundShadow(car, 4.8, 16.5);
+        addGroundShadow(car, 4.8, 16.2);
 
-        if (!railWindowTexture) railWindowTexture = makeLitWindowsTexture('#1b2542', '#fde68a', 2);
+        if (!railWindowTexture) railWindowTexture = makeLitWindowsTexture('#17223d', '#fde68a', 2, true);
 
         var accentMat = new THREE.MeshPhysicalMaterial({
           color: colorHex || '#d946ef',
-          roughness: 0.25,
+          roughness: 0.22,
           metalness: 0.35,
-          clearcoat: 0.78
+          clearcoat: 0.85
         });
-        var steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.32, metalness: 0.65 });
+        var steelMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.28, metalness: 0.72 });
+        var darkMetalMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.78, metalness: 0.35 });
         var deckWinMat = new THREE.MeshStandardMaterial({
           map: railWindowTexture,
-          roughness: 0.18,
-          metalness: 0.22,
+          roughness: 0.16,
+          metalness: 0.25,
           emissive: '#fbbf24',
           emissiveMap: railWindowTexture,
-          emissiveIntensity: 0.38
+          emissiveIntensity: 0.42
         });
 
-        var bogieFrame = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.62, 14.2), new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 }));
-        bogieFrame.position.set(0, 0.66, 0);
-        car.add(bogieFrame);
+        // Articulated bogie frames + metallic suspension
+        [4.6, -4.6].forEach(function (bz) {
+          var bogieTruck = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.56, 3.1), darkMetalMat);
+          bogieTruck.position.set(0, 0.62, bz);
+          car.add(bogieTruck);
+        });
+        var underSpine = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.44, 13.8), darkMetalMat);
+        underSpine.position.set(0, 0.68, 0);
+        car.add(underSpine);
 
-        // Tall double-decker body
-        var lowerStripe = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.9, 14.6), accentMat);
-        lowerStripe.position.set(0, 1.38, 0);
+        // Lower painted livery hull + metallic trim skirt
+        var lowerSkirt = new THREE.Mesh(new THREE.BoxGeometry(2.92, 0.46, 14.1), steelMat);
+        lowerSkirt.position.set(0, 1.06, 0);
+        car.add(lowerSkirt);
+
+        var lowerStripe = new THREE.Mesh(new THREE.BoxGeometry(2.98, 0.68, 14.2), accentMat);
+        lowerStripe.position.set(0, 1.56, 0);
         car.add(lowerStripe);
 
-        var doubleDeckBody = new THREE.Mesh(new THREE.BoxGeometry(2.92, 2.35, 14.3), deckWinMat);
-        doubleDeckBody.position.set(0, 2.95, 0);
+        // Tall double-decker windowed passenger saloon
+        var doubleDeckBody = new THREE.Mesh(new THREE.BoxGeometry(2.94, 2.34, 13.95), deckWinMat);
+        doubleDeckBody.position.set(0, 3.04, 0);
         car.add(doubleDeckBody);
 
-        var roofSilver = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.38, 14.2), steelMat);
-        roofSilver.position.set(0, 4.28, 0);
+        // Beveled brushed-aluminum roof & upper fairing
+        var roofSilver = new THREE.Mesh(new THREE.BoxGeometry(2.74, 0.34, 13.9), steelMat);
+        roofSilver.position.set(0, 4.34, 0);
         car.add(roofSilver);
 
-        // Roof Pantograph Scissor Assembly on lead car
-        if (isLead) {
-          var pantoMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.25, metalness: 0.9 });
-          var arm1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), pantoMat);
-          arm1.position.set(0, 4.78, -2.1);
-          arm1.rotation.x = 0.52;
-          car.add(arm1);
-          var arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.14), pantoMat);
-          arm2.position.set(0, 5.22, -2.05);
-          arm2.rotation.x = -0.52;
-          car.add(arm2);
-          var collector = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.1, 0.22), pantoMat);
-          collector.position.set(0, 5.58, -1.78);
-          car.add(collector);
+        var roofCrown = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.2, 13.6), steelMat);
+        roofCrown.position.set(0, 4.56, 0);
+        car.add(roofCrown);
 
-          // Aerodynamic sloped front cab
-          var cab = new THREE.Mesh(new THREE.BoxGeometry(2.85, 2.8, 1.4), accentMat);
-          cab.position.set(0, 2.35, 7.35);
-          cab.rotation.x = -0.24;
-          car.add(cab);
+        // Roof HVAC air-conditioning units + high-voltage roof conduit busbar
+        var acPodMat = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.35, metalness: 0.3 });
+        [-3.4, 3.4].forEach(function (zOff) {
+          var acPod = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.28, 2.35), acPodMat);
+          acPod.position.set(0, 4.74, zOff);
+          car.add(acPod);
+        });
+        var busbar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.05, 11.4, 8),
+          new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.35, metalness: 0.85 })
+        );
+        busbar.rotation.x = Math.PI / 2;
+        busbar.position.set(0.75, 4.74, 0);
+        car.add(busbar);
 
-          var cabGlass = new THREE.Mesh(
-            new THREE.BoxGeometry(2.2, 1.15, 0.28),
-            new THREE.MeshPhysicalMaterial({ color: '#061124', roughness: 0.08, clearcoat: 1 })
-          );
-          cabGlass.position.set(0, 3.05, 7.82);
-          cabGlass.rotation.x = -0.24;
-          car.add(cabGlass);
+        // Diamond Pantograph assembly on front and middle coaches
+        if (cabMode === 'front' || cabMode === 'middle') {
+          var insMat = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4, metalness: 0.2 });
+          var pantoMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.22, metalness: 0.92 });
+          var pZ = cabMode === 'front' ? -2.2 : 0;
 
-          [-0.95, 0.95].forEach(function (xOff) {
-            var hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.16), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
-            hl.position.set(xOff, 1.32, 8.02);
-            car.add(hl);
+          [-0.45, 0.45].forEach(function (xIns) {
+            var ins = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.24, 8), insMat);
+            ins.position.set(xIns, 4.78, pZ);
+            car.add(ins);
           });
+
+          var baseFrame = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.6), darkMetalMat);
+          baseFrame.position.set(0, 4.9, pZ);
+          car.add(baseFrame);
+
+          [-0.36, 0.36].forEach(function (xArm) {
+            var armLower = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.95, 0.09), pantoMat);
+            armLower.position.set(xArm, 5.26, pZ - 0.28);
+            armLower.rotation.x = 0.56;
+            car.add(armLower);
+
+            var armUpper = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.08), pantoMat);
+            armUpper.position.set(xArm, 5.76, pZ - 0.24);
+            armUpper.rotation.x = -0.56;
+            car.add(armUpper);
+          });
+
+          var bowCollector = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.09, 0.22), pantoMat);
+          bowCollector.position.set(0, 6.14, pZ + 0.04);
+          car.add(bowCollector);
         }
 
-        addWheelPair(car, 5.0, 1.32, 0.48);
-        addWheelPair(car, -5.0, 1.32, 0.48);
+        // Sculpted multi-stage aerodynamic driver cab (Front & Rear end coaches)
+        if (cabMode === 'front' || cabMode === 'rear') {
+          var isFront = cabMode === 'front';
+          var cabLower = new THREE.Mesh(new THREE.BoxGeometry(2.94, 1.32, 1.65), accentMat);
+          cabLower.position.set(0, 1.68, 7.12);
+          car.add(cabLower);
+
+          var cabNose = new THREE.Mesh(new THREE.BoxGeometry(2.84, 2.48, 1.38), steelMat);
+          cabNose.position.set(0, 2.95, 7.1);
+          cabNose.rotation.x = -0.28;
+          car.add(cabNose);
+
+          var snowPlow = new THREE.Mesh(new THREE.BoxGeometry(2.88, 0.48, 0.9), darkMetalMat);
+          snowPlow.position.set(0, 0.88, 7.62);
+          car.add(snowPlow);
+
+          // Wraparound dark cockpit glazing + subtle cyan instrument panel glow
+          var cabGlass = new THREE.Mesh(
+            new THREE.BoxGeometry(2.38, 1.24, 0.26),
+            new THREE.MeshPhysicalMaterial({ color: '#050d1e', roughness: 0.06, clearcoat: 1, emissive: '#0ea5e9', emissiveIntensity: 0.28 })
+          );
+          cabGlass.position.set(0, 3.12, 7.68);
+          cabGlass.rotation.x = -0.28;
+          car.add(cabGlass);
+
+          // Top LED train route / headcode bar
+          var headBar = new THREE.Mesh(
+            new THREE.BoxGeometry(1.5, 0.24, 0.14),
+            new THREE.MeshBasicMaterial({ color: isFront ? '#fde047' : '#ef4444' })
+          );
+          headBar.position.set(0, 3.88, 7.42);
+          headBar.rotation.x = -0.24;
+          car.add(headBar);
+
+          // Twin LED headlights (front) or red tail lights (rear) + central spotlight
+          var lampColor = isFront ? '#ffffff' : '#ef4444';
+          var glowColor = isFront ? '#bae6fd' : '#f87171';
+          [-0.98, 0.98].forEach(function (xOff) {
+            var bezel = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.14), darkMetalMat);
+            bezel.position.set(xOff, 1.38, 7.92);
+            car.add(bezel);
+            var hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.16), new THREE.MeshBasicMaterial({ color: lampColor }));
+            hl.position.set(xOff, 1.38, 7.95);
+            car.add(hl);
+          });
+          var topLamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.12), new THREE.MeshBasicMaterial({ color: glowColor }));
+          topLamp.position.set(0, 4.18, 7.22);
+          car.add(topLamp);
+        }
+
+        // Accordion bellows gangway linking cars seamlessly
+        if (cabMode !== 'rear') {
+          var bellows = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.75, 0.85), new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.9 }));
+          bellows.position.set(0, 2.55, -7.25);
+          car.add(bellows);
+        }
+
+        addWheelPair(car, 5.4, 1.32, 0.48);
+        addWheelPair(car, 3.8, 1.32, 0.48);
+        addWheelPair(car, -3.8, 1.32, 0.48);
+        addWheelPair(car, -5.4, 1.32, 0.48);
         return car;
       }
 
       function createRailMesh(colorHex) {
-        var car1 = buildRailCar(colorHex, true);
-        var car2 = buildRailCar(colorHex, false);
-        car2.rotation.y = Math.PI;
-        return { root: car1, cars: [car1, car2], isArticulated: true, carSpacingMeters: 15.8 };
+        var car1 = buildRailCar(colorHex, 'front');
+        var car2 = buildRailCar(colorHex, 'middle');
+        var car3 = buildRailCar(colorHex, 'rear');
+        car3.rotation.y = Math.PI;
+        return { root: car1, cars: [car1, car2, car3], isArticulated: true, carSpacingMeters: 15.2 };
       }
 
       function createGpsBeaconMesh() {
@@ -2543,14 +2513,18 @@
             var bounce = v.dwellSec > 0 ? 0 : Math.sin(tSec * 4 + v.progress * 24) * 0.012;
             setCarPositionAndYaw(entry.cars[0], v.lon, v.lat, v.bearingRad, scaleFactor, bounce);
 
-            if (entry.isArticulated && entry.cars[1]) {
-              // Exact meter-to-polyline coupling so articulated carriages stay flush at any zoom/scale
+            if (entry.isArticulated && entry.cars.length > 1) {
+              // Exact meter-to-polyline coupling so multi-car articulated trainsets curve naturally along tracks
               var lineLenM = Math.max(300, v.lineLengthMeters || 2400);
               var stepFrac = (entry.carSpacingMeters * scaleFactor) / lineLenM;
-              var t2 = v.progress - v.dir * Math.min(0.24, Math.max(0.012, stepFrac));
-              t2 = Math.max(0, Math.min(1, t2));
-              var pt2 = sampleLinePointWithBearing(v.coords, t2, v.dir);
-              setCarPositionAndYaw(entry.cars[1], pt2.lon, pt2.lat, pt2.bearingRad, scaleFactor, -bounce);
+              for (var ci = 1; ci < entry.cars.length; ci++) {
+                var tc = v.progress - v.dir * Math.min(0.48, Math.max(0.012, stepFrac * ci));
+                tc = Math.max(0, Math.min(1, tc));
+                var ptc = sampleLinePointWithBearing(v.coords, tc, v.dir);
+                var carPitch = (ci === entry.cars.length - 1) ? -bounce : bounce;
+                var yaw = (ci === entry.cars.length - 1) ? (ptc.bearingRad + Math.PI) : ptc.bearingRad;
+                setCarPositionAndYaw(entry.cars[ci], ptc.lon, ptc.lat, yaw, scaleFactor, carPitch);
+              }
             }
           });
 
@@ -2731,147 +2705,27 @@
     }
 
     // -------------------------------------------------------------------------
-    // WEATHER + RAINVIEWER (OPEN-METEO + RAINVIEWER, QUOTA-THROTTLED)
+    // TRANSIT STATUS BANNER (LOCAL TRAFFIC ONLY)
     // -------------------------------------------------------------------------
-    async function refreshWeather(lat, lon) {
-      if (state.lastWeatherFetch && haversineKm(state.lastWeatherFetch.lat, state.lastWeatherFetch.lon, lat, lon) < 3.0) {
-        return;
-      }
-      state.lastWeatherFetch = { lat: lat, lon: lon };
-      try {
-        var url = '/api/open-meteo/forecast?latitude=' + lat.toFixed(4) +
-          '&longitude=' + lon.toFixed(4) +
-          '&current=temperature_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,is_day' +
-          '&hourly=temperature_2m,weather_code,precipitation_probability,precipitation' +
-          '&timezone=auto&forecast_days=2';
-        var res = await fetch(url);
-        if (!res.ok) return;
-        var data = await res.json();
-        state.weather = data;
-
-        var cur = data.current || {};
-        var info = wmoText(cur.weather_code);
-        var tempTxt = cur.temperature_2m != null ? Math.round(cur.temperature_2m) + '°C' : '--°C';
-        var precipNum = Number(cur.precipitation || 0);
-        var windNum = cur.wind_speed_10m != null ? Math.round(cur.wind_speed_10m) : '--';
-        var windDir = windDirLabel(cur.wind_direction_10m);
-
-        document.getElementById('wx-temp').textContent = tempTxt;
-        document.getElementById('wx-desc').textContent = info.label;
-        document.getElementById('wx-hero-icon').className = 'fa-solid ' + info.icon;
-        document.getElementById('wx-hero-icon').style.color = info.color;
-        document.getElementById('wx-precip').textContent = precipNum.toFixed(1).replace('.', ',') + ' mm/h';
-        document.getElementById('wx-wind').textContent = windNum + ' km/h ' + windDir;
-        document.getElementById('wx-city-label').textContent = pCity || (state.isIDF ? 'Proximité IDF' : 'Local');
-
-        document.getElementById('m-wx-mini').textContent = tempTxt + ' · ' + info.label;
-        document.getElementById('m-wx-temp').textContent = tempTxt;
-        document.getElementById('m-wx-desc').textContent = info.label;
-        document.getElementById('m-wx-icon').className = 'fa-solid ' + info.icon;
-        document.getElementById('m-wx-icon').style.color = info.color;
-        document.getElementById('m-wx-precip').textContent = precipNum.toFixed(1).replace('.', ',') + ' mm/h';
-        document.getElementById('m-wx-wind').textContent = windNum + ' km/h';
-
-        var hourly = data.hourly || {};
-        var times = Array.isArray(hourly.time) ? hourly.time : [];
-        var temps = Array.isArray(hourly.temperature_2m) ? hourly.temperature_2m : [];
-        var codes = Array.isArray(hourly.weather_code) ? hourly.weather_code : [];
-        var nowMs = Date.now();
-        var startIdx = 0;
-        for (var i = 0; i < times.length; i++) {
-          if (new Date(times[i]).getTime() >= nowMs - 1800000) { startIdx = i; break; }
-        }
-        var stripHtml = '';
-        for (var k = 0; k < 5 && (startIdx + k) < times.length; k++) {
-          var idx = startIdx + k;
-          var dt = new Date(times[idx]);
-          var w = wmoText(codes[idx]);
-          stripHtml += '<div class="hourly-cell">' +
-            '<span style="color:#94a3b8;">' + String(dt.getHours()).padStart(2, '0') + 'h</span>' +
-            '<i class="fa-solid ' + w.icon + '" style="color:' + w.color + ';font-size:13px;"></i>' +
-            '<strong>' + (temps[idx] != null ? Math.round(temps[idx]) + '°' : '--') + '</strong>' +
-          '</div>';
-        }
-        document.getElementById('wx-hourly-strip').innerHTML = stripHtml;
-        updateBottomAlertBanner();
-      } catch (_) {}
-    }
-
-    function latLonToTile(lat, lon, z) {
-      var n = Math.pow(2, z);
-      var x = Math.floor(((lon + 180) / 360) * n);
-      var latRad = (lat * Math.PI) / 180;
-      var y = Math.floor(((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n);
-      return { x: x, y: y };
-    }
-
-    async function refreshRainViewer(lat, lon) {
-      try {
-        var r = await fetch('https://api.rainviewer.com/public/weather-maps.json');
-        if (!r.ok) return;
-        var json = await r.json();
-        state.rainViewerHost = json.host || 'https://tilecache.rainviewer.com';
-        state.rainViewerFrames = (json.radar && Array.isArray(json.radar.past)) ? json.radar.past : [];
-        var latest = state.rainViewerFrames[state.rainViewerFrames.length - 1];
-        if (latest) {
-          var dt = new Date(latest.time * 1000);
-          var hh = String(dt.getHours()).padStart(2, '0') + ':' + String(dt.getMinutes()).padStart(2, '0');
-          document.getElementById('radar-time-label').textContent = 'RainViewer · ' + hh;
-          document.getElementById('m-radar-time-label').textContent = 'RainViewer · ' + hh;
-          drawMiniRadar('radar-mini-canvas', lat, lon, state.rainViewerHost + latest.path);
-          drawMiniRadar('m-radar-mini-canvas', lat, lon, state.rainViewerHost + latest.path);
-          syncMapRadarOverlay();
-        }
-      } catch (_) {}
-    }
-
-    function drawMiniRadar(canvasId, lat, lon, tilePath) {
-      var canvas = document.getElementById(canvasId);
-      if (!canvas) return;
-      var ctx = canvas.getContext('2d');
-      var w = canvas.width, h = canvas.height;
-      ctx.fillStyle = '#091833';
-      ctx.fillRect(0, 0, w, h);
-
-      var z = 6;
-      var t = latLonToTile(lat, lon, z);
-      [-1, 0, 1].forEach(function (dx) {
-        var baseImg = new Image();
-        baseImg.onload = function () {
-          ctx.globalAlpha = 0.7;
-          ctx.drawImage(baseImg, (dx + 1) * (w / 3), 0, w / 3, h);
-          ctx.globalAlpha = 1;
-          var rvImg = new Image();
-          rvImg.onload = function () {
-            ctx.globalAlpha = 0.82;
-            ctx.drawImage(rvImg, (dx + 1) * (w / 3), 0, w / 3, h);
-            ctx.globalAlpha = 1;
-            ctx.beginPath(); ctx.arc(w / 2, h / 2, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#38bdf8'; ctx.fill();
-          };
-          rvImg.src = tilePath + '/256/' + z + '/' + (t.x + dx) + '/' + t.y + '/6/1_1.png';
-        };
-        baseImg.src = 'https://a.basemaps.cartocdn.com/dark_all/' + z + '/' + (t.x + dx) + '/' + t.y + '.png';
-      });
-    }
-
     function updateBottomAlertBanner() {
-      var cur = state.weather && state.weather.current;
       var idfDisr = (state.idfTraffic && Array.isArray(state.idfTraffic.disruptions)) ? state.idfTraffic.disruptions : [];
       var titleEl = document.getElementById('alert-banner-title');
       var textEl = document.getElementById('alert-banner-text');
+      var mTrafficEl = document.getElementById('m-traffic-summary-desc');
+      if (!titleEl || !textEl) return;
 
-      if (cur && (Number(cur.precipitation) > 0.1 || Number(cur.wind_speed_10m) >= 45 || Number(cur.weather_code) >= 51)) {
-        titleEl.textContent = 'Alerte météo';
-        titleEl.style.color = '#facc15';
-        textEl.textContent = wmoText(cur.weather_code).label + ' (' + Number(cur.precipitation || 0).toFixed(1) + ' mm/h)';
-      } else if (state.isIDF && idfDisr.length > 0) {
+      if (state.isIDF && idfDisr.length > 0) {
         titleEl.textContent = 'Trafic IDF (' + idfDisr.length + ')';
         titleEl.style.color = '#fbbf24';
-        textEl.textContent = (idfDisr[0].lineCode || 'IDF') + ' : ' + (idfDisr[0].message || 'Perturbation');
+        var msg = (idfDisr[0].lineCode || 'IDF') + ' : ' + (idfDisr[0].message || 'Perturbation');
+        textEl.textContent = msg;
+        if (mTrafficEl) mTrafficEl.textContent = msg;
       } else {
-        titleEl.textContent = 'Conditions calmes';
+        titleEl.textContent = 'Trafic réseau';
         titleEl.style.color = '#34d399';
-        textEl.textContent = 'Réseau local fluide dans un rayon de ' + state.localRadiusKm + ' km';
+        var okMsg = 'Réseau local fluide dans un rayon de ' + String(state.localRadiusKm).replace('.', ',') + ' km';
+        textEl.textContent = okMsg;
+        if (mTrafficEl) mTrafficEl.textContent = okMsg;
       }
     }
 
@@ -3010,7 +2864,6 @@
           syncMapTransitLayers();
           syncStopPointsLayer();
           syncRouteLayer();
-          syncMapRadarOverlay();
           rebuildStationMarkers();
           rebuildVehicleLabels();
           syncGpsMarker();
@@ -3323,32 +3176,6 @@
     function syncRouteLayer() {
       if (!map || !state.mapReady || !map.getSource('gps-route-src')) return;
       map.getSource('gps-route-src').setData(state.routeGeo || { type: 'FeatureCollection', features: [] });
-    }
-
-    function syncMapRadarOverlay() {
-      if (!map || !state.mapReady) return;
-      try {
-        if (map.getLayer('rainviewer-3d')) map.removeLayer('rainviewer-3d');
-        if (map.getSource('rainviewer-3d')) map.removeSource('rainviewer-3d');
-      } catch (_) {}
-
-      if (!state.radarVisible || !state.rainViewerHost || !state.rainViewerFrames.length) return;
-      var latest = state.rainViewerFrames[state.rainViewerFrames.length - 1];
-      if (!latest || !latest.path) return;
-      try {
-        map.addSource('rainviewer-3d', {
-          type: 'raster',
-          tiles: [state.rainViewerHost + latest.path + '/256/{z}/{x}/{y}/6/1_1.png'],
-          tileSize: 256,
-          maxzoom: 7
-        });
-        map.addLayer({
-          id: 'rainviewer-3d',
-          type: 'raster',
-          source: 'rainviewer-3d',
-          paint: { 'raster-opacity': 0.36, 'raster-fade-duration': 200 }
-        }, map.getLayer('transit-lines-glow') ? 'transit-lines-glow' : undefined);
-      } catch (_) {}
     }
 
     function syncGpsMarker() {
@@ -3904,12 +3731,12 @@
 
     async function refreshSectorForPoint(lat, lon, label) {
       state.isIDF = lat >= 48.10 && lat <= 49.26 && lon >= 1.44 && lon <= 3.56;
-      refreshWeather(lat, lon);
       if (state.isIDF) {
         await loadLocalIdfNetwork(lat, lon, label, false);
       } else {
         await loadRegionalNetwork(lat, lon, label);
       }
+      updateBottomAlertBanner();
     }
 
     async function jumpToSector(lat, lon, label) {
@@ -3917,7 +3744,6 @@
       state.centerLon = lon;
       flyToCoord(lat, lon, 14.6);
       await refreshSectorForPoint(lat, lon, label);
-      refreshRainViewer(lat, lon);
     }
 
     // -------------------------------------------------------------------------
@@ -4300,19 +4126,6 @@
       bindClick('btn-locate', function () { requestUserGps(true); });
       bindClick('m-btn-locate', function () { requestUserGps(true); });
 
-      var toggleRadar = function () {
-        state.radarVisible = !state.radarVisible;
-        var bRad = document.getElementById('btn-toggle-radar');
-        if (bRad) bRad.classList.toggle('active', state.radarVisible);
-        var rTxt = document.getElementById('radar-status-text');
-        if (rTxt) rTxt.textContent = state.radarVisible ? 'Live ›' : 'Masqué ›';
-        syncMapRadarOverlay();
-      };
-      bindClick('btn-toggle-radar', toggleRadar);
-      bindClick('m-btn-toggle-radar', toggleRadar);
-      bindClick('radar-mini-card', toggleRadar);
-      bindClick('m-radar-mini-card', toggleRadar);
-
       var toggleDayNight = function () {
         state.isDay = !state.isDay;
         document.body.classList.toggle('theme-day', state.isDay);
@@ -4372,10 +4185,9 @@
         });
       }
 
-      // Panel visibility toggles: "Transports autour de moi" & "Météo"
+      // Panel visibility toggle: "Transports autour de moi"
       function applyPanelVisibility() {
         document.body.classList.toggle('hide-transit-panel', !state.showTransitBlock);
-        document.body.classList.toggle('hide-weather-panel', !state.showWeatherBlock);
 
         var tDesk = document.getElementById('btn-toggle-transit-block');
         var tMob = document.getElementById('m-toggle-transit-block');
@@ -4384,14 +4196,6 @@
           tDesk.classList.toggle('is-off', !state.showTransitBlock);
         }
         if (tMob) tMob.classList.toggle('is-off', !state.showTransitBlock);
-
-        var wDesk = document.getElementById('btn-toggle-weather-block');
-        var wMob = document.getElementById('m-toggle-weather-block');
-        if (wDesk) {
-          wDesk.classList.toggle('active', state.showWeatherBlock);
-          wDesk.classList.toggle('is-off', !state.showWeatherBlock);
-        }
-        if (wMob) wMob.classList.toggle('is-off', !state.showWeatherBlock);
       }
 
       function toggleTransitBlock(forceVal) {
@@ -4400,19 +4204,9 @@
         applyPanelVisibility();
       }
 
-      function toggleWeatherBlock(forceVal) {
-        state.showWeatherBlock = typeof forceVal === 'boolean' ? forceVal : !state.showWeatherBlock;
-        localStorage.setItem('instant_hide_weather', state.showWeatherBlock ? '0' : '1');
-        applyPanelVisibility();
-      }
-
       bindClick('btn-hide-transit', function () { toggleTransitBlock(false); });
       bindClick('btn-toggle-transit-block', function () { toggleTransitBlock(); });
       bindClick('m-toggle-transit-block', function () { toggleTransitBlock(); });
-
-      bindClick('btn-hide-weather', function () { toggleWeatherBlock(false); });
-      bindClick('btn-toggle-weather-block', function () { toggleWeatherBlock(); });
-      bindClick('m-toggle-weather-block', function () { toggleWeatherBlock(); });
       applyPanelVisibility();
 
       // Mobilité Modal
@@ -4524,8 +4318,7 @@
         } else {
           loadRegionalNetwork(initFocus.lat, initFocus.lon, pCity || 'Proximité locale');
         }
-        refreshWeather(initFocus.lat, initFocus.lon);
-        refreshRainViewer(initFocus.lat, initFocus.lon);
+        updateBottomAlertBanner();
       };
 
       if (state.userGps) {
