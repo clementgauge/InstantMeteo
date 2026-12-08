@@ -4421,8 +4421,10 @@ async function startServer() {
     }
 
     const now = Date.now();
+    const forceFresh = req.query.fresh === '1';
     const cached = primStopCache.get(monitoringRef);
-    if (cached && now - cached.fetchedAt < 180_000) {
+    const cacheTtlMs = forceFresh ? 25_000 : 30_000;
+    if (cached && now - cached.fetchedAt < cacheTtlMs) {
       return res.json(cached.payload);
     }
 
@@ -5632,6 +5634,31 @@ async function startServer() {
 
       // Add all local stops from arrets-lignes (Bus, Métro, RER/Tram stops) — 0 PRIM quota
       const rawBusStops = busStopsRes.status === 'fulfilled' && Array.isArray(busStopsRes.value?.results) ? busStopsRes.value.results : [];
+      const arrIdToZdaId = new Map<string, string>();
+      const rawArrIds = Array.from(
+        new Set(
+          rawBusStops
+            .map((bs: any) => String(bs?.stop_id || '').replace(/^IDFM:/i, '').trim())
+            .filter((s: string) => /^\d{3,10}$/.test(s))
+        )
+      ).slice(0, 75);
+      if (rawArrIds.length > 0) {
+        try {
+          const arrWhere = `arrid IN (${rawArrIds.map((id) => `'${id}'`).join(',')})`;
+          const arrRes = await fetch(
+            `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets/records?limit=100&where=${encodeURIComponent(arrWhere)}`,
+            { signal: AbortSignal.timeout(6000), headers: hdrs }
+          ).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          if (Array.isArray(arrRes?.results)) {
+            for (const ar of arrRes.results) {
+              if (ar?.arrid && ar?.zdaid) {
+                arrIdToZdaId.set(String(ar.arrid), String(ar.zdaid));
+              }
+            }
+          }
+        } catch {}
+      }
+
       for (const bs of rawBusStops) {
         const name = String(bs?.stop_name || '').trim();
         const bLat = Number(bs?.stop_lat);
@@ -5646,8 +5673,14 @@ async function startServer() {
         const key = `${stopKind.toUpperCase()}_${normalizeTransitText(name)}`;
         const lineShort = String(bs?.shortname || '').trim();
         const lineId = String(bs?.id || '').replace(/^IDFM:/i, '');
+        const rawArrId = String(bs?.stop_id || '').replace(/^IDFM:/i, '').trim();
+        const resolvedZda = rawArrId ? arrIdToZdaId.get(rawArrId) : '';
+        const computedStopRef = resolvedZda
+          ? `STIF:StopArea:SP:${resolvedZda}:`
+          : (/^\d{3,10}$/.test(rawArrId) ? `STIF:StopPoint:Q:${rawArrId}:` : '');
         const prev = stationsMap.get(key);
         if (prev) {
+          if (!prev.stopRef && computedStopRef) prev.stopRef = computedStopRef;
           if (lineShort && !prev.lines.includes(lineShort) && prev.lines.length < 6) {
             prev.lines.push(lineShort);
           }
@@ -5659,6 +5692,7 @@ async function startServer() {
             (s) => normalizeTransitText(s.name) === normalizeTransitText(name) && haversineKm(s.lat, s.lon, bLat, bLon) < 0.2
           );
           if (nearbySame) {
+            if (!nearbySame.stopRef && computedStopRef) nearbySame.stopRef = computedStopRef;
             if (lineShort && !nearbySame.lines.includes(lineShort) && nearbySame.lines.length < 6) {
               nearbySame.lines.push(lineShort);
             }
@@ -5675,7 +5709,7 @@ async function startServer() {
               lines: lineShort ? [lineShort] : ['Bus'],
               lineIds: lineId ? [lineId] : [],
               kind: stopKind,
-              stopRef: '',
+              stopRef: computedStopRef,
               operator: String(bs.operator_name || ''),
               principal: false,
             });
@@ -5857,6 +5891,237 @@ async function startServer() {
     } catch {
       if (cached) return res.json(cached.payload);
       return res.status(502).json({ error: 'Référentiel gares nationales temporairement indisponible' });
+    }
+  });
+
+  const lineStopsCache = new Map<string, { fetchedAt: number; payload: any }>();
+
+  app.get('/api/transit/line-stops', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const rawLineId = String(req.query.lineId || '').trim();
+    if (!rawLineId || !/^[A-Za-z0-9:_-]{2,64}$/.test(rawLineId)) {
+      return res.status(400).json({ error: 'Paramètre lineId invalide' });
+    }
+
+    const aliasMap: Record<string, string> = {
+      M1: 'C01371',
+      M4: 'C01374',
+      M14: 'C01384',
+      RERA: 'C01742',
+      RERB: 'C01743',
+      RERD: 'C01728',
+      B1: 'C01062',
+      B24: 'C01065',
+    };
+    const cleanedId = rawLineId.replace(/^STIF:Line::/i, '').replace(/^IDFM:/i, '').replace(/:$/, '');
+    const resolvedId = aliasMap[cleanedId.toUpperCase()] || cleanedId;
+    const reqLat = Number.isFinite(Number(req.query.lat)) ? Number(req.query.lat) : null;
+    const reqLon = Number.isFinite(Number(req.query.lon)) ? Number(req.query.lon) : null;
+    const cacheKey = `${resolvedId}:${reqLat !== null ? reqLat.toFixed(2) : 'x'}:${reqLon !== null ? reqLon.toFixed(2) : 'x'}`;
+    const now = Date.now();
+    const cached = lineStopsCache.get(cacheKey);
+    if (cached && now - cached.fetchedAt < 3_600_000) {
+      return res.json(cached.payload);
+    }
+
+    const hdrs = { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo-Transports/1.0' };
+
+    try {
+      // Regional (non-IDF) indicator corridor: query real SNCF stations + PAN datasets around coordinates without inventing stops
+      if (resolvedId.startsWith('REG_') || !/^C0\d+$/i.test(resolvedId)) {
+        const stops: any[] = [];
+        if (reqLat !== null && reqLon !== null) {
+          const pointWkt = `geom'POINT(${reqLon.toFixed(5)} ${reqLat.toFixed(5)})'`;
+          const garesParams = new URLSearchParams({
+            where: `within_distance(position_geographique, ${pointWkt}, 35km)`,
+            limit: '20',
+          });
+          const gJson = await fetch(
+            `https://data.sncf.com/api/explore/v2.1/catalog/datasets/gares-de-voyageurs/records?${garesParams.toString()}`,
+            { signal: AbortSignal.timeout(7000), headers: hdrs }
+          ).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+          const rows = Array.isArray(gJson?.results) ? gJson.results : [];
+          rows.forEach((r: any, idx: number) => {
+            const coords = r?.position_geographique;
+            if (!r?.nom || !coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lon))) return;
+            stops.push({
+              id: String(r.codes_uic || r.id || `SNCF_${idx}`),
+              stopRef: r.codes_uic ? `SNCF:${r.codes_uic}` : '',
+              name: String(r.nom),
+              lat: Number(coords.lat),
+              lon: Number(coords.lon),
+              kind: 'rail',
+              mode: 'rail',
+              principal: r.segment_drg === 'A' || r.segment_drg === 'B',
+              order: idx,
+              progress: rows.length > 1 ? idx / (rows.length - 1) : 0,
+              lines: [],
+            });
+          });
+        }
+        const payload = {
+          source: 'SNCF Open Data & PAN transport.data.gouv.fr',
+          lineId: rawLineId,
+          resolvedId,
+          isIndicativeOnly: true,
+          directions: [],
+          stops,
+        };
+        if (lineStopsCache.size > 150) lineStopsCache.clear();
+        lineStopsCache.set(cacheKey, { fetchedAt: now, payload });
+        return res.json(payload);
+      }
+
+      // IDF Line: query arrets-lignes (all stops of the line) + official trace polyline for true geographic ordering
+      const whereLine = `id='IDFM:${resolvedId}'`;
+      const traceWhere = `route_id='IDFM:${resolvedId}'`;
+      const [page1Res, traceRes] = await Promise.allSettled([
+        fetch(
+          `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets-lignes/records?limit=100&where=${encodeURIComponent(whereLine)}`,
+          { signal: AbortSignal.timeout(8500), headers: hdrs }
+        ).then((r) => (r.ok ? r.json() : null)),
+        fetch(
+          `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/traces-des-lignes-de-transport-en-commun-idfm/records?limit=5&where=${encodeURIComponent(traceWhere)}`,
+          { signal: AbortSignal.timeout(8500), headers: hdrs }
+        ).then((r) => (r.ok ? r.json() : null)),
+      ]);
+
+      const page1 = page1Res.status === 'fulfilled' ? page1Res.value : null;
+      let rawStopRows: any[] = Array.isArray(page1?.results) ? page1.results : [];
+      if (Number(page1?.total_count || 0) > 100 && rawStopRows.length === 100) {
+        const page2 = await fetch(
+          `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets-lignes/records?limit=100&offset=100&where=${encodeURIComponent(whereLine)}`,
+          { signal: AbortSignal.timeout(7000), headers: hdrs }
+        ).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (Array.isArray(page2?.results)) {
+          rawStopRows = rawStopRows.concat(page2.results);
+        }
+      }
+
+      // Resolve zdaid -> STIF:StopArea:SP:... for PRIM real departures
+      const arrIds = Array.from(
+        new Set(
+          rawStopRows
+            .map((r: any) => String(r?.stop_id || '').replace(/^IDFM:/i, '').trim())
+            .filter((s: string) => /^\d{3,10}$/.test(s))
+        )
+      ).slice(0, 100);
+      const arrToZda = new Map<string, string>();
+      if (arrIds.length > 0) {
+        const arrWhere = `arrid IN (${arrIds.map((id) => `'${id}'`).join(',')})`;
+        const arrJson = await fetch(
+          `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/arrets/records?limit=100&where=${encodeURIComponent(arrWhere)}`,
+          { signal: AbortSignal.timeout(7000), headers: hdrs }
+        ).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+        if (Array.isArray(arrJson?.results)) {
+          for (const ar of arrJson.results) {
+            if (ar?.arrid && ar?.zdaid) arrToZda.set(String(ar.arrid), String(ar.zdaid));
+          }
+        }
+      }
+
+      // Extract longest trace polyline to project stops in true sequential route order
+      const traceRow = traceRes.status === 'fulfilled' && Array.isArray(traceRes.value?.results) ? traceRes.value.results[0] : null;
+      const geom = traceRow?.shape?.geometry;
+      let backbone: [number, number][] = [];
+      if (geom?.type === 'LineString' && Array.isArray(geom.coordinates)) {
+        backbone = geom.coordinates.filter((c: any) => Array.isArray(c) && Number.isFinite(Number(c[0])) && Number.isFinite(Number(c[1])));
+      } else if (geom?.type === 'MultiLineString' && Array.isArray(geom.coordinates)) {
+        for (const branch of geom.coordinates) {
+          if (Array.isArray(branch) && branch.length > backbone.length) {
+            backbone = branch;
+          }
+        }
+      }
+
+      const cumKm: number[] = [0];
+      for (let i = 1; i < backbone.length; i++) {
+        cumKm.push(cumKm[i - 1] + haversineKm(Number(backbone[i - 1][1]), Number(backbone[i - 1][0]), Number(backbone[i][1]), Number(backbone[i][0])));
+      }
+      const totalKm = Math.max(0.1, cumKm[cumKm.length - 1] || 0.1);
+
+      const dedupedByName = new Map<string, any>();
+      for (const r of rawStopRows) {
+        const name = String(r?.stop_name || '').trim();
+        const sLat = Number(r?.stop_lat);
+        const sLon = Number(r?.stop_lon);
+        if (!name || !Number.isFinite(sLat) || !Number.isFinite(sLon)) continue;
+
+        const modeStr = normalizeTransitText(String(r?.mode || 'bus'));
+        const kind: 'bus' | 'metro' | 'rail' = modeStr.includes('rail')
+          ? 'rail'
+          : modeStr.includes('metro') || modeStr.includes('tram')
+            ? 'metro'
+            : 'bus';
+        const rawArrId = String(r?.stop_id || '').replace(/^IDFM:/i, '').trim();
+        const zdaId = rawArrId ? arrToZda.get(rawArrId) : '';
+        const stopRef = zdaId
+          ? `STIF:StopArea:SP:${zdaId}:`
+          : (/^\d{3,10}$/.test(rawArrId) ? `STIF:StopPoint:Q:${rawArrId}:` : '');
+
+        let progress = 0;
+        if (backbone.length >= 2) {
+          let bestDist = Infinity;
+          let bestIdx = 0;
+          for (let i = 0; i < backbone.length; i++) {
+            const d = haversineKm(sLat, sLon, Number(backbone[i][1]), Number(backbone[i][0]));
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          progress = Math.max(0, Math.min(1, (cumKm[bestIdx] || 0) / totalKm));
+        }
+
+        const key = normalizeTransitText(name);
+        if (!dedupedByName.has(key)) {
+          dedupedByName.set(key, {
+            id: `IDF_LS_${resolvedId}_${rawArrId || key}`,
+            stopRef,
+            name,
+            town: String(r?.nom_commune || ''),
+            lat: sLat,
+            lon: sLon,
+            kind,
+            mode: modeStr || kind,
+            principal: kind !== 'bus' || Boolean(zdaId && (r?.shortname || '').length > 0 && /gare|mairie|station|place|centre/i.test(name)),
+            progress,
+            lines: r?.shortname ? [String(r.shortname)] : [],
+            lineIds: [resolvedId],
+          });
+        }
+      }
+
+      const orderedStops = Array.from(dedupedByName.values())
+        .sort((a, b) => a.progress - b.progress)
+        .map((st, idx, arr) => ({
+          ...st,
+          order: idx,
+          principal: st.principal || idx === 0 || idx === arr.length - 1 || idx % 5 === 0,
+        }));
+
+      const firstName = orderedStops[0]?.name || 'Départ';
+      const lastName = orderedStops[orderedStops.length - 1]?.name || 'Terminus';
+      const payload = {
+        source: 'IDFM Open Data (Arrêts de lignes & Tracés)',
+        lineId: rawLineId,
+        resolvedId,
+        directions: orderedStops.length >= 2
+          ? [
+              { id: 'aller', label: `${firstName} → ${lastName}` },
+              { id: 'retour', label: `${lastName} → ${firstName}` },
+            ]
+          : [],
+        stops: orderedStops,
+      };
+
+      if (lineStopsCache.size > 150) lineStopsCache.clear();
+      lineStopsCache.set(cacheKey, { fetchedAt: now, payload });
+      return res.json(payload);
+    } catch {
+      if (cached) return res.json(cached.payload);
+      return res.status(502).json({ error: 'Liste des arrêts de la ligne temporairement indisponible' });
     }
   });
 
