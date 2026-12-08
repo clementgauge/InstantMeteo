@@ -17,6 +17,7 @@ import {
   localizeSkyMapHtml,
   UNIFIED_ROBOTS_DIRECTIVE,
 } from '../../src/seo/pagesSeoData';
+import { handleTransitRoutes } from './transit';
 
 export interface Env {
   DB: D1Database;
@@ -25,6 +26,8 @@ export interface Env {
   };
   ADMIN_TOKEN?: string;
   SESSION_SECRET?: string;
+  PRIM_API_KEY?: string;
+  AI_STUDIO_ORIGIN?: string;
 }
 
 const ALLOWED_BADGE_IDS = new Set([
@@ -70,7 +73,7 @@ function buildCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('Origin');
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Player-Token, Accept, X-Requested-With',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Player-Token, Accept, X-Requested-With, x-prim-apikey',
   };
   if (origin && isAllowedCorsOrigin(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
@@ -1377,6 +1380,14 @@ export default {
           const removed = Number((res as any)?.meta?.changes || 0) > 0;
           return jsonResponse(request, { success: true, removed });
         }
+      }
+
+      // =========================================================================
+      // 7. TRANSPORTS 3D & TEMPS RÉEL (/api/transit/* — IDFM, SNCF, PAN, PRIM)
+      // =========================================================================
+      if (path.startsWith('/api/transit/')) {
+        const transitRes = await handleTransitRoutes(request, url, env, buildCorsHeaders);
+        if (transitRes) return transitRes;
       }
 
       return jsonResponse(request, { error: 'Route non trouvée sur le Worker D1', path }, 404);

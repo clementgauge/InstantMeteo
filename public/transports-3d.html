@@ -1515,11 +1515,10 @@
         var c = document.createElement('canvas');
         var gl = c.getContext('webgl2') || c.getContext('webgl');
         if (!gl) return true;
-        var dbg = gl.getExtension('WEBGL_debug_renderer_info');
-        if (dbg) {
-          var ren = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase();
-          if (/swiftshader|llvmpipe|software|mali-4|adreno \(tm\) 3|powervr sgx/.test(ren)) return true;
-        }
+        var ren = String(gl.getParameter(gl.RENDERER) || '').toLowerCase();
+        var loseCtx = gl.getExtension('WEBGL_lose_context');
+        if (loseCtx && typeof loseCtx.loseContext === 'function') loseCtx.loseContext();
+        if (/swiftshader|llvmpipe|software|mali-4|adreno \(tm\) 3|powervr sgx/.test(ren)) return true;
         return (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
           (navigator.deviceMemory && navigator.deviceMemory <= 2);
       } catch (_) {
@@ -1659,6 +1658,7 @@
       mobiliteAlerts: [],
       primKey: localStorage.getItem('instant_prim_key') || '',
       primConfiguredServer: false,
+      primConfiguredChecked: false,
       primLineEtas: {},
       regionalTrains: [],
       lastRegionalFetchAt: 0,
@@ -2589,16 +2589,6 @@
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
           renderer.toneMappingExposure = 1.12;
           applyLightingTheme();
-
-          if (!state.lightMode) {
-            try {
-              if (THREE.RoomEnvironment && THREE.PMREMGenerator) {
-                var pmrem = new THREE.PMREMGenerator(renderer);
-                scene.environment = pmrem.fromScene(new THREE.RoomEnvironment(), 0.04).texture;
-                pmrem.dispose();
-              }
-            } catch (_) {}
-          }
         },
 
         render: function (gl, matrix) {
@@ -3018,6 +3008,12 @@
         var msg = (idfDisr[0].lineCode || 'IDF') + ' : ' + (idfDisr[0].message || 'Perturbation');
         textEl.textContent = msg;
         if (mTrafficEl) mTrafficEl.textContent = msg;
+      } else if (state.isIDF && state.primConfiguredChecked && !state.primConfiguredServer && !state.primKey) {
+        titleEl.textContent = 'Réseau IDF chargé';
+        titleEl.style.color = 'var(--warn-text)';
+        var noPrimMsg = 'Tracés et arrêts actifs · Flux temps réel PRIM non configuré sur ce serveur';
+        textEl.textContent = noPrimMsg;
+        if (mTrafficEl) mTrafficEl.textContent = noPrimMsg;
       } else {
         titleEl.textContent = 'Trafic réseau';
         titleEl.style.color = 'var(--good-text)';
@@ -5302,14 +5298,16 @@
       wireSearchPair('m-search-input', 'm-btn-clear-search', 'mobile-search-results');
 
       fetch('/api/transit/config').then(function (r) { return r.json(); }).then(function (cfg) {
+        state.primConfiguredChecked = true;
         state.primConfiguredServer = Boolean(cfg && cfg.primConfigured);
         if (cfg && cfg.primQuota) updatePrimQuotaUi(cfg.primQuota);
         var el = document.getElementById('prim-server-status');
-        if (el) el.textContent = state.primConfiguredServer ? 'Proxy serveur PRIM actif (cache partagé multi-utilisateurs, plafond 1 000 req/j).' : 'Flux PRIM en attente de configuration serveur.';
+        if (el) el.textContent = state.primConfiguredServer ? 'Proxy serveur PRIM actif (cache partagé multi-utilisateurs, plafond 1 000 req/j).' : 'Flux PRIM en attente de configuration serveur (secret PRIM_API_KEY).';
         var b1 = document.getElementById('prim-traffic-badge');
         var b2 = document.getElementById('prim-stop-badge');
         if (b1) { b1.textContent = state.primConfiguredServer ? 'Connecté' : 'Hors ligne'; b1.style.color = state.primConfiguredServer ? 'var(--good-text)' : 'var(--text-muted)'; }
         if (b2) { b2.textContent = state.primConfiguredServer ? 'Connecté' : 'Hors ligne'; b2.style.color = state.primConfiguredServer ? 'var(--good-text)' : 'var(--text-muted)'; }
+        updateBottomAlertBanner();
         if (state.primConfiguredServer && state.isIDF && state.lines.length) {
           fetchLocalPrimEtas(true);
           refreshIdfTrafficBackground();
