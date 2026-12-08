@@ -364,7 +364,21 @@ export default {
       // 0. SERVICE DU FRONTEND REACT AVEC INJECTION SEO COMPLÈTE OU 404 RÉEL
       // =========================================================================
       if (!path.startsWith('/api/') && path !== '/health') {
+        const cleanStandalonePath = path.toLowerCase();
+        const isStandaloneHtml =
+          cleanStandalonePath === '/transports-3d.html' ||
+          cleanStandalonePath === '/transports-3d' ||
+          cleanStandalonePath === '/transports' ||
+          cleanStandalonePath === '/en/transports-3d.html' ||
+          cleanStandalonePath === '/en/transports-3d' ||
+          cleanStandalonePath === '/en/transports' ||
+          cleanStandalonePath === '/tendances-14-jours.html' ||
+          cleanStandalonePath === '/tendances-14-jours' ||
+          cleanStandalonePath === '/carte-catastrophes' ||
+          cleanStandalonePath === '/carte-catastrophes.html';
+
         const isStaticAsset =
+          isStandaloneHtml ||
           path.startsWith('/assets/') ||
           path === '/skymap-embed.html' ||
           path === '/version.json' ||
@@ -373,7 +387,21 @@ export default {
 
         if ((request.method === 'GET' || request.method === 'HEAD') && isStaticAsset && env.ASSETS) {
           try {
-            let assetRes = await env.ASSETS.fetch(request);
+            const mappedAssetPath =
+              (cleanStandalonePath === '/transports-3d' || cleanStandalonePath === '/transports' ||
+               cleanStandalonePath === '/en/transports-3d' || cleanStandalonePath === '/en/transports' ||
+               cleanStandalonePath === '/en/transports-3d.html')
+                ? '/transports-3d.html'
+                : cleanStandalonePath === '/tendances-14-jours'
+                  ? '/tendances-14-jours.html'
+                  : null;
+            const assetRequest = mappedAssetPath
+              ? new Request(new URL(mappedAssetPath + url.search, request.url).toString(), {
+                  method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+                  headers: request.headers,
+                })
+              : request;
+            let assetRes = await env.ASSETS.fetch(assetRequest);
             if (assetRes.status >= 300 && assetRes.status < 400) {
               const location = assetRes.headers.get('location');
               if (location) {
@@ -391,6 +419,7 @@ export default {
             if (assetRes.status !== 404) {
               const headers = new Headers(assetRes.headers);
               if (
+                isStandaloneHtml ||
                 path === '/skymap-embed.html' ||
                 path === '/version.json' ||
                 path.startsWith('/assets/aistudio/')

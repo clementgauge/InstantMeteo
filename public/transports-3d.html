@@ -1157,9 +1157,9 @@
       <div class="m-drag-pill"></div>
       <div class="m-sheet-peek-bar">
         <span id="m-sector-summary" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;">
-          <strong style="color:var(--accent-text);">Rayon 3 km</strong> · <span id="m-veh-count">Simulation ×4</span>
+          <strong style="color:var(--accent-text);">Rayon 3 km</strong> · <span id="m-veh-count">Temps réel</span>
         </span>
-        <span id="m-sim-badge" style="padding:3px 8px;border-radius:8px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--accent-text);font-size:12px;font-weight:700;flex-shrink:0;">Simulé ×4</span>
+        <span id="m-sim-badge" style="padding:3px 8px;border-radius:8px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.35);color:var(--good-text);font-size:12px;font-weight:700;flex-shrink:0;">En direct</span>
       </div>
     </div>
 
@@ -1299,8 +1299,8 @@
   </section>
 
   <div id="top-right-tools">
-    <span class="sim-pill" title="Mouvement simulé des véhicules basé sur les tracés et vitesses réelles multipliées par 4">
-      <i class="fa-solid fa-gauge-high"></i><span>Simulation ×4</span>
+    <span class="sim-pill" title="Positions et passages calculés uniquement à partir des flux temps réel PRIM IDFM et Mobilité France PAN">
+      <i class="fa-solid fa-satellite-dish" style="color:var(--good-text);"></i><span>Temps réel · PRIM / PAN</span>
     </span>
     <button id="btn-toggle-light-mode" class="tool-pill-btn" type="button" title="Désactiver bâtiments 3D et ombres pour appareils modestes" aria-label="Basculer le mode léger">
       <i class="fa-solid fa-feather" style="color:var(--good-text);"></i>
@@ -1381,7 +1381,7 @@
   <!-- Onboard 3D Camera Tracking Banner -->
   <div id="tracking-banner" class="glass-card hidden">
     <span style="width:9px;height:9px;border-radius:50%;background:#38bdf8;display:inline-block;"></span>
-    <span style="font-size:12.5px;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Suivi 3D (simulé) : <strong id="tracking-train-name" style="color:var(--text-main);">--</strong></span>
+    <span style="font-size:12.5px;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Suivi 3D temps réel : <strong id="tracking-train-name" style="color:var(--text-main);">--</strong></span>
     <button id="btn-stop-tracking" style="min-height:44px;padding:4px 14px;border-radius:999px;background:rgba(244,63,94,0.22);border:1px solid rgba(244,63,94,0.5);color:var(--danger-text);font-size:12px;font-weight:700;flex-shrink:0;">Quitter</button>
   </div>
 
@@ -1474,7 +1474,7 @@
         <div style="display:flex;justify-content:space-between;"><span>Budget API PRIM (plafond 1 000 / jour)</span><strong id="prim-quota-badge" style="color:var(--accent-text);">-- / 1 000</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>Mobilité France PAN (SIRI-Lite)</span><strong style="color:var(--good-text);">Actif</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>IDFM Open Data (Tracés &amp; Arrêts)</span><strong style="color:var(--good-text);">Optimisé</strong></div>
-        <div style="display:flex;justify-content:space-between;"><span>Mouvement véhicules 3D</span><strong style="color:var(--accent-text);">Simulé (×4)</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>Mouvement véhicules 3D</span><strong style="color:var(--good-text);">Temps réel (1× · PRIM / PAN)</strong></div>
         <div id="prim-server-status" style="color:var(--text-muted);font-size:12px;padding-top:6px;border-top:1px solid var(--border-soft);">Vérification PRIM…</div>
       </div>
     </div>
@@ -1483,8 +1483,6 @@
   <script>
   (function () {
     "use strict";
-
-    var SIM_SPEED_FACTOR = 4;
 
     function escapeHtml(str) {
       return String(str == null ? '' : str)
@@ -1662,6 +1660,8 @@
       primKey: localStorage.getItem('instant_prim_key') || '',
       primConfiguredServer: false,
       primLineEtas: {},
+      regionalTrains: [],
+      lastRegionalFetchAt: 0,
       lastEtasFetchAt: 0,
       lastEtasFetchLoc: null,
       showTransitBlock: localStorage.getItem('instant_hide_transit') !== '1',
@@ -1811,6 +1811,15 @@
     var busRoadSnapCache = {};
     try { busRoadSnapCache = JSON.parse(localStorage.getItem('instant_bus_osrm_v1') || '{}') || {}; } catch (_) {}
 
+    var busRoadSnapTimer = null;
+    function schedulePostRoadSnapSync() {
+      clearTimeout(busRoadSnapTimer);
+      busRoadSnapTimer = setTimeout(function () {
+        buildRealVehiclesFromFeeds();
+        syncMapTransitLayers();
+      }, 180);
+    }
+
     function snapSparseBusLinesToRoads() {
       state.lines.forEach(function (line) {
         if (line.mode !== 'BUS' || !Array.isArray(line.coords) || line.coords.length >= 24 || line._osrmSnapped) return;
@@ -1818,9 +1827,12 @@
         var cacheKey = line.id + '_' + line.coords.length;
         if (Array.isArray(busRoadSnapCache[cacheKey]) && busRoadSnapCache[cacheKey].length >= 12) {
           line.coords = busRoadSnapCache[cacheKey];
-          line.segments = [line.coords];
-          buildVehiclesFromLines();
-          syncMapTransitLayers();
+          if (!Array.isArray(line.segments) || line.segments.length <= 1) {
+            line.segments = [line.coords];
+          } else {
+            line.segments[0] = line.coords;
+          }
+          schedulePostRoadSnapSync();
           return;
         }
         var waypoints = line.coords.slice(0, 10).map(function (c) { return c[0].toFixed(5) + ',' + c[1].toFixed(5); }).join(';');
@@ -1832,9 +1844,12 @@
               busRoadSnapCache[cacheKey] = geomCoords;
               try { localStorage.setItem('instant_bus_osrm_v1', JSON.stringify(busRoadSnapCache)); } catch (_) {}
               line.coords = geomCoords;
-              line.segments = [geomCoords];
-              buildVehiclesFromLines();
-              syncMapTransitLayers();
+              if (!Array.isArray(line.segments) || line.segments.length <= 1) {
+                line.segments = [geomCoords];
+              } else {
+                line.segments[0] = geomCoords;
+              }
+              schedulePostRoadSnapSync();
             }
           })
           .catch(function () {});
@@ -1901,7 +1916,7 @@
       });
       state.stations = nearStations;
 
-      buildVehiclesFromLines();
+      buildRealVehiclesFromFeeds();
       renderLinesList();
       renderNearbyStops();
       syncProximityCircleLayer();
@@ -1929,7 +1944,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // VEHICLE GENERATION (HONEST SIMULATION LABELS, KM/H SPEEDS, 8-10S DWELL)
+    // 100% REAL-TIME VEHICLES (PRIM IDFM SIRI + MOBILITE FRANCE PAN, ZERO SIM)
     // -------------------------------------------------------------------------
     function resolvePrimLineId(line) {
       var idStr = String((line && line.id) || '').trim();
@@ -1943,11 +1958,25 @@
       return mapCore[codeKey] || (/^[A-Za-z0-9_-]{3,20}$/.test(idStr) ? idStr : '');
     }
 
+    function normalizeStopName(str) {
+      return String(str || '')
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/\b(gare de |gare d |gare |arret |station |place )\b/g, ' ')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+    }
+
+    function extractStopRefNum(refStr) {
+      var m = String(refStr || '').match(/(\d{4,9})/);
+      return m ? m[1] : '';
+    }
+
     function projectStationsOntoLine(line, cumDistKm, stations) {
       var coords = line.coords;
       if (!Array.isArray(coords) || coords.length < 2 || !Array.isArray(stations)) return [];
       var targets = [];
-      var maxSnapKm = line.mode === 'BUS' ? 0.14 : 0.24;
+      var maxSnapKm = line.mode === 'BUS' ? 0.18 : 0.30;
       var lineNorm = normCodeKey(line.rawCode || line.code);
 
       stations.forEach(function (st) {
@@ -1982,36 +2011,81 @@
       targets.sort(function (a, b) { return a.distKm - b.distKm; });
       var deduped = [];
       targets.forEach(function (t) {
-        if (!deduped.length || Math.abs(t.distKm - deduped[deduped.length - 1].distKm) >= 0.08) {
+        if (!deduped.length || Math.abs(t.distKm - deduped[deduped.length - 1].distKm) >= 0.06) {
           deduped.push(t);
         }
       });
       return deduped;
     }
 
-    function findNextStopTargetKm(currentDistKm, dir, stopTargets, totalLengthKm) {
-      if (Array.isArray(stopTargets) && stopTargets.length > 0) {
-        if (dir >= 0) {
-          for (var i = 0; i < stopTargets.length; i++) {
-            if (stopTargets[i].distKm > currentDistKm + 0.035) {
-              return stopTargets[i];
-            }
-          }
-          return { name: stopTargets[stopTargets.length - 1].name || 'Terminus', distKm: totalLengthKm, isTerminus: true };
-        } else {
-          for (var j = stopTargets.length - 1; j >= 0; j--) {
-            if (stopTargets[j].distKm < currentDistKm - 0.035) {
-              return stopTargets[j];
-            }
-          }
-          return { name: stopTargets[0].name || 'Terminus', distKm: 0, isTerminus: true };
+    function projectPointToLineDist(coords, cumDistKm, lat, lon, maxKm) {
+      if (!Array.isArray(coords) || coords.length < 2) return null;
+      var bestDist = Infinity, bestIdx = 0;
+      for (var i = 0; i < coords.length; i++) {
+        var d = haversineKm(lat, lon, coords[i][1], coords[i][0]);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
         }
       }
-      return {
-        name: dir >= 0 ? 'Terminus' : 'Origine',
-        distKm: dir >= 0 ? totalLengthKm : 0,
-        isTerminus: true
-      };
+      if (bestDist > (maxKm || 1.2)) return null;
+      return { distKm: cumDistKm[bestIdx] || 0, lat: coords[bestIdx][1], lon: coords[bestIdx][0] };
+    }
+
+    function projectJourneyStopDist(line, cumDistKm, stopTargets, stopName, stopRef) {
+      var refNum = extractStopRefNum(stopRef);
+      var targetNorm = normalizeStopName(stopName);
+      var i;
+
+      if (refNum && Array.isArray(stopTargets)) {
+        for (i = 0; i < stopTargets.length; i++) {
+          if (extractStopRefNum(stopTargets[i].stopRef) === refNum) {
+            return { distKm: stopTargets[i].distKm, lat: stopTargets[i].lat, lon: stopTargets[i].lon, name: stopTargets[i].name };
+          }
+        }
+      }
+
+      if (targetNorm && targetNorm.length >= 3 && Array.isArray(stopTargets)) {
+        for (i = 0; i < stopTargets.length; i++) {
+          var sn = normalizeStopName(stopTargets[i].name);
+          if (sn === targetNorm) {
+            return { distKm: stopTargets[i].distKm, lat: stopTargets[i].lat, lon: stopTargets[i].lon, name: stopTargets[i].name };
+          }
+        }
+        for (i = 0; i < stopTargets.length; i++) {
+          var sn2 = normalizeStopName(stopTargets[i].name);
+          if (sn2.length >= 4 && (sn2.indexOf(targetNorm) !== -1 || targetNorm.indexOf(sn2) !== -1)) {
+            return { distKm: stopTargets[i].distKm, lat: stopTargets[i].lat, lon: stopTargets[i].lon, name: stopTargets[i].name };
+          }
+        }
+      }
+
+      // Check broader station catalog (state.allStations + cached line stops)
+      var extraPools = [state.allStations || []];
+      var lineCached = state.lineStopsCache.get(line.id);
+      if (lineCached && lineCached.data && Array.isArray(lineCached.data.stops)) {
+        extraPools.unshift(lineCached.data.stops);
+      }
+
+      for (var p = 0; p < extraPools.length; p++) {
+        var pool = extraPools[p];
+        for (i = 0; i < pool.length; i++) {
+          var st = pool[i];
+          var matched = (refNum && extractStopRefNum(st.stopRef) === refNum);
+          if (!matched && targetNorm && targetNorm.length >= 3) {
+            var stNorm = normalizeStopName(st.name);
+            matched = (stNorm === targetNorm) || (stNorm.length >= 4 && (stNorm.indexOf(targetNorm) !== -1 || targetNorm.indexOf(stNorm) !== -1));
+          }
+          if (matched && Number.isFinite(st.lat) && Number.isFinite(st.lon)) {
+            var proj = projectPointToLineDist(line.coords, cumDistKm, st.lat, st.lon, 1.4);
+            if (proj) {
+              return { distKm: proj.distKm, lat: st.lat, lon: st.lon, name: st.name };
+            }
+          }
+        }
+      }
+
+      return null;
     }
 
     function modeCruiseSpeedKmh(line) {
@@ -2022,68 +2096,193 @@
       return 40; // RER / Transilien urban rail
     }
 
-    function buildVehiclesFromLines() {
+    function buildRealVehiclesFromFeeds() {
       var ref = getFocusCenter();
       var list = [];
       var maxCap = 150;
-      var maxVehiclesPerLine = state.lines.length > 18 ? 1 : 2;
+      var nowMs = Date.now();
 
-      state.lines.forEach(function (line, lineIdx) {
-        if (!line.coords || line.coords.length < 2 || list.length >= maxCap) return;
-        var metrics = precomputeLineMetrics(line.coords);
-        line.cumDistKm = metrics.cumDistKm;
-        line.totalLengthKm = metrics.totalLengthKm;
+      if (state.isIDF) {
+        state.lines.forEach(function (line, lineIdx) {
+          if (!line.coords || line.coords.length < 2 || list.length >= maxCap) return;
+          var metrics = precomputeLineMetrics(line.coords);
+          line.cumDistKm = metrics.cumDistKm;
+          line.totalLengthKm = metrics.totalLengthKm;
 
-        var cruiseKmh = modeCruiseSpeedKmh(line);
-        var primId = resolvePrimLineId(line);
-        var stopTargets = projectStationsOntoLine(line, metrics.cumDistKm, state.stations);
-        if (stopTargets.length >= 2 && (!line.stops || !line.stops.length)) {
-          line.stops = stopTargets.map(function (s) { return s.name; });
-        }
+          var cruiseKmh = modeCruiseSpeedKmh(line);
+          var primId = resolvePrimLineId(line);
+          var stationPool = (state.allStations && state.allStations.length) ? state.allStations : state.stations;
+          var stopTargets = projectStationsOntoLine(line, metrics.cumDistKm, stationPool);
+          if (stopTargets.length >= 2 && (!line.stops || !line.stops.length)) {
+            line.stops = stopTargets.map(function (s) { return s.name; });
+          }
 
-        var count = Math.min(maxVehiclesPerLine, line.count || 2);
-        for (var i = 0; i < count && list.length < maxCap; i++) {
-          var dir = i % 2 === 0 ? 1 : -1;
-          var startFrac = (0.14 + (i / Math.max(1, count)) * 0.72 + ((lineIdx * 0.13) % 0.6)) % 0.88 + 0.06;
-          var distAlongKm = startFrac * metrics.totalLengthKm;
-          var nextTarget = findNextStopTargetKm(distAlongKm, dir, stopTargets, metrics.totalLengthKm);
-          var pt = sampleLineAtKm(line.coords, metrics.cumDistKm, distAlongKm, dir);
+          var realJourneys = primId && Array.isArray(state.primLineEtas[primId]) ? state.primLineEtas[primId] : [];
+          if (!realJourneys.length) return; // Zero invented vehicles!
 
-          var modeLabel = line.mode === 'BUS' ? 'Bus' : line.mode === 'METRO' ? 'Métro' : line.mode === 'TRAM' ? 'Tram' : (line.isRegional ? 'Train' : 'RER / Train');
-          var title = (line.code ? (modeLabel + ' ' + line.code) : (line.shortRoute || modeLabel));
+          var modeLabel = line.mode === 'BUS' ? 'Bus' : line.mode === 'METRO' ? 'Métro' : line.mode === 'TRAM' ? 'Tram' : 'RER / Train';
+          var title = line.code ? (modeLabel + ' ' + line.code) : (line.shortRoute || modeLabel);
           var isArticulatedBus = line.mode === 'BUS' && (String(line.code || '').length <= 2) && (lineIdx % 3 === 0);
 
+          for (var ji = 0; ji < realJourneys.length && list.length < maxCap; ji++) {
+            var j = realJourneys[ji];
+            if (!j || !Number.isFinite(j.arrivalMs)) continue;
+            // Skip stale/expired passages (> 90s past arrival) or distant future (> 40 min)
+            if (j.arrivalMs < nowMs - 90000 || (j.arrivalMs - nowMs) > 2400000) continue;
+
+            var nextProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.nextStop, j.nextStopRef);
+            var prevProj = j.prevStop ? projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.prevStop, j.prevStopRef) : null;
+
+            var dir = j.directionRef === 'Retour' ? -1 : 1;
+            var laterProj = null;
+            if (Array.isArray(j.upcomingStops) && j.upcomingStops.length > 1) {
+              for (var ui = 1; ui < j.upcomingStops.length && !laterProj; ui++) {
+                laterProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.upcomingStops[ui].name, j.upcomingStops[ui].stopRef);
+              }
+            }
+
+            if (prevProj && nextProj && Math.abs(nextProj.distKm - prevProj.distKm) >= 0.015) {
+              dir = nextProj.distKm >= prevProj.distKm ? 1 : -1;
+            } else if (nextProj && laterProj && Math.abs(laterProj.distKm - nextProj.distKm) >= 0.015) {
+              dir = laterProj.distKm >= nextProj.distKm ? 1 : -1;
+            } else if (!nextProj && prevProj && laterProj && Math.abs(laterProj.distKm - prevProj.distKm) >= 0.015) {
+              dir = laterProj.distKm >= prevProj.distKm ? 1 : -1;
+            } else if (j.destination) {
+              var destProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.destination, '');
+              if (destProj && nextProj && Math.abs(destProj.distKm - nextProj.distKm) >= 0.05) {
+                dir = destProj.distKm >= nextProj.distKm ? 1 : -1;
+              }
+            }
+
+            if (!nextProj && !prevProj) continue;
+
+            var nextDistKm = nextProj ? nextProj.distKm : (dir >= 0 ? metrics.totalLengthKm : 0);
+            var prevDistKm = prevProj ? prevProj.distKm : NaN;
+            var prevDepartureMs = Number(j.prevDepartureMs) || 0;
+            var distAlongKm;
+
+            if (j.atStop || nowMs >= j.arrivalMs - 5000) {
+              distAlongKm = nextDistKm;
+            } else if (prevProj && prevDepartureMs > 0 && j.arrivalMs > prevDepartureMs) {
+              var tFrac = Math.max(0, Math.min(1, (nowMs - prevDepartureMs) / (j.arrivalMs - prevDepartureMs)));
+              distAlongKm = prevDistKm + (nextDistKm - prevDistKm) * tFrac;
+            } else if (nextProj) {
+              var remHrs = Math.max(0, (j.arrivalMs - nowMs) / 3600000);
+              distAlongKm = Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm - dir * cruiseKmh * remHrs));
+            } else {
+              var elapHrs = prevDepartureMs > 0 ? Math.max(0, (nowMs - prevDepartureMs) / 3600000) : 0.01;
+              distAlongKm = Math.max(0, Math.min(metrics.totalLengthKm, prevDistKm + dir * cruiseKmh * elapHrs));
+            }
+
+            var pt = sampleLineAtKm(line.coords, metrics.cumDistKm, distAlongKm, dir);
+            list.push({
+              id: 'REAL_' + line.id + '_' + (j.journeyId || ji),
+              isRealTime: true,
+              lineId: line.id,
+              primLineId: primId,
+              lineCode: line.code || modeLabel,
+              mode: line.mode,
+              isArticulatedBus: isArticulatedBus,
+              color: line.color || '#38bdf8',
+              textColor: line.textColor || '#ffffff',
+              label: title + (j.destination ? (' → ' + j.destination) : ''),
+              shortLabel: title,
+              coords: line.coords,
+              cumDistKm: metrics.cumDistKm,
+              totalLengthKm: metrics.totalLengthKm,
+              stops: stopTargets.length ? stopTargets.map(function (s) { return s.name; }) : (line.stops || []),
+              stopTargets: stopTargets,
+              cruiseKmh: cruiseKmh,
+              distAlongKm: distAlongKm,
+              prevDistKm: prevDistKm,
+              nextDistKm: nextDistKm,
+              dir: dir,
+              dwellSec: j.atStop ? 1 : 0,
+              prevStopName: j.prevStop || '',
+              nextStopName: j.nextStop || '',
+              prevDepartureMs: prevDepartureMs,
+              arrivalMs: j.arrivalMs,
+              aimedMs: Number(j.aimedMs) || 0,
+              delayMinutes: Number(j.delayMinutes) || 0,
+              atStop: Boolean(j.atStop),
+              platform: j.platform || '',
+              proximityText: j.proximityText || '',
+              destination: j.destination || line.shortRoute || line.name || '',
+              upcomingStops: Array.isArray(j.upcomingStops) ? j.upcomingStops : [],
+              sourceName: 'PRIM IDFM',
+              lat: pt.lat,
+              lon: pt.lon,
+              bearingRad: pt.bearingRad,
+              distKm: haversineKm(ref.lat, ref.lon, pt.lat, pt.lon)
+            });
+          }
+        });
+      } else if (Array.isArray(state.regionalTrains) && state.regionalTrains.length) {
+        // Outside IDF: show ONLY real live trains returned by Mobilité France PAN SIRI-Lite
+        state.regionalTrains.forEach(function (rt, rIdx) {
+          if (list.length >= maxCap || !Number.isFinite(rt.arrivalMs)) return;
+          if (rt.arrivalMs < nowMs - 60000 || (rt.arrivalMs - nowMs) > 1800000) return;
+
+          var matchedLine = state.lines.find(function (l) {
+            return Array.isArray(l.stops) && l.stops.some(function (sn) {
+              return normalizeStopName(sn) === normalizeStopName(rt.stationName);
+            });
+          }) || state.lines[0];
+
+          if (!matchedLine || !Array.isArray(matchedLine.coords) || matchedLine.coords.length < 2) return;
+          var metrics = precomputeLineMetrics(matchedLine.coords);
+          var stProj = projectPointToLineDist(matchedLine.coords, metrics.cumDistKm, rt.lat, rt.lon, 3.0);
+          var nextDistKm = stProj ? stProj.distKm : metrics.totalLengthKm;
+          var dir = nextDistKm > metrics.totalLengthKm * 0.5 ? 1 : -1;
+          var cruiseKmh = 80;
+          var remHrs = Math.max(0, (rt.arrivalMs - nowMs) / 3600000);
+          var distAlongKm = rt.atStop
+            ? nextDistKm
+            : Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm - dir * cruiseKmh * remHrs));
+          var pt = sampleLineAtKm(matchedLine.coords, metrics.cumDistKm, distAlongKm, dir);
+
           list.push({
-            id: line.id + '_' + i,
-            lineId: line.id,
-            primLineId: primId,
-            lineCode: line.code || modeLabel,
-            mode: line.mode,
-            isArticulatedBus: isArticulatedBus,
-            color: line.color || '#38bdf8',
-            textColor: line.textColor || '#ffffff',
-            label: title,
-            simLabel: title + ' · Simulé',
-            coords: line.coords,
+            id: 'PAN_' + rIdx + '_' + (rt.trainNumber || rt.lineCode),
+            isRealTime: true,
+            lineId: matchedLine.id,
+            primLineId: '',
+            lineCode: rt.lineCode || 'Train',
+            mode: 'RAIL',
+            isArticulatedBus: false,
+            color: '#d946ef',
+            textColor: '#ffffff',
+            label: (rt.lineCode || 'Train') + (rt.trainNumber ? ' ' + rt.trainNumber : '') + (rt.destination ? (' → ' + rt.destination) : ''),
+            shortLabel: rt.lineCode || 'Train',
+            coords: matchedLine.coords,
             cumDistKm: metrics.cumDistKm,
             totalLengthKm: metrics.totalLengthKm,
-            stops: stopTargets.length ? stopTargets.map(function (s) { return s.name; }) : (line.stops || []),
-            stopTargets: stopTargets,
+            stops: matchedLine.stops || [rt.stationName],
+            stopTargets: [],
             cruiseKmh: cruiseKmh,
             distAlongKm: distAlongKm,
-            nextTarget: nextTarget,
+            prevDistKm: NaN,
+            nextDistKm: nextDistKm,
             dir: dir,
-            dwellSec: 0,
-            dwellDuration: 8 + ((i + lineIdx) % 3), // 8 to 10 seconds at every stop & terminus
-            nextStopName: nextTarget.name || '',
-            destination: line.shortRoute || line.name || '',
+            dwellSec: rt.atStop ? 1 : 0,
+            prevStopName: rt.origin || '',
+            nextStopName: rt.stationName || '',
+            prevDepartureMs: 0,
+            arrivalMs: rt.arrivalMs,
+            aimedMs: 0,
+            delayMinutes: Number(rt.delayMinutes) || 0,
+            atStop: Boolean(rt.atStop),
+            platform: rt.platform || '',
+            proximityText: '',
+            destination: rt.destination || 'France',
+            upcomingStops: [{ name: rt.stationName, arrivalMs: rt.arrivalMs, platform: rt.platform || '' }],
+            sourceName: 'Mobilité France PAN',
             lat: pt.lat,
             lon: pt.lon,
             bearingRad: pt.bearingRad,
             distKm: haversineKm(ref.lat, ref.lon, pt.lat, pt.lon)
           });
-        }
-      });
+        });
+      }
 
       list.sort(function (a, b) { return a.distKm - b.distKm; });
       state.vehicles = list;
@@ -2112,7 +2311,7 @@
       var mSum = document.getElementById('m-sector-summary');
       if (mSum) {
         mSum.innerHTML = '<strong style="color:var(--accent-text);">Rayon ' + String(state.localRadiusKm).replace('.', ',') + ' km</strong> · ' +
-          state.vehicles.length + ' véhicules (sim.) · ' + state.stations.length + ' arrêts';
+          state.vehicles.length + ' en circulation · ' + state.stations.length + ' arrêts';
       }
     }
 
@@ -3442,16 +3641,19 @@
       root.className = 'veh-label-root';
       var badgeBg = v.color || (v.mode === 'BUS' ? '#facc15' : v.mode === 'METRO' ? '#0ea5e9' : '#c026d3');
       var badgeFg = v.textColor || (v.mode === 'BUS' ? '#090d16' : '#ffffff');
-      var statusTxt = v.dwellSec > 0
-        ? ('À l’arrêt · ' + (v.nextStopName || 'Terminus'))
-        : ('Simulé ×' + SIM_SPEED_FACTOR + (v.nextStopName ? ' → ' + v.nextStopName : ''));
+      var nowMs = Date.now();
+      var remSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
+      var remMin = Math.round(remSec / 60);
+      var statusTxt = (v.atStop || remSec <= 20)
+        ? ('À quai · ' + (v.nextStopName || 'Arrêt'))
+        : ('Dans ' + Math.max(1, remMin) + ' min → ' + (v.nextStopName || 'Prochain arrêt'));
 
       root.innerHTML =
         '<div class="veh-callout">' +
           '<span class="line-tag" style="background:' + escapeHtml(badgeBg) + ';color:' + escapeHtml(badgeFg) + ';min-width:26px;height:20px;font-size:12px;">' + escapeHtml(v.lineCode) + '</span>' +
           '<div style="line-height:1.2;">' +
-            '<div style="font-size:12px;font-weight:700;">' + escapeHtml(v.label) + '</div>' +
-            '<div class="veh-status-txt" style="font-size:12px;color:var(--accent-text);font-weight:700;">' + escapeHtml(statusTxt) + '</div>' +
+            '<div style="font-size:12px;font-weight:700;">' + escapeHtml(v.shortLabel || v.label) + '</div>' +
+            '<div class="veh-status-txt" style="font-size:12px;color:var(--good-text);font-weight:700;">' + escapeHtml(statusTxt) + '</div>' +
           '</div>' +
         '</div>' +
         '<div class="veh-callout-stem"></div>';
@@ -3468,7 +3670,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // ANIMATION LOOP (TRUE KM/H × 4, 8-10S STOP DWELLS, SMOOTH BEARING, SETCENTER ONLY)
+    // ANIMATION LOOP (1X REAL-TIME INTERPOLATION BETWEEN LIVE TIMETABLE STOPS)
     // -------------------------------------------------------------------------
     var lastFrameTs = performance.now();
     var lastReducedStepTs = 0;
@@ -3477,31 +3679,29 @@
       var rawDt = Math.min(0.08, (nowTs - lastFrameTs) / 1000);
       lastFrameTs = nowTs;
       var shouldStep = !state.reducedMotion || (nowTs - lastReducedStepTs > 900);
-      var dt = state.reducedMotion ? 0.9 : rawDt;
       if (state.reducedMotion && shouldStep) lastReducedStepTs = nowTs;
 
-      if (shouldStep) {
+      if (shouldStep && state.vehicles.length) {
+        var nowMs = Date.now();
+        var needsLiveRefresh = false;
+
         state.vehicles.forEach(function (v) {
-          if (v.dwellSec > 0) {
-            v.dwellSec -= dt;
-            if (v.dwellSec <= 0) {
-              v.dwellSec = 0;
-              if (v.distAlongKm >= v.totalLengthKm - 0.015) v.dir = -1;
-              else if (v.distAlongKm <= 0.015) v.dir = 1;
-              var nxt = findNextStopTargetKm(v.distAlongKm, v.dir, v.stopTargets, v.totalLengthKm);
-              v.nextTarget = nxt;
-              if (nxt && nxt.name) v.nextStopName = nxt.name;
+          var targetDist = Number.isFinite(v.nextDistKm) ? v.nextDistKm : (v.dir >= 0 ? v.totalLengthKm : 0);
+
+          if (v.atStop || nowMs >= v.arrivalMs - 5000) {
+            v.distAlongKm = targetDist;
+            v.dwellSec = 1;
+            if (nowMs - v.arrivalMs > 45000) {
+              needsLiveRefresh = true;
             }
           } else {
-            // Distance traveled in km during dt at true cruise km/h * SIM_SPEED_FACTOR
-            var stepKm = ((v.cruiseKmh * SIM_SPEED_FACTOR) / 3600) * dt;
-            var targetDist = v.nextTarget ? v.nextTarget.distKm : (v.dir >= 0 ? v.totalLengthKm : 0);
-            var remainKm = (targetDist - v.distAlongKm) * v.dir;
-            if (remainKm <= stepKm + 0.002) {
-              v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, targetDist));
-              v.dwellSec = v.dwellDuration || 9;
+            v.dwellSec = 0;
+            if (v.prevDepartureMs > 0 && v.arrivalMs > v.prevDepartureMs && Number.isFinite(v.prevDistKm)) {
+              var tFrac = Math.max(0, Math.min(1, (nowMs - v.prevDepartureMs) / (v.arrivalMs - v.prevDepartureMs)));
+              v.distAlongKm = v.prevDistKm + (targetDist - v.prevDistKm) * tFrac;
             } else {
-              v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, v.distAlongKm + v.dir * stepKm));
+              var remHrs = Math.max(0, (v.arrivalMs - nowMs) / 3600000);
+              v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, targetDist - v.dir * v.cruiseKmh * remHrs));
             }
           }
 
@@ -3512,9 +3712,11 @@
 
           if (singleVehicleCallout && singleVehicleCallout.id === v.id) {
             singleVehicleCallout.marker.setLngLat([v.lon, v.lat]);
-            var nextTxt = v.dwellSec > 0
-              ? ('À l’arrêt · ' + (v.nextStopName || 'Terminus'))
-              : ('Simulé ×' + SIM_SPEED_FACTOR + (v.nextStopName ? ' → ' + v.nextStopName : ''));
+            var rSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
+            var rMin = Math.round(rSec / 60);
+            var nextTxt = (v.atStop || rSec <= 20)
+              ? ('À quai · ' + (v.nextStopName || 'Arrêt'))
+              : ('Dans ' + Math.max(1, rMin) + ' min → ' + (v.nextStopName || 'Prochain arrêt'));
             if (singleVehicleCallout.statusEl && nextTxt !== singleVehicleCallout.lastTxt) {
               singleVehicleCallout.lastTxt = nextTxt;
               singleVehicleCallout.statusEl.textContent = nextTxt;
@@ -3526,6 +3728,11 @@
             map.setCenter([v.lon, v.lat]);
           }
         });
+
+        if (needsLiveRefresh && !document.hidden) {
+          if (state.isIDF) fetchLocalPrimEtas(false);
+          else fetchRegionalRealTrains();
+        }
 
         if (map && state.mapReady && map.getZoom() < 12.05) {
           syncVehicles2DLayer();
@@ -3630,10 +3837,14 @@
       var k = normCodeKey(codeStr);
       var match = state.lines.find(function (l) {
         return normCodeKey(l.code) === k || normCodeKey(l.rawCode) === k;
+      }) || (state.allLines || []).find(function (l) {
+        return normCodeKey(l.code) === k || normCodeKey(l.rawCode) === k;
+      }) || (state.idfCatalogLines || []).find(function (l) {
+        return normCodeKey(l.code) === k || normCodeKey(l.rawCode) === k;
       });
       if (match) return { code: match.code || codeStr, bg: match.color, fg: match.textColor || '#fff' };
       var clean = String(codeStr).replace(/^B(?=\d)/, '');
-      var bg = clean.indexOf('RER') === 0 || clean === 'SNCF' || clean === 'Train' ? '#c026d3' : clean.indexOf('M') === 0 ? '#0284c7' : '#eab308';
+      var bg = clean.indexOf('RER') === 0 || clean === 'SNCF' || clean === 'Train' || clean === 'TGV' || clean === 'TER' || clean === 'Intercités' ? '#c026d3' : clean.indexOf('M') === 0 ? '#0284c7' : '#eab308';
       return { code: clean, bg: bg, fg: bg === '#eab308' ? '#090d16' : '#ffffff' };
     }
 
@@ -3670,6 +3881,7 @@
               var aimedIso = call.AimedDepartureTime || call.AimedArrivalTime;
               var expMs = expectedIso ? new Date(expectedIso).getTime() : NaN;
               var aimMs = aimedIso ? new Date(aimedIso).getTime() : NaN;
+              if (Number.isFinite(expMs) && expMs < nowMs - 90000) return;
               var waitSec = Number.isFinite(expMs) ? Math.max(0, Math.round((expMs - nowMs) / 1000)) : 99999;
               var waitM = Number.isFinite(expMs) ? Math.max(0, Math.round(waitSec / 60)) : null;
               var delayMin = (Number.isFinite(expMs) && Number.isFinite(aimMs)) ? Math.round((expMs - aimMs) / 60000) : 0;
@@ -3678,8 +3890,16 @@
               var plat = (call.DeparturePlatformName && (call.DeparturePlatformName.value || (call.DeparturePlatformName[0] && call.DeparturePlatformName[0].value))) ||
                 (call.ArrivalPlatformName && (call.ArrivalPlatformName.value || (call.ArrivalPlatformName[0] && call.ArrivalPlatformName[0].value))) || '';
               var lineRefVal = (mvj.LineRef && mvj.LineRef.value) || '';
+              var refMatch = lineRefVal.match(/(C0\d+)/i);
+              var matchedLineObj = refMatch
+                ? ((state.allLines || []).find(function (l) { return String(l.id).toUpperCase() === refMatch[1].toUpperCase(); }) ||
+                   state.lines.find(function (l) { return String(l.id).toUpperCase() === refMatch[1].toUpperCase(); }) ||
+                   (state.idfCatalogLines || []).find(function (l) { return String(l.id).toUpperCase() === refMatch[1].toUpperCase(); }))
+                : null;
               var lineCode = (mvj.PublishedLineName && mvj.PublishedLineName[0] && mvj.PublishedLineName[0].value) ||
-                (lineRefVal.split(':').pop() || '').replace('C0', '') || 'Ligne';
+                (matchedLineObj && matchedLineObj.code) ||
+                (refMatch ? refMatch[1] : '') ||
+                'Ligne';
               var dest = (mvj.DestinationName && mvj.DestinationName[0] && mvj.DestinationName[0].value) ||
                 (mvj.DirectionName && mvj.DirectionName[0] && mvj.DirectionName[0].value) || 'Direction';
 
@@ -3712,13 +3932,15 @@
             (md.departures || []).forEach(function (d) {
               var wSec = Number.isFinite(d.waitSeconds) ? Math.max(0, d.waitSeconds) : 180;
               var w = Math.max(0, Math.round(wSec / 60));
+              var panStatus = String(d.status || '').toLowerCase();
+              var panCancelled = Boolean(d.cancelled) || panStatus === 'cancelled' || panStatus === 'canceled';
               rows.push({
                 line: d.line || d.mode || 'Train',
                 dest: d.destination || 'France',
                 waitSec: wSec,
-                waitTxt: w === 0 ? 'Imminent' : (w + ' min'),
+                waitTxt: panCancelled ? 'Supprimé' : (w === 0 ? 'Imminent' : (w + ' min')),
                 delayMin: Number(d.delayMinutes) || 0,
-                isCancelled: Boolean(d.cancelled),
+                isCancelled: panCancelled,
                 platform: d.platform || '',
                 source: 'Mobilité France PAN'
               });
@@ -3851,27 +4073,47 @@
       var body = document.getElementById('detail-body');
       panel.classList.remove('closed');
 
-      var etaDesc = v.dwellSec > 0
-        ? ('Simulation : à l’arrêt' + (v.nextStopName ? ' (' + v.nextStopName + ')' : ''))
-        : ('Simulation (' + v.cruiseKmh + ' km/h ×' + SIM_SPEED_FACTOR + ')' + (v.nextStopName ? (' · Prochain : ' + v.nextStopName) : ''));
+      var nowMs = Date.now();
+      var remSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
+      var remMin = Math.round(remSec / 60);
+      var etaDesc = (v.atStop || remSec <= 20)
+        ? ('À quai / À l’arrêt' + (v.nextStopName ? ' (' + v.nextStopName + ')' : ''))
+        : ('Prochain arrêt dans ' + Math.max(1, remMin) + ' min' + (v.nextStopName ? (' (' + v.nextStopName + ')') : ''));
+      if (v.platform) etaDesc += ' · Voie ' + v.platform;
+      etaDesc += v.delayMinutes >= 1 ? (' · +' + v.delayMinutes + ' min retard') : ' · À l’heure';
 
       header.innerHTML =
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-          '<span style="padding:2px 8px;border-radius:6px;background:rgba(14,165,233,0.2);border:1px solid var(--border-glow);color:var(--accent-text);font-size:12px;font-weight:700;">Modèle 3D simulé</span>' +
+          '<span style="padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.4);color:var(--good-text);font-size:12px;font-weight:700;">Temps réel · ' + escapeHtml(v.sourceName || 'PRIM IDFM') + '</span>' +
           (v.destination ? ('<span style="font-size:12px;color:var(--text-sub);font-weight:600;">Dir. ' + escapeHtml(v.destination) + '</span>') : '') +
         '</div>' +
-        '<h3 style="margin:4px 0 0;font-size:16px;font-weight:800;color:var(--text-main);">' + escapeHtml(v.label) + '</h3>' +
+        '<h3 style="margin:4px 0 0;font-size:16px;font-weight:800;color:var(--text-main);">' + escapeHtml(v.shortLabel || v.label) + '</h3>' +
         '<div style="font-size:12px;color:var(--text-sub);margin-top:3px;">' + escapeHtml(etaDesc) + '</div>' +
-        '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Cliquez sur un arrêt ci-dessous pour voir les prochains passages réels.</div>';
+        '<div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Prochains arrêts réels (cliquez pour ouvrir la fiche arrêt).</div>';
 
-      var targetObjects = (v.stopTargets && v.stopTargets.length)
-        ? v.stopTargets
-        : (v.stops || []).map(function (stName, idx) { return { id: 'VSTOP_' + idx, name: stName }; });
+      var targetObjects = (Array.isArray(v.upcomingStops) && v.upcomingStops.length)
+        ? v.upcomingStops.map(function (us, idx) {
+            var dArr = Number.isFinite(us.arrivalMs) ? new Date(us.arrivalMs) : null;
+            var hhmm = dArr ? (String(dArr.getHours()).padStart(2, '0') + ':' + String(dArr.getMinutes()).padStart(2, '0')) : '';
+            return {
+              id: us.stopRef || ('UP_' + idx),
+              name: us.name,
+              stopRef: us.stopRef || '',
+              platform: us.platform || '',
+              timeStr: hhmm
+            };
+          })
+        : ((v.stopTargets && v.stopTargets.length)
+            ? v.stopTargets
+            : (v.stops || []).map(function (stName, idx) { return { id: 'VSTOP_' + idx, name: stName }; }));
 
       var stopsHtml = targetObjects.map(function (stObj, idx) {
+        var rightTxt = stObj.timeStr
+          ? (escapeHtml(stObj.timeStr) + (stObj.platform ? ' · Voie ' + escapeHtml(stObj.platform) : '') + ' ›')
+          : 'Horaires ›';
         return '<button class="veh-stop-btn nearby-stop-row" data-vstop-idx="' + idx + '">' +
           '<span style="font-size:12.5px;font-weight:600;color:var(--text-main);">' + escapeHtml(stObj.name) + '</span>' +
-          '<span style="font-size:12px;color:var(--accent-text);font-weight:700;">Horaires ›</span>' +
+          '<span style="font-size:12px;color:var(--good-text);font-weight:700;">' + rightTxt + '</span>' +
         '</button>';
       }).join('');
 
@@ -3880,15 +4122,18 @@
           '<button id="btn-track-veh" style="flex:1;min-height:44px;padding:9px 12px;border-radius:12px;background:linear-gradient(90deg,#0ea5e9,#6366f1);color:#fff;font-weight:700;font-size:12.5px;"><i class="fa-solid fa-video" style="margin-right:6px;"></i>Suivre en 3D</button>' +
           '<button id="btn-center-veh" style="min-height:44px;padding:9px 12px;border-radius:12px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--text-main);font-weight:600;font-size:12.5px;">Localiser</button>' +
         '</div>' +
-        (stopsHtml ? '<div style="font-size:12px;font-weight:700;color:var(--text-sub);">Arrêts desservis (cliquables)</div><div style="display:flex;flex-direction:column;gap:5px;">' + stopsHtml + '</div>' : '');
+        (stopsHtml ? '<div style="font-size:12px;font-weight:700;color:var(--text-sub);">Prochains arrêts desservis (temps réel)</div><div style="display:flex;flex-direction:column;gap:5px;">' + stopsHtml + '</div>' : '');
 
       body.querySelectorAll('.veh-stop-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var idx = parseInt(btn.getAttribute('data-vstop-idx'), 10);
           var stObj = targetObjects[idx];
           if (!stObj) return;
-          var fullStation = state.stations.find(function (s) {
-            return (stObj.id && s.id === stObj.id) || s.name.toLowerCase() === String(stObj.name).toLowerCase();
+          var searchPool = (state.allStations && state.allStations.length) ? state.allStations : state.stations;
+          var fullStation = searchPool.find(function (s) {
+            return (stObj.stopRef && s.stopRef === stObj.stopRef) ||
+              (stObj.id && s.id === stObj.id) ||
+              normalizeStopName(s.name) === normalizeStopName(stObj.name);
           }) || { id: stObj.id || ('V_' + idx), name: stObj.name, lat: stObj.lat || v.lat, lon: stObj.lon || v.lon, kind: v.mode === 'BUS' ? 'bus' : v.mode === 'METRO' ? 'metro' : 'rail', lines: [v.lineCode], stopRef: stObj.stopRef || '' };
           openStationDetail(fullStation, true);
         });
@@ -3897,7 +4142,7 @@
       document.getElementById('btn-track-veh').addEventListener('click', function () {
         state.trackedVehicleId = v.id;
         state.selectedVehicleId = v.id;
-        document.getElementById('tracking-train-name').textContent = v.label;
+        document.getElementById('tracking-train-name').textContent = v.shortLabel || v.label;
         document.getElementById('tracking-banner').classList.remove('hidden');
         rebuildVehicleCallout();
         // Initial one-time flyTo, then frame updates use map.setCenter ONLY!
@@ -3998,16 +4243,24 @@
           }).join('') + '</div>'
         : '';
 
-      // Place simulated vehicles cleanly between stops along diagram
+      // Place ONLY real live vehicles at their upcoming/current stop along the diagram
       var stopsList = activeDir.stops || [];
+      var nowDiagMs = Date.now();
+      var liveBannerHtml = lineVehicles.length
+        ? ''
+        : '<div style="padding:8px 10px;border-radius:10px;background:var(--surface-card);border:1px solid var(--border-soft);font-size:12px;color:var(--text-muted);">Aucun véhicule en ligne actuellement (horaires en direct disponibles sur chaque arrêt ci-dessous).</div>';
+
       var diagramHtml = !stopsList.length
         ? '<div style="font-size:12px;color:var(--text-muted);">Tracé indicatif sans liste d’arrêts ordonnée.</div>'
         : stopsList.map(function (st, idx) {
             var isTerminal = idx === 0 || idx === stopsList.length - 1;
+            var stRefNum = extractStopRefNum(st.stopRef);
+            var stNorm = normalizeStopName(st.name);
             var vHere = lineVehicles.filter(function (v) {
-              var frac = v.totalLengthKm > 0 ? v.distAlongKm / v.totalLengthKm : 0;
-              var slot = Math.min(stopsList.length - 1, Math.floor(frac * stopsList.length));
-              return slot === idx;
+              var vRefNum = extractStopRefNum(v.upcomingStops && v.upcomingStops[0] && v.upcomingStops[0].stopRef);
+              if (stRefNum && vRefNum && stRefNum === vRefNum) return true;
+              var vn = normalizeStopName(v.nextStopName);
+              return stNorm && vn && (stNorm === vn || (stNorm.length >= 4 && (stNorm.indexOf(vn) !== -1 || vn.indexOf(stNorm) !== -1)));
             });
             var row = '<button class="line-diagram-stop-btn" data-dstop-idx="' + idx + '" style="width:100%;text-align:left;background:transparent;">' +
               '<div class="line-diagram-item" style="--line-col:' + escapeHtml(line.color || '#38bdf8') + ';">' +
@@ -4020,9 +4273,11 @@
             '</button>';
             if (vHere.length) {
               row += vHere.map(function (vh) {
+                var rSec = Math.max(0, Math.round((vh.arrivalMs - nowDiagMs) / 1000));
+                var rTxt = (vh.atStop || rSec <= 20) ? 'À quai' : (Math.max(1, Math.round(rSec / 60)) + ' min');
                 return '<div class="line-diagram-veh-marker" style="--line-col:' + escapeHtml(line.color || '#38bdf8') + ';">' +
                   '<i class="fa-solid ' + (vh.mode === 'BUS' ? 'fa-bus' : 'fa-train') + '"></i>' +
-                  '<span>' + escapeHtml(vh.simLabel) + '</span>' +
+                  '<span>' + escapeHtml(vh.shortLabel || vh.lineCode) + (vh.destination ? ' → ' + escapeHtml(vh.destination) : '') + ' · ' + escapeHtml(rTxt) + '</span>' +
                 '</div>';
               }).join('');
             }
@@ -4035,6 +4290,7 @@
           '<span>Plan de ligne (' + stopsList.length + ' arrêts 3D)</span>' +
           '<button id="btn-line-clear-sel" style="min-height:36px;color:var(--accent-text);font-weight:700;font-size:12px;">Afficher toutes</button>' +
         '</div>' +
+        liveBannerHtml +
         '<div style="display:flex;flex-direction:column;">' + diagramHtml + '</div>';
 
       body.querySelectorAll('.line-dir-tab').forEach(function (b) {
@@ -4125,7 +4381,7 @@
         state.allStations = mergedSt;
         document.getElementById('sector-tag').textContent = label || 'Autour de moi';
         applyLocalProximityFilter();
-        fetchLocalPrimEtas();
+        fetchLocalPrimEtas(true);
       } catch (_) {}
     }
 
@@ -4138,19 +4394,36 @@
       }
     }
 
-    async function fetchLocalPrimEtas() {
+    async function fetchLocalPrimEtas(forceFetch) {
       if (!state.isIDF || (!state.primConfiguredServer && !state.primKey)) return;
       var ref = getFocusCenter();
       var sameSector = state.lastEtasFetchLoc && haversineKm(ref.lat, ref.lon, state.lastEtasFetchLoc.lat, state.lastEtasFetchLoc.lon) < 1.5;
-      if (sameSector && Date.now() - state.lastEtasFetchAt < 300000) return;
-      var lineIds = Array.from(new Set(
-        state.lines.map(resolvePrimLineId).filter(function (id) { return /^C0\d+$/i.test(id); })
-      )).slice(0, 3);
+      if (!forceFetch && sameSector && Date.now() - state.lastEtasFetchAt < 45000) return;
+
+      // Balance RAIL/METRO/TRAM and BUS lines up to 12 local lines (respecting active mode/selection)
+      var prioritizedLines = state.lines.slice().sort(function (a, b) {
+        var aSel = state.selectedLineId === a.id ? -2 : (state.activeMode !== 'ALL' && a.mode === state.activeMode ? -1 : 0);
+        var bSel = state.selectedLineId === b.id ? -2 : (state.activeMode !== 'ALL' && b.mode === state.activeMode ? -1 : 0);
+        return aSel - bSel;
+      });
+      var railIds = [];
+      var busIds = [];
+      prioritizedLines.forEach(function (l) {
+        var pid = resolvePrimLineId(l);
+        if (!/^C0\d+$/i.test(pid)) return;
+        if (l.mode === 'BUS') {
+          if (busIds.indexOf(pid) === -1) busIds.push(pid);
+        } else {
+          if (railIds.indexOf(pid) === -1) railIds.push(pid);
+        }
+      });
+      var lineIds = railIds.slice(0, 6).concat(busIds.slice(0, 6)).slice(0, 12);
       if (!lineIds.length) return;
+
       state.lastEtasFetchAt = Date.now();
       state.lastEtasFetchLoc = { lat: ref.lat, lon: ref.lon };
       try {
-        var nearStops = state.stations.slice(0, 12).map(function (s) { return s.name; }).filter(Boolean).join('|');
+        var nearStops = state.stations.slice(0, 14).map(function (s) { return s.name; }).filter(Boolean).join('|');
         var hdrs = state.primKey ? { 'x-prim-apikey': state.primKey } : {};
         var qsUrl = '/api/transit/prim/lines-etas?lineIds=' + encodeURIComponent(lineIds.join(',')) +
           (nearStops ? '&nearStops=' + encodeURIComponent(nearStops) : '');
@@ -4160,7 +4433,46 @@
         if (json && json.quota) updatePrimQuotaUi(json.quota);
         if (json && json.byLine) {
           state.primLineEtas = Object.assign({}, state.primLineEtas, json.byLine);
+          buildRealVehiclesFromFeeds();
+          syncVehicles2DLayer();
+          rebuildVehicleCallout();
         }
+      } catch (_) {}
+    }
+
+    async function fetchRegionalRealTrains() {
+      if (state.isIDF || !state.stations.length) return;
+      if (Date.now() - state.lastRegionalFetchAt < 45000) return;
+      state.lastRegionalFetchAt = Date.now();
+      var targets = state.stations.slice(0, 3);
+      var collected = [];
+      try {
+        await Promise.all(targets.map(async function (st) {
+          var r = await fetch('/api/transit/mobilite-france/departures?q=' + encodeURIComponent(st.name) + '&limit=8');
+          if (!r.ok) return;
+          var d = await r.json();
+          var deps = Array.isArray(d.departures) ? d.departures : [];
+          deps.forEach(function (dep) {
+            if (dep.cancelled || !Number.isFinite(dep.waitSeconds) || dep.waitSeconds > 1800) return;
+            collected.push({
+              stationName: st.name,
+              lat: st.lat,
+              lon: st.lon,
+              lineCode: dep.line || dep.mode || 'Train',
+              trainNumber: dep.trainNumber || '',
+              origin: dep.origin || '',
+              destination: dep.destination || 'France',
+              arrivalMs: Date.now() + dep.waitSeconds * 1000,
+              delayMinutes: Number(dep.delayMinutes) || 0,
+              platform: dep.platform || '',
+              atStop: dep.waitSeconds <= 20
+            });
+          });
+        }));
+        state.regionalTrains = collected;
+        buildRealVehiclesFromFeeds();
+        syncVehicles2DLayer();
+        rebuildVehicleCallout();
       } catch (_) {}
     }
 
@@ -4225,6 +4537,7 @@
         }
         state.allLines = regLines;
         applyLocalProximityFilter();
+        fetchRegionalRealTrains();
       } catch (_) {}
     }
 
@@ -4957,12 +5270,22 @@
       });
 
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && state.isIDF) {
-          refreshIdfTrafficBackground();
+        if (!document.hidden) {
+          if (state.isIDF) {
+            refreshIdfTrafficBackground();
+            fetchLocalPrimEtas(false);
+          } else {
+            fetchRegionalRealTrains();
+          }
         }
       });
       if (idfTrafficRefreshTimer) clearInterval(idfTrafficRefreshTimer);
       idfTrafficRefreshTimer = setInterval(refreshIdfTrafficBackground, 120000);
+      setInterval(function () {
+        if (document.hidden) return;
+        if (state.isIDF) fetchLocalPrimEtas(false);
+        else fetchRegionalRealTrains();
+      }, 60000);
     }
 
     function updateClock() {
@@ -4988,7 +5311,7 @@
         if (b1) { b1.textContent = state.primConfiguredServer ? 'Connecté' : 'Hors ligne'; b1.style.color = state.primConfiguredServer ? 'var(--good-text)' : 'var(--text-muted)'; }
         if (b2) { b2.textContent = state.primConfiguredServer ? 'Connecté' : 'Hors ligne'; b2.style.color = state.primConfiguredServer ? 'var(--good-text)' : 'var(--text-muted)'; }
         if (state.primConfiguredServer && state.isIDF && state.lines.length) {
-          fetchLocalPrimEtas();
+          fetchLocalPrimEtas(true);
           refreshIdfTrafficBackground();
         }
       }).catch(function () {});

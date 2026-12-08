@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v31';
+const CACHE_NAME = 'instant-meteo-v32';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -147,6 +147,9 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/assets/aistudio/') ||
     url.pathname.includes('tendances-14-jours') ||
+    url.pathname.includes('transports-3d') ||
+    url.pathname === '/transports' ||
+    url.pathname === '/en/transports' ||
     url.pathname.includes('carte-catastrophes') ||
     url.pathname.startsWith('/api/world-altitudes') ||
     url.pathname.endsWith('.apk')
@@ -182,8 +185,10 @@ self.addEventListener('fetch', (event) => {
         }
         const matched = await caches.match(event.request);
         if (matched) return matched;
-        const cached = await caches.match('/');
-        if (cached) return cached;
+        if (!url.pathname.endsWith('.html')) {
+          const cached = await caches.match('/');
+          if (cached) return cached;
+        }
         return new Response(
           '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mode Hors-Ligne - Instant Météo</title></head><body style="font-family:sans-serif;background:#020617;color:white;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><h2>Connexion perdue — Les données en cache IndexedDB se chargent...</h2><script>location.reload()</script></body></html>',
           { headers: { 'Content-Type': 'text/html; charset=utf-8' } }

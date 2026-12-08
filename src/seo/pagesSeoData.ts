@@ -1010,6 +1010,9 @@ export const THEMATIC_URL_ALIASES: Record<string, string> = {
   '/previsions-meteo': '/14-jours',
   '/tendances': '/14-jours',
   '/tendance-14-jours': '/14-jours',
+  '/14jours': '/14-jours',
+  '/14-jours.html': '/14-jours',
+  '/tendances-14jours': '/14-jours',
   '/montagne': '/montagne-plages-nature',
   '/neige': '/montagne-plages-nature',
   '/ski': '/montagne-plages-nature',
@@ -1464,6 +1467,11 @@ export function getAliasRedirectTarget(
     lower === '/manifest.webmanifest' ||
     lower === '/manifest.json' ||
     lower === '/skymap-embed.html' ||
+    lower === '/transports-3d.html' ||
+    lower === '/transports-3d' ||
+    lower === '/transports' ||
+    lower === '/tendances-14-jours.html' ||
+    lower === '/tendances-14-jours' ||
     /^\/google[a-z0-9_-]+\.html$/i.test(lower) ||
     /^\/sitemap.*\.xml$/i.test(lower) ||
     (/\.[a-z0-9]{2,6}$/i.test(lower) && lower !== '/skymap.html' && lower !== '/paratonnerre.html')

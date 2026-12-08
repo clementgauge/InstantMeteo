@@ -173,7 +173,22 @@ class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, ViewErro
   }
 }
 
+function isStandaloneAppHtmlPath(rawPathname: string): boolean {
+  const lower = (rawPathname || '').toLowerCase().split('?')[0].split('#')[0];
+  return (
+    lower === '/transports-3d.html' ||
+    lower === '/transports-3d' ||
+    lower === '/transports' ||
+    lower === '/en/transports-3d.html' ||
+    lower === '/en/transports-3d' ||
+    lower === '/en/transports' ||
+    lower === '/tendances-14-jours.html' ||
+    lower === '/tendances-14-jours'
+  );
+}
+
 function checkIs404Path(rawPathname: string): boolean {
+  if (isStandaloneAppHtmlPath(rawPathname)) return false;
   const { path } = stripLocalePrefix(rawPathname || '/');
   if (path === '/skymap' || THEMATIC_URL_ALIASES[path]) return false;
   if (rawPathname.includes('.') && !rawPathname.endsWith('.html')) return false;
@@ -183,6 +198,14 @@ function checkIs404Path(rawPathname: string): boolean {
 function WeatherApp() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      if (isStandaloneAppHtmlPath(window.location.pathname)) {
+        const lower = window.location.pathname.toLowerCase();
+        const target = lower.includes('transports')
+          ? '/transports-3d.html'
+          : '/tendances-14-jours.html';
+        window.location.replace(target + window.location.search + window.location.hash);
+        return;
+      }
       const { locale, path } = stripLocalePrefix(window.location.pathname);
       if (path === '/skymap' || path === '/skymap3d' || path === '/carte-3d' || path === '/ciel-3d') {
         window.location.replace(buildLocalizedPath('/skymap', locale) + window.location.hash);

@@ -3786,7 +3786,7 @@ async function startServer() {
   });
 
   // Route propre pour la carte Transports 3D (Bus, Train, Métro & RER)
-  app.get(['/transports', '/transports-3d'], (req, res) => {
+  app.get(['/transports', '/transports-3d', '/transports-3d.html', '/en/transports', '/en/transports-3d', '/en/transports-3d.html'], (_req, res) => {
     const publicTransports = path.join(publicPath, 'transports-3d.html');
     const distTransports = path.join(distPath, 'transports-3d.html');
     const targetFile = fs.existsSync(publicTransports) ? publicTransports : distTransports;
@@ -3797,6 +3797,7 @@ async function startServer() {
     res.status(200);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.sendFile(targetFile);
   });
 
@@ -4148,7 +4149,7 @@ async function startServer() {
     'aeroport cdg 2 tgv': ['roissy charles de gaulle', 'charles de gaulle', 'aeroport cdg'],
     'aeroport d orly': ['orly', 'pont de rungis aeroport d orly'],
     'massy palaiseau': ['massy palaiseau', 'massy tgv'],
-    'versailles chateau rive gauche': ['versailles chateau', 'versailles'],
+    'versailles chateau rive gauche': ['versailles chateau', 'versailles rive gauche'],
     'denfert rochereau': ['denfert rochereau'],
     'saint michel notre dame': ['saint michel notre dame', 'st michel notre dame'],
   };
@@ -4239,9 +4240,19 @@ async function startServer() {
 
       while ((jm = journeyRegex.exec(xml)) !== null) {
         const jBlock = jm[1];
-        const line = extractXmlTagValue(jBlock, 'PublishedLineName') || extractXmlTagValue(jBlock, 'LineRef') || 'Train';
-        const lineNorm = normalizeTransitText(line);
+        const rawPublished = extractXmlTagValue(jBlock, 'PublishedLineName');
+        const rawLineRef = extractXmlTagValue(jBlock, 'LineRef');
         const mode = extractXmlTagValue(jBlock, 'VehicleMode') || 'rail';
+        const subMode = extractXmlTagValue(jBlock, 'RailSubmode') || '';
+        let line = rawPublished || rawLineRef || 'Train';
+        if (/^(?:FR|STIF):Line:/i.test(line) || line.length > 24) {
+          const mLow = `${mode} ${subMode}`.toLowerCase();
+          line = mLow.includes('highspeed') || mLow.includes('tgv') ? 'TGV'
+            : mLow.includes('intercity') ? 'Intercités'
+            : mLow.includes('regional') || mLow.includes('ter') ? 'TER'
+            : 'Train';
+        }
+        const lineNorm = normalizeTransitText(line);
         const origin = extractXmlTagValue(jBlock, 'OriginName');
         const destination = extractXmlTagValue(jBlock, 'DestinationName') || 'Terminus';
         const trainNumber = extractXmlTagValue(jBlock, 'TrainNumberRef');
@@ -4866,7 +4877,7 @@ async function startServer() {
           .map((s) => s.trim())
           .filter((s) => /^[A-Za-z0-9_-]{2,24}$/.test(s))
       )
-    ).slice(0, 3); // Max 3 lines per batch to conserve 1,000/day PRIM quota
+    ).slice(0, 12);
 
     if (!lineIds.length) {
       return res.json({ byLine: {}, quota: getPrimQuotaSnapshot(), updatedAt: new Date().toISOString() });
@@ -4885,40 +4896,54 @@ async function startServer() {
 
     const nearStopsParam = String(req.query.nearStops || '').trim().slice(0, 500);
     const nearStopTokens = nearStopsParam
-      ? nearStopsParam.split('|').map((s) => normalizeTransitText(s)).filter((s) => s.length >= 3).slice(0, 15)
+      ? nearStopsParam.split('|').map((s) => normalizeTransitText(s)).filter((s) => s.length >= 3).slice(0, 18)
       : [];
 
     const pickLocalJourneys = (list: any[]) => {
+      const curMs = Date.now();
       const active = list
-        .map((j) => ({
-          ...j,
-          waitSeconds: Math.max(12, Math.round((j.arrivalMs - nowMs) / 1000)),
-        }))
-        .filter((j) => j.waitSeconds > 5 && j.waitSeconds <= 1800);
+        .map((j) => {
+          const waitSec = Math.max(0, Math.round((j.arrivalMs - curMs) / 1000));
+          return {
+            ...j,
+            waitSeconds: waitSec,
+          };
+        })
+        .filter((j) => j.arrivalMs >= curMs - 45_000 && j.waitSeconds <= 2400);
       if (nearStopTokens.length) {
         const localMatches = active.filter((j) => {
-          const st = normalizeTransitText(j.nextStop || '');
-          return st && nearStopTokens.some((tok) => st.includes(tok) || tok.includes(st));
+          const stNext = normalizeTransitText(j.nextStop || '');
+          const stPrev = normalizeTransitText(j.prevStop || '');
+          return nearStopTokens.some((tok) =>
+            (stNext && (stNext.includes(tok) || tok.includes(stNext))) ||
+            (stPrev && (stPrev.includes(tok) || tok.includes(stPrev)))
+          );
         });
-        if (localMatches.length > 0) return localMatches.slice(0, 6);
+        if (localMatches.length > 0) return localMatches.slice(0, 8);
       }
-      return active.slice(0, 6);
+      return active.slice(0, 8);
     };
 
     for (const id of lineIds) {
       const cKey = `${keyHash}:${id}`;
       const hit = primLineEtasCache.get(cKey);
-      // 6-minute global shared cache; countdowns remain exact via arrivalMs - nowMs
-      if (hit && nowMs - hit.fetchedAt < 360_000) {
+      // 3.5-minute shared cache; client computes exact real-time positions via prevDepartureMs & arrivalMs
+      if (hit && nowMs - hit.fetchedAt < 210_000) {
         byLine[id] = pickLocalJourneys(hit.journeys);
       } else {
         toFetch.push(id);
       }
     }
 
-    if (toFetch.length > 0) {
+    const fetchTargets = toFetch.slice(0, 6);
+    for (const skippedId of toFetch.slice(6)) {
+      const stale = primLineEtasCache.get(`${keyHash}:${skippedId}`);
+      byLine[skippedId] = stale ? pickLocalJourneys(stale.journeys) : [];
+    }
+
+    if (fetchTargets.length > 0) {
       await Promise.all(
-        toFetch.map(async (id) => {
+        fetchTargets.map(async (id) => {
           const cKey = `${keyHash}:${id}`;
           const existingFlight = primLineEtasInflight.get(cKey);
           if (existingFlight) {
@@ -4929,16 +4954,14 @@ async function startServer() {
           }
           if (!consumePrimQuota(1, false)) {
             const stale = primLineEtasCache.get(cKey);
-            byLine[id] = stale
-              ? stale.journeys.map((j) => ({ ...j, waitSeconds: Math.max(12, Math.round((j.arrivalMs - nowMs) / 1000)) }))
-              : [];
+            byLine[id] = stale ? pickLocalJourneys(stale.journeys) : [];
             return;
           }
 
           const task = (async () => {
             const url = `https://prim.iledefrance-mobilites.fr/marketplace/estimated-timetable?LineRef=${encodeURIComponent(`STIF:Line::${id}:`)}`;
             const r = await fetch(url, {
-              signal: AbortSignal.timeout(7000),
+              signal: AbortSignal.timeout(7500),
               headers: { 'Accept': 'application/json', 'apikey': apiKey, 'User-Agent': 'InstantMeteo-Transports/1.0' },
             });
             if (!r.ok) return [];
@@ -4949,51 +4972,127 @@ async function startServer() {
               : [];
 
             const parsed: any[] = [];
-            for (const vj of rawJourneys) {
+            for (let jIdx = 0; jIdx < rawJourneys.length; jIdx++) {
+              const vj = rawJourneys[jIdx];
               const calls = Array.isArray(vj?.EstimatedCalls?.EstimatedCall) ? vj.EstimatedCalls.EstimatedCall : [];
-              for (const call of calls) {
-                const iso = call?.ExpectedArrivalTime || call?.AimedArrivalTime || call?.ExpectedDepartureTime || call?.AimedDepartureTime;
-                if (!iso) continue;
-                const arrivalMs = new Date(iso).getTime();
-                if (!Number.isFinite(arrivalMs)) continue;
-                const diffSec = Math.round((arrivalMs - nowMs) / 1000);
-                if (diffSec < -20 || diffSec > 1800) continue;
+              if (!calls.length) continue;
 
-                const dirRef = String(vj?.DirectionRef?.value || (parsed.length % 2 === 0 ? 'Aller' : 'Retour'));
-                const dest = String(
-                  vj?.DestinationName?.[0]?.value ||
-                  vj?.DestinationShortName?.[0]?.value ||
-                  vj?.DirectionName?.[0]?.value ||
-                  ''
-                ).trim();
-                const stopName = String(call?.StopPointName?.[0]?.value || '').trim();
-                parsed.push({
-                  directionRef: dirRef,
-                  destination: dest,
-                  nextStop: stopName,
-                  arrivalTimeIso: String(iso),
-                  arrivalMs,
-                  waitSeconds: Math.max(12, diffSec),
+              // Parse calls chronologically & ignore stale journeys from yesterday
+              const callPoints: Array<{
+                name: string;
+                stopRef: string;
+                arrivalMs: number;
+                departureMs: number;
+                aimedMs: number;
+                atStop: boolean;
+                platform: string;
+                proximityText: string;
+                cancelled: boolean;
+              }> = [];
+
+              for (const call of calls) {
+                const arrIso = call?.ExpectedArrivalTime || call?.AimedArrivalTime || call?.ExpectedDepartureTime || call?.AimedDepartureTime;
+                const depIso = call?.ExpectedDepartureTime || call?.AimedDepartureTime || arrIso;
+                const aimIso = call?.AimedArrivalTime || call?.AimedDepartureTime || arrIso;
+                if (!arrIso) continue;
+                const arrMs = Date.parse(arrIso);
+                const depMs = Date.parse(depIso || arrIso);
+                const aimMs = Date.parse(aimIso || arrIso);
+                if (!Number.isFinite(arrMs)) continue;
+                const statusStr = String(call?.DepartureStatus || call?.ArrivalStatus || '').toLowerCase();
+                if (statusStr === 'cancelled' || statusStr === 'canceled') continue;
+
+                const plat =
+                  (call?.DeparturePlatformName && (call.DeparturePlatformName.value || call.DeparturePlatformName[0]?.value)) ||
+                  (call?.ArrivalPlatformName && (call.ArrivalPlatformName.value || call.ArrivalPlatformName[0]?.value)) ||
+                  '';
+
+                callPoints.push({
+                  name: String(call?.StopPointName?.[0]?.value || '').trim(),
+                  stopRef: String(call?.StopPointRef?.value || ''),
+                  arrivalMs: arrMs,
+                  departureMs: Number.isFinite(depMs) ? depMs : arrMs,
+                  aimedMs: Number.isFinite(aimMs) ? aimMs : arrMs,
                   atStop: Boolean(call?.VehicleAtStop),
+                  platform: String(plat || '').trim(),
                   proximityText: String(call?.ArrivalProximityText || ''),
+                  cancelled: false,
                 });
-                break; // First upcoming stop for this vehicle journey
               }
+
+              if (!callPoints.length) continue;
+
+              // Find current segment: last passed stop -> first upcoming stop
+              let prevCall: typeof callPoints[number] | null = null;
+              let nextIdx = -1;
+              for (let ci = 0; ci < callPoints.length; ci++) {
+                if (callPoints[ci].arrivalMs >= nowMs - 20_000) {
+                  nextIdx = ci;
+                  break;
+                }
+                prevCall = callPoints[ci];
+              }
+              if (nextIdx === -1) continue; // Entire journey already finished
+              const nextCall = callPoints[nextIdx];
+              const diffSec = Math.round((nextCall.arrivalMs - nowMs) / 1000);
+              // Ignore journeys that haven't started and are > 40 min away, or stale
+              if (diffSec > 2400 || (!prevCall && diffSec > 480)) continue;
+
+              const dirRaw = String(vj?.DirectionName?.[0]?.value || vj?.DirectionRef?.value || '').trim();
+              const dirNorm = normalizeTransitText(dirRaw);
+              const directionRef = dirNorm.includes('retour') || dirRaw === '2' ? 'Retour' : 'Aller';
+              const dest = String(
+                vj?.DestinationName?.[0]?.value ||
+                vj?.DestinationShortName?.[0]?.value ||
+                vj?.DirectionName?.[0]?.value ||
+                ''
+              ).trim();
+              const jIdRaw = String(
+                vj?.DatedVehicleJourneyRef?.value ||
+                vj?.DatedVehicleJourneyRef ||
+                `${id}_${jIdx}`
+              );
+              const delayMinutes = Math.max(0, Math.round((nextCall.arrivalMs - nextCall.aimedMs) / 60_000));
+
+              parsed.push({
+                journeyId: jIdRaw,
+                directionRef,
+                destination: dest,
+                prevStop: prevCall ? prevCall.name : '',
+                prevStopRef: prevCall ? prevCall.stopRef : '',
+                prevDepartureMs: prevCall ? prevCall.departureMs : 0,
+                nextStop: nextCall.name,
+                nextStopRef: nextCall.stopRef,
+                arrivalTimeIso: new Date(nextCall.arrivalMs).toISOString(),
+                arrivalMs: nextCall.arrivalMs,
+                aimedMs: nextCall.aimedMs,
+                waitSeconds: Math.max(0, diffSec),
+                delayMinutes,
+                atStop: nextCall.atStop || (diffSec <= 15 && diffSec >= -20),
+                platform: nextCall.platform,
+                proximityText: nextCall.proximityText,
+                upcomingStops: callPoints.slice(nextIdx, nextIdx + 6).map((c) => ({
+                  name: c.name,
+                  stopRef: c.stopRef,
+                  arrivalMs: c.arrivalMs,
+                  platform: c.platform,
+                })),
+              });
             }
 
             parsed.sort((a, b) => a.waitSeconds - b.waitSeconds);
             const picked: any[] = [];
             const seenKeys = new Set<string>();
             for (const item of parsed) {
-              const dk = `${item.directionRef}:${item.destination}:${item.nextStop}`;
-              if (!seenKeys.has(dk) || picked.length < 18) {
+              const dk = `${item.journeyId}`;
+              if (!seenKeys.has(dk)) {
                 seenKeys.add(dk);
                 picked.push(item);
               }
-              if (picked.length >= 40) break;
+              if (picked.length >= 48) break;
             }
 
-            if (primLineEtasCache.size > 80) primLineEtasCache.clear();
+            if (primLineEtasCache.size > 120) primLineEtasCache.clear();
             primLineEtasCache.set(cKey, { fetchedAt: nowMs, journeys: picked });
             return pickLocalJourneys(picked);
           })();
@@ -5520,7 +5619,7 @@ async function startServer() {
           mode === 'TRAM' ? `Tram ${code}` :
           isRer ? `RER ${code}` :
           isTransilien ? `Transilien ${code}` :
-          `${net || 'Train'} ${code}`;
+          (normalizeTransitText(net) === normalizeTransitText(code) ? `Train ${code}` : `${net || 'Train'} ${code}`);
 
         linesMap.set(id, {
           id,
@@ -5609,7 +5708,7 @@ async function startServer() {
         const gLon = Number(pt.lon);
         const lineBadge = String(g.res_com || g.indice_lig || '').trim();
         const modeRaw = normalizeTransitText(String(g.mode || ''));
-        const kind = modeRaw.includes('metro') ? 'metro' : modeRaw.includes('tram') ? 'metro' : 'rail';
+        const kind = modeRaw.includes('metro') ? 'metro' : modeRaw.includes('tram') ? 'tram' : 'rail';
 
         const prev = stationsMap.get(zdcKey);
         if (prev) {
