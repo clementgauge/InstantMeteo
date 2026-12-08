@@ -688,7 +688,7 @@ export async function handleTransitRoutes(
     }
   }
 
-  // 6. PRIM LINES ETAS (REAL-TIME VEHICLE SEGMENTS)
+  // 6. PRIM LINES ETAS (REAL-TIME VEHICLE SEGMENTS + CALL TIMELINES)
   if (path === '/api/transit/prim/lines-etas') {
     if (!activePrimKey) {
       const proxied = await tryProxyToAiStudio(request, env, path, url.search, buildCorsHeaders);
@@ -698,7 +698,7 @@ export async function handleTransitRoutes(
     const rawIds = String(url.searchParams.get('lineIds') || '').trim();
     const lineIds = Array.from(
       new Set(rawIds.split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z0-9_-]{2,24}$/.test(s)))
-    ).slice(0, 12);
+    ).slice(0, 24);
 
     if (!lineIds.length) {
       return workerJson(request, buildCorsHeaders, {
@@ -708,27 +708,99 @@ export async function handleTransitRoutes(
       });
     }
 
-    const nearStopsParam = String(url.searchParams.get('nearStops') || '').trim().slice(0, 500);
+    const nearStopsParam = String(url.searchParams.get('nearStops') || '').trim().slice(0, 700);
     const nearStopTokens = nearStopsParam
-      ? nearStopsParam.split('|').map((s) => normalizeTransitText(s)).filter((s) => s.length >= 3).slice(0, 18)
+      ? nearStopsParam.split('|').map((s) => normalizeTransitText(s)).filter((s) => s.length >= 3).slice(0, 24)
       : [];
+
+    const resolveWorkerJourneyAtNow = (j: any, curMs: number) => {
+      const calls: any[] = Array.isArray(j?.calls) ? j.calls : [];
+      if (!calls.length) {
+        const waitSec = Math.max(0, Math.round((Number(j.arrivalMs) - curMs) / 1000));
+        if (Number(j.arrivalMs) < curMs - 240_000 || waitSec > 2700) return null;
+        return { ...j, waitSeconds: waitSec };
+      }
+
+      let prevCall: any = null;
+      let nextIdx = -1;
+      for (let ci = 0; ci < calls.length; ci++) {
+        const depOrArr = Number(calls[ci].departureMs || calls[ci].arrivalMs);
+        if (depOrArr >= curMs - 10_000) {
+          nextIdx = ci;
+          break;
+        }
+        prevCall = calls[ci];
+      }
+
+      let pastLastKnownCall = false;
+      if (nextIdx === -1) {
+        const lastCall = calls[calls.length - 1];
+        const lastMs = Number(lastCall?.departureMs || lastCall?.arrivalMs || 0);
+        if (!lastCall || curMs - lastMs > 240_000) return null;
+        nextIdx = calls.length - 1;
+        prevCall = calls.length >= 2 ? calls[calls.length - 2] : null;
+        pastLastKnownCall = true;
+      }
+
+      const nextCall = calls[nextIdx];
+      const diffSec = Math.round((nextCall.arrivalMs - curMs) / 1000);
+      if (!pastLastKnownCall && (diffSec > 2700 || (!prevCall && diffSec > 900))) return null;
+
+      const sliceStart = Math.max(0, nextIdx - 1);
+      const upcomingCalls = calls.slice(sliceStart, sliceStart + 18);
+      const delayMinutes = Math.max(0, Math.round((nextCall.arrivalMs - nextCall.aimedMs) / 60_000));
+
+      return {
+        journeyId: j.journeyId,
+        directionRef: j.directionRef,
+        destination: j.destination,
+        prevStop: prevCall ? prevCall.name : '',
+        prevStopRef: prevCall ? prevCall.stopRef : '',
+        prevDepartureMs: prevCall ? prevCall.departureMs : 0,
+        nextStop: nextCall.name,
+        nextStopRef: nextCall.stopRef,
+        arrivalTimeIso: new Date(nextCall.arrivalMs).toISOString(),
+        arrivalMs: nextCall.arrivalMs,
+        departureMs: nextCall.departureMs,
+        aimedMs: nextCall.aimedMs,
+        waitSeconds: Math.max(0, diffSec),
+        delayMinutes,
+        atStop: !pastLastKnownCall && (nextCall.atStop || (curMs >= nextCall.arrivalMs - 6000 && curMs <= Math.max(nextCall.departureMs, nextCall.arrivalMs + 10_000))),
+        pastLastKnownCall,
+        platform: nextCall.platform || '',
+        proximityText: nextCall.proximityText || '',
+        upcomingStops: calls.slice(nextIdx, nextIdx + 8).map((c) => ({
+          name: c.name,
+          stopRef: c.stopRef,
+          arrivalMs: c.arrivalMs,
+          departureMs: c.departureMs,
+          platform: c.platform,
+        })),
+        upcomingCalls,
+      };
+    };
 
     const pickLocalJourneys = (list: any[]) => {
       const curMs = Date.now();
       const active = list
-        .map((j) => ({ ...j, waitSeconds: Math.max(0, Math.round((j.arrivalMs - curMs) / 1000)) }))
-        .filter((j) => j.arrivalMs >= curMs - 45_000 && j.waitSeconds <= 2400);
+        .map((j) => resolveWorkerJourneyAtNow(j, curMs))
+        .filter((x): x is NonNullable<typeof x> => Boolean(x))
+        .sort((a, b) => a.waitSeconds - b.waitSeconds);
       if (nearStopTokens.length) {
         const localMatches = active.filter((j) => {
-          const stNext = normalizeTransitText(j.nextStop || '');
-          const stPrev = normalizeTransitText(j.prevStop || '');
-          return nearStopTokens.some(
-            (tok) => (stNext && (stNext.includes(tok) || tok.includes(stNext))) || (stPrev && (stPrev.includes(tok) || tok.includes(stPrev)))
-          );
+          const checkNames = [
+            j.prevStop || '',
+            j.nextStop || '',
+            ...(Array.isArray(j.upcomingCalls) ? j.upcomingCalls.slice(0, 8).map((c: any) => c.name || '') : []),
+          ];
+          return checkNames.some((nm) => {
+            const stNorm = normalizeTransitText(nm);
+            return stNorm && nearStopTokens.some((tok) => stNorm.includes(tok) || tok.includes(stNorm));
+          });
         });
-        if (localMatches.length > 0) return localMatches.slice(0, 8);
+        if (localMatches.length > 0) return localMatches.slice(0, 24);
       }
-      return active.slice(0, 8);
+      return active.slice(0, 24);
     };
 
     const keyHash = validHeaderPrimKey ? await sha256HexShort(activePrimKey) : 'shared';
@@ -739,15 +811,15 @@ export async function handleTransitRoutes(
     for (const id of lineIds) {
       const cKey = `lineeta:${keyHash}:${id}`;
       const hit = memCache.get(cKey);
-      if (hit && nowMs - hit.fetchedAt < 210_000) {
+      if (hit && nowMs - hit.fetchedAt < 180_000) {
         byLine[id] = pickLocalJourneys(hit.payload);
       } else {
         toFetch.push(id);
       }
     }
 
-    const fetchTargets = toFetch.slice(0, 6);
-    for (const skippedId of toFetch.slice(6)) {
+    const fetchTargets = toFetch.slice(0, 16);
+    for (const skippedId of toFetch.slice(16)) {
       const stale = memCache.get(`lineeta:${keyHash}:${skippedId}`);
       byLine[skippedId] = stale ? pickLocalJourneys(stale.payload) : [];
     }
@@ -776,7 +848,7 @@ export async function handleTransitRoutes(
               ? frames[0].EstimatedVehicleJourney
               : [];
 
-            const parsed: any[] = [];
+            const parsed: Array<{ sortWait: number; journey: any }> = [];
             for (let jIdx = 0; jIdx < rawJourneys.length; jIdx++) {
               const vj = rawJourneys[jIdx];
               const calls = Array.isArray(vj?.EstimatedCalls?.EstimatedCall) ? vj.EstimatedCalls.EstimatedCall : [];
@@ -804,7 +876,7 @@ export async function handleTransitRoutes(
                   name: String(call?.StopPointName?.[0]?.value || '').trim(),
                   stopRef: String(call?.StopPointRef?.value || ''),
                   arrivalMs: arrMs,
-                  departureMs: Number.isFinite(depMs) ? depMs : arrMs,
+                  departureMs: Number.isFinite(depMs) ? Math.max(arrMs, depMs) : arrMs,
                   aimedMs: Number.isFinite(aimMs) ? aimMs : arrMs,
                   atStop: Boolean(call?.VehicleAtStop),
                   platform: String(plat || '').trim(),
@@ -813,19 +885,21 @@ export async function handleTransitRoutes(
               }
               if (!callPoints.length) continue;
 
-              let prevCall: any = null;
               let nextIdx = -1;
               for (let ci = 0; ci < callPoints.length; ci++) {
-                if (callPoints[ci].arrivalMs >= nowMs - 20_000) {
+                if (callPoints[ci].departureMs >= nowMs - 15_000) {
                   nextIdx = ci;
                   break;
                 }
-                prevCall = callPoints[ci];
               }
-              if (nextIdx === -1) continue;
+              if (nextIdx === -1) {
+                const lastCall = callPoints[callPoints.length - 1];
+                if (!lastCall || nowMs - lastCall.departureMs > 180_000) continue;
+                nextIdx = callPoints.length - 1;
+              }
               const nextCall = callPoints[nextIdx];
               const diffSec = Math.round((nextCall.arrivalMs - nowMs) / 1000);
-              if (diffSec > 2400 || (!prevCall && diffSec > 480)) continue;
+              if (diffSec > 2700 || (nextIdx === 0 && diffSec > 900)) continue;
 
               const dirRaw = String(vj?.DirectionName?.[0]?.value || vj?.DirectionRef?.value || '').trim();
               const dirNorm = normalizeTransitText(dirRaw);
@@ -837,43 +911,28 @@ export async function handleTransitRoutes(
                 ''
               ).trim();
               const jIdRaw = String(vj?.DatedVehicleJourneyRef?.value || vj?.DatedVehicleJourneyRef || `${id}_${jIdx}`);
-              const delayMinutes = Math.max(0, Math.round((nextCall.arrivalMs - nextCall.aimedMs) / 60_000));
+              const startKeep = Math.max(0, nextIdx - 1);
 
               parsed.push({
-                journeyId: jIdRaw,
-                directionRef,
-                destination: dest,
-                prevStop: prevCall ? prevCall.name : '',
-                prevStopRef: prevCall ? prevCall.stopRef : '',
-                prevDepartureMs: prevCall ? prevCall.departureMs : 0,
-                nextStop: nextCall.name,
-                nextStopRef: nextCall.stopRef,
-                arrivalTimeIso: new Date(nextCall.arrivalMs).toISOString(),
-                arrivalMs: nextCall.arrivalMs,
-                aimedMs: nextCall.aimedMs,
-                waitSeconds: Math.max(0, diffSec),
-                delayMinutes,
-                atStop: nextCall.atStop || (diffSec <= 15 && diffSec >= -20),
-                platform: nextCall.platform,
-                proximityText: nextCall.proximityText,
-                upcomingStops: callPoints.slice(nextIdx, nextIdx + 6).map((c) => ({
-                  name: c.name,
-                  stopRef: c.stopRef,
-                  arrivalMs: c.arrivalMs,
-                  platform: c.platform,
-                })),
+                sortWait: Math.max(0, diffSec),
+                journey: {
+                  journeyId: jIdRaw,
+                  directionRef,
+                  destination: dest,
+                  calls: callPoints.slice(startKeep, startKeep + 32),
+                },
               });
             }
 
-            parsed.sort((a, b) => a.waitSeconds - b.waitSeconds);
+            parsed.sort((a, b) => a.sortWait - b.sortWait);
             const picked: any[] = [];
             const seenKeys = new Set<string>();
             for (const p of parsed) {
-              const dk = `${p.directionRef}:${normalizeTransitText(p.destination)}:${normalizeTransitText(p.nextStop)}:${Math.round(p.waitSeconds / 45)}`;
+              const dk = `${p.journey.journeyId}`;
               if (seenKeys.has(dk)) continue;
               seenKeys.add(dk);
-              picked.push(p);
-              if (picked.length >= 16) break;
+              picked.push(p.journey);
+              if (picked.length >= 64) break;
             }
             if (memCache.size > 200) memCache.clear();
             memCache.set(cKey, { fetchedAt: Date.now(), payload: picked });

@@ -1660,6 +1660,7 @@
       primConfiguredServer: false,
       primConfiguredChecked: false,
       primLineEtas: {},
+      vehicleTracks: {},
       regionalTrains: [],
       lastRegionalFetchAt: 0,
       lastEtasFetchAt: 0,
@@ -2096,11 +2097,234 @@
       return 40; // RER / Transilien urban rail
     }
 
+    function clampSpeedForMode(line, speedKmh) {
+      var def = modeCruiseSpeedKmh(line);
+      if (!Number.isFinite(speedKmh) || speedKmh <= 1) return def;
+      if (line && line.isRegional) return Math.max(35, Math.min(140, speedKmh));
+      var m = line ? line.mode : 'BUS';
+      if (m === 'BUS') return Math.max(10, Math.min(36, speedKmh));
+      if (m === 'TRAM') return Math.max(13, Math.min(38, speedKmh));
+      if (m === 'METRO') return Math.max(16, Math.min(48, speedKmh));
+      return Math.max(24, Math.min(110, speedKmh));
+    }
+
+    function buildProjectedTimeline(line, cumDistKm, stopTargets, j) {
+      var rawCalls = [];
+      if (Array.isArray(j.upcomingCalls) && j.upcomingCalls.length) {
+        rawCalls = j.upcomingCalls;
+      } else {
+        if (j.prevStop) {
+          rawCalls.push({
+            name: j.prevStop,
+            stopRef: j.prevStopRef || '',
+            arrivalMs: j.prevDepartureMs || 0,
+            departureMs: j.prevDepartureMs || 0,
+            atStop: false,
+            platform: ''
+          });
+        }
+        if (Array.isArray(j.upcomingStops) && j.upcomingStops.length) {
+          j.upcomingStops.forEach(function (us) { rawCalls.push(us); });
+        } else if (j.nextStop) {
+          rawCalls.push({
+            name: j.nextStop,
+            stopRef: j.nextStopRef || '',
+            arrivalMs: j.arrivalMs,
+            departureMs: j.departureMs || j.arrivalMs,
+            atStop: j.atStop,
+            platform: j.platform || ''
+          });
+        }
+      }
+
+      var projected = [];
+      rawCalls.forEach(function (c) {
+        if (!c || !c.name) return;
+        var arrMs = Number(c.arrivalMs || c.departureMs);
+        var depMs = Number(c.departureMs || c.arrivalMs);
+        if (!Number.isFinite(arrMs) || arrMs <= 0) return;
+        if (!Number.isFinite(depMs) || depMs < arrMs) depMs = arrMs;
+        var proj = projectJourneyStopDist(line, cumDistKm, stopTargets, c.name, c.stopRef || '');
+        if (!proj) return;
+        projected.push({
+          name: c.name,
+          stopRef: c.stopRef || '',
+          distKm: proj.distKm,
+          arrivalMs: arrMs,
+          departureMs: depMs,
+          atStop: Boolean(c.atStop),
+          platform: c.platform || ''
+        });
+      });
+      return projected;
+    }
+
+    function inferDirectionFromTimeline(line, cumDistKm, stopTargets, projectedCalls, j) {
+      var dir = j.directionRef === 'Retour' ? -1 : 1;
+      if (projectedCalls.length >= 2) {
+        for (var i = 0; i < projectedCalls.length - 1; i++) {
+          var diff = projectedCalls[i + 1].distKm - projectedCalls[i].distKm;
+          if (Math.abs(diff) >= 0.025) return diff >= 0 ? 1 : -1;
+        }
+      }
+      if (j.destination && projectedCalls.length >= 1) {
+        var destProj = projectJourneyStopDist(line, cumDistKm, stopTargets, j.destination, '');
+        if (destProj && Math.abs(destProj.distKm - projectedCalls[0].distKm) >= 0.05) {
+          return destProj.distKm >= projectedCalls[0].distKm ? 1 : -1;
+        }
+      }
+      return dir;
+    }
+
+    function filterMonotonicTimeline(projectedCalls, dir) {
+      if (projectedCalls.length <= 1) return projectedCalls.slice();
+      var out = [projectedCalls[0]];
+      for (var i = 1; i < projectedCalls.length; i++) {
+        var prev = out[out.length - 1];
+        var cur = projectedCalls[i];
+        var stepDir = (cur.distKm - prev.distKm) * dir;
+        if (stepDir >= -0.06 && Math.abs(cur.distKm - prev.distKm) <= 10.0) {
+          if (stepDir < 0) cur.distKm = prev.distKm;
+          out.push(cur);
+        }
+      }
+      return out;
+    }
+
+    function computeTimelineAvgSpeedKmh(line, timeline) {
+      var defSpeed = modeCruiseSpeedKmh(line);
+      if (!Array.isArray(timeline) || timeline.length < 2) return defSpeed;
+      var first = timeline[0];
+      var last = timeline[timeline.length - 1];
+      var spanKm = Math.abs(last.distKm - first.distKm);
+      var spanMs = Math.max(0, last.arrivalMs - (first.departureMs || first.arrivalMs));
+      if (spanKm >= 0.12 && spanMs >= 20000) {
+        var raw = spanKm / (spanMs / 3600000);
+        return clampSpeedForMode(line, raw * 0.72 + defSpeed * 0.28);
+      }
+      return defSpeed;
+    }
+
+    function findNextStopTargetAlongDir(stopTargets, distKm, dir) {
+      if (!Array.isArray(stopTargets) || !stopTargets.length) return null;
+      if (dir >= 0) {
+        for (var i = 0; i < stopTargets.length; i++) {
+          if (stopTargets[i].distKm > distKm + 0.025) return stopTargets[i];
+        }
+      } else {
+        for (var j = stopTargets.length - 1; j >= 0; j--) {
+          if (stopTargets[j].distKm < distKm - 0.025) return stopTargets[j];
+        }
+      }
+      return null;
+    }
+
+    function evalVehicleTimelineAt(v, nowMs) {
+      var tl = v.callTimeline;
+      if (!Array.isArray(tl) || !tl.length) return null;
+      var first = tl[0];
+      var last = tl[tl.length - 1];
+      var dwellMinMs = 9500;
+
+      if (nowMs < first.arrivalMs) {
+        var remFirst = first.arrivalMs - nowMs;
+        if (first.atStop || remFirst <= 5000) {
+          return {
+            extrapolating: false,
+            distKm: first.distKm,
+            atStop: true,
+            nextStopName: first.name,
+            targetArrivalMs: first.arrivalMs
+          };
+        }
+        var dBefore = Math.max(0, Math.min(v.totalLengthKm, first.distKm - v.dir * v.avgSpeedKmh * (remFirst / 3600000)));
+        return {
+          extrapolating: false,
+          distKm: dBefore,
+          atStop: false,
+          nextStopName: first.name,
+          targetArrivalMs: first.arrivalMs
+        };
+      }
+
+      for (var i = 0; i < tl.length; i++) {
+        var c = tl[i];
+        var holdUntil = Math.max(c.departureMs || c.arrivalMs, c.arrivalMs + dwellMinMs);
+        if (nowMs >= c.arrivalMs && nowMs <= holdUntil) {
+          return {
+            extrapolating: false,
+            distKm: c.distKm,
+            atStop: true,
+            nextStopName: c.name,
+            targetArrivalMs: holdUntil
+          };
+        }
+        if (i + 1 < tl.length) {
+          var nxt = tl[i + 1];
+          if (nowMs > holdUntil && nowMs < nxt.arrivalMs) {
+            var span = Math.max(1000, nxt.arrivalMs - holdUntil);
+            var frac = Math.max(0, Math.min(1, (nowMs - holdUntil) / span));
+            return {
+              extrapolating: false,
+              distKm: c.distKm + (nxt.distKm - c.distKm) * frac,
+              atStop: false,
+              nextStopName: nxt.name,
+              targetArrivalMs: nxt.arrivalMs
+            };
+          }
+        }
+      }
+
+      // Past last known call (Stop B arrived & no Stop C timestamp yet) -> switch to extrapolation!
+      var lastHold = Math.max(last.departureMs || last.arrivalMs, last.arrivalMs + dwellMinMs);
+      if (nowMs <= lastHold) {
+        return {
+          extrapolating: false,
+          distKm: last.distKm,
+          atStop: true,
+          nextStopName: last.name,
+          targetArrivalMs: lastHold
+        };
+      }
+      return {
+        extrapolating: true,
+        lastKnownDistKm: last.distKm,
+        lastKnownStopName: last.name,
+        lastHoldMs: lastHold
+      };
+    }
+
     function buildRealVehiclesFromFeeds() {
       var ref = getFocusCenter();
       var list = [];
-      var maxCap = 150;
+      var seenIds = {};
+      var maxCap = 240;
       var nowMs = Date.now();
+      var prevTracks = state.vehicleTracks || {};
+
+      var attachTrackedVehicle = function (veh) {
+        seenIds[veh.id] = true;
+        var prevT = prevTracks[veh.id];
+        if (prevT) {
+          var diffFromPrev = Math.abs(veh.distAlongKm - prevT.distAlongKm);
+          if (diffFromPrev < 2.5 && Number.isFinite(prevT.distAlongKm)) {
+            var signedErr = (veh.distAlongKm - prevT.distAlongKm) * veh.dir;
+            veh.distAlongKm = prevT.distAlongKm;
+            veh.bearingRad = Number.isFinite(prevT.bearingRad) ? prevT.bearingRad : veh.bearingRad;
+            veh.extrapDwellRemainingSec = Number(prevT.extrapDwellRemainingSec) || 0;
+            veh.lastDwelledStopName = prevT.lastDwelledStopName || veh.lastDwelledStopName || '';
+            if (signedErr < -0.01) veh.resyncState = 'slowing';
+            else if (signedErr > 0.01) veh.resyncState = 'catching';
+            else veh.resyncState = 'live';
+          }
+        }
+        var ptNow = sampleLineAtKm(veh.coords, veh.cumDistKm, veh.distAlongKm, veh.dir);
+        veh.lat = ptNow.lat;
+        veh.lon = ptNow.lon;
+        if (!prevT) veh.bearingRad = ptNow.bearingRad;
+        veh.distKm = haversineKm(ref.lat, ref.lon, veh.lat, veh.lon);
+        list.push(veh);
+      };
 
       if (state.isIDF) {
         state.lines.forEach(function (line, lineIdx) {
@@ -2109,7 +2333,7 @@
           line.cumDistKm = metrics.cumDistKm;
           line.totalLengthKm = metrics.totalLengthKm;
 
-          var cruiseKmh = modeCruiseSpeedKmh(line);
+          var defaultKmh = modeCruiseSpeedKmh(line);
           var primId = resolvePrimLineId(line);
           var stationPool = (state.allStations && state.allStations.length) ? state.allStations : state.stations;
           var stopTargets = projectStationsOntoLine(line, metrics.cumDistKm, stationPool);
@@ -2118,7 +2342,7 @@
           }
 
           var realJourneys = primId && Array.isArray(state.primLineEtas[primId]) ? state.primLineEtas[primId] : [];
-          if (!realJourneys.length) return; // Zero invented vehicles!
+          if (!realJourneys.length) return;
 
           var modeLabel = line.mode === 'BUS' ? 'Bus' : line.mode === 'METRO' ? 'Métro' : line.mode === 'TRAM' ? 'Tram' : 'RER / Train';
           var title = line.code ? (modeLabel + ' ' + line.code) : (line.shortRoute || modeLabel);
@@ -2127,56 +2351,52 @@
           for (var ji = 0; ji < realJourneys.length && list.length < maxCap; ji++) {
             var j = realJourneys[ji];
             if (!j || !Number.isFinite(j.arrivalMs)) continue;
-            // Skip stale/expired passages (> 90s past arrival) or distant future (> 40 min)
-            if (j.arrivalMs < nowMs - 90000 || (j.arrivalMs - nowMs) > 2400000) continue;
+            if (j.arrivalMs < nowMs - 240000 || (j.arrivalMs - nowMs) > 2700000) continue;
 
-            var nextProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.nextStop, j.nextStopRef);
-            var prevProj = j.prevStop ? projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.prevStop, j.prevStopRef) : null;
+            var rawProjTimeline = buildProjectedTimeline(line, metrics.cumDistKm, stopTargets, j);
+            if (!rawProjTimeline.length) continue;
 
-            var dir = j.directionRef === 'Retour' ? -1 : 1;
-            var laterProj = null;
-            if (Array.isArray(j.upcomingStops) && j.upcomingStops.length > 1) {
-              for (var ui = 1; ui < j.upcomingStops.length && !laterProj; ui++) {
-                laterProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.upcomingStops[ui].name, j.upcomingStops[ui].stopRef);
-              }
+            var dir = inferDirectionFromTimeline(line, metrics.cumDistKm, stopTargets, rawProjTimeline, j);
+            var callTimeline = filterMonotonicTimeline(rawProjTimeline, dir);
+            var avgSpeedKmh = computeTimelineAvgSpeedKmh(line, callTimeline);
+            var lastKnownCall = callTimeline[callTimeline.length - 1];
+            var firstKnownCall = callTimeline[0];
+
+            var tempVeh = {
+              totalLengthKm: metrics.totalLengthKm,
+              dir: dir,
+              avgSpeedKmh: avgSpeedKmh,
+              callTimeline: callTimeline,
+              stopTargets: stopTargets
+            };
+            var initEval = evalVehicleTimelineAt(tempVeh, nowMs);
+            var initDistKm = firstKnownCall.distKm;
+            var initAtStop = Boolean(j.atStop);
+            var initNextStop = j.nextStop || firstKnownCall.name;
+            var initArrivalMs = j.arrivalMs;
+            var initResync = 'live';
+
+            if (initEval && !initEval.extrapolating) {
+              initDistKm = initEval.distKm;
+              initAtStop = initEval.atStop;
+              initNextStop = initEval.nextStopName || initNextStop;
+              initArrivalMs = initEval.targetArrivalMs || initArrivalMs;
+            } else if (initEval && initEval.extrapolating) {
+              var driveHrs = Math.max(0, (nowMs - initEval.lastHoldMs) / 3600000);
+              initDistKm = Math.max(0, Math.min(metrics.totalLengthKm, initEval.lastKnownDistKm + dir * avgSpeedKmh * driveHrs));
+              var nxtStopObj = findNextStopTargetAlongDir(stopTargets, initDistKm, dir);
+              initNextStop = nxtStopObj ? nxtStopObj.name : (j.destination || 'Terminus');
+              initArrivalMs = nxtStopObj
+                ? (nowMs + (Math.abs(nxtStopObj.distKm - initDistKm) / Math.max(6, avgSpeedKmh)) * 3600000)
+                : (nowMs + 120000);
+              initAtStop = false;
+              initResync = 'extrapolated';
             }
 
-            if (prevProj && nextProj && Math.abs(nextProj.distKm - prevProj.distKm) >= 0.015) {
-              dir = nextProj.distKm >= prevProj.distKm ? 1 : -1;
-            } else if (nextProj && laterProj && Math.abs(laterProj.distKm - nextProj.distKm) >= 0.015) {
-              dir = laterProj.distKm >= nextProj.distKm ? 1 : -1;
-            } else if (!nextProj && prevProj && laterProj && Math.abs(laterProj.distKm - prevProj.distKm) >= 0.015) {
-              dir = laterProj.distKm >= prevProj.distKm ? 1 : -1;
-            } else if (j.destination) {
-              var destProj = projectJourneyStopDist(line, metrics.cumDistKm, stopTargets, j.destination, '');
-              if (destProj && nextProj && Math.abs(destProj.distKm - nextProj.distKm) >= 0.05) {
-                dir = destProj.distKm >= nextProj.distKm ? 1 : -1;
-              }
-            }
-
-            if (!nextProj && !prevProj) continue;
-
-            var nextDistKm = nextProj ? nextProj.distKm : (dir >= 0 ? metrics.totalLengthKm : 0);
-            var prevDistKm = prevProj ? prevProj.distKm : NaN;
-            var prevDepartureMs = Number(j.prevDepartureMs) || 0;
-            var distAlongKm;
-
-            if (j.atStop || nowMs >= j.arrivalMs - 5000) {
-              distAlongKm = nextDistKm;
-            } else if (prevProj && prevDepartureMs > 0 && j.arrivalMs > prevDepartureMs) {
-              var tFrac = Math.max(0, Math.min(1, (nowMs - prevDepartureMs) / (j.arrivalMs - prevDepartureMs)));
-              distAlongKm = prevDistKm + (nextDistKm - prevDistKm) * tFrac;
-            } else if (nextProj) {
-              var remHrs = Math.max(0, (j.arrivalMs - nowMs) / 3600000);
-              distAlongKm = Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm - dir * cruiseKmh * remHrs));
-            } else {
-              var elapHrs = prevDepartureMs > 0 ? Math.max(0, (nowMs - prevDepartureMs) / 3600000) : 0.01;
-              distAlongKm = Math.max(0, Math.min(metrics.totalLengthKm, prevDistKm + dir * cruiseKmh * elapHrs));
-            }
-
-            var pt = sampleLineAtKm(line.coords, metrics.cumDistKm, distAlongKm, dir);
-            list.push({
-              id: 'REAL_' + line.id + '_' + (j.journeyId || ji),
+            var pt = sampleLineAtKm(line.coords, metrics.cumDistKm, initDistKm, dir);
+            var vId = 'REAL_' + line.id + '_' + String(j.journeyId || ji);
+            attachTrackedVehicle({
+              id: vId,
               isRealTime: true,
               lineId: line.id,
               primLineId: primId,
@@ -2192,19 +2412,25 @@
               totalLengthKm: metrics.totalLengthKm,
               stops: stopTargets.length ? stopTargets.map(function (s) { return s.name; }) : (line.stops || []),
               stopTargets: stopTargets,
-              cruiseKmh: cruiseKmh,
-              distAlongKm: distAlongKm,
-              prevDistKm: prevDistKm,
-              nextDistKm: nextDistKm,
+              callTimeline: callTimeline,
+              cruiseKmh: defaultKmh,
+              avgSpeedKmh: avgSpeedKmh,
+              distAlongKm: initDistKm,
+              prevDistKm: firstKnownCall.distKm,
+              nextDistKm: lastKnownCall.distKm,
               dir: dir,
-              dwellSec: j.atStop ? 1 : 0,
+              dwellSec: initAtStop ? 1 : 0,
+              extrapDwellRemainingSec: 0,
+              lastDwelledStopName: initAtStop ? initNextStop : '',
+              resyncState: initResync,
+              lastRealUpdateMs: j.pastLastKnownCall ? lastKnownCall.arrivalMs : nowMs,
               prevStopName: j.prevStop || '',
-              nextStopName: j.nextStop || '',
-              prevDepartureMs: prevDepartureMs,
-              arrivalMs: j.arrivalMs,
+              nextStopName: initNextStop,
+              prevDepartureMs: Number(j.prevDepartureMs) || 0,
+              arrivalMs: initArrivalMs,
               aimedMs: Number(j.aimedMs) || 0,
               delayMinutes: Number(j.delayMinutes) || 0,
-              atStop: Boolean(j.atStop),
+              atStop: initAtStop,
               platform: j.platform || '',
               proximityText: j.proximityText || '',
               destination: j.destination || line.shortRoute || line.name || '',
@@ -2218,10 +2444,10 @@
           }
         });
       } else if (Array.isArray(state.regionalTrains) && state.regionalTrains.length) {
-        // Outside IDF: show ONLY real live trains returned by Mobilité France PAN SIRI-Lite
+        // Outside IDF: real live trains from Mobilité France PAN SIRI-Lite + smooth average-speed continuation
         state.regionalTrains.forEach(function (rt, rIdx) {
           if (list.length >= maxCap || !Number.isFinite(rt.arrivalMs)) return;
-          if (rt.arrivalMs < nowMs - 60000 || (rt.arrivalMs - nowMs) > 1800000) return;
+          if (rt.arrivalMs < nowMs - 240000 || (rt.arrivalMs - nowMs) > 2100000) return;
 
           var matchedLine = state.lines.find(function (l) {
             return Array.isArray(l.stops) && l.stops.some(function (sn) {
@@ -2234,15 +2460,28 @@
           var stProj = projectPointToLineDist(matchedLine.coords, metrics.cumDistKm, rt.lat, rt.lon, 3.0);
           var nextDistKm = stProj ? stProj.distKm : metrics.totalLengthKm;
           var dir = nextDistKm > metrics.totalLengthKm * 0.5 ? 1 : -1;
-          var cruiseKmh = 80;
+          var avgSpeedKmh = 80;
           var remHrs = Math.max(0, (rt.arrivalMs - nowMs) / 3600000);
           var distAlongKm = rt.atStop
             ? nextDistKm
-            : Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm - dir * cruiseKmh * remHrs));
+            : (nowMs <= rt.arrivalMs
+                ? Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm - dir * avgSpeedKmh * remHrs))
+                : Math.max(0, Math.min(metrics.totalLengthKm, nextDistKm + dir * avgSpeedKmh * ((nowMs - rt.arrivalMs) / 3600000))));
           var pt = sampleLineAtKm(matchedLine.coords, metrics.cumDistKm, distAlongKm, dir);
+          var stablePanKey = 'PAN_' + normCodeKey(rt.lineCode || 'TR') + '_' +
+            (rt.trainNumber ? normCodeKey(rt.trainNumber) : (normCodeKey(rt.stationName) + '_' + normCodeKey(rt.destination)));
+          var panTimeline = [{
+            name: rt.stationName,
+            stopRef: '',
+            distKm: nextDistKm,
+            arrivalMs: rt.arrivalMs,
+            departureMs: rt.arrivalMs + 15000,
+            atStop: Boolean(rt.atStop),
+            platform: rt.platform || ''
+          }];
 
-          list.push({
-            id: 'PAN_' + rIdx + '_' + (rt.trainNumber || rt.lineCode),
+          attachTrackedVehicle({
+            id: stablePanKey,
             isRealTime: true,
             lineId: matchedLine.id,
             primLineId: '',
@@ -2257,13 +2496,22 @@
             cumDistKm: metrics.cumDistKm,
             totalLengthKm: metrics.totalLengthKm,
             stops: matchedLine.stops || [rt.stationName],
-            stopTargets: [],
-            cruiseKmh: cruiseKmh,
+            stopTargets: (state.stations || []).map(function (st) {
+              var sp = projectPointToLineDist(matchedLine.coords, metrics.cumDistKm, st.lat, st.lon, 3.0);
+              return sp ? { id: st.id, name: st.name, lat: st.lat, lon: st.lon, distKm: sp.distKm } : null;
+            }).filter(Boolean).sort(function (a, b) { return a.distKm - b.distKm; }),
+            callTimeline: panTimeline,
+            cruiseKmh: avgSpeedKmh,
+            avgSpeedKmh: avgSpeedKmh,
             distAlongKm: distAlongKm,
             prevDistKm: NaN,
             nextDistKm: nextDistKm,
             dir: dir,
             dwellSec: rt.atStop ? 1 : 0,
+            extrapDwellRemainingSec: 0,
+            lastDwelledStopName: '',
+            resyncState: nowMs > rt.arrivalMs + 15000 ? 'extrapolated' : 'live',
+            lastRealUpdateMs: nowMs,
             prevStopName: rt.origin || '',
             nextStopName: rt.stationName || '',
             prevDepartureMs: 0,
@@ -2284,7 +2532,28 @@
         });
       }
 
+      // Preserve active tracked vehicles temporarily absent from the feed (up to 4 min)
+      // while moving smoothly from Stop B toward Stop C at calculated average speed
+      Object.keys(prevTracks).forEach(function (pid) {
+        if (seenIds[pid] || list.length >= maxCap) return;
+        var prevV = prevTracks[pid];
+        if (!prevV || !Array.isArray(prevV.coords) || prevV.coords.length < 2) return;
+        if (!state.lines.some(function (l) { return l.id === prevV.lineId; })) return;
+        if (nowMs - (prevV.lastRealUpdateMs || 0) > 240000) return;
+        if (prevV.distAlongKm <= 0.03 || prevV.distAlongKm >= prevV.totalLengthKm - 0.03) return;
+        var kept = Object.assign({}, prevV, {
+          callTimeline: [],
+          resyncState: 'extrapolated',
+          distKm: haversineKm(ref.lat, ref.lon, prevV.lat, prevV.lon)
+        });
+        seenIds[pid] = true;
+        list.push(kept);
+      });
+
       list.sort(function (a, b) { return a.distKm - b.distKm; });
+      var nextTrackMap = {};
+      list.forEach(function (v) { nextTrackMap[v.id] = v; });
+      state.vehicleTracks = nextTrackMap;
       state.vehicles = list;
       updateCountsUI();
       if (threeLayerController) threeLayerController.syncVehicles();
@@ -2628,7 +2897,7 @@
 
           if (show3D) {
             var renderedVehCount = 0;
-            for (var vi = 0; vi < state.vehicles.length && renderedVehCount < 150; vi++) {
+            for (var vi = 0; vi < state.vehicles.length && renderedVehCount < 240; vi++) {
               var v = state.vehicles[vi];
               var vis = (!state.selectedLineId || v.lineId === state.selectedLineId) &&
                 (state.activeMode === 'ALL' || v.mode === state.activeMode || (state.activeMode === 'RAIL' && v.mode === 'TRAM'));
@@ -3622,6 +3891,25 @@
     }
 
     // Show ONLY ONE floating DOM callout (for the selected or tracked vehicle) -> zero screen clutter!
+    function formatVehicleStatusLine(v, nowMs) {
+      var rSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
+      var rMin = Math.round(rSec / 60);
+      var nxt = v.nextStopName || 'Prochain arrêt';
+      if (v.resyncState === 'slowing') {
+        return 'Ralentissement recalage → ' + nxt;
+      }
+      if (v.resyncState === 'catching') {
+        return 'Recalage temps réel → ' + nxt;
+      }
+      if (v.resyncState === 'extrapolated') {
+        if (v.atStop || v.dwellSec > 0) return 'À l’arrêt · ' + (v.lastDwelledStopName || nxt);
+        return 'Allure moy. ~' + Math.round(v.avgSpeedKmh || v.cruiseKmh || 16) + ' km/h → ' + nxt;
+      }
+      return (v.atStop || rSec <= 20)
+        ? ('À quai · ' + nxt)
+        : ('Dans ' + Math.max(1, rMin) + ' min → ' + nxt);
+    }
+
     function rebuildVehicleCallout() {
       if (singleVehicleCallout) {
         singleVehicleCallout.marker.remove();
@@ -3637,12 +3925,7 @@
       root.className = 'veh-label-root';
       var badgeBg = v.color || (v.mode === 'BUS' ? '#facc15' : v.mode === 'METRO' ? '#0ea5e9' : '#c026d3');
       var badgeFg = v.textColor || (v.mode === 'BUS' ? '#090d16' : '#ffffff');
-      var nowMs = Date.now();
-      var remSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
-      var remMin = Math.round(remSec / 60);
-      var statusTxt = (v.atStop || remSec <= 20)
-        ? ('À quai · ' + (v.nextStopName || 'Arrêt'))
-        : ('Dans ' + Math.max(1, remMin) + ' min → ' + (v.nextStopName || 'Prochain arrêt'));
+      var statusTxt = formatVehicleStatusLine(v, Date.now());
 
       root.innerHTML =
         '<div class="veh-callout">' +
@@ -3666,15 +3949,16 @@
     }
 
     // -------------------------------------------------------------------------
-    // ANIMATION LOOP (1X REAL-TIME INTERPOLATION BETWEEN LIVE TIMETABLE STOPS)
+    // ANIMATION LOOP (1X REAL-TIME + AVG-SPEED CONTINUATION + SOFT RESYNC)
     // -------------------------------------------------------------------------
     var lastFrameTs = performance.now();
     var lastReducedStepTs = 0;
 
     function animateLoop(nowTs) {
-      var rawDt = Math.min(0.08, (nowTs - lastFrameTs) / 1000);
+      var rawDt = Math.min(0.12, Math.max(0.001, (nowTs - lastFrameTs) / 1000));
       lastFrameTs = nowTs;
       var shouldStep = !state.reducedMotion || (nowTs - lastReducedStepTs > 900);
+      var dtSec = state.reducedMotion ? (shouldStep ? 0.9 : 0) : rawDt;
       if (state.reducedMotion && shouldStep) lastReducedStepTs = nowTs;
 
       if (shouldStep && state.vehicles.length) {
@@ -3682,22 +3966,97 @@
         var needsLiveRefresh = false;
 
         state.vehicles.forEach(function (v) {
-          var targetDist = Number.isFinite(v.nextDistKm) ? v.nextDistKm : (v.dir >= 0 ? v.totalLengthKm : 0);
+          var liveEval = evalVehicleTimelineAt(v, nowMs);
+          var speedKmh = v.avgSpeedKmh || v.cruiseKmh || 16;
 
-          if (v.atStop || nowMs >= v.arrivalMs - 5000) {
-            v.distAlongKm = targetDist;
-            v.dwellSec = 1;
-            if (nowMs - v.arrivalMs > 45000) {
-              needsLiveRefresh = true;
-            }
-          } else {
-            v.dwellSec = 0;
-            if (v.prevDepartureMs > 0 && v.arrivalMs > v.prevDepartureMs && Number.isFinite(v.prevDistKm)) {
-              var tFrac = Math.max(0, Math.min(1, (nowMs - v.prevDepartureMs) / (v.arrivalMs - v.prevDepartureMs)));
-              v.distAlongKm = v.prevDistKm + (targetDist - v.prevDistKm) * tFrac;
+          if (liveEval && !liveEval.extrapolating) {
+            var targetDist = liveEval.distKm;
+            var diffDir = (targetDist - v.distAlongKm) * v.dir;
+
+            if (Math.abs(diffDir) <= 0.008) {
+              // Locked on real-time position
+              v.distAlongKm = targetDist;
+              v.dwellSec = liveEval.atStop ? 1 : 0;
+              v.atStop = liveEval.atStop;
+              v.resyncState = 'live';
+              v.extrapDwellRemainingSec = 0;
+            } else if (diffDir < -0.008 && diffDir > -2.5) {
+              // Rendered bus is ahead of fresh live data -> SLOW DOWN smoothly (never jump backwards!)
+              v.resyncState = 'slowing';
+              v.dwellSec = 0;
+              v.atStop = false;
+              var slowFactor = Math.abs(diffDir) > 0.14 ? 0.16 : 0.38;
+              var slowStepKm = v.dir * (Math.max(1.8, speedKmh * slowFactor) * (dtSec / 3600));
+              v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, v.distAlongKm + slowStepKm));
+            } else if (diffDir > 0.008 && diffDir < 2.2) {
+              // Slightly behind real data -> catch up smoothly without teleporting
+              v.resyncState = 'catching';
+              v.dwellSec = 0;
+              v.atStop = false;
+              var catchStepKm = v.dir * (speedKmh * 1.65 * (dtSec / 3600));
+              var candidateKm = v.distAlongKm + catchStepKm;
+              if ((targetDist - candidateKm) * v.dir <= 0) {
+                v.distAlongKm = targetDist;
+                v.resyncState = 'live';
+              } else {
+                v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, candidateKm));
+              }
             } else {
-              var remHrs = Math.max(0, (v.arrivalMs - nowMs) / 3600000);
-              v.distAlongKm = Math.max(0, Math.min(v.totalLengthKm, targetDist - v.dir * v.cruiseKmh * remHrs));
+              // Major discrepancy (>2.5 km) -> direct reset
+              v.distAlongKm = targetDist;
+              v.dwellSec = liveEval.atStop ? 1 : 0;
+              v.atStop = liveEval.atStop;
+              v.resyncState = 'live';
+            }
+
+            v.nextStopName = liveEval.nextStopName || v.nextStopName;
+            v.arrivalMs = liveEval.targetArrivalMs || v.arrivalMs;
+          } else {
+            // Stop B reached & next Stop C data unavailable -> depart after brief dwell at avg speed!
+            v.resyncState = 'extrapolated';
+            if (v.extrapDwellRemainingSec > 0) {
+              v.extrapDwellRemainingSec = Math.max(0, v.extrapDwellRemainingSec - dtSec);
+              v.dwellSec = 1;
+              v.atStop = true;
+            } else {
+              v.dwellSec = 0;
+              v.atStop = false;
+              var prevD = v.distAlongKm;
+              var nextD = Math.max(0, Math.min(v.totalLengthKm, prevD + v.dir * (speedKmh * (dtSec / 3600))));
+
+              // Briefly pause (~9s) when reaching intermediate Stop C, D... along the traced route
+              var crossedStop = null;
+              if (Array.isArray(v.stopTargets) && v.stopTargets.length) {
+                for (var si = 0; si < v.stopTargets.length; si++) {
+                  var st = v.stopTargets[si];
+                  if (st.name === v.lastDwelledStopName) continue;
+                  var crossedFwd = v.dir >= 0 && st.distKm > prevD && st.distKm <= nextD;
+                  var crossedRev = v.dir < 0 && st.distKm < prevD && st.distKm >= nextD;
+                  if (crossedFwd || crossedRev) {
+                    crossedStop = st;
+                    break;
+                  }
+                }
+              }
+
+              if (crossedStop) {
+                v.distAlongKm = crossedStop.distKm;
+                v.extrapDwellRemainingSec = 9.0;
+                v.lastDwelledStopName = crossedStop.name;
+                v.dwellSec = 1;
+                v.atStop = true;
+                v.nextStopName = crossedStop.name;
+              } else {
+                v.distAlongKm = nextD;
+                var upcomingSt = findNextStopTargetAlongDir(v.stopTargets, v.distAlongKm, v.dir);
+                var goalKm = upcomingSt ? upcomingSt.distKm : (v.dir >= 0 ? v.totalLengthKm : 0);
+                v.nextStopName = upcomingSt ? upcomingSt.name : (v.destination || 'Terminus');
+                v.arrivalMs = nowMs + (Math.abs(goalKm - v.distAlongKm) / Math.max(6, speedKmh)) * 3600000;
+              }
+            }
+
+            if (nowMs - state.lastEtasFetchAt >= 28000) {
+              needsLiveRefresh = true;
             }
           }
 
@@ -3708,11 +4067,7 @@
 
           if (singleVehicleCallout && singleVehicleCallout.id === v.id) {
             singleVehicleCallout.marker.setLngLat([v.lon, v.lat]);
-            var rSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
-            var rMin = Math.round(rSec / 60);
-            var nextTxt = (v.atStop || rSec <= 20)
-              ? ('À quai · ' + (v.nextStopName || 'Arrêt'))
-              : ('Dans ' + Math.max(1, rMin) + ' min → ' + (v.nextStopName || 'Prochain arrêt'));
+            var nextTxt = formatVehicleStatusLine(v, nowMs);
             if (singleVehicleCallout.statusEl && nextTxt !== singleVehicleCallout.lastTxt) {
               singleVehicleCallout.lastTxt = nextTxt;
               singleVehicleCallout.statusEl.textContent = nextTxt;
@@ -4072,15 +4427,18 @@
       var nowMs = Date.now();
       var remSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
       var remMin = Math.round(remSec / 60);
-      var etaDesc = (v.atStop || remSec <= 20)
-        ? ('À quai / À l’arrêt' + (v.nextStopName ? ' (' + v.nextStopName + ')' : ''))
-        : ('Prochain arrêt dans ' + Math.max(1, remMin) + ' min' + (v.nextStopName ? (' (' + v.nextStopName + ')') : ''));
+      var etaDesc = formatVehicleStatusLine(v, nowMs);
       if (v.platform) etaDesc += ' · Voie ' + v.platform;
       etaDesc += v.delayMinutes >= 1 ? (' · +' + v.delayMinutes + ' min retard') : ' · À l’heure';
+      var liveBadgeTxt = v.resyncState === 'extrapolated'
+        ? ('Allure moy. ~' + Math.round(v.avgSpeedKmh || v.cruiseKmh || 16) + ' km/h · ' + (v.sourceName || 'PRIM IDFM'))
+        : (v.resyncState === 'slowing'
+            ? ('Recalage doux · ' + (v.sourceName || 'PRIM IDFM'))
+            : ('Temps réel · ' + (v.sourceName || 'PRIM IDFM')));
 
       header.innerHTML =
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-          '<span style="padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.4);color:var(--good-text);font-size:12px;font-weight:700;">Temps réel · ' + escapeHtml(v.sourceName || 'PRIM IDFM') + '</span>' +
+          '<span style="padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.4);color:var(--good-text);font-size:12px;font-weight:700;">' + escapeHtml(liveBadgeTxt) + '</span>' +
           (v.destination ? ('<span style="font-size:12px;color:var(--text-sub);font-weight:600;">Dir. ' + escapeHtml(v.destination) + '</span>') : '') +
         '</div>' +
         '<h3 style="margin:4px 0 0;font-size:16px;font-weight:800;color:var(--text-main);">' + escapeHtml(v.shortLabel || v.label) + '</h3>' +
@@ -4394,9 +4752,9 @@
       if (!state.isIDF || (!state.primConfiguredServer && !state.primKey)) return;
       var ref = getFocusCenter();
       var sameSector = state.lastEtasFetchLoc && haversineKm(ref.lat, ref.lon, state.lastEtasFetchLoc.lat, state.lastEtasFetchLoc.lon) < 1.5;
-      if (!forceFetch && sameSector && Date.now() - state.lastEtasFetchAt < 45000) return;
+      if (!forceFetch && sameSector && Date.now() - state.lastEtasFetchAt < 25000) return;
 
-      // Balance RAIL/METRO/TRAM and BUS lines up to 12 local lines (respecting active mode/selection)
+      // Include up to 24 local lines (all nearby RAIL/METRO/TRAM + BUS)
       var prioritizedLines = state.lines.slice().sort(function (a, b) {
         var aSel = state.selectedLineId === a.id ? -2 : (state.activeMode !== 'ALL' && a.mode === state.activeMode ? -1 : 0);
         var bSel = state.selectedLineId === b.id ? -2 : (state.activeMode !== 'ALL' && b.mode === state.activeMode ? -1 : 0);
@@ -4413,13 +4771,17 @@
           if (railIds.indexOf(pid) === -1) railIds.push(pid);
         }
       });
-      var lineIds = railIds.slice(0, 6).concat(busIds.slice(0, 6)).slice(0, 12);
+      var combinedIds = railIds.slice(0, 12).concat(busIds.slice(0, 14));
+      var lineIds = [];
+      combinedIds.forEach(function (pid) {
+        if (lineIds.indexOf(pid) === -1 && lineIds.length < 24) lineIds.push(pid);
+      });
       if (!lineIds.length) return;
 
       state.lastEtasFetchAt = Date.now();
       state.lastEtasFetchLoc = { lat: ref.lat, lon: ref.lon };
       try {
-        var nearStops = state.stations.slice(0, 14).map(function (s) { return s.name; }).filter(Boolean).join('|');
+        var nearStops = state.stations.slice(0, 20).map(function (s) { return s.name; }).filter(Boolean).join('|');
         var hdrs = state.primKey ? { 'x-prim-apikey': state.primKey } : {};
         var qsUrl = '/api/transit/prim/lines-etas?lineIds=' + encodeURIComponent(lineIds.join(',')) +
           (nearStops ? '&nearStops=' + encodeURIComponent(nearStops) : '');
@@ -4438,9 +4800,9 @@
 
     async function fetchRegionalRealTrains() {
       if (state.isIDF || !state.stations.length) return;
-      if (Date.now() - state.lastRegionalFetchAt < 45000) return;
+      if (Date.now() - state.lastRegionalFetchAt < 25000) return;
       state.lastRegionalFetchAt = Date.now();
-      var targets = state.stations.slice(0, 3);
+      var targets = state.stations.slice(0, 5);
       var collected = [];
       try {
         await Promise.all(targets.map(async function (st) {
@@ -5281,7 +5643,7 @@
         if (document.hidden) return;
         if (state.isIDF) fetchLocalPrimEtas(false);
         else fetchRegionalRealTrains();
-      }, 60000);
+      }, 30000);
     }
 
     function updateClock() {
