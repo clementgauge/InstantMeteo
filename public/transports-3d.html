@@ -12,7 +12,8 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css';">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';"></script>
-  <script src="/assets/three-transit.min.js?v=2"></script>
+  <script src="/assets/three-transit.min.js?v=3"></script>
+  <script src="/assets/models-config.js"></script>
   <script>
     if (typeof window.TransitThree === 'undefined') {
       document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.min.js"><\/script>');
@@ -2817,31 +2818,70 @@
       gpsGrp.visible = false;
       worldGroup.add(gpsGrp);
 
-      // External 3D GLB Models (unified /assets/models/ folder) with instant procedural fallback
+      // External 3D GLB Models (centralized GitHub/CDN/local resolver) with instant procedural fallback
+      var modelUrl = function (file) {
+        return typeof window.getSkyModelUrl === 'function' ? window.getSkyModelUrl(file) : ('/assets/models/' + file);
+      };
       var MODEL_URLS = Object.assign({
-        regiolis: '/assets/models/sncfregiolis.glb',
-        abribus: '/assets/models/abribus_bus_stop_bus_station.glb'
+        regiolis: modelUrl('sncfregiolis.glb'),
+        abribus: modelUrl('abribus_bus_stop_bus_station.glb'),
+        bus: modelUrl('city_bus_-_rigged__-5236.glb')
       }, window.TRANSIT_GLTF_URLS || {});
 
       var regiolisTemplate = null;
       var abribusTemplate = null;
+      var busTemplate = null;
       var railGlbPool = [];
       var abribusGlbPool = [];
+      var busGlbPool = [];
       var MAX_RAIL_GLB = 48;
       var MAX_ABRIBUS_GLB = 64;
+      var MAX_BUS_GLB = 72;
+
+      function computeVisibleBox(root) {
+        var box = new THREE.Box3();
+        var expand = function (obj) {
+          obj.updateWorldMatrix(true, false);
+          if (!obj.visible) return;
+          if (obj.isMesh && obj.geometry) {
+            box.union(new THREE.Box3().setFromObject(obj));
+          }
+          for (var ci = 0; ci < obj.children.length; ci++) {
+            expand(obj.children[ci]);
+          }
+        };
+        expand(root);
+        return box;
+      }
 
       function normalizeGlbModel(gltfScene, options) {
         var wrapper = new THREE.Group();
         var inner = gltfScene;
         wrapper.add(inner);
 
-        var box = new THREE.Box3().setFromObject(inner);
+        if (options.hideShadowPlanes) {
+          inner.traverse(function (o) {
+            if (!o.isMesh) return;
+            var mat = Array.isArray(o.material) ? o.material[0] : o.material;
+            var mName = (mat && mat.name) ? mat.name : '';
+            if (/shadow/i.test(o.name || '') || /shadow/i.test(mName)) {
+              o.visible = false;
+            }
+          });
+        }
+
+        var box = options.hideShadowPlanes ? computeVisibleBox(inner) : new THREE.Box3().setFromObject(inner);
         var size = new THREE.Vector3();
         box.getSize(size);
 
         if (options.alignLongestToZ && size.x > size.z) {
           inner.rotation.y = Math.PI / 2;
-          box.setFromObject(inner);
+          box = options.hideShadowPlanes ? computeVisibleBox(inner) : new THREE.Box3().setFromObject(inner);
+          box.getSize(size);
+        }
+        if (options.frontIsNegZ) {
+          inner.rotation.y += Math.PI;
+          box = options.hideShadowPlanes ? computeVisibleBox(inner) : new THREE.Box3().setFromObject(inner);
           box.getSize(size);
         }
 
@@ -2852,7 +2892,7 @@
           inner.scale.multiplyScalar(options.scaleMultiplier);
         }
 
-        box.setFromObject(inner);
+        box = options.hideShadowPlanes ? computeVisibleBox(inner) : new THREE.Box3().setFromObject(inner);
         var cx = (box.min.x + box.max.x) * 0.5;
         var cz = (box.min.z + box.max.z) * 0.5;
         inner.position.set(-cx, -box.min.y, -cz);
@@ -2864,6 +2904,14 @@
             mats.forEach(function (m) {
               if (!m) return;
               if (typeof m.roughness === 'number' && m.roughness < 0.15) m.roughness = 0.25;
+              if (typeof m.transmission === 'number' && m.transmission > 0) {
+                m.transmission = 0;
+                m.transmissionMap = null;
+                m.depthWrite = true;
+              }
+              if (typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 2.2) {
+                m.emissiveIntensity = 2.2;
+              }
               m.needsUpdate = true;
             });
           }
@@ -2873,37 +2921,56 @@
 
       if (THREE.GLTFLoader) {
         var gltfLoader = new THREE.GLTFLoader();
-        if (MODEL_URLS.regiolis) {
-          gltfLoader.load(MODEL_URLS.regiolis, function (gltf) {
-            if (!gltf || !gltf.scene) return;
-            regiolisTemplate = normalizeGlbModel(gltf.scene, {
-              alignLongestToZ: true,
-              targetLengthZ: 84.0
+        var loadTransitGlb = function (file, overrideUrl, onDone, errLabel) {
+          if (!overrideUrl && typeof window.loadSkyGlb === 'function') {
+            window.loadSkyGlb(gltfLoader, file, onDone, function (err) {
+              if (typeof console !== 'undefined' && console.warn) console.warn(errLabel, err);
             });
-            if (map && state.mapReady) map.triggerRepaint();
-          }, undefined, function (err) {
-            if (typeof console !== 'undefined' && console.warn) console.warn('Régiolis GLB load error:', err);
-          });
-        }
-        if (MODEL_URLS.abribus) {
-          gltfLoader.load(MODEL_URLS.abribus, function (gltf) {
-            if (!gltf || !gltf.scene) return;
-            abribusTemplate = normalizeGlbModel(gltf.scene, {
-              alignLongestToZ: true,
-              scaleMultiplier: 1.15
+          } else if (overrideUrl) {
+            gltfLoader.load(overrideUrl, onDone, undefined, function (err) {
+              if (typeof console !== 'undefined' && console.warn) console.warn(errLabel, err);
             });
-            if (map && state.mapReady) map.triggerRepaint();
-          }, undefined, function (err) {
-            if (typeof console !== 'undefined' && console.warn) console.warn('Abribus GLB load error:', err);
+          }
+        };
+        var ov = window.TRANSIT_GLTF_URLS || {};
+        loadTransitGlb('sncfregiolis.glb', ov.regiolis || '', function (gltf) {
+          if (!gltf || !gltf.scene) return;
+          regiolisTemplate = normalizeGlbModel(gltf.scene, {
+            alignLongestToZ: true,
+            targetLengthZ: 84.0
           });
-        }
+          if (map && state.mapReady) map.triggerRepaint();
+        }, 'Régiolis GLB load error:');
+        loadTransitGlb('abribus_bus_stop_bus_station.glb', ov.abribus || '', function (gltf) {
+          if (!gltf || !gltf.scene) return;
+          abribusTemplate = normalizeGlbModel(gltf.scene, {
+            alignLongestToZ: true,
+            scaleMultiplier: 1.15
+          });
+          if (map && state.mapReady) map.triggerRepaint();
+        }, 'Abribus GLB load error:');
+        loadTransitGlb('city_bus_-_rigged__-5236.glb', ov.bus || '', function (gltf) {
+          if (!gltf || !gltf.scene) return;
+          busTemplate = normalizeGlbModel(gltf.scene, {
+            alignLongestToZ: true,
+            frontIsNegZ: true,
+            targetLengthZ: 12.2,
+            hideShadowPlanes: true
+          });
+          if (map && state.mapReady) map.triggerRepaint();
+        }, 'Bus GLB load error:');
       }
 
       function acquireGlbPoolItem(pool, idx, template) {
         if (!pool[idx]) {
-          var clone = template.clone(true);
+          var hasSkinned = false;
+          template.traverse(function (o) { if (o.isSkinnedMesh) hasSkinned = true; });
+          var clone = (hasSkinned && typeof THREE.cloneSkinned === 'function')
+            ? THREE.cloneSkinned(template)
+            : template.clone(true);
           clone.visible = false;
           clone.frustumCulled = false;
+          clone.traverse(function (o) { if (o.isMesh) o.frustumCulled = false; });
           worldGroup.add(clone);
           pool[idx] = clone;
         }
@@ -3008,6 +3075,10 @@
             railGlbPool[rpi].visible = false;
             railGlbPool[rpi].userData.vehicleRef = null;
           }
+          for (var bpi = 0; bpi < busGlbPool.length; bpi++) {
+            busGlbPool[bpi].visible = false;
+            busGlbPool[bpi].userData.vehicleRef = null;
+          }
           for (var api = 0; api < abribusGlbPool.length; api++) {
             abribusGlbPool[api].visible = false;
           }
@@ -3023,6 +3094,7 @@
 
           var highlightedVehicle = null;
           var railGlbUsed = 0;
+          var busGlbUsed = 0;
 
           if (show3D) {
             var renderedVehCount = 0;
@@ -3085,6 +3157,14 @@
                   fg.liv.count++;
                   fg.trm.count++;
                 }
+              } else if (v.mode === 'BUS' && busTemplate && busGlbUsed < MAX_BUS_GLB) {
+                var bGlbPos = lngLatToLocalXZ(v.lon, v.lat);
+                var busMesh = acquireGlbPoolItem(busGlbPool, busGlbUsed++, busTemplate);
+                busMesh.position.set(bGlbPos.x, 0, bGlbPos.z);
+                busMesh.rotation.set(bounce, Math.PI - v.bearingRad, 0);
+                busMesh.scale.setScalar(scaleFactor * (v.isArticulatedBus ? 1.25 : 1.0));
+                busMesh.visible = true;
+                busMesh.userData.vehicleRef = v;
               } else {
                 var bKey = v.mode === 'TRAM' ? 'TRAM' : (v.isArticulatedBus ? 'BUS_ARTIC' : 'BUS');
                 var bfg = fleetGroups[bKey];
@@ -3269,6 +3349,11 @@
         for (var rpi = 0; rpi < railGlbPool.length; rpi++) {
           if (railGlbPool[rpi].visible && railGlbPool[rpi].userData.vehicleRef) {
             glbRoots.push(railGlbPool[rpi]);
+          }
+        }
+        for (var bpi = 0; bpi < busGlbPool.length; bpi++) {
+          if (busGlbPool[bpi].visible && busGlbPool[bpi].userData.vehicleRef) {
+            glbRoots.push(busGlbPool[bpi]);
           }
         }
         var allTargets = targets.concat(glbRoots);

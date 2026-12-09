@@ -27,6 +27,16 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      - name: Preserve 3D models from 'models' branch & configure GitHub repo
+        run: |
+          if git ls-remote --exit-code --heads origin models >/dev/null 2>&1; then
+            git fetch origin models --depth=1
+            git checkout origin/models -- public/assets/models || true
+          fi
+          if [ -f public/assets/models-config.js ]; then
+            node -e "const fs=require('fs');const p='public/assets/models-config.js';let s=fs.readFileSync(p,'utf8');s=s.replace(/githubRepo:\\s*''/, \"githubRepo: '${{ github.repository }}'\");fs.writeFileSync(p,s);"
+          fi
+
       - name: Build frontend application (Vite, Tailwind, Prerender SEO)
         run: npm run build
 
