@@ -7,6 +7,9 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   ACTIONS_RUNNER_FORCED_NODE_VERSION: node24
 
@@ -17,6 +20,63 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preserve 3D models on 'models' branch & restore for build
+        run: |
+          mkdir -p public/assets/models
+          # 1) Si le push courant contient des .glb dans main, on sauvegarde vers la branche 'models'
+          if ls public/assets/models/*.glb >/dev/null 2>&1; then
+            echo "Syncing 3D models from current commit to 'models' branch..."
+            WORK_TMP=$(mktemp -d)
+            git worktree add --detach "$WORK_TMP" HEAD
+            (
+              cd "$WORK_TMP"
+              git checkout --orphan models
+              git rm -rf . >/dev/null 2>&1 || true
+              mkdir -p public/assets/models
+              cp -a "${GITHUB_WORKSPACE}/public/assets/models/." public/assets/models/
+              git add public/assets/models
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -m "chore: preserve 3D models on models branch"
+              git push origin HEAD:refs/heads/models --force
+            )
+            git worktree remove --force "$WORK_TMP" || rm -rf "$WORK_TMP"
+          # 2) Sinon (dossier supprimé dans AI Studio), on restaure depuis la branche 'models'
+          elif git ls-remote --exit-code --heads origin models >/dev/null 2>&1; then
+            echo "Restoring 3D models from 'origin/models' branch..."
+            git fetch origin models --depth=1
+            git checkout origin/models -- public/assets/models
+            git reset HEAD -- public/assets/models >/dev/null 2>&1 || true
+          # 3) Premier push après suppression : on récupère depuis l'historique de main et on crée la branche 'models'
+          else
+            SRC_COMMIT=$(git log -n 1 --diff-filter=AM --format=%H -- 'public/assets/models/*.glb' || true)
+            if [ -n "$SRC_COMMIT" ]; then
+              echo "Bootstrapping 'models' branch from commit $SRC_COMMIT..."
+              git checkout "$SRC_COMMIT" -- public/assets/models
+              git reset HEAD -- public/assets/models >/dev/null 2>&1 || true
+              WORK_TMP=$(mktemp -d)
+              git worktree add --detach "$WORK_TMP" HEAD
+              (
+                cd "$WORK_TMP"
+                git checkout --orphan models
+                git rm -rf . >/dev/null 2>&1 || true
+                mkdir -p public/assets/models
+                cp -a "${GITHUB_WORKSPACE}/public/assets/models/." public/assets/models/
+                git add public/assets/models
+                git config user.name "github-actions[bot]"
+                git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                git commit -m "chore: preserve 3D models on models branch"
+                git push origin HEAD:refs/heads/models --force
+              )
+              git worktree remove --force "$WORK_TMP" || rm -rf "$WORK_TMP"
+            fi
+          fi
+          if [ -f public/assets/models-config.js ]; then
+            node -e "const fs=require('fs');const p='public/assets/models-config.js';let s=fs.readFileSync(p,'utf8');s=s.replace(/githubRepo:\\s*''/, \"githubRepo: '${{ github.repository }}'\");fs.writeFileSync(p,s);"
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -26,16 +86,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci || npm install
-
-      - name: Preserve 3D models from 'models' branch & configure GitHub repo
-        run: |
-          if git ls-remote --exit-code --heads origin models >/dev/null 2>&1; then
-            git fetch origin models --depth=1
-            git checkout origin/models -- public/assets/models || true
-          fi
-          if [ -f public/assets/models-config.js ]; then
-            node -e "const fs=require('fs');const p='public/assets/models-config.js';let s=fs.readFileSync(p,'utf8');s=s.replace(/githubRepo:\\s*''/, \"githubRepo: '${{ github.repository }}'\");fs.writeFileSync(p,s);"
-          fi
 
       - name: Build frontend application (Vite, Tailwind, Prerender SEO)
         run: npm run build

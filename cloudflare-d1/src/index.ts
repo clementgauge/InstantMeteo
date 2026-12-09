@@ -523,6 +523,10 @@ export default {
               ) {
                 headers.set('X-Robots-Tag', 'noindex, nofollow');
               }
+              if (path.startsWith('/assets/models/')) {
+                headers.set('Access-Control-Allow-Origin', '*');
+                headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+              }
               return new Response(request.method === 'HEAD' ? null : assetRes.body, {
                 status: assetRes.status,
                 headers,
