@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css';">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js';"></script>
-  <script src="/assets/three-transit.min.js"></script>
+  <script src="/assets/three-transit.min.js?v=2"></script>
   <script>
     if (typeof window.TransitThree === 'undefined') {
       document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.min.js"><\/script>');
@@ -2828,7 +2828,7 @@
       var railGlbPool = [];
       var abribusGlbPool = [];
       var MAX_RAIL_GLB = 48;
-      var MAX_ABRIBUS_GLB = 56;
+      var MAX_ABRIBUS_GLB = 64;
 
       function normalizeGlbModel(gltfScene, options) {
         var wrapper = new THREE.Group();
@@ -2881,7 +2881,9 @@
               targetLengthZ: 84.0
             });
             if (map && state.mapReady) map.triggerRepaint();
-          }, undefined, function () {});
+          }, undefined, function (err) {
+            if (typeof console !== 'undefined' && console.warn) console.warn('Régiolis GLB load error:', err);
+          });
         }
         if (MODEL_URLS.abribus) {
           gltfLoader.load(MODEL_URLS.abribus, function (gltf) {
@@ -2891,7 +2893,9 @@
               scaleMultiplier: 1.15
             });
             if (map && state.mapReady) map.triggerRepaint();
-          }, undefined, function () {});
+          }, undefined, function (err) {
+            if (typeof console !== 'undefined' && console.warn) console.warn('Abribus GLB load error:', err);
+          });
         }
       }
 
@@ -3041,7 +3045,9 @@
               if (v.mode === 'RAIL' && regiolisTemplate && railGlbUsed < MAX_RAIL_GLB) {
                 var totalTrainKm = Math.max(0.25, v.totalLengthKm || 1.0);
                 var dMidTrain = Math.max(0, Math.min(totalTrainKm, v.distAlongKm - v.dir * ((34 * scaleFactor) / 1000)));
-                var ptTrain = sampleLineAtKm(v.coords, v.cumDistKm, dMidTrain, v.dir);
+                var ptTrain = (Array.isArray(v.coords) && v.coords.length >= 2)
+                  ? sampleLineAtKm(v.coords, v.cumDistKm, dMidTrain, v.dir)
+                  : { lon: v.lon, lat: v.lat, bearingRad: v.bearingRad || 0 };
                 var tPos = lngLatToLocalXZ(ptTrain.lon, ptTrain.lat);
                 var tYaw = Math.PI - ptTrain.bearingRad;
 
@@ -3135,9 +3141,17 @@
               stopsList = (state.selectedLineStops && state.selectedLineStops.length)
                 ? state.selectedLineStops
                 : projectStationsOntoLine(selLineObj, selLineObj.cumDistKm || [], state.stations);
-            } else if (zoom >= 14.0 && Array.isArray(state.stations)) {
+            } else if (zoom >= 13.0 && Array.isArray(state.stations)) {
+              var mCenter = map.getCenter();
+              var cLat = mCenter.lat, cLon = mCenter.lng;
               stopsList = state.stations.filter(function (st) {
-                return (st.kind || 'bus') === 'bus';
+                return String(st.kind || 'bus').toLowerCase() === 'bus' &&
+                  Number.isFinite(st.lat) && Number.isFinite(st.lon) &&
+                  st.lat >= minLat && st.lat <= maxLat && st.lon >= minLon && st.lon <= maxLon;
+              }).sort(function (a, b) {
+                var da = (a.lat - cLat) * (a.lat - cLat) + (a.lon - cLon) * (a.lon - cLon);
+                var db = (b.lat - cLat) * (b.lat - cLat) + (b.lon - cLon) * (b.lon - cLon);
+                return da - db;
               });
             }
 
@@ -3150,7 +3164,9 @@
               if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
               if (st.lat < minLat || st.lat > maxLat || st.lon < minLon || st.lon > maxLon) continue;
               var sp = lngLatToLocalXZ(st.lon, st.lat);
-              var stKind = st.kind || (selLineObj && selLineObj.mode === 'RAIL' ? 'rail' : 'bus');
+              var stKind = (selLineObj && selLineObj.mode === 'BUS')
+                ? 'bus'
+                : String(st.kind || (selLineObj && selLineObj.mode === 'RAIL' ? 'rail' : 'bus')).toLowerCase();
 
               if (stKind === 'rail' || stKind === 'metro') {
                 dummyObj.position.set(sp.x, 0, sp.z);
@@ -3717,6 +3733,14 @@
         try { map.addSource('ofm-vector', { type: 'vector', url: 'https://tiles.openfreemap.org/planet' }); } catch (_) {}
       }
 
+      // Hide any built-in style extrusion layers (e.g. OpenFreeMap liberty's 'building-3d')
+      // so our compact, low-profile 3D buildings apply uniformly in both Day and Night modes.
+      layers.forEach(function (l) {
+        if (l && l.type === 'fill-extrusion' && l.id !== 'transit-3d-buildings') {
+          try { map.setLayoutProperty(l.id, 'visibility', 'none'); } catch (_) {}
+        }
+      });
+
       if (!state.lightMode && map.getSource(srcName) && !map.getLayer('transit-3d-buildings')) {
         var firstSymbol = layers.find(function (l) { return l.type === 'symbol'; });
         map.addLayer({
@@ -3727,13 +3751,13 @@
           minzoom: 12.8,
           filter: ['!=', ['get', 'hide_3d'], true],
           paint: {
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 14],
-            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-height': ['min', 18, ['*', ['coalesce', ['get', 'render_height'], 11], 0.30]],
+            'fill-extrusion-base': ['min', 6, ['*', ['coalesce', ['get', 'render_min_height'], 0], 0.30]],
             'fill-extrusion-color': state.isDay
-              ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#cbd5e1', 30, '#e2e8f0', 70, '#f8fafc']
+              ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#cbd5e1', 30, '#e2e8f0', 70, '#f1f5f9']
               : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#0f2042', 30, '#1d3a70', 75, '#2f5ba6'],
             'fill-extrusion-vertical-gradient': true,
-            'fill-extrusion-opacity': 0.90
+            'fill-extrusion-opacity': state.isDay ? 0.56 : 0.62
           }
         }, firstSymbol ? firstSymbol.id : undefined);
       }
