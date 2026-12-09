@@ -2817,9 +2817,126 @@
       gpsGrp.visible = false;
       worldGroup.add(gpsGrp);
 
-      // Optional hook if external lightweight GLB urls are explicitly attached later
-      if (window.TRANSIT_GLTF_URLS && THREE.GLTFLoader) {
-        // Reserved optional loader slot; zero-404 procedural InstancedMesh renders immediately.
+      // External 3D GLB Models (unified /assets/models/ folder) with instant procedural fallback
+      var MODEL_URLS = Object.assign({
+        regiolis: '/assets/models/sncfregiolis.glb',
+        abribus: '/assets/models/abribus_bus_stop_bus_station.glb'
+      }, window.TRANSIT_GLTF_URLS || {});
+
+      var regiolisTemplate = null;
+      var abribusTemplate = null;
+      var railGlbPool = [];
+      var abribusGlbPool = [];
+      var MAX_RAIL_GLB = 48;
+      var MAX_ABRIBUS_GLB = 56;
+
+      function normalizeGlbModel(gltfScene, options) {
+        var wrapper = new THREE.Group();
+        var inner = gltfScene;
+        wrapper.add(inner);
+
+        var box = new THREE.Box3().setFromObject(inner);
+        var size = new THREE.Vector3();
+        box.getSize(size);
+
+        if (options.alignLongestToZ && size.x > size.z) {
+          inner.rotation.y = Math.PI / 2;
+          box.setFromObject(inner);
+          box.getSize(size);
+        }
+
+        if (options.targetLengthZ && size.z > 0.001) {
+          var sLen = options.targetLengthZ / size.z;
+          inner.scale.multiplyScalar(sLen);
+        } else if (options.scaleMultiplier) {
+          inner.scale.multiplyScalar(options.scaleMultiplier);
+        }
+
+        box.setFromObject(inner);
+        var cx = (box.min.x + box.max.x) * 0.5;
+        var cz = (box.min.z + box.max.z) * 0.5;
+        inner.position.set(-cx, -box.min.y, -cz);
+
+        wrapper.traverse(function (o) {
+          if (o.isMesh) {
+            o.frustumCulled = false;
+            var mats = Array.isArray(o.material) ? o.material : [o.material];
+            mats.forEach(function (m) {
+              if (!m) return;
+              if (typeof m.roughness === 'number' && m.roughness < 0.15) m.roughness = 0.25;
+              m.needsUpdate = true;
+            });
+          }
+        });
+        return wrapper;
+      }
+
+      if (THREE.GLTFLoader) {
+        var gltfLoader = new THREE.GLTFLoader();
+        if (MODEL_URLS.regiolis) {
+          gltfLoader.load(MODEL_URLS.regiolis, function (gltf) {
+            if (!gltf || !gltf.scene) return;
+            regiolisTemplate = normalizeGlbModel(gltf.scene, {
+              alignLongestToZ: true,
+              targetLengthZ: 84.0
+            });
+            if (map && state.mapReady) map.triggerRepaint();
+          }, undefined, function () {});
+        }
+        if (MODEL_URLS.abribus) {
+          gltfLoader.load(MODEL_URLS.abribus, function (gltf) {
+            if (!gltf || !gltf.scene) return;
+            abribusTemplate = normalizeGlbModel(gltf.scene, {
+              alignLongestToZ: true,
+              scaleMultiplier: 1.15
+            });
+            if (map && state.mapReady) map.triggerRepaint();
+          }, undefined, function () {});
+        }
+      }
+
+      function acquireGlbPoolItem(pool, idx, template) {
+        if (!pool[idx]) {
+          var clone = template.clone(true);
+          clone.visible = false;
+          clone.frustumCulled = false;
+          worldGroup.add(clone);
+          pool[idx] = clone;
+        }
+        return pool[idx];
+      }
+
+      function computeStopBearingRad(st, preferLine) {
+        var candidates = [];
+        if (preferLine && Array.isArray(preferLine.coords) && preferLine.coords.length >= 2) {
+          candidates.push(preferLine);
+        } else {
+          for (var li = 0; li < state.lines.length; li++) {
+            var ln = state.lines[li];
+            if (ln.mode === 'BUS' && Array.isArray(ln.coords) && ln.coords.length >= 2) {
+              candidates.push(ln);
+            }
+          }
+        }
+        var bestDist = Infinity;
+        var bestBearing = 0;
+        for (var ci = 0; ci < candidates.length; ci++) {
+          var coords = candidates[ci].coords;
+          for (var pi = 0; pi < coords.length - 1; pi++) {
+            var a = coords[pi];
+            var b = coords[pi + 1];
+            var midLat = (a[1] + b[1]) * 0.5;
+            var midLon = (a[0] + b[0]) * 0.5;
+            var d = haversineKm(st.lat, st.lon, midLat, midLon);
+            if (d < bestDist) {
+              bestDist = d;
+              var cosLat = Math.cos((midLat * Math.PI) / 180);
+              bestBearing = Math.atan2((b[0] - a[0]) * cosLat, b[1] - a[1]);
+              if (d <= 0.04) return bestBearing;
+            }
+          }
+        }
+        return bestDist <= 0.35 ? bestBearing : 0;
       }
 
       var dummyObj = new THREE.Object3D();
@@ -2883,6 +3000,13 @@
             fleetGroups[k].trm.count = 0;
             fleetGroups[k].mapToVehicle = [];
           });
+          for (var rpi = 0; rpi < railGlbPool.length; rpi++) {
+            railGlbPool[rpi].visible = false;
+            railGlbPool[rpi].userData.vehicleRef = null;
+          }
+          for (var api = 0; api < abribusGlbPool.length; api++) {
+            abribusGlbPool[api].visible = false;
+          }
 
           // Scale: realistic metric footprint above z15.5, gentle minimum readable scale at z12-15
           var scaleFactor = zoom >= 15.6 ? 1.0 : Math.max(1.0, Math.min(3.8, Math.pow(2, 15.3 - zoom) * 1.15));
@@ -2894,6 +3018,7 @@
           var minLon = bounds.getWest() - padLon, maxLon = bounds.getEast() + padLon;
 
           var highlightedVehicle = null;
+          var railGlbUsed = 0;
 
           if (show3D) {
             var renderedVehCount = 0;
@@ -2913,7 +3038,20 @@
               tmpColor.set(v.color || '#38bdf8');
               if (isSel || isHov) tmpColor.offsetHSL(0, 0.06, 0.16);
 
-              if (v.mode === 'METRO' || v.mode === 'RAIL') {
+              if (v.mode === 'RAIL' && regiolisTemplate && railGlbUsed < MAX_RAIL_GLB) {
+                var totalTrainKm = Math.max(0.25, v.totalLengthKm || 1.0);
+                var dMidTrain = Math.max(0, Math.min(totalTrainKm, v.distAlongKm - v.dir * ((34 * scaleFactor) / 1000)));
+                var ptTrain = sampleLineAtKm(v.coords, v.cumDistKm, dMidTrain, v.dir);
+                var tPos = lngLatToLocalXZ(ptTrain.lon, ptTrain.lat);
+                var tYaw = Math.PI - ptTrain.bearingRad;
+
+                var trainMesh = acquireGlbPoolItem(railGlbPool, railGlbUsed++, regiolisTemplate);
+                trainMesh.position.set(tPos.x, 0, tPos.z);
+                trainMesh.rotation.set(bounce * 0.5, tYaw, 0);
+                trainMesh.scale.setScalar(scaleFactor);
+                trainMesh.visible = true;
+                trainMesh.userData.vehicleRef = v;
+              } else if (v.mode === 'METRO' || v.mode === 'RAIL') {
                 var key = v.mode;
                 var fg = fleetGroups[key];
                 var carSpacingM = key === 'METRO' ? 19.0 : 25.0;
@@ -2982,7 +3120,7 @@
             selectRingMesh.visible = false;
           }
 
-          // 3D Stops along selected line (Pole / Abribus / Station canopy)
+          // 3D Stops (Abribus GLB on selected line + nearby neighborhood bus stops, plus rail/metro canopies)
           stopPolePostInst.count = 0;
           stopPoleSignInst.count = 0;
           stopShelterFrameInst.count = 0;
@@ -2990,26 +3128,35 @@
           stopGareBaseInst.count = 0;
           stopGareCanopyInst.count = 0;
 
-          if (show3D && state.selectedLineId) {
-            var selLineObj = state.lines.find(function (l) { return l.id === state.selectedLineId; });
-            var stopsList = (state.selectedLineStops && state.selectedLineStops.length)
-              ? state.selectedLineStops
-              : (selLineObj ? projectStationsOntoLine(selLineObj, selLineObj.cumDistKm || [], state.stations) : []);
+          if (show3D) {
+            var selLineObj = state.selectedLineId ? state.lines.find(function (l) { return l.id === state.selectedLineId; }) : null;
+            var stopsList = [];
+            if (selLineObj) {
+              stopsList = (state.selectedLineStops && state.selectedLineStops.length)
+                ? state.selectedLineStops
+                : projectStationsOntoLine(selLineObj, selLineObj.cumDistKm || [], state.stations);
+            } else if (zoom >= 14.0 && Array.isArray(state.stations)) {
+              stopsList = state.stations.filter(function (st) {
+                return (st.kind || 'bus') === 'bus';
+              });
+            }
+
             var stopColor = tmpColor.set((selLineObj && selLineObj.color) || '#facc15');
-            var stopScale = zoom >= 15.5 ? 1.0 : Math.max(1.0, scaleFactor * 0.85);
+            var stopScale = zoom >= 15.5 ? 1.0 : Math.max(1.0, scaleFactor * 0.78);
+            var abribusUsed = 0;
 
             for (var si = 0; si < stopsList.length; si++) {
               var st = stopsList[si];
               if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
               if (st.lat < minLat || st.lat > maxLat || st.lon < minLon || st.lon > maxLon) continue;
               var sp = lngLatToLocalXZ(st.lon, st.lat);
-              dummyObj.position.set(sp.x, 0, sp.z);
-              dummyObj.rotation.set(0, 0, 0);
-              dummyObj.scale.setScalar(stopScale);
-              dummyObj.updateMatrix();
-
               var stKind = st.kind || (selLineObj && selLineObj.mode === 'RAIL' ? 'rail' : 'bus');
+
               if (stKind === 'rail' || stKind === 'metro') {
+                dummyObj.position.set(sp.x, 0, sp.z);
+                dummyObj.rotation.set(0, 0, 0);
+                dummyObj.scale.setScalar(stopScale);
+                dummyObj.updateMatrix();
                 if (stopGareBaseInst.count < MAX_STOP_INSTANCES) {
                   var gi = stopGareBaseInst.count++;
                   stopGareBaseInst.setMatrixAt(gi, dummyObj.matrix);
@@ -3017,20 +3164,35 @@
                   stopGareCanopyInst.setColorAt(gi, stopColor);
                   stopGareCanopyInst.count++;
                 }
-              } else if (st.principal || si === 0 || si === stopsList.length - 1 || si % 3 === 0) {
-                if (stopShelterFrameInst.count < MAX_STOP_INSTANCES) {
-                  var shi = stopShelterFrameInst.count++;
-                  stopShelterFrameInst.setMatrixAt(shi, dummyObj.matrix);
-                  stopShelterRoofInst.setMatrixAt(shi, dummyObj.matrix);
-                  stopShelterRoofInst.setColorAt(shi, stopColor);
-                  stopShelterRoofInst.count++;
+              } else if (abribusTemplate && abribusUsed < MAX_ABRIBUS_GLB) {
+                if (st._cachedBearingRad === undefined) {
+                  st._cachedBearingRad = computeStopBearingRad(st, selLineObj);
                 }
-              } else if (stopPolePostInst.count < MAX_STOP_INSTANCES) {
-                var pi = stopPolePostInst.count++;
-                stopPolePostInst.setMatrixAt(pi, dummyObj.matrix);
-                stopPoleSignInst.setMatrixAt(pi, dummyObj.matrix);
-                stopPoleSignInst.setColorAt(pi, stopColor);
-                stopPoleSignInst.count++;
+                var shelter = acquireGlbPoolItem(abribusGlbPool, abribusUsed++, abribusTemplate);
+                shelter.position.set(sp.x, 0, sp.z);
+                shelter.rotation.set(0, Math.PI - st._cachedBearingRad, 0);
+                shelter.scale.setScalar(stopScale);
+                shelter.visible = true;
+              } else if (selLineObj) {
+                dummyObj.position.set(sp.x, 0, sp.z);
+                dummyObj.rotation.set(0, 0, 0);
+                dummyObj.scale.setScalar(stopScale);
+                dummyObj.updateMatrix();
+                if (st.principal || si === 0 || si === stopsList.length - 1 || si % 3 === 0) {
+                  if (stopShelterFrameInst.count < MAX_STOP_INSTANCES) {
+                    var shi = stopShelterFrameInst.count++;
+                    stopShelterFrameInst.setMatrixAt(shi, dummyObj.matrix);
+                    stopShelterRoofInst.setMatrixAt(shi, dummyObj.matrix);
+                    stopShelterRoofInst.setColorAt(shi, stopColor);
+                    stopShelterRoofInst.count++;
+                  }
+                } else if (stopPolePostInst.count < MAX_STOP_INSTANCES) {
+                  var pi = stopPolePostInst.count++;
+                  stopPolePostInst.setMatrixAt(pi, dummyObj.matrix);
+                  stopPoleSignInst.setMatrixAt(pi, dummyObj.matrix);
+                  stopPoleSignInst.setColorAt(pi, stopColor);
+                  stopPoleSignInst.count++;
+                }
               }
             }
           }
@@ -3056,6 +3218,15 @@
         }
       };
 
+      function findVehicleRefInParents(obj) {
+        var cur = obj;
+        while (cur) {
+          if (cur.userData && cur.userData.vehicleRef) return cur.userData.vehicleRef;
+          cur = cur.parent;
+        }
+        return null;
+      }
+
       function pickVehicleAtScreenPoint(ptX, ptY) {
         if (!hasValidProjMatrix || !map) return null;
         var rect = map.getCanvas().getBoundingClientRect();
@@ -3078,13 +3249,26 @@
             meshToGroup.push(fg);
           }
         });
-        if (!targets.length) return null;
-        var hits = raycaster.intersectObjects(targets, false);
+        var glbRoots = [];
+        for (var rpi = 0; rpi < railGlbPool.length; rpi++) {
+          if (railGlbPool[rpi].visible && railGlbPool[rpi].userData.vehicleRef) {
+            glbRoots.push(railGlbPool[rpi]);
+          }
+        }
+        var allTargets = targets.concat(glbRoots);
+        if (!allTargets.length) return null;
+        var hits = raycaster.intersectObjects(allTargets, true);
         if (!hits.length) return null;
-        var hit = hits[0];
-        var gIdx = targets.indexOf(hit.object);
-        if (gIdx === -1 || hit.instanceId == null) return null;
-        return meshToGroup[gIdx].mapToVehicle[hit.instanceId] || null;
+        for (var hi = 0; hi < hits.length; hi++) {
+          var hit = hits[hi];
+          var gIdx = targets.indexOf(hit.object);
+          if (gIdx !== -1 && hit.instanceId != null && meshToGroup[gIdx].mapToVehicle[hit.instanceId]) {
+            return meshToGroup[gIdx].mapToVehicle[hit.instanceId];
+          }
+          var glbVeh = findVehicleRefInParents(hit.object);
+          if (glbVeh) return glbVeh;
+        }
+        return null;
       }
 
       return {
