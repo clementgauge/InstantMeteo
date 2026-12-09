@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v34';
+const CACHE_NAME = 'instant-meteo-v35';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -8,12 +8,15 @@ const MAX_RAW_API_AGE_MS = 2 * 60 * 60 * 1000;
 
 const STATIC_ASSETS = [
   '/',
+  '/offline.html',
   '/catastrophes-direct',
   '/manifest.webmanifest',
   '/favicon.svg',
   '/favicon.ico',
   '/icon-192.png',
+  '/icon-192-maskable.png',
   '/icon-512.png',
+  '/apple-touch-icon.png',
   '/skymap',
   '/skymap.html',
   '/transports-3d.html',
@@ -133,33 +136,20 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(event.request.url);
 
-  // 0. EXCLUSION POUR FLUX TEMPS RÉEL (SSE/TRAFIC), OPEN-METEO DIRECT ET TUILES/APIS EXTERNES
-  const isTrafficStream =
-    url.pathname.startsWith('/api/traffic/') ||
-    event.request.headers.get('accept')?.includes('text/event-stream');
-  const isOpenMeteoDirect =
-    url.hostname.includes('open-meteo.com') ||
-    url.pathname.startsWith('/api/open-meteo');
+  const FALLBACK_OFFLINE_HTML =
+    '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hors ligne — Instant Météo</title>' +
+    '<style>body{margin:0;min-height:100vh;font-family:sans-serif;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px}' +
+    '.box{max-width:420px;background:#0f172a;border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:28px 22px;text-align:center}' +
+    'h1{margin:0 0 10px;font-size:21px}p{margin:0 0 20px;color:#cbd5e1;font-size:14px;line-height:1.5}' +
+    'button,a{display:inline-block;padding:11px 18px;border-radius:12px;font-weight:700;font-size:14px;text-decoration:none;border:none;cursor:pointer;margin:4px}' +
+    'button{background:#0284c7;color:#fff}a{background:#1e293b;color:#e2e8f0}</style></head>' +
+    '<body><div class="box"><h1>Vous êtes hors ligne</h1><p>Connexion Internet indisponible pour le moment. Vérifiez votre réseau puis réessayez.</p>' +
+    '<button onclick="location.reload()">Réessayer</button><a href="/">Accueil en cache</a></div>' +
+    '<script>window.addEventListener("online",function(){location.reload();});</script></body></html>';
 
-  if (
-    isTrafficStream ||
-    isOpenMeteoDirect ||
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith('/assets/aistudio/') ||
-    url.pathname.includes('tendances-14-jours') ||
-    url.pathname.includes('transports-3d') ||
-    url.pathname === '/transports' ||
-    url.pathname === '/en/transports' ||
-    url.pathname.includes('carte-catastrophes') ||
-    url.pathname.startsWith('/api/world-altitudes') ||
-    url.pathname.endsWith('.apk')
-  ) {
-    return;
-  }
-
-  // 1. Pour les navigations HTML (pages complètes) :
-  // Réseau en priorité, puis fallback vers le shell de l'application (ou SkyMap) en cache
+  // 0. Navigations HTML : réseau en priorité, puis cache ou écran hors ligne propre
   if (event.request.mode === 'navigate') {
+    if (url.origin !== self.location.origin || url.pathname.endsWith('.apk')) return;
     event.respondWith(
       fetch(event.request).catch(async () => {
         if (url.pathname.includes('skymap-embed')) {
@@ -185,16 +175,46 @@ self.addEventListener('fetch', (event) => {
         }
         const matched = await caches.match(event.request);
         if (matched) return matched;
-        if (!url.pathname.endsWith('.html')) {
+        if (
+          !url.pathname.endsWith('.html') &&
+          !url.pathname.includes('tendances-14-jours') &&
+          !url.pathname.includes('carte-catastrophes')
+        ) {
           const cached = await caches.match('/');
           if (cached) return cached;
         }
-        return new Response(
-          '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Mode Hors-Ligne - Instant Météo</title></head><body style="font-family:sans-serif;background:#020617;color:white;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><h2>Connexion perdue — Les données en cache IndexedDB se chargent...</h2><script>location.reload()</script></body></html>',
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-        );
+        const offlinePage = await caches.match('/offline.html');
+        if (offlinePage) return offlinePage;
+        return new Response(FALLBACK_OFFLINE_HTML, {
+          status: 503,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+        });
       })
     );
+    return;
+  }
+
+  // 1. EXCLUSION POUR FLUX TEMPS RÉEL (SSE/TRAFIC), OPEN-METEO DIRECT ET TUILES/APIS EXTERNES
+  const isTrafficStream =
+    url.pathname.startsWith('/api/traffic/') ||
+    event.request.headers.get('accept')?.includes('text/event-stream');
+  const isOpenMeteoDirect =
+    url.hostname.includes('open-meteo.com') ||
+    url.pathname.startsWith('/api/open-meteo');
+
+  if (
+    isTrafficStream ||
+    isOpenMeteoDirect ||
+    url.origin !== self.location.origin ||
+    url.pathname.startsWith('/assets/aistudio/') ||
+    url.pathname.includes('tendances-14-jours') ||
+    url.pathname.includes('transports-3d') ||
+    url.pathname === '/transports' ||
+    url.pathname === '/en/transports' ||
+    url.pathname.includes('carte-catastrophes') ||
+    url.pathname.startsWith('/api/world-altitudes') ||
+    url.pathname.endsWith('.apk')
+  ) {
     return;
   }
 

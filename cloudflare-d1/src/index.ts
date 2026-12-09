@@ -279,7 +279,101 @@ export default {
       }
     }
 
-    // 2. Robots.txt unifié
+    // 2. Digital Asset Links (TWA Android) en application/json garanti
+    if (path === '/.well-known/assetlinks.json' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const defaultAssetLinks = JSON.stringify(
+        [
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
+              namespace: 'android_app',
+              package_name: 'com.climafrance.precision',
+              sha256_cert_fingerprints: [
+                '51:5C:D4:54:88:30:12:F9:07:30:A1:9E:15:04:C4:66:78:2D:CD:E7:62:2A:B6:64:FE:A2:46:CE:DC:AA:B9:48',
+              ],
+            },
+          },
+        ],
+        null,
+        2
+      );
+      let bodyText = defaultAssetLinks;
+      if (env.ASSETS) {
+        try {
+          const assetRes = await env.ASSETS.fetch(
+            new Request(new URL('/.well-known/assetlinks.json', request.url).toString(), { method: 'GET' })
+          );
+          const ct = (assetRes.headers.get('content-type') || '').toLowerCase();
+          if (assetRes.status === 200 && !ct.includes('text/html')) {
+            const candidate = await assetRes.text();
+            JSON.parse(candidate);
+            bodyText = candidate;
+          }
+        } catch (_) {}
+      }
+      return new Response(request.method === 'HEAD' ? null : bodyText, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+
+    // 2b. Manifeste PWA / TWA
+    if ((path === '/manifest.webmanifest' || path === '/manifest.json') && (request.method === 'GET' || request.method === 'HEAD') && env.ASSETS) {
+      try {
+        const mRes = await env.ASSETS.fetch(
+          new Request(new URL('/manifest.webmanifest', request.url).toString(), { method: 'GET' })
+        );
+        const ct = (mRes.headers.get('content-type') || '').toLowerCase();
+        if (mRes.status === 200 && !ct.includes('text/html')) {
+          return new Response(request.method === 'HEAD' ? null : mRes.body, {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/manifest+json; charset=utf-8',
+              'Cache-Control': 'public, max-age=0, must-revalidate',
+              'X-Content-Type-Options': 'nosniff',
+            },
+          });
+        }
+      } catch (_) {}
+    }
+
+    // 2c. APK Android : servir le binaire si présent dans ASSETS, sinon 404 clair avec lien PWA (jamais de redirect externe ni de HTML 200)
+    if (
+      (path === '/Instant-Meteo.apk' || path === '/Instant-Meteo-France.apk' || path === '/ClimaFrance-Precision.apk') &&
+      (request.method === 'GET' || request.method === 'HEAD')
+    ) {
+      if (env.ASSETS) {
+        try {
+          const apkRes = await env.ASSETS.fetch(request);
+          const ct = (apkRes.headers.get('content-type') || '').toLowerCase();
+          if (apkRes.status === 200 && !ct.includes('text/html')) {
+            return new Response(request.method === 'HEAD' ? null : apkRes.body, {
+              status: 200,
+              headers: {
+                'Content-Type': 'application/vnd.android.package-archive',
+                'Content-Disposition': 'attachment; filename="Instant-Meteo.apk"',
+                'X-Robots-Tag': 'noindex, nofollow',
+              },
+            });
+          }
+        } catch (_) {}
+      }
+      const html404 = `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta name="robots" content="noindex, nofollow"/><title>APK indisponible — Installer l'application Instant Météo (PWA)</title><style>body{margin:0;min-height:100vh;font-family:sans-serif;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px}.card{max-width:460px;background:#0f172a;border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:28px 24px;text-align:center}h1{margin:0 0 10px;font-size:20px}p{margin:0 0 20px;font-size:14px;line-height:1.55;color:#cbd5e1}a.btn{display:inline-block;padding:12px 20px;border-radius:12px;background:#0284c7;color:#fff;font-weight:700;text-decoration:none;font-size:14px}</style></head><body><main class="card"><h1>Fichier APK introuvable (404)</h1><p>Le paquet Android <strong>Instant-Meteo.apk</strong> est en cours de régénération. Installez Instant Météo directement en application PWA officielle depuis l'accueil.</p><a class="btn" href="/?install=pwa">Installer l'application PWA</a></main></body></html>`;
+      return new Response(request.method === 'HEAD' ? null : html404, {
+        status: 404,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'X-Robots-Tag': 'noindex, nofollow',
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    // 2d. Robots.txt unifié
     if (path === '/robots.txt' && (request.method === 'GET' || request.method === 'HEAD')) {
       return new Response(request.method === 'HEAD' ? null : generateRobotsTxt(), {
         status: 200,

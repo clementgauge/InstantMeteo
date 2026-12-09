@@ -2683,6 +2683,69 @@ const DEPT_NAME_TO_CODE: Record<string, string> = {
   'essonne': '91', 'hauts-de-seine': '92', 'seine-saint-denis': '93', 'val-de-marne': '94', 'val-d\'oise': '95'
 };
 
+function normalizeDeptKey(input: string): string {
+  return String(input || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-’']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const NORMALIZED_DEPT_NAME_TO_CODE: Record<string, string> = Object.fromEntries(
+  Object.entries(DEPT_NAME_TO_CODE).map(([name, code]) => [normalizeDeptKey(name), code])
+);
+
+function resolveDeptCodeFromAreaName(areaName: string): string | undefined {
+  const norm = normalizeDeptKey(areaName);
+  if (!norm) return undefined;
+  if (NORMALIZED_DEPT_NAME_TO_CODE[norm]) return NORMALIZED_DEPT_NAME_TO_CODE[norm];
+  for (const [name, code] of Object.entries(NORMALIZED_DEPT_NAME_TO_CODE)) {
+    if (norm.includes(name) || name.includes(norm)) return code;
+  }
+  return undefined;
+}
+
+function classifyMeteoAlarmHazard(eventRaw: string, awarenessTypeRaw: string, level: string): { phenomenon: string; label: string } {
+  const evt = normalizeDeptKey(eventRaw);
+  const awt = normalizeDeptKey(awarenessTypeRaw);
+  const combined = `${evt} ${awt}`;
+  const lvlText = level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : level === 'JAUNE' ? 'Jaune' : 'Vert';
+
+  if (combined.includes('thunderstorm') || combined.includes('orage')) {
+    return { phenomenon: 'ORAGES', label: `Vigilance ${lvlText} Orages` };
+  }
+  if (combined.includes('rain flood') || combined.includes('pluie inondation')) {
+    return { phenomenon: 'PLUIE_INONDATION', label: `Vigilance ${lvlText} Pluie-Inondation` };
+  }
+  if (combined.includes('flood') || combined.includes('crue') || combined.includes('inondation')) {
+    return { phenomenon: 'CRUES', label: `Vigilance ${lvlText} Crues / Inondation` };
+  }
+  if (combined.includes('rain') || combined.includes('pluie')) {
+    return { phenomenon: 'PLUIE_INONDATION', label: `Vigilance ${lvlText} Pluie-Inondation` };
+  }
+  if (combined.includes('wind') || combined.includes('vent')) {
+    return { phenomenon: 'VENT', label: `Vigilance ${lvlText} Vent Violent` };
+  }
+  if (combined.includes('avalanche')) {
+    return { phenomenon: 'AVALANCHES', label: `Vigilance ${lvlText} Avalanches` };
+  }
+  if (combined.includes('snow') || combined.includes('ice') || combined.includes('neige') || combined.includes('verglas')) {
+    return { phenomenon: 'NEIGE_VERGLAS', label: `Vigilance ${lvlText} Neige-Verglas` };
+  }
+  if (combined.includes('high temperature') || combined.includes('heat') || combined.includes('canicule')) {
+    return { phenomenon: 'CANICULE', label: `Vigilance ${lvlText} Canicule` };
+  }
+  if (combined.includes('low temperature') || combined.includes('cold') || combined.includes('grand froid')) {
+    return { phenomenon: 'GRAND_FROID', label: `Vigilance ${lvlText} Grand Froid` };
+  }
+  if (combined.includes('coastal') || combined.includes('wave') || combined.includes('submersion') || combined.includes('vagues')) {
+    return { phenomenon: 'VAGUES_SUBMERSION', label: `Vigilance ${lvlText} Vagues-Submersion` };
+  }
+  return { phenomenon: 'METEO', label: `Vigilance ${lvlText} Météo` };
+}
+
 app.get('/api/vigilance-meteofrance', async (req, res) => {
   const now = Date.now();
   // Cache de 3 minutes pour éviter de saturer le serveur
@@ -2711,98 +2774,119 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
     departmentHazards[d] = [];
   }
 
+  const priority: Record<string, number> = { 'VERT': 0, 'JAUNE': 1, 'ORANGE': 2, 'ROUGE': 3 };
+  const recordHazard = (deptCode: string, level: string, phenomenon: string, label: string, expiresAt?: string) => {
+    if (level !== 'VERT') {
+      departmentHazards[deptCode] = departmentHazards[deptCode] || [];
+      if (!departmentHazards[deptCode].some((h) => h.phenomenon === phenomenon && h.level === level)) {
+        departmentHazards[deptCode].push({ level, phenomenon, label, expiresAt });
+      }
+    }
+    const currentLevel = departmentAlerts[deptCode] || 'VERT';
+    if ((priority[level] ?? 0) >= (priority[currentLevel] ?? 0)) {
+      departmentAlerts[deptCode] = level;
+      departmentDetails[deptCode] = { level, phenomenon, label };
+    }
+  };
+
   let feedOnline = false;
+
+  // 1. Flux JSON officiel MeteoAlarm v1 (rapide et fiable)
   try {
-    const feedUrl = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
-    const response = await fetch(feedUrl, {
-      headers: { 'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)' },
-      signal: AbortSignal.timeout(5000)
+    const jsonApiUrl = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-france';
+    const response = await fetch(jsonApiUrl, {
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)'
+      },
+      signal: AbortSignal.timeout(7000)
     });
 
     if (response.ok) {
+      const payload = await response.json() as { warnings?: any[] };
+      const warnings = Array.isArray(payload?.warnings) ? payload.warnings : [];
       feedOnline = true;
-      const xml = await response.text();
-      const entries = xml.split('<entry>');
 
-      for (const entry of entries.slice(1)) {
-        const areaMatch = entry.match(/<cap:areaDesc>([^<]+)<\/cap:areaDesc>/);
-        const eventMatch = entry.match(/<cap:event>([^<]+)<\/cap:event>/);
-        const sevMatch = entry.match(/<cap:severity>([^<]+)<\/cap:severity>/);
-        const expMatch = entry.match(/<cap:expires>([^<]+)<\/cap:expires>/);
+      for (const item of warnings) {
+        const infos = Array.isArray(item?.alert?.info) ? item.alert.info : [];
+        const info = infos.find((i: any) => String(i?.language || '').toLowerCase().startsWith('fr')) || infos[0];
+        if (!info) continue;
 
-        if (areaMatch && eventMatch && sevMatch) {
-          const areaRaw = areaMatch[1].trim().toLowerCase();
-          const eventRaw = eventMatch[1].trim().toLowerCase();
-          const sevRaw = sevMatch[1].trim();
-          const expiresAt = expMatch ? expMatch[1].trim() : undefined;
+        const expiresRaw = typeof info.expires === 'string' ? info.expires.trim() : '';
+        const expiresMs = expiresRaw ? Date.parse(expiresRaw) : NaN;
+        if (Number.isFinite(expiresMs) && expiresMs <= now) continue;
 
-          let deptCode = DEPT_NAME_TO_CODE[areaRaw];
-          if (!deptCode) {
-            for (const [name, code] of Object.entries(DEPT_NAME_TO_CODE)) {
-              if (areaRaw.includes(name) || name.includes(areaRaw)) {
-                deptCode = code;
-                break;
-              }
-            }
-          }
+        const params = Array.isArray(info.parameter) ? info.parameter : [];
+        const awLevel = String(params.find((p: any) => p?.valueName === 'awareness_level')?.value || '');
+        const awType = String(params.find((p: any) => p?.valueName === 'awareness_type')?.value || '');
+        const sevRaw = String(info.severity || '').trim();
 
+        let level = 'VERT';
+        if (/Extreme|^4;/i.test(`${sevRaw} ${awLevel}`)) level = 'ROUGE';
+        else if (/Severe|^3;/i.test(`${sevRaw} ${awLevel}`)) level = 'ORANGE';
+        else if (/Moderate|^2;/i.test(`${sevRaw} ${awLevel}`)) level = 'JAUNE';
+        if (level === 'VERT') continue;
+
+        const { phenomenon, label } = classifyMeteoAlarmHazard(String(info.event || ''), awType, level);
+        const areas = Array.isArray(info.area) ? info.area : [];
+        for (const area of areas) {
+          const deptCode = resolveDeptCodeFromAreaName(String(area?.areaDesc || ''));
           if (deptCode) {
-            let level = 'VERT';
-            if (sevRaw === 'Extreme') level = 'ROUGE';
-            else if (sevRaw === 'Severe') level = 'ORANGE';
-            else if (sevRaw === 'Moderate') level = 'JAUNE';
-
-            const lvlText = level === 'ORANGE' ? 'Orange' : level === 'ROUGE' ? 'Rouge' : level === 'JAUNE' ? 'Jaune' : 'Vert';
-            let phenom = 'METEO';
-            let label = `Vigilance ${lvlText} Météo`;
-            if (eventRaw.includes('thunderstorm') || eventRaw.includes('orage')) {
-              phenom = 'ORAGES';
-              label = `Vigilance ${lvlText} Orages`;
-            } else if (eventRaw.includes('flood') || eventRaw.includes('crue')) {
-              phenom = 'CRUES';
-              label = `Vigilance ${lvlText} Crues / Inondation`;
-            } else if (eventRaw.includes('rain') || eventRaw.includes('pluie')) {
-              phenom = 'PLUIE_INONDATION';
-              label = `Vigilance ${lvlText} Pluie-Inondation`;
-            } else if (eventRaw.includes('wind') || eventRaw.includes('vent')) {
-              phenom = 'VENT';
-              label = `Vigilance ${lvlText} Vent Violent`;
-            } else if (eventRaw.includes('avalanche')) {
-              phenom = 'AVALANCHES';
-              label = `Vigilance ${lvlText} Avalanches`;
-            } else if (eventRaw.includes('snow') || eventRaw.includes('ice') || eventRaw.includes('neige')) {
-              phenom = 'NEIGE_VERGLAS';
-              label = `Vigilance ${lvlText} Neige-Verglas`;
-            } else if (eventRaw.includes('high-temperature') || eventRaw.includes('heat') || eventRaw.includes('canicule')) {
-              phenom = 'CANICULE';
-              label = `Vigilance ${lvlText} Canicule`;
-            } else if (eventRaw.includes('low-temperature') || eventRaw.includes('cold') || eventRaw.includes('froid')) {
-              phenom = 'GRAND_FROID';
-              label = `Vigilance ${lvlText} Grand Froid`;
-            } else if (eventRaw.includes('coastal') || eventRaw.includes('wave') || eventRaw.includes('submersion')) {
-              phenom = 'VAGUES_SUBMERSION';
-              label = `Vigilance ${lvlText} Vagues-Submersion`;
-            }
-
-            if (level !== 'VERT') {
-              departmentHazards[deptCode] = departmentHazards[deptCode] || [];
-              if (!departmentHazards[deptCode].some((h) => h.phenomenon === phenom && h.level === level)) {
-                departmentHazards[deptCode].push({ level, phenomenon: phenom, label, expiresAt });
-              }
-            }
-
-            const currentLevel = departmentAlerts[deptCode] || 'VERT';
-            const priority: Record<string, number> = { 'VERT': 0, 'JAUNE': 1, 'ORANGE': 2, 'ROUGE': 3 };
-            if ((priority[level] ?? 0) >= (priority[currentLevel] ?? 0)) {
-              departmentAlerts[deptCode] = level;
-              departmentDetails[deptCode] = { level, phenomenon: phenom, label };
-            }
+            recordHazard(deptCode, level, phenomenon, label, expiresRaw || undefined);
           }
         }
       }
     }
-  } catch (err) {
-    console.warn("MeteoAlarm live feed fetch warning:", err);
+  } catch (err: any) {
+    console.warn('MeteoAlarm JSON v1 feed warning:', err?.name || err?.message || err);
+  }
+
+  // 2. Repli sur le flux Atom hérité uniquement si l'API JSON v1 est indisponible
+  if (!feedOnline) {
+    try {
+      const feedUrl = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
+      const response = await fetch(feedUrl, {
+        headers: { 'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)' },
+        signal: AbortSignal.timeout(7000)
+      });
+
+      if (response.ok) {
+        feedOnline = true;
+        const xml = await response.text();
+        const entries = xml.split('<entry>');
+
+        for (const entry of entries.slice(1)) {
+          const areaMatch = entry.match(/<cap:areaDesc>([^<]+)<\/cap:areaDesc>/);
+          const eventMatch = entry.match(/<cap:event>([^<]+)<\/cap:event>/);
+          const sevMatch = entry.match(/<cap:severity>([^<]+)<\/cap:severity>/);
+          const expMatch = entry.match(/<cap:expires>([^<]+)<\/cap:expires>/);
+
+          if (areaMatch && eventMatch && sevMatch) {
+            const areaRaw = areaMatch[1].trim();
+            const eventRaw = eventMatch[1].trim();
+            const sevRaw = sevMatch[1].trim();
+            const expiresAt = expMatch ? expMatch[1].trim() : undefined;
+            const deptCode = resolveDeptCodeFromAreaName(areaRaw);
+
+            if (deptCode) {
+              let level = 'VERT';
+              if (sevRaw === 'Extreme') level = 'ROUGE';
+              else if (sevRaw === 'Severe') level = 'ORANGE';
+              else if (sevRaw === 'Moderate') level = 'JAUNE';
+              const { phenomenon, label } = classifyMeteoAlarmHazard(eventRaw, '', level);
+              recordHazard(deptCode, level, phenomenon, label, expiresAt);
+            }
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn('MeteoAlarm legacy fallback warning:', err?.name || err?.message || err);
+    }
+  }
+
+  if (!feedOnline && cachedVigilanceData) {
+    cachedVigilanceTimestamp = now - 120000; // Retenter dans 60s tout en servant le dernier état valide
+    return res.json(cachedVigilanceData);
   }
 
   const result = {
@@ -3508,6 +3592,27 @@ app.get(['/manifest.webmanifest', '/manifest.json'], (req, res) => {
   res.sendFile(manifestPath);
 });
 
+app.get('/.well-known/assetlinks.json', (_req, res) => {
+  const assetLinksPath = path.join(process.cwd(), 'public', '.well-known', 'assetlinks.json');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  if (fs.existsSync(assetLinksPath)) {
+    return res.sendFile(assetLinksPath, { dotfiles: 'allow' });
+  }
+  return res.json([
+    {
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'com.climafrance.precision',
+        sha256_cert_fingerprints: [
+          '51:5C:D4:54:88:30:12:F9:07:30:A1:9E:15:04:C4:66:78:2D:CD:E7:62:2A:B6:64:FE:A2:46:CE:DC:AA:B9:48',
+        ],
+      },
+    },
+  ]);
+});
+
 app.get('/service-worker.js', (req, res) => {
   const swPath = path.join(process.cwd(), 'public', 'service-worker.js');
   res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -3695,10 +3800,35 @@ app.get(['/Instant-Meteo.apk', '/Instant-Meteo-France.apk', '/ClimaFrance-Precis
   if (fs.existsSync(targetApk)) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Content-Disposition', 'attachment; filename="Instant-Meteo.apk"');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     return res.sendFile(targetApk);
   }
-  // Redirection vers l'hébergement externe officiel de la release APK
-  res.redirect(302, 'https://github.com/instant-meteo/instant-meteo/releases/latest/download/Instant-Meteo.apk');
+  res.status(404);
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.send(`<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>APK indisponible — Installer l'application Instant Météo (PWA)</title>
+  <style>
+    body{margin:0;min-height:100vh;font-family:sans-serif;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px}
+    .card{max-width:460px;background:#0f172a;border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:28px 24px;text-align:center}
+    h1{margin:0 0 10px;font-size:20px}p{margin:0 0 20px;font-size:14px;line-height:1.55;color:#cbd5e1}
+    a.btn{display:inline-block;padding:12px 20px;border-radius:12px;background:#0284c7;color:#fff;font-weight:700;text-decoration:none;font-size:14px}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Fichier APK introuvable (404)</h1>
+    <p>Le paquet Android <strong>Instant-Meteo.apk</strong> est en cours de régénération sur ce serveur. Vous pouvez installer Instant Météo directement en application PWA officielle (sans APK) depuis la page d'accueil.</p>
+    <a class="btn" href="/?install=pwa">Installer l'application PWA</a>
+  </main>
+</body>
+</html>`);
 });
 
 app.get('/robots.txt', (_req, res) => {

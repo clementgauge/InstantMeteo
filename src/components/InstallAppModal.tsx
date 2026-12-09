@@ -12,9 +12,20 @@ import {
   Smartphone,
   Share,
   CheckCircle2,
-  Laptop
+  Laptop,
+  Copy,
+  Check
 } from 'lucide-react';
 import { detectBrowserAndDevice, triggerPwaInstallPrompt } from '../hooks/usePWAInstall';
+
+const APK_METADATA = {
+  fileName: 'Instant-Meteo.apk',
+  sizeLabel: '91 Ko (90 997 octets)',
+  version: '2.5.6',
+  packageName: 'com.climafrance.precision',
+  certSubject: 'CN=InstantMeteoFrance (valide jusqu’en 2054)',
+  sha256: '51:5C:D4:54:88:30:12:F9:07:30:A1:9E:15:04:C4:66:78:2D:CD:E7:62:2A:B6:64:FE:A2:46:CE:DC:AA:B9:48',
+};
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -38,6 +49,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     return 'pc';
   });
   const [apkDownloaded, setApkDownloaded] = useState(false);
+  const [copiedSha, setCopiedSha] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,6 +84,14 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   const handleApkDownloadClick = () => {
     setApkDownloaded(true);
     setTimeout(() => setApkDownloaded(false), 4000);
+  };
+
+  const handleCopySha = async () => {
+    try {
+      await navigator.clipboard.writeText(APK_METADATA.sha256);
+      setCopiedSha(true);
+      setTimeout(() => setCopiedSha(false), 2500);
+    } catch (_) {}
   };
 
   return (
@@ -251,6 +271,60 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                     <span>Téléchargement de Instant-Meteo.apk lancé ! Ouvrez le fichier depuis vos notifications ou « Mes fichiers ».</span>
                   </div>
                 )}
+
+                {/* APK Integrity & Certificate Info */}
+                <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 space-y-2.5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px]">
+                    <div className="rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-1.5">
+                      <div className="text-slate-400">Taille du fichier</div>
+                      <div className="font-bold text-white">{APK_METADATA.sizeLabel}</div>
+                    </div>
+                    <div className="rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-1.5">
+                      <div className="text-slate-400">Version</div>
+                      <div className="font-bold text-emerald-300">v{APK_METADATA.version}</div>
+                    </div>
+                    <div className="rounded-lg bg-slate-900/90 border border-slate-800 px-2.5 py-1.5 col-span-2 sm:col-span-1">
+                      <div className="text-slate-400">Identifiant Android</div>
+                      <div className="font-mono font-semibold text-sky-300 truncate">{APK_METADATA.packageName}</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                        <span>Empreinte SHA-256 du certificat ({APK_METADATA.certSubject})</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopySha}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2 py-0.5 text-[10px] font-semibold text-slate-200 cursor-pointer shrink-0"
+                      >
+                        {copiedSha ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                        <span>{copiedSha ? 'Copié' : 'Copier'}</span>
+                      </button>
+                    </div>
+                    <div className="rounded-lg bg-slate-900 border border-slate-800 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-emerald-300 break-all select-all">
+                      {APK_METADATA.sha256}
+                    </div>
+                    <p className="text-[10px] text-slate-400 leading-relaxed">
+                      Hors Google Play, Android affiche un avertissement « Source inconnue ». Comparez cette empreinte SHA-256 pour vérifier l&apos;authenticité du fichier.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Pas-à-pas générique Android : Autoriser les sources inconnues */}
+              <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 space-y-2">
+                <h4 className="text-xs font-black text-amber-300">
+                  Autoriser les sources inconnues (tous Android)
+                </h4>
+                <ol className="text-[11px] text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
+                  <li>Ouvrez les <strong>Paramètres</strong> de votre téléphone puis <strong>Applications</strong> (ou <em>Sécurité et confidentialité</em>).</li>
+                  <li>Touchez <strong>Accès spéciaux</strong> → <strong>Installer des applications inconnues</strong>.</li>
+                  <li>Sélectionnez votre navigateur (<strong>Chrome</strong>, <strong>Samsung Internet</strong>…) ou <strong>Mes fichiers</strong> et activez <strong>Autoriser depuis cette source</strong>.</li>
+                  <li>Revenez sur <strong>Instant-Meteo.apk</strong> dans vos téléchargements et appuyez sur <strong>Installer</strong>.</li>
+                </ol>
               </div>
 
               {/* Samsung / Xiaomi / Android guide */}
