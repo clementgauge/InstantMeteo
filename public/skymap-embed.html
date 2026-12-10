@@ -10,6 +10,7 @@
 <meta name="description" content="Explorez une carte en 3D, suivez votre position, visualisez les zones météo et préparez vos itinéraires routiers.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⛅%3C/text%3E%3C/svg%3E">
 <script src="/assets/three-car.min.js" defer></script>
+<script src="/assets/models-config.js" defer></script>
 
 
 <style>
@@ -786,6 +787,30 @@
   .car-incident-picker{left:auto;right:56px;top:calc(env(safe-area-inset-top) + 122px);transform:none}
   .car-reroute-offer{top:calc(env(safe-area-inset-top) + 170px);left:10px;right:10px;width:auto}
 }
+.car-vehicle-picker{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);width:min(500px,calc(100vw - 24px));padding:12px 13px 13px;border-radius:20px;background:rgba(8,22,40,0.95);border:1px solid rgba(125,211,252,0.42);box-shadow:0 18px 44px rgba(2,10,24,0.68);pointer-events:auto;z-index:26;display:flex;flex-direction:column;gap:10px;color:#eff7ff}
+.car-vehicle-picker[hidden]{display:none!important}
+.cvp-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cvp-title{display:flex;flex-direction:column;gap:2px}
+.cvp-title strong{font-size:13.5px;font-weight:750;color:#fff;letter-spacing:-0.2px}
+.cvp-title small{font-size:11px;color:#9cc2de}
+.cvp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cvp-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 10px 9px;border-radius:13px!important;border:1px solid rgba(175,218,248,0.2)!important;background:rgba(16,42,68,0.82)!important;color:#eef7ff!important;text-align:left;cursor:pointer;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.cvp-card:hover{background:rgba(28,66,104,0.9)!important;border-color:rgba(125,211,252,0.52)!important;transform:translateY(-1px)}
+.cvp-card.active{background:rgba(14,74,114,0.92)!important;border-color:#38bdf8!important;box-shadow:0 0 0 1px rgba(56,189,248,0.45),0 8px 20px rgba(14,165,233,0.22)}
+.cvp-card-top{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cvp-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(56,189,248,0.16);border:1px solid rgba(125,211,252,0.32);color:#bae6fd;white-space:nowrap}
+.cvp-card.active .cvp-badge{background:#0284c7;border-color:#7dd3fc;color:#fff}
+.cvp-card b{font-size:12px;font-weight:750;color:#fff;line-height:1.2}
+.cvp-card span{font-size:10.5px;color:#9fc1da;line-height:1.2}
+.cvp-ico{width:24px;height:24px;border-radius:8px;display:grid;place-items:center;background:rgba(125,211,252,0.12);color:#7dd3fc;flex:none}
+.cvp-ico svg{width:15px;height:15px}
+.cvp-status{font-size:11px;font-weight:600;color:#7dd3fc;padding:2px 2px 0}
+.cvp-status[hidden]{display:none}
+@media(max-width:899px){
+  .car-vehicle-picker{bottom:calc(env(safe-area-inset-bottom) + 114px);padding:10px 11px 11px;border-radius:18px;gap:8px}
+  .cvp-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:7px}
+  .cvp-card{padding:8px 9px}
+}
 
 /* ===================== NOUVEAUX MODULES : DÉPART, RISQUES SEGMENT, VITESSE/RADARS, BATTERIE, PARTAGE, VÉLO/RANDO ===================== */
 .route-depart-opt{margin:10px 0 12px;padding:10px 11px;border-radius:13px;background:rgba(128,176,225,0.08);border:1px solid rgba(180,214,248,0.2);display:flex;flex-direction:column;gap:8px}
@@ -1182,6 +1207,17 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <button type="button" class="cip-btn" data-inc-type="closure">⛔ Route fermée</button>
       <button type="button" class="cip-btn" data-inc-type="weather">🌧️ Danger chaussée</button>
     </div>
+    <div id="carVehiclePicker" class="car-vehicle-picker" hidden role="dialog" aria-label="Choisir le véhicule 3D">
+      <div class="cvp-head">
+        <div class="cvp-title">
+          <strong>Choisir votre modèle 3D</strong>
+          <small>Cliquez sur le véhicule à tout moment pour changer</small>
+        </div>
+        <button type="button" id="carCloseVehiclePicker" class="car-mode-prompt-close" aria-label="Fermer">✕</button>
+      </div>
+      <div id="carVehicleGrid" class="cvp-grid"></div>
+      <div id="carVehicleStatus" class="cvp-status" hidden>Chargement du modèle 3D…</div>
+    </div>
 
     <div id="carSpeedWidget" class="car-speed-widget car-cockpit-glass" hidden aria-label="Vitesse et limitation">
       <div class="car-speed-limit" id="carSpeedLimit" title="Limitation de vitesse estimée">--</div>
@@ -1526,8 +1562,9 @@ function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.style.display=
 
 
 /* =====================  RÉGLAGES  ===================== */
-const cfg = Object.assign({ temp:'C', wind:'kmh', theme:'dark', notif:false, base:0, layer:'cloud', pills:true, opacity:65, mode3d:true, wxFx:true, showMapWeather:true, showTraffic:true, reduceAnim:false, batterySaver:false, travelMode:'car', avoidTolls:false, schema:0 }, store.get('cfg', {}));
+const cfg = Object.assign({ temp:'C', wind:'kmh', theme:'dark', notif:false, base:0, layer:'cloud', pills:true, opacity:65, mode3d:true, wxFx:true, showMapWeather:true, showTraffic:true, reduceAnim:false, batterySaver:false, travelMode:'car', carModel:'car-3d', avoidTolls:false, schema:0 }, store.get('cfg', {}));
 if(!['car','bike','foot'].includes(cfg.travelMode))cfg.travelMode='car';
+if(typeof cfg.carModel!=='string'||!cfg.carModel)cfg.carModel='car-3d';
 if(typeof cfg.wxFx!=='boolean')cfg.wxFx=true;
 if(typeof cfg.showMapWeather!=='boolean')cfg.showMapWeather=true;
 if(typeof cfg.showTraffic!=='boolean')cfg.showTraffic=true;
@@ -2813,19 +2850,34 @@ const VEH_ANIM=(function(){
   return {setTarget,clear,current:()=>cur};
 })();
 const CAR3D=(function(){
-  const MODEL_URL='/assets/models/car-3d.glb';
-  let ready=false,failed=false,loading=false,layerAdded=false,isSoftwareGl=false;
-  let renderer=null,scene=null,camera=null,carRoot=null,modelGroup=null;
-  let shadowMesh=null,beamGroup=null,haloGroup=null,beamMats=[],haloMats=[];
+  const CAR_MODELS=[
+    {id:'car-3d',file:'car-3d.glb',name:'Berline SkyMap',sub:'Modèle standard',tag:'Classique',yawOffset:0,targetLen:4.5,beamHalfX:0.72,beamZ:-7.6,haloZ:-2.28,singleBeam:false},
+    {id:'mario-kart',file:'mario_kart.glb',name:'Mario Kart',sub:'Kart arcade',tag:'Arcade',yawOffset:Math.PI,targetLen:3.9,beamHalfX:0.54,beamZ:-6.9,haloZ:-1.95,singleBeam:false},
+    {id:'tron-moto',file:'tron_moto_lowpoly.glb',name:'Moto Tron',sub:'Moto futuriste',tag:'Moto',yawOffset:Math.PI,targetLen:4.3,beamHalfX:0,beamZ:-7.5,haloZ:-2.15,singleBeam:true}
+  ];
+  const getSpec=id=>CAR_MODELS.find(m=>m.id===id)||CAR_MODELS[0];
+  let activeId=getSpec(cfg.carModel).id;
+  if(cfg.carModel!==activeId){cfg.carModel=activeId;saveCfg();}
+
+  let ready=false,failed=false,loading=false,layerAdded=false,isSoftwareGl=false,loadSeq=0;
+  let renderer=null,scene=null,camera=null,carRoot=null,modelGroup=null,activeEntry=null;
+  let shadowMesh=null,beamGroup=null,haloGroup=null,beamMeshes=[],haloMeshes=[],beamMats=[],haloMats=[];
   let bodyMats=[],glassMats=[],headMats=[],tailMats=[],lastStateKey='';
   let projMat=null,transMat=null,scaleMat=null,rotXMat=null;
+  let _mvp=null,_cornerVec=null;
+  const modelCache=new Map();
   const pose={lon:null,lat:null,heading:null};
+  let lastScreenBounds=null,lastPoseDrawn=null;
+  const onStateListeners=[];
 
+  function notifyUi(){
+    for(const fn of onStateListeners){try{fn();}catch(_){}}
+  }
   function setPose(lon,lat,heading){
     if(Number.isFinite(lon)&&Number.isFinite(lat)){pose.lon=lon;pose.lat=lat;}
     if(Number.isFinite(heading))pose.heading=heading;
   }
-  function clearPose(){pose.lon=null;pose.lat=null;pose.heading=null;}
+  function clearPose(){pose.lon=null;pose.lat=null;pose.heading=null;lastScreenBounds=null;lastPoseDrawn=null;}
   function syncMarkerClass(){
     const el=GPS.marker?.getElement();
     if(el)el.classList.toggle('has-3d-car',!!(DRIVE.active&&!isBatterySaver()&&(TR.mode||'car')==='car'&&ready&&!failed));
@@ -2848,7 +2900,6 @@ const CAR3D=(function(){
     g.addColorStop(0.75,'#18324e');
     g.addColorStop(1.00,'#091728');
     x.fillStyle=g;x.fillRect(0,0,256,128);
-    // Specular studio softbox strips for glossy reflections on bodywork & glass
     x.fillStyle='rgba(255,255,255,0.88)';x.fillRect(18,16,90,10);x.fillRect(148,18,88,8);
     x.fillStyle='rgba(175,228,255,0.55)';x.fillRect(42,36,170,6);
     const tex=new THREE.CanvasTexture(c);
@@ -2901,7 +2952,7 @@ const CAR3D=(function(){
     return tex;
   }
   function applyWeatherLook(isWet,isNight){
-    const key=(isWet?1:0)+'|'+(isNight?1:0);
+    const key=(isWet?1:0)+'|'+(isNight?1:0)+'|'+(activeEntry?.spec?.id||'');
     if(key===lastStateKey)return;
     lastStateKey=key;
     for(const m of bodyMats){
@@ -2917,7 +2968,7 @@ const CAR3D=(function(){
       m.needsUpdate=true;
     }
     for(const m of headMats){
-      if('emissiveIntensity' in m)m.emissiveIntensity=isNight?4.4:0.85;
+      if('emissiveIntensity' in m)m.emissiveIntensity=isNight?4.4:1.35;
     }
     for(const m of tailMats){
       if('emissiveIntensity' in m)m.emissiveIntensity=isNight?3.6:2.2;
@@ -2927,64 +2978,183 @@ const CAR3D=(function(){
     for(const bm of beamMats)bm.opacity=isNight?0.78:0;
     for(const hm of haloMats)hm.opacity=isNight?0.90:0;
   }
-  function loadModel(){
+  function updateLightsLayout(spec){
+    if(beamMeshes.length>=2){
+      if(spec.singleBeam){
+        beamMeshes[0].visible=true;
+        beamMeshes[0].position.set(0,0.09,spec.beamZ||-7.5);
+        beamMeshes[1].visible=false;
+      }else{
+        const hx=spec.beamHalfX||0.72;
+        beamMeshes[0].visible=true;beamMeshes[0].position.set(-hx,0.09,spec.beamZ||-7.6);
+        beamMeshes[1].visible=true;beamMeshes[1].position.set(hx,0.09,spec.beamZ||-7.6);
+      }
+    }
+    if(haloMeshes.length>=2){
+      if(spec.singleBeam){
+        haloMeshes[0].visible=true;
+        haloMeshes[0].position.set(0,0.62,spec.haloZ||-2.15);
+        haloMeshes[1].visible=false;
+      }else{
+        const hx=Math.max(0.48,(spec.beamHalfX||0.72)-0.04);
+        haloMeshes[0].visible=true;haloMeshes[0].position.set(-hx,0.62,spec.haloZ||-2.28);
+        haloMeshes[1].visible=true;haloMeshes[1].position.set(hx,0.62,spec.haloZ||-2.28);
+      }
+    }
+    if(shadowMesh){
+      shadowMesh.scale.set(spec.id==='tron-moto'?0.65:1,1,1);
+    }
+  }
+  function prepareModelEntry(THREE,spec,gltf){
+    const root=gltf.scene;
+    root.rotation.set(0,spec.yawOffset||0,0);
+    root.scale.setScalar(1);
+    root.position.set(0,0,0);
+    root.updateMatrixWorld(true);
+
+    const box=new THREE.Box3().setFromObject(root);
+    const size=new THREE.Vector3();
+    box.getSize(size);
+    const maxLen=Math.max(size.x,size.z)||4.5;
+    const targetScale=(spec.targetLen||4.5)/maxLen;
+    root.scale.setScalar(targetScale);
+    root.updateMatrixWorld(true);
+
+    box.setFromObject(root);
+    const cx=(box.min.x+box.max.x)*0.5;
+    const cz=(box.min.z+box.max.z)*0.5;
+    root.position.set(-cx,-box.min.y,-cz);
+    root.updateMatrixWorld(true);
+
+    const localBox=new THREE.Box3().setFromObject(root);
+    const bMats=[],gMats=[],hMats=[],tMats=[];
+    const seen=new Set();
+    root.traverse(o=>{
+      if(!o.isMesh)return;
+      o.frustumCulled=false;
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      for(const m of mats){
+        if(!m||seen.has(m))continue;
+        seen.add(m);
+        const nm=(m.name||o.name||'');
+        if('transmission' in m&&m.transmission>0){
+          m.transmission=0;
+          m.transmissionMap=null;
+          m.transparent=true;
+          m.depthWrite=false;
+          m.opacity=0.42;
+          m.needsUpdate=true;
+        }
+        if(/^Body|paint|car_paint|chassis|bodywork/i.test(nm)||(spec.id==='tron-moto'&&/Object_4/i.test(nm))){
+          bMats.push(m);
+        }else if(/^Glass|window_material|windshield/i.test(nm)){
+          gMats.push(m);
+        }else if(/^Headlight|LIGHT_HEAD/i.test(nm)){
+          hMats.push(m);
+        }else if(/^Taillight|LIGHT_BRAKE/i.test(nm)){
+          tMats.push(m);
+        }else if(spec.id==='tron-moto'&&/Object_8/i.test(nm)){
+          if(m.emissive){m.emissive.setHex(0x06e7fa);m.emissiveIntensity=2.2;}
+          hMats.push(m);
+        }
+      }
+    });
+    return {
+      spec,
+      root,
+      bounds:localBox,
+      bodyMats:bMats,
+      glassMats:gMats,
+      headMats:hMats,
+      tailMats:tMats
+    };
+  }
+  function activateEntry(entry){
+    if(!modelGroup||!entry)return;
+    if(activeEntry&&activeEntry.root&&activeEntry.root.parent===modelGroup&&activeEntry.root!==entry.root){
+      modelGroup.remove(activeEntry.root);
+    }
+    if(entry.root.parent!==modelGroup){
+      modelGroup.add(entry.root);
+    }
+    activeEntry=entry;
+    bodyMats=entry.bodyMats;
+    glassMats=entry.glassMats;
+    headMats=entry.headMats;
+    tailMats=entry.tailMats;
+    updateLightsLayout(entry.spec);
+    lastStateKey='';
+    ready=true;
+    failed=false;
+    loading=false;
+    syncMarkerClass();
+    notifyUi();
+    map?.triggerRepaint();
+  }
+  function loadModel(modelId){
+    const spec=getSpec(modelId||activeId);
     const lib=window.SkyThree;
-    if(!lib||!lib.GLTFLoader||loading||ready||failed)return;
+    if(!lib||!lib.GLTFLoader)return;
+    const cached=modelCache.get(spec.id);
+    if(cached){
+      loadSeq++;
+      activateEntry(cached);
+      return;
+    }
+    const seq=++loadSeq;
     loading=true;
+    if(!activeEntry)failed=false;
+    notifyUi();
     try{
       const loader=new lib.GLTFLoader();
-      loader.load(MODEL_URL,gltf=>{
-        loading=false;
-        if(!gltf||!gltf.scene){failed=true;syncMarkerClass();return;}
-        const THREE=window.SkyThree;
-        const root=gltf.scene;
-        const box=new THREE.Box3().setFromObject(root);
-        const size=new THREE.Vector3();
-        box.getSize(size);
-        const maxLen=Math.max(size.x,size.z)||4.5;
-        const targetScale=4.5/maxLen;
-        root.scale.setScalar(targetScale);
-        box.setFromObject(root);
-        const cx=(box.min.x+box.max.x)*0.5;
-        const cz=(box.min.z+box.max.z)*0.5;
-        root.position.set(-cx,-box.min.y,-cz);
-
-        bodyMats=[];glassMats=[];headMats=[];tailMats=[];
-        const seen=new Set();
-        root.traverse(o=>{
-          if(!o.isMesh)return;
-          o.frustumCulled=false;
-          const mats=Array.isArray(o.material)?o.material:[o.material];
-          for(const m of mats){
-            if(!m||seen.has(m))continue;
-            seen.add(m);
-            const nm=(m.name||o.name||'');
-            if(/^Body/i.test(nm))bodyMats.push(m);
-            else if(/^Glass/i.test(nm))glassMats.push(m);
-            else if(/^Headlight/i.test(nm))headMats.push(m);
-            else if(/^Taillight/i.test(nm))tailMats.push(m);
+      const onLoaded=gltf=>{
+        if(!gltf||!gltf.scene){
+          if(seq===loadSeq){
+            loading=false;
+            if(!activeEntry)failed=true;
+            syncMarkerClass();
+            notifyUi();
           }
-        });
-        if(modelGroup){
-          modelGroup.add(root);
+          return;
         }
-        lastStateKey='';
-        ready=true;
-        failed=false;
-        syncMarkerClass();
-        map?.triggerRepaint();
-      },undefined,()=>{
+        const THREE=window.SkyThree;
+        const entry=prepareModelEntry(THREE,spec,gltf);
+        modelCache.set(spec.id,entry);
+        if(seq!==loadSeq)return;
+        activateEntry(entry);
+      };
+      const onError=()=>{
+        if(seq!==loadSeq)return;
         loading=false;
-        failed=true;
-        ready=false;
+        if(!activeEntry){failed=true;ready=false;}
         syncMarkerClass();
-      });
+        notifyUi();
+        toast('Impossible de charger ce modèle 3D',2600);
+      };
+      if(typeof window.loadSkyGlb==='function'){
+        window.loadSkyGlb(loader,spec.file,onLoaded,onError);
+      }else{
+        loader.load('/assets/models/'+spec.file,onLoaded,undefined,onError);
+      }
     }catch(_){
-      loading=false;
-      failed=true;
-      ready=false;
-      syncMarkerClass();
+      if(seq===loadSeq){
+        loading=false;
+        if(!activeEntry){failed=true;ready=false;}
+        syncMarkerClass();
+        notifyUi();
+      }
     }
+  }
+  function setModel(id){
+    const spec=getSpec(id);
+    activeId=spec.id;
+    cfg.carModel=spec.id;
+    saveCfg();
+    notifyUi();
+    if(renderer&&window.SkyThree){
+      loadModel(spec.id);
+    }
+    return spec;
   }
   function setupScene(gl){
     const THREE=window.SkyThree;
@@ -3004,6 +3174,8 @@ const CAR3D=(function(){
     transMat=new THREE.Matrix4();
     scaleMat=new THREE.Matrix4();
     rotXMat=new THREE.Matrix4().makeRotationX(Math.PI/2);
+    _mvp=new THREE.Matrix4();
+    _cornerVec=new THREE.Vector3();
 
     const amb=new THREE.AmbientLight(0xdbeeff,0.45);
     const hemi=new THREE.HemisphereLight(0xf0f9ff,0x1d3552,1.25);
@@ -3018,7 +3190,6 @@ const CAR3D=(function(){
     modelGroup.scale.setScalar(1.48);
     carRoot.add(modelGroup);
 
-    // Ombre douce au sol sous la voiture
     const shMat=new THREE.MeshBasicMaterial({map:makeShadowTexture(THREE),transparent:true,depthWrite:false,opacity:0.86,side:THREE.DoubleSide});
     shadowMesh=new THREE.Mesh(new THREE.PlaneGeometry(3.2,5.6),shMat);
     shadowMesh.rotation.x=-Math.PI/2;
@@ -3027,11 +3198,10 @@ const CAR3D=(function(){
     shadowMesh.renderOrder=1;
     modelGroup.add(shadowMesh);
 
-    // Halos & faisceaux de phares pour la nuit
     beamGroup=new THREE.Group();
     beamGroup.visible=false;
     const beamTex=makeBeamTexture(THREE);
-    beamMats=[];
+    beamMats=[];beamMeshes=[];
     for(const sx of [-0.72,0.72]){
       const bm=new THREE.MeshBasicMaterial({map:beamTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
       beamMats.push(bm);
@@ -3040,6 +3210,7 @@ const CAR3D=(function(){
       plane.position.set(sx,0.09,-7.6);
       plane.frustumCulled=false;
       plane.renderOrder=4;
+      beamMeshes.push(plane);
       beamGroup.add(plane);
     }
     modelGroup.add(beamGroup);
@@ -3047,7 +3218,7 @@ const CAR3D=(function(){
     haloGroup=new THREE.Group();
     haloGroup.visible=false;
     const haloTex=makeHaloTexture(THREE);
-    haloMats=[];
+    haloMats=[];haloMeshes=[];
     for(const sx of [-0.68,0.68]){
       const hm=new THREE.MeshBasicMaterial({map:haloTex,transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
       haloMats.push(hm);
@@ -3056,12 +3227,61 @@ const CAR3D=(function(){
       hPlane.position.set(sx,0.62,-2.28);
       hPlane.frustumCulled=false;
       hPlane.renderOrder=5;
+      haloMeshes.push(hPlane);
       haloGroup.add(hPlane);
     }
     modelGroup.add(haloGroup);
 
     scene.add(carRoot);
     return true;
+  }
+  function updateScreenBounds(bounds){
+    if(!map||!_mvp||!_cornerVec||!bounds)return;
+    const c=map.getContainer();
+    const w=c?.clientWidth||window.innerWidth||0;
+    const h=c?.clientHeight||window.innerHeight||0;
+    if(!w||!h)return;
+    modelGroup.updateMatrix();
+    _mvp.copy(camera.projectionMatrix).multiply(modelGroup.matrix);
+    const bmin=bounds.min,bmax=bounds.max;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,any=false;
+    for(let ix=0;ix<2;ix++){
+      const vx=ix?bmax.x:bmin.x;
+      for(let iy=0;iy<2;iy++){
+        const vy=iy?bmax.y:bmin.y;
+        for(let iz=0;iz<2;iz++){
+          const vz=iz?bmax.z:bmin.z;
+          _cornerVec.set(vx,vy,vz).applyMatrix4(_mvp);
+          if(Number.isFinite(_cornerVec.x)&&Number.isFinite(_cornerVec.y)&&_cornerVec.z>=-1&&_cornerVec.z<=1.05){
+            const sx=(_cornerVec.x*0.5+0.5)*w;
+            const sy=(0.5-_cornerVec.y*0.5)*h;
+            if(sx<minX)minX=sx;if(sx>maxX)maxX=sx;
+            if(sy<minY)minY=sy;if(sy>maxY)maxY=sy;
+            any=true;
+          }
+        }
+      }
+    }
+    if(!any){lastScreenBounds=null;return;}
+    const pad=14;
+    minX-=pad;maxX+=pad;minY-=pad;maxY+=pad;
+    if(maxX-minX<56){const mx=(minX+maxX)*0.5;minX=mx-28;maxX=mx+28;}
+    if(maxY-minY<56){const my=(minY+maxY)*0.5;minY=my-28;maxY=my+28;}
+    lastScreenBounds={minX,minY,maxX,maxY,t:performance.now()};
+  }
+  function hitTestPoint(px,py){
+    if(!DRIVE.active||(TR.mode||'car')!=='car'||!Number.isFinite(px)||!Number.isFinite(py))return false;
+    if(lastScreenBounds&&performance.now()-lastScreenBounds.t<600){
+      return px>=lastScreenBounds.minX&&px<=lastScreenBounds.maxX&&py>=lastScreenBounds.minY&&py<=lastScreenBounds.maxY;
+    }
+    const p=lastPoseDrawn||(Number.isFinite(pose.lon)&&Number.isFinite(pose.lat)?pose:null);
+    if(map&&p&&Number.isFinite(p.lon)&&Number.isFinite(p.lat)){
+      try{
+        const sp=map.project([p.lon,p.lat]);
+        return Math.hypot(px-sp.x,py-sp.y)<=42;
+      }catch(_){}
+    }
+    return false;
   }
   const customLayer={
     id:'sky-car-3d',
@@ -3070,18 +3290,19 @@ const CAR3D=(function(){
     onAdd(mapRef,gl){
       if(window.SkyThree){
         if(!renderer)setupScene(gl);
-        loadModel();
+        loadModel(activeId);
       }else{
-        window.addEventListener('load',()=>{if(map&&window.SkyThree&&!renderer){setupScene(gl);loadModel();}},{once:true});
+        window.addEventListener('load',()=>{if(map&&window.SkyThree&&!renderer){setupScene(gl);loadModel(activeId);}},{once:true});
       }
     },
     render(gl,options){
-      if(!DRIVE.active||isBatterySaver()||(TR.mode||'car')!=='car'||!GPS.fix)return;
-      const pLon=Number.isFinite(pose.lon)?pose.lon:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[0]:GPS.fix.lon);
-      const pLat=Number.isFinite(pose.lat)?pose.lat:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[1]:GPS.fix.lat);
-      if(!Number.isFinite(pLon)||!Number.isFinite(pLat))return;
+      if(!DRIVE.active||isBatterySaver()||(TR.mode||'car')!=='car'){lastScreenBounds=null;return;}
+      const pLon=Number.isFinite(pose.lon)?pose.lon:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[0]:GPS.fix?.lon);
+      const pLat=Number.isFinite(pose.lat)?pose.lat:(DRIVE.snapped&&DRIVE.matchedPt?DRIVE.matchedPt[1]:GPS.fix?.lat);
+      if(!Number.isFinite(pLon)||!Number.isFinite(pLat)){lastScreenBounds=null;return;}
+      lastPoseDrawn={lon:pLon,lat:pLat};
       if(!renderer&&window.SkyThree){
-        if(setupScene(gl))loadModel();
+        if(setupScene(gl))loadModel(activeId);
       }
       if(!ready||!renderer||!scene||!camera||!modelGroup)return;
       const lngLat=[pLon,pLat];
@@ -3092,7 +3313,7 @@ const CAR3D=(function(){
       }catch(_){}
       const merc=maplibregl.MercatorCoordinate.fromLngLat(lngLat,elev);
       const mScale=merc.meterInMercatorCoordinateUnits();
-      const headingDeg=Number.isFinite(pose.heading)?pose.heading:(Number.isFinite(DRIVE.matchHeading)?DRIVE.matchHeading:(Number.isFinite(GPS.fix.heading)?GPS.fix.heading:(DRIVE.heading??0)));
+      const headingDeg=Number.isFinite(pose.heading)?pose.heading:(Number.isFinite(DRIVE.matchHeading)?DRIVE.matchHeading:(Number.isFinite(GPS.fix?.heading)?GPS.fix.heading:(DRIVE.heading??0)));
       modelGroup.rotation.y=-(headingDeg*Math.PI)/180;
 
       const cur=S.w?.cur;
@@ -3110,6 +3331,8 @@ const CAR3D=(function(){
       camera.projectionMatrix.copy(projMat).multiply(transMat);
       camera.projectionMatrixInverse.identity();
 
+      if(activeEntry?.bounds)updateScreenBounds(activeEntry.bounds);
+
       renderer.resetState();
       renderer.render(scene,camera);
     }
@@ -3126,7 +3349,13 @@ const CAR3D=(function(){
     syncMarkerClass();
     if(ready&&DRIVE.active&&(TR.mode||'car')==='car')map?.triggerRepaint();
   }
-  return {ensureLayer,trigger,syncMarkerClass,setPose,clearPose,isReady:()=>ready,hasFailed:()=>failed,layerId:'sky-car-3d'};
+  return {
+    ensureLayer,trigger,syncMarkerClass,setPose,clearPose,
+    setModel,getModelId:()=>activeId,getModels:()=>CAR_MODELS,
+    isLoadingModel:()=>loading,hitTestPoint,
+    onChange:fn=>{if(typeof fn==='function')onStateListeners.push(fn);},
+    isReady:()=>ready,hasFailed:()=>failed,layerId:'sky-car-3d'
+  };
 })();
 function updateCarStreetBadge(){
   const b=GPS.marker?.getElement()?.querySelector('.gps-car-street');
@@ -6060,7 +6289,11 @@ async function startDriving(freeRoam=false){
   if(!DRIVE.active)return;
   if(!focusPt)focusPt=GPS.fix||(TR.routes.length&&TR.from?{lat:TR.from.lat,lon:TR.from.lon,accuracy:15,time:Date.now()}:null);
   const mCfg=activeModeCfg();
-  if(focusPt){GPS.zoomPending=false;updateDriving(focusPt,null);drawGPS();centerDriving(focusPt,true);}
+  if(focusPt){
+    GPS.zoomPending=false;
+    if(typeof CAR3D!=='undefined'&&Number.isFinite(focusPt.lon)&&Number.isFinite(focusPt.lat))CAR3D.setPose(focusPt.lon,focusPt.lat,focusPt.heading);
+    updateDriving(focusPt,null);drawGPS();centerDriving(focusPt,true);
+  }
   else if(map){map.easeTo({pitch:isBatterySaver()?25:(isDesk()?mCfg.pitchDesk:mCfg.pitchMob),zoom:mCfg.zoomCity,duration:isReducedAnim()?0:600,essential:true});}
   if(typeof WXFX!=='undefined')WXFX.sync();
   startGPS(true,!focusPt);
@@ -6076,6 +6309,8 @@ function stopDriving(){
   DRIVE.active=false;DRIVE.radar=false;DRIVE.rerouteId++;DRIVE.rerouting=false;DRIVE.offCount=0;DRIVE.heading=null;DRIVE.userZoomed=false;DRIVE.followPausedUntil=0;DRIVE.draggingNow=false;DRIVE.camBearing=null;
   TRAFFIC_STATE.rerouteOffer=null;TRAFFIC_STATE.dynBusy=false;
   if($('carIncidentPicker'))$('carIncidentPicker').hidden=true;
+  if($('carVehiclePicker'))$('carVehiclePicker').hidden=true;
+  if(map)try{map.getCanvas().style.cursor='';}catch(_){}
   if($('carRerouteOffer'))$('carRerouteOffer').hidden=true;
   if($('carSpeedWidget'))$('carSpeedWidget').hidden=true;
   if($('carRadarAlert'))$('carRadarAlert').hidden=true;
@@ -7345,6 +7580,40 @@ function setupTravel(){
     const pt=TR.routes.length?sampleAheadOnRoute(2500):(GPS.fix||sel);
     await reportTrafficIncident(b.dataset.incType,pt);
   };
+  function renderVehiclePicker(){
+    const grid=$('carVehicleGrid'),status=$('carVehicleStatus');
+    if(!grid||typeof CAR3D==='undefined')return;
+    const curId=CAR3D.getModelId(),models=CAR3D.getModels();
+    grid.innerHTML=models.map(m=>{
+      const on=m.id===curId;
+      return '<button type="button" class="cvp-card'+(on?' active':'')+'" data-car-model="'+esc(m.id)+'" aria-pressed="'+on+'">'+
+        '<div class="cvp-card-top"><span class="cvp-ico"><svg class="ic" aria-hidden="true"><use href="#i-'+(m.id==='tron-moto'?'bike':'car')+'"/></svg></span><span class="cvp-badge">'+(on?'Actif':esc(m.tag))+'</span></div>'+
+        '<b>'+esc(m.name)+'</b><span>'+esc(m.sub)+'</span></button>';
+    }).join('');
+    if(status)status.hidden=!CAR3D.isLoadingModel();
+  }
+  function openVehiclePicker(){
+    const p=$('carVehiclePicker');if(!p)return;
+    if($('carIncidentPicker'))$('carIncidentPicker').hidden=true;
+    renderVehiclePicker();
+    p.hidden=false;
+  }
+  function closeVehiclePicker(){
+    const p=$('carVehiclePicker');
+    if(p)p.hidden=true;
+  }
+  if(typeof CAR3D!=='undefined')CAR3D.onChange(renderVehiclePicker);
+  window._openVehiclePicker=openVehiclePicker;
+  window._closeVehiclePicker=closeVehiclePicker;
+  if($('carCloseVehiclePicker'))$('carCloseVehiclePicker').onclick=closeVehiclePicker;
+  if($('carVehicleGrid'))$('carVehicleGrid').onclick=e=>{
+    const card=e.target.closest('[data-car-model]');
+    if(!card||typeof CAR3D==='undefined')return;
+    const spec=CAR3D.setModel(card.dataset.carModel);
+    renderVehiclePicker();
+    toast('Véhicule : '+spec.name,2000);
+  };
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeVehiclePicker();});
   if($('carRerouteAccept'))$('carRerouteAccept').onclick=acceptDynamicReroute;
   if($('carRerouteSkip'))$('carRerouteSkip').onclick=dismissDynamicReroute;
   $('carFullscreenBtn').onclick=()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}catch(_){}};
@@ -7797,11 +8066,23 @@ if(map){
   });
   map.on('click',async e=>{
     if($('layerPanel').classList.contains('on')){closeLayers();return;}
+    if(DRIVE.active&&!TR.pick&&typeof CAR3D!=='undefined'&&CAR3D.hitTestPoint(e.point.x,e.point.y)){
+      const vp=$('carVehiclePicker');
+      if(vp&&!vp.hidden){window._closeVehiclePicker?.();}
+      else{window._openVehiclePicker?.();}
+      return;
+    }
+    if($('carVehiclePicker')&&!$('carVehiclePicker').hidden){window._closeVehiclePicker?.();return;}
     const lat=e.lngLat.lat,lon=((e.lngLat.lng+540)%360)-180;
     if(TR.pick){acceptPickedPoint(lat,lon);return;}
     if($('app').classList.contains('route-open'))return;
     pauseFollow();select(lat,lon,'Lieu sélectionné');const token=S.req,name=await reverseName(lat,lon);
     if(token===S.req&&Math.abs(sel.lat-lat)<1e-6&&Math.abs(sel.lon-lon)<1e-6){sel.name=name;store.set('sel',sel);setSelMarker();$('wPlace').textContent=name;updateHash();}
+  });
+  map.on('mousemove',e=>{
+    if(!DRIVE.active||TR.pick||typeof CAR3D==='undefined')return;
+    const hit=CAR3D.hitTestPoint(e.point.x,e.point.y);
+    map.getCanvas().style.cursor=hit?'pointer':'';
   });
   const cc=map.getCanvasContainer();
   let dragTrack=null;
