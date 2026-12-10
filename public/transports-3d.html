@@ -1195,7 +1195,7 @@
         <span id="m-sector-summary" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;">
           <strong style="color:var(--accent-text);">Rayon 3 km</strong> · <span id="m-veh-count">Temps réel</span>
         </span>
-        <span id="m-sim-badge" style="padding:3px 8px;border-radius:8px;background:rgba(14,165,233,0.16);border:1px solid rgba(14,165,233,0.35);color:var(--accent-text);font-size:12px;font-weight:700;flex-shrink:0;">Simulé · PRIM</span>
+        <span id="m-sim-badge" style="padding:3px 8px;border-radius:8px;background:rgba(14,165,233,0.16);border:1px solid rgba(14,165,233,0.35);color:var(--accent-text);font-size:12px;font-weight:700;flex-shrink:0;">PRIM · Temps réel</span>
       </div>
     </div>
 
@@ -1335,8 +1335,8 @@
   </section>
 
   <div id="top-right-tools">
-    <span class="sim-pill" title="Positions de véhicules simulées à partir des horaires temps réel PRIM IDFM">
-      <i class="fa-solid fa-satellite-dish" style="color:var(--good-text);"></i><span>Simulé · PRIM / PAN</span>
+    <span class="sim-pill" title="Positions des véhicules à partir des horaires temps réel PRIM IDFM">
+      <i class="fa-solid fa-satellite-dish" style="color:var(--good-text);"></i><span>PRIM / PAN · Temps réel</span>
     </span>
     <button id="btn-toggle-light-mode" class="tool-pill-btn" type="button" title="Désactiver bâtiments 3D et ombres pour appareils modestes" aria-label="Basculer le mode léger">
       <i class="fa-solid fa-feather" style="color:var(--good-text);"></i>
@@ -1510,7 +1510,7 @@
         <div style="display:flex;justify-content:space-between;"><span>Budget API PRIM (plafond 1 000 / jour)</span><strong id="prim-quota-badge" style="color:var(--accent-text);">-- / 1 000</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>Mobilité France PAN (SIRI-Lite)</span><strong style="color:var(--good-text);">Actif</strong></div>
         <div style="display:flex;justify-content:space-between;"><span>IDFM Open Data (Tracés &amp; Arrêts)</span><strong style="color:var(--good-text);">Optimisé</strong></div>
-        <div style="display:flex;justify-content:space-between;"><span>Mouvement véhicules 3D</span><strong style="color:var(--accent-text);">Simulé (horaires PRIM)</strong></div>
+        <div style="display:flex;justify-content:space-between;"><span>Mouvement véhicules 3D</span><strong style="color:var(--accent-text);">Horaires PRIM IDFM</strong></div>
         <div id="prim-server-status" style="color:var(--text-muted);font-size:12px;padding-top:6px;border-top:1px solid var(--border-soft);">Vérification PRIM…</div>
       </div>
     </div>
@@ -3041,9 +3041,6 @@
             context: gl,
             antialias: !state.lightMode
           });
-          if (typeof renderer.setPixelRatio === 'function') {
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-          }
           renderer.autoClear = false;
           renderer.outputColorSpace = THREE.SRGBColorSpace;
           renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -3324,6 +3321,9 @@
           }
 
           renderer.resetState();
+          if (typeof renderer.setViewport === 'function' && gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+            renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+          }
           renderer.render(scene, camera);
         }
       };
@@ -3528,7 +3528,7 @@
             var tags = (st.lines || []).slice(0, 3).map(function (lc) {
               // BUGFIX: /^B/ avoids stripping the 'B' in 'RER B'
               var cleanLc = String(lc).replace(/^B(?=\d)/, '');
-              var bg = cleanLc.indexOf('RER') === 0 || cleanLc === 'SNCF' || cleanLc === 'Train' ? '#c026d3' : cleanLc.indexOf('M') === 0 ? '#0284c7' : '#eab308';
+              var bg = /^(RER|TRAIN|TER|TGV|INTERCIT|TRANSILIEN|SNCF)/i.test(cleanLc) ? '#c026d3' : cleanLc.indexOf('M') === 0 ? '#0284c7' : '#eab308';
               var fg = bg === '#eab308' ? '#090d16' : '#ffffff';
               return '<span style="padding:2px 6px;border-radius:5px;font-size:12px;font-weight:800;background:' + bg + ';color:' + fg + ';">' + escapeHtml(cleanLc) + '</span>';
             }).join('');
@@ -4237,22 +4237,18 @@
 
     // Show ONLY ONE floating DOM callout (for the selected or tracked vehicle) -> zero screen clutter!
     function formatVehicleStatusLine(v, nowMs) {
-      var rSec = Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000));
-      var rMin = Math.round(rSec / 60);
-      var nxt = v.nextStopName || 'Prochain arrêt';
-      if (v.resyncState === 'slowing') {
-        return 'Simulé · Recalage → ' + nxt;
+      var hasEta = Number.isFinite(v.arrivalMs);
+      var rSec = hasEta ? Math.max(0, Math.round((v.arrivalMs - nowMs) / 1000)) : 60;
+      var rMin = Math.max(1, Math.round(rSec / 60));
+      var nxt = v.nextStopName || v.destination || 'Prochain arrêt';
+      if (v.atStop || v.dwellSec > 0) {
+        var stopLbl = v.lastDwelledStopName || nxt;
+        return (v.mode === 'BUS' || v.mode === 'TRAM' ? 'À l’arrêt → ' : 'À quai → ') + stopLbl;
       }
-      if (v.resyncState === 'catching') {
-        return 'Simulé · Recalage → ' + nxt;
+      if (rSec <= 20) {
+        return '< 1 min → ' + nxt;
       }
-      if (v.resyncState === 'extrapolated') {
-        if (v.atStop || v.dwellSec > 0) return 'Simulé · À l’arrêt · ' + (v.lastDwelledStopName || nxt);
-        return 'Simulé · ~' + Math.round(v.avgSpeedKmh || v.cruiseKmh || 16) + ' km/h → ' + nxt;
-      }
-      return (v.atStop || rSec <= 20)
-        ? ('Simulé · À quai · ' + nxt)
-        : ('Simulé · ' + Math.max(1, rMin) + ' min → ' + nxt);
+      return rMin + ' min → ' + nxt;
     }
 
     function rebuildVehicleCallout() {
@@ -4339,7 +4335,10 @@
           try { map.setLayoutProperty('transit-3d-buildings', 'visibility', 'none'); } catch (_) {}
         }
         if (typeof map.setPixelRatio === 'function') {
-          try { map.setPixelRatio(1); } catch (_) {}
+          try {
+            map.setPixelRatio(1);
+            if (typeof map.resize === 'function') map.resize();
+          } catch (_) {}
         }
         map.triggerRepaint();
       }
@@ -4642,7 +4641,7 @@
       });
       if (match) return { code: match.code || codeStr, bg: match.color, fg: match.textColor || '#fff' };
       var clean = String(codeStr).replace(/^B(?=\d)/, '');
-      var bg = clean.indexOf('RER') === 0 || clean === 'SNCF' || clean === 'Train' || clean === 'TGV' || clean === 'TER' || clean === 'Intercités' ? '#c026d3' : clean.indexOf('M') === 0 ? '#0284c7' : '#eab308';
+      var bg = /^(RER|TRAIN|TER|TGV|INTERCIT|TRANSILIEN|SNCF)/i.test(clean) ? '#c026d3' : clean.indexOf('M') === 0 ? '#0284c7' : '#eab308';
       return { code: clean, bg: bg, fg: bg === '#eab308' ? '#090d16' : '#ffffff' };
     }
 
@@ -4886,11 +4885,7 @@
       var etaDesc = formatVehicleStatusLine(v, nowMs);
       if (v.platform) etaDesc += ' · Voie ' + v.platform;
       etaDesc += v.delayMinutes >= 1 ? (' · +' + v.delayMinutes + ' min retard') : ' · À l’heure';
-      var liveBadgeTxt = v.resyncState === 'extrapolated'
-        ? ('Simulé (~' + Math.round(v.avgSpeedKmh || v.cruiseKmh || 16) + ' km/h) · ' + (v.sourceName || 'PRIM IDFM'))
-        : (v.resyncState === 'slowing'
-            ? ('Simulé · Recalage · ' + (v.sourceName || 'PRIM IDFM'))
-            : ('Simulé · Horaires ' + (v.sourceName || 'PRIM IDFM')));
+      var liveBadgeTxt = 'Temps réel · ' + (v.sourceName || 'PRIM IDFM');
 
       header.innerHTML =
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
@@ -5850,7 +5845,10 @@
             setup3DBuildingsAndSources();
           }
           if (typeof map.setPixelRatio === 'function') {
-            try { map.setPixelRatio(state.lightMode ? 1 : Math.min(window.devicePixelRatio || 1, 2)); } catch (_) {}
+            try {
+              map.setPixelRatio(state.lightMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+              if (typeof map.resize === 'function') map.resize();
+            } catch (_) {}
           }
           map.triggerRepaint();
         }

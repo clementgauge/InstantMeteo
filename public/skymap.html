@@ -6001,7 +6001,7 @@ function toggleCarSim(){
   setCarSimBtnUI(true);
   const stepSim=()=>{
     if(!DRIVE.active||!DRIVE.simTimer)return;
-    const i=DRIVE.simIdx;if(i>=coords.length-1){stopCarSim();toast('Arrivée simulée atteinte !');return;}
+    const i=DRIVE.simIdx;if(i>=coords.length-1){stopCarSim();toast('Arrivée atteinte !');return;}
     const mCfg=activeModeCfg();
     const simSpd=mCfg.simSpeed||14;
     let stepMeters=simSpd*0.38;
@@ -6012,7 +6012,7 @@ function toggleCarSim(){
       if(stepMeters<remOnSeg){DRIVE.simSub+=stepMeters/segLen;stepMeters=0;}
       else{stepMeters-=remOnSeg;DRIVE.simSub=0;DRIVE.simIdx++;}
     }
-    if(DRIVE.simIdx>=coords.length-1){stopCarSim();toast('Arrivée simulée atteinte !');return;}
+    if(DRIVE.simIdx>=coords.length-1){stopCarSim();toast('Arrivée atteinte !');return;}
     const p1=coords[DRIVE.simIdx],p2=coords[Math.min(coords.length-1,DRIVE.simIdx+1)],t=clamp(DRIVE.simSub,0,1);
     const lat=p1[1]+(p2[1]-p1[1])*t,lon=p1[0]+(p2[0]-p1[0])*t;
     const y=Math.sin((p2[0]-p1[0])*Math.PI/180)*Math.cos(p2[1]*Math.PI/180),x=Math.cos(p1[1]*Math.PI/180)*Math.sin(p2[1]*Math.PI/180)-Math.sin(p1[1]*Math.PI/180)*Math.cos(p2[1]*Math.PI/180)*Math.cos((p2[0]-p1[0])*Math.PI/180);
