@@ -4315,15 +4315,43 @@ async function startServer() {
     line: string;
     lineNorm: string;
     mode: string;
+    railSubmode: string;
     origin: string;
     destination: string;
     trainNumber: string;
+    journeyRef: string;
+    operatorRef: string;
+    monitored: boolean;
     aimedTime: string;
     expectedTime: string;
     expectedMs: number;
     delayMinutes: number;
     platform: string;
     status: string;
+  }
+
+  interface ParsedMobiliteJourneyStop {
+    station: string;
+    aimedTime: string;
+    expectedTime: string;
+    delayMinutes: number;
+    platform: string;
+    status: string;
+    passed: boolean;
+  }
+
+  interface ParsedMobiliteJourney {
+    journeyRef: string;
+    trainNumber: string;
+    line: string;
+    mode: string;
+    railSubmode: string;
+    origin: string;
+    destination: string;
+    operatorRef: string;
+    monitored: boolean;
+    dataSource: string;
+    stops: ParsedMobiliteJourneyStop[];
   }
 
   interface ParsedMobiliteSituation {
@@ -4337,8 +4365,19 @@ async function startServer() {
     searchTextNorm: string;
   }
 
-  let mobiliteEtCache: { fetchedAt: number; updatedAt: string; calls: ParsedMobiliteCall[] } | null = null;
-  let mobiliteEtInflight: Promise<{ updatedAt: string; calls: ParsedMobiliteCall[] }> | null = null;
+  let mobiliteEtCache: {
+    fetchedAt: number;
+    updatedAt: string;
+    calls: ParsedMobiliteCall[];
+    journeysByRef: Map<string, ParsedMobiliteJourney>;
+    journeysByTrain: Map<string, ParsedMobiliteJourney>;
+  } | null = null;
+  let mobiliteEtInflight: Promise<{
+    updatedAt: string;
+    calls: ParsedMobiliteCall[];
+    journeysByRef: Map<string, ParsedMobiliteJourney>;
+    journeysByTrain: Map<string, ParsedMobiliteJourney>;
+  }> | null = null;
 
   let mobiliteSxCache: { fetchedAt: number; updatedAt: string; situations: ParsedMobiliteSituation[] } | null = null;
   let mobiliteSxInflight: Promise<{ updatedAt: string; situations: ParsedMobiliteSituation[] }> | null = null;
@@ -4346,10 +4385,20 @@ async function startServer() {
   const idfmProxyCache = new Map<string, { fetchedAt: number; payload: any }>();
   const panDatasetsCache = new Map<string, { fetchedAt: number; payload: any }>();
 
-  async function getMobiliteFranceEstimatedCalls(): Promise<{ updatedAt: string; calls: ParsedMobiliteCall[] }> {
+  async function getMobiliteFranceEstimatedCalls(): Promise<{
+    updatedAt: string;
+    calls: ParsedMobiliteCall[];
+    journeysByRef: Map<string, ParsedMobiliteJourney>;
+    journeysByTrain: Map<string, ParsedMobiliteJourney>;
+  }> {
     const now = Date.now();
     if (mobiliteEtCache && now - mobiliteEtCache.fetchedAt < 60_000) {
-      return { updatedAt: mobiliteEtCache.updatedAt, calls: mobiliteEtCache.calls };
+      return {
+        updatedAt: mobiliteEtCache.updatedAt,
+        calls: mobiliteEtCache.calls,
+        journeysByRef: mobiliteEtCache.journeysByRef,
+        journeysByTrain: mobiliteEtCache.journeysByTrain,
+      };
     }
     if (mobiliteEtInflight) {
       return mobiliteEtInflight;
@@ -4365,6 +4414,8 @@ async function startServer() {
       }
       const xml = await response.text();
       const calls: ParsedMobiliteCall[] = [];
+      const journeysByRef = new Map<string, ParsedMobiliteJourney>();
+      const journeysByTrain = new Map<string, ParsedMobiliteJourney>();
       const journeyRegex = /<EstimatedVehicleJourney>([\s\S]*?)<\/EstimatedVehicleJourney>/g;
       let jm: RegExpExecArray | null;
 
@@ -4386,6 +4437,33 @@ async function startServer() {
         const origin = extractXmlTagValue(jBlock, 'OriginName');
         const destination = extractXmlTagValue(jBlock, 'DestinationName') || 'Terminus';
         const trainNumber = extractXmlTagValue(jBlock, 'TrainNumberRef');
+        const journeyRef = extractXmlTagValue(jBlock, 'DatedVehicleJourneyRef') || extractXmlTagValue(jBlock, 'VehicleJourneyRef');
+        const operatorRef = extractXmlTagValue(jBlock, 'OperatorRef');
+        const monitored = extractXmlTagValue(jBlock, 'Monitored').toLowerCase() !== 'false';
+        const dataSource = extractXmlTagValue(jBlock, 'DataSource') || 'SNCF';
+
+        const journeyStops: ParsedMobiliteJourneyStop[] = [];
+        const recRegex = /<RecordedCall>([\s\S]*?)<\/RecordedCall>/g;
+        let rm: RegExpExecArray | null;
+        while ((rm = recRegex.exec(jBlock)) !== null) {
+          const rBlock = rm[1];
+          const rStation = extractXmlTagValue(rBlock, 'StopPointName');
+          if (!rStation) continue;
+          const rAimed = extractXmlTagValue(rBlock, 'AimedDepartureTime') || extractXmlTagValue(rBlock, 'AimedArrivalTime');
+          const rExp = extractXmlTagValue(rBlock, 'ExpectedDepartureTime') || extractXmlTagValue(rBlock, 'ExpectedArrivalTime') || rAimed;
+          const rExpMs = Date.parse(rExp);
+          const rAimMs = Date.parse(rAimed || rExp);
+          const rDelay = (Number.isFinite(rExpMs) && Number.isFinite(rAimMs)) ? Math.max(0, Math.round((rExpMs - rAimMs) / 60_000)) : 0;
+          journeyStops.push({
+            station: rStation,
+            aimedTime: rAimed || rExp,
+            expectedTime: rExp,
+            delayMinutes: rDelay,
+            platform: extractXmlTagValue(rBlock, 'DeparturePlatformName') || extractXmlTagValue(rBlock, 'ArrivalPlatformName'),
+            status: extractXmlTagValue(rBlock, 'DepartureStatus') || extractXmlTagValue(rBlock, 'ArrivalStatus') || 'arrived',
+            passed: true,
+          });
+        }
 
         const callRegex = /<EstimatedCall>([\s\S]*?)<\/EstimatedCall>/g;
         let cm: RegExpExecArray | null;
@@ -4403,15 +4481,29 @@ async function startServer() {
           const platform = extractXmlTagValue(cBlock, 'DeparturePlatformName') || extractXmlTagValue(cBlock, 'ArrivalPlatformName');
           const depStatus = extractXmlTagValue(cBlock, 'DepartureStatus') || extractXmlTagValue(cBlock, 'ArrivalStatus') || 'onTime';
 
+          journeyStops.push({
+            station,
+            aimedTime: aimedTime || expectedTime,
+            expectedTime,
+            delayMinutes,
+            platform,
+            status: depStatus,
+            passed: false,
+          });
+
           calls.push({
             station,
             stationNorm: normalizeTransitText(station),
             line,
             lineNorm,
             mode,
+            railSubmode: subMode,
             origin,
             destination,
             trainNumber,
+            journeyRef,
+            operatorRef,
+            monitored,
             aimedTime: aimedTime || expectedTime,
             expectedTime,
             expectedMs,
@@ -4420,11 +4512,30 @@ async function startServer() {
             status: depStatus,
           });
         }
+
+        if (journeyStops.length > 0) {
+          const jObj: ParsedMobiliteJourney = {
+            journeyRef,
+            trainNumber,
+            line,
+            mode,
+            railSubmode: subMode,
+            origin,
+            destination,
+            operatorRef,
+            monitored,
+            dataSource,
+            stops: journeyStops,
+          };
+          if (journeyRef) journeysByRef.set(journeyRef, jObj);
+          if (trainNumber) journeysByTrain.set(`${trainNumber}:${normalizeTransitText(destination)}`, jObj);
+          if (trainNumber && !journeysByTrain.has(trainNumber)) journeysByTrain.set(trainNumber, jObj);
+        }
       }
 
       const updatedAt = new Date().toISOString();
-      mobiliteEtCache = { fetchedAt: Date.now(), updatedAt, calls };
-      return { updatedAt, calls };
+      mobiliteEtCache = { fetchedAt: Date.now(), updatedAt, calls, journeysByRef, journeysByTrain };
+      return { updatedAt, calls, journeysByRef, journeysByTrain };
     })().finally(() => {
       mobiliteEtInflight = null;
     });
@@ -5331,9 +5442,13 @@ async function startServer() {
         station: c.station,
         line: c.line,
         mode: c.mode,
+        railSubmode: c.railSubmode,
         origin: c.origin,
         destination: c.destination,
         trainNumber: c.trainNumber,
+        journeyRef: c.journeyRef,
+        operatorRef: c.operatorRef,
+        monitored: c.monitored,
         aimedDeparture: c.aimedTime,
         expectedDeparture: c.expectedTime,
         waitSeconds: Math.max(0, Math.round((c.expectedMs - Date.now()) / 1000)),
@@ -5360,6 +5475,99 @@ async function startServer() {
       }
       return res.status(502).json({ error: 'Flux horaires Mobilité France indisponible' });
     }
+  });
+
+  const idfmCrowdingCache = new Map<string, { fetchedAt: number; payload: any }>();
+
+  app.get('/api/transit/journey-detail', async (req, res) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, max-age=30');
+    const stationRaw = String(req.query.station || '').trim().slice(0, 80);
+    const lineRaw = String(req.query.line || '').trim().slice(0, 40);
+    const trainNumberRaw = String(req.query.trainNumber || '').trim().slice(0, 40);
+    const journeyRefRaw = String(req.query.journeyRef || '').trim().slice(0, 120);
+    const destRaw = String(req.query.destination || '').trim().slice(0, 80);
+
+    let journey: ParsedMobiliteJourney | null = null;
+    try {
+      const et = await getMobiliteFranceEstimatedCalls();
+      if (journeyRefRaw && et.journeysByRef.has(journeyRefRaw)) {
+        journey = et.journeysByRef.get(journeyRefRaw) || null;
+      }
+      if (!journey && trainNumberRaw) {
+        const destKey = `${trainNumberRaw}:${normalizeTransitText(destRaw)}`;
+        journey = et.journeysByTrain.get(destKey) || et.journeysByTrain.get(trainNumberRaw) || null;
+      }
+      if (!journey && trainNumberRaw) {
+        // Match numeric part (e.g. 'NOTE80' vs '148268' or partial ref)
+        const numMatch = trainNumberRaw.match(/\d{4,6}/);
+        if (numMatch && et.journeysByTrain.has(numMatch[0])) {
+          journey = et.journeysByTrain.get(numMatch[0]) || null;
+        }
+      }
+    } catch {}
+
+    // Real IDFM hourly validation share for station crowding context (cached 6h)
+    let stationCrowding: any = null;
+    if (stationRaw) {
+      try {
+        const parisNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
+        const hr = parisNow.getHours();
+        const day = parisNow.getDay();
+        const catJour = day === 0 ? 'DIJFP' : (day === 6 ? 'SAHV' : 'JOHV');
+        const trnc = `${hr}H-${hr + 1}H`;
+        const cleanSt = stationRaw
+          .replace(/\b(?:gare\s+de\s+|gare\s+du\s+|gare\s+des\s+|gare\s+d'|gare\s+)/gi, '')
+          .replace(/["\\]/g, '')
+          .trim()
+          .slice(0, 50);
+        const cacheKey = `${normalizeTransitText(cleanSt)}|${catJour}|${trnc}`;
+        const cachedCrowd = idfmCrowdingCache.get(cacheKey);
+        if (cachedCrowd && Date.now() - cachedCrowd.fetchedAt < 21_600_000) {
+          stationCrowding = cachedCrowd.payload;
+        } else if (cleanSt.length >= 3) {
+          const where = `search(libelle_arret,"${cleanSt}") AND cat_jour="${catJour}" AND trnc_horr_60="${trnc}"`;
+          const url = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/validations-reseau-ferre-profils-horaires-par-jour-type-1er-trimestre/records?limit=3&where=${encodeURIComponent(where)}`;
+          const r = await fetch(url, { signal: AbortSignal.timeout(4500) });
+          if (r.ok) {
+            const d = await r.json();
+            const rec = Array.isArray(d?.results) && d.results[0];
+            if (rec && Number.isFinite(Number(rec.pourcentage_validations))) {
+              const pct = Number(rec.pourcentage_validations);
+              const level = pct >= 10 ? 'Forte affluence (heure de pointe)' : pct >= 6 ? 'Affluence soutenue' : pct >= 3 ? 'Affluence modérée' : 'Calme';
+              const dayLabel = catJour === 'DIJFP' ? 'Dimanche / JF' : (catJour === 'SAHV' ? 'Samedi' : 'Semaine');
+              stationCrowding = {
+                stationLabel: rec.libelle_arret || cleanSt,
+                slot: trnc,
+                dayType: dayLabel,
+                sharePercent: Number(pct.toFixed(2)),
+                level,
+              };
+            }
+          }
+          if (idfmCrowdingCache.size > 400) idfmCrowdingCache.clear();
+          idfmCrowdingCache.set(cacheKey, { fetchedAt: Date.now(), payload: stationCrowding });
+        }
+      } catch {}
+    }
+
+    let alerts: any[] = [];
+    try {
+      const sx = await getMobiliteFranceSituations();
+      const terms = [normalizeTransitText(lineRaw), normalizeTransitText(trainNumberRaw)].filter((t) => t.length >= 2);
+      if (terms.length) {
+        alerts = sx.situations
+          .filter((s) => terms.some((t) => s.searchTextNorm.includes(t)))
+          .slice(0, 4)
+          .map((s) => ({ id: s.id, severity: s.severity, summary: s.summary, detail: s.detail }));
+      }
+    } catch {}
+
+    return res.json({
+      journey,
+      stationCrowding,
+      alerts,
+    });
   });
 
   app.get('/api/transit/mobilite-france/traffic', async (req, res) => {

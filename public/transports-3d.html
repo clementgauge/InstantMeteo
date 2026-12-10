@@ -2905,8 +2905,16 @@
               if (typeof m.transmission === 'number' && m.transmission > 0) {
                 m.transmission = 0;
                 m.transmissionMap = null;
-                m.depthWrite = true;
               }
+              if (options.forceOpaqueBody) {
+                m.transparent = false;
+                m.opacity = 1;
+                m.alphaTest = 0;
+              } else if (m.transparent && !m.alphaTest) {
+                m.alphaTest = 0.25;
+              }
+              m.depthWrite = true;
+              m.depthTest = true;
               if (typeof m.emissiveIntensity === 'number' && m.emissiveIntensity > 2.2) {
                 m.emissiveIntensity = 2.2;
               }
@@ -2953,7 +2961,8 @@
             alignLongestToZ: true,
             frontIsNegZ: true,
             targetLengthZ: 12.2,
-            hideShadowPlanes: true
+            hideShadowPlanes: true,
+            forceOpaqueBody: true
           });
           if (map && state.mapReady) map.triggerRepaint();
         }, 'Bus GLB load error:');
@@ -3321,6 +3330,10 @@
           }
 
           renderer.resetState();
+          gl.disable(gl.STENCIL_TEST);
+          gl.disable(gl.SCISSOR_TEST);
+          gl.depthMask(true);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
           if (typeof renderer.setViewport === 'function' && gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
             renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
           }
@@ -3740,6 +3753,7 @@
           if (threeLayerController && !map.getLayer('threejs-vehicles-layer')) {
             try { map.addLayer(threeLayerController.layer); } catch (_) {}
           }
+          ensureThreeLayerOnTop();
           syncProximityCircleLayer();
           syncMapTransitLayers();
           syncStopPointsLayer();
@@ -3838,6 +3852,12 @@
         });
       } catch (err) {
         enableCanvasFallback(err && err.message ? err.message : 'Erreur WebGL');
+      }
+    }
+
+    function ensureThreeLayerOnTop() {
+      if (map && map.getLayer('threejs-vehicles-layer')) {
+        try { map.moveLayer('threejs-vehicles-layer'); } catch (_) {}
       }
     }
 
@@ -4048,6 +4068,7 @@
           paint: { 'line-color': '#6ee7b7', 'line-width': 4.5, 'line-dasharray': [2, 1.2], 'line-opacity': 0.96 }
         });
       }
+      ensureThreeLayerOnTop();
     }
 
     function syncProximityCircleLayer() {
@@ -4703,15 +4724,50 @@
                 'Ligne';
               var dest = (mvj.DestinationName && mvj.DestinationName[0] && mvj.DestinationName[0].value) ||
                 (mvj.DirectionName && mvj.DirectionName[0] && mvj.DirectionName[0].value) || 'Direction';
+              var journeyRef = (mvj.FramedVehicleJourneyRef && mvj.FramedVehicleJourneyRef.DatedVehicleJourneyRef) || '';
+              var trainNum = (mvj.TrainNumbers && mvj.TrainNumbers.TrainNumberRef && mvj.TrainNumbers.TrainNumberRef[0] && mvj.TrainNumbers.TrainNumberRef[0].value) ||
+                (mvj.VehicleJourneyName && mvj.VehicleJourneyName[0] && mvj.VehicleJourneyName[0].value) || '';
+              var missionCode = (mvj.JourneyNote && mvj.JourneyNote[0] && mvj.JourneyNote[0].value) ||
+                (mvj.VehicleJourneyName && mvj.VehicleJourneyName[0] && mvj.VehicleJourneyName[0].value) || '';
+              var originName = (mvj.OriginName && mvj.OriginName[0] && mvj.OriginName[0].value) || '';
+              var operatorRaw = (mvj.OperatorRef && mvj.OperatorRef.value) || '';
+              var featuresRaw = Array.isArray(mvj.VehicleFeatureRef)
+                ? mvj.VehicleFeatureRef.map(function (f) { return typeof f === 'string' ? f : (f && f.value) || ''; }).filter(Boolean)
+                : [];
+              var onwardRaw = (mvj.OnwardCalls && Array.isArray(mvj.OnwardCalls.OnwardCall))
+                ? mvj.OnwardCalls.OnwardCall.map(function (oc) {
+                    var oName = (oc.StopPointName && oc.StopPointName[0] && oc.StopPointName[0].value) || '';
+                    var oExp = oc.ExpectedArrivalTime || oc.ExpectedDepartureTime || oc.AimedArrivalTime || oc.AimedDepartureTime || '';
+                    var oAim = oc.AimedArrivalTime || oc.AimedDepartureTime || oExp;
+                    var oPlat = (oc.ArrivalPlatformName && oc.ArrivalPlatformName.value) || (oc.DeparturePlatformName && oc.DeparturePlatformName.value) || '';
+                    return oName ? { station: oName, expectedTime: oExp, aimedTime: oAim, platform: oPlat, passed: false } : null;
+                  }).filter(Boolean)
+                : [];
 
               rows.push({
                 line: lineCode,
+                lineId: (matchedLineObj && matchedLineObj.id) || (refMatch ? refMatch[1] : ''),
+                lineRef: lineRefVal,
                 dest: dest,
+                origin: originName,
                 waitSec: waitSec,
                 waitTxt: isCancelled ? 'Supprimé' : (waitM === null ? '--' : (waitM === 0 ? 'À quai' : (waitM + ' min'))),
                 delayMin: delayMin,
                 isCancelled: isCancelled,
                 platform: plat,
+                trainNumber: trainNum,
+                missionCode: missionCode,
+                journeyRef: journeyRef,
+                operatorRaw: operatorRaw,
+                occupancy: mvj.Occupancy || '',
+                features: featuresRaw,
+                atStop: Boolean(call.VehicleAtStop),
+                boarding: call.DepartureBoardingActivity || '',
+                inCongestion: Boolean(mvj.InCongestion),
+                monitored: mvj.Monitored !== false,
+                aimedTime: aimedIso || expectedIso || '',
+                expectedTime: expectedIso || aimedIso || '',
+                onwardCalls: onwardRaw,
                 source: 'PRIM IDFM'
               });
             });
@@ -4738,12 +4794,28 @@
               var panCancelled = Boolean(d.cancelled) || panStatus === 'cancelled' || panStatus === 'canceled';
               rows.push({
                 line: d.line || d.mode || 'Train',
+                lineId: '',
+                lineRef: '',
                 dest: d.destination || 'France',
+                origin: d.origin || '',
                 waitSec: wSec,
                 waitTxt: panCancelled ? 'Supprimé' : (w === 0 ? 'Imminent' : (w + ' min')),
                 delayMin: Number(d.delayMinutes) || 0,
                 isCancelled: panCancelled,
                 platform: d.platform || '',
+                trainNumber: d.trainNumber || '',
+                missionCode: d.trainNumber || '',
+                journeyRef: d.journeyRef || '',
+                operatorRaw: d.operatorRef || 'SNCF',
+                occupancy: '',
+                features: d.railSubmode ? [d.railSubmode] : [],
+                atStop: wSec <= 25,
+                boarding: '',
+                inCongestion: false,
+                monitored: d.monitored !== false,
+                aimedTime: d.aimedDeparture || d.expectedDeparture || '',
+                expectedTime: d.expectedDeparture || d.aimedDeparture || '',
+                onwardCalls: [],
                 source: 'Mobilité France PAN'
               });
             });
@@ -4835,6 +4907,72 @@
       }, 30000);
     }
 
+    function formatHmFromIso(isoStr) {
+      if (!isoStr) return '';
+      var d = new Date(isoStr);
+      if (isNaN(d.getTime())) return '';
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function formatOperatorName(raw) {
+      var s = String(raw || '').toUpperCase();
+      if (!s) return 'Opérateur public';
+      if (s.indexOf('SNCF') !== -1 || s.indexOf('1187') !== -1) return 'SNCF Voyageurs';
+      if (s.indexOf('RATP') !== -1 || s.indexOf('100') !== -1) return 'RATP';
+      if (s.indexOf('TRANSDEV') !== -1) return 'Transdev';
+      if (s.indexOf('KEOLIS') !== -1) return 'Keolis';
+      return raw.replace(/^.*::/, '').replace(/:$/, '') || 'Opérateur';
+    }
+
+    function formatOccupancyInfo(occ) {
+      var k = String(occ || '').toLowerCase();
+      if (!k) return null;
+      if (k === 'empty') return { label: 'Rame vide / très calme', pct: 10, color: '#34d399' };
+      if (k === 'manyseatsavailable') return { label: 'Nombreuses places assises', pct: 25, color: '#34d399' };
+      if (k === 'seatsavailable') return { label: 'Places assises disponibles', pct: 45, color: '#38bdf8' };
+      if (k === 'fewseatsavailable') return { label: 'Quelques places assises', pct: 68, color: '#fbbf24' };
+      if (k === 'standingavailable') return { label: 'Voyage debout uniquement', pct: 84, color: '#f97316' };
+      if (k === 'crushedstandingroomonly' || k === 'full' || k === 'notacceptingpassengers') {
+        return { label: k === 'notacceptingpassengers' ? 'Complet (montée fermée)' : 'Rame très fréquentée / bondée', pct: 98, color: '#ef4444' };
+      }
+      return { label: occ, pct: 55, color: '#38bdf8' };
+    }
+
+    function formatVehicleFeaturesList(features) {
+      var mapLabel = {
+        longTrain: 'Train long',
+        shortTrain: 'Train court',
+        lowFloor: 'Accès PMR / plancher bas',
+        highspeedrail: 'Grande vitesse (TGV)',
+        regionalrail: 'Train régional (TER)',
+        suburbanrailway: 'Train de banlieue',
+        intercityrail: 'Intercités'
+      };
+      var out = [];
+      (features || []).forEach(function (f) {
+        var key = String(f || '').trim();
+        var lbl = mapLabel[key] || mapLabel[key.toLowerCase()] || '';
+        if (lbl && out.indexOf(lbl) === -1) out.push(lbl);
+      });
+      return out;
+    }
+
+    function findMatchingLiveVehicleForDeparture(dep) {
+      if (!dep || !state.vehicles.length) return null;
+      var lineNorm = normCodeKey(dep.line);
+      var destNorm = normalizeStopName(dep.dest);
+      return state.vehicles.find(function (v) {
+        var vLine = normCodeKey(v.lineCode || v.rawCode || '');
+        if (dep.lineId && v.lineId === dep.lineId) return true;
+        if (lineNorm && vLine && lineNorm === vLine) {
+          if (!destNorm || !v.destination) return true;
+          var vd = normalizeStopName(v.destination);
+          return vd.indexOf(destNorm) !== -1 || destNorm.indexOf(vd) !== -1;
+        }
+        return false;
+      }) || null;
+    }
+
     function renderStationDeparturesRows(depEl, rows, station, tsLabel, errMsg) {
       var tsEl = document.getElementById('station-refresh-ts');
       if (tsEl && tsLabel) tsEl.textContent = 'Actualisé à ' + tsLabel;
@@ -4848,24 +4986,260 @@
         depEl.innerHTML = html;
         return;
       }
-      html += rows.slice(0, 10).map(function (r) {
+      var visibleRows = rows.slice(0, 10);
+      html += visibleRows.map(function (r, idx) {
         var b = findLineColorBadge(r.line);
         var delayTag = r.isCancelled
           ? '<span style="color:var(--danger-text);font-weight:700;">Supprimé</span>'
           : (r.delayMin >= 1 ? '<span style="color:var(--warn-text);font-weight:700;">+' + r.delayMin + ' min</span>' : '<span style="color:var(--good-text);">À l’heure</span>');
         var platTxt = r.platform ? (' · Voie ' + escapeHtml(r.platform)) : '';
-        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:10px;background:var(--surface-card);border:1px solid var(--border-soft);">' +
-          '<div style="min-width:0;">' +
+        var missionChip = r.missionCode
+          ? '<span style="padding:1px 6px;border-radius:5px;background:var(--surface-chip);border:1px solid var(--border-soft);font-size:11px;font-weight:700;color:var(--accent-text);">' + escapeHtml(r.missionCode) + '</span>'
+          : '';
+        var feats = formatVehicleFeaturesList(r.features);
+        var featChip = feats.length
+          ? (' · <span style="color:var(--text-sub);font-weight:600;">' + escapeHtml(feats[0]) + '</span>')
+          : '';
+        return '<button type="button" class="nearby-stop-row dep-row-btn" data-dep-idx="' + idx + '">' +
+          '<div style="min-width:0;flex:1;">' +
             '<div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text-main);">' +
               '<span class="line-tag" style="background:' + escapeHtml(b.bg) + ';color:' + escapeHtml(b.fg) + ';min-width:24px;height:20px;font-size:12px;">' + escapeHtml(b.code) + '</span>' +
+              missionChip +
               '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">→ ' + escapeHtml(r.dest) + '</span>' +
             '</div>' +
-            '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">' + escapeHtml(r.source) + platTxt + ' · ' + delayTag + '</div>' +
+            '<div style="font-size:12px;color:var(--text-muted);margin-top:3px;">' + escapeHtml(r.source) + platTxt + ' · ' + delayTag + featChip + '</div>' +
           '</div>' +
-          '<strong style="font-size:13px;color:' + (r.isCancelled ? 'var(--danger-text)' : 'var(--good-text)') + ';white-space:nowrap;">' + escapeHtml(r.waitTxt) + '</strong>' +
-        '</div>';
+          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+            '<strong style="font-size:13px;color:' + (r.isCancelled ? 'var(--danger-text)' : 'var(--good-text)') + ';white-space:nowrap;">' + escapeHtml(r.waitTxt) + '</strong>' +
+            '<span style="color:var(--accent-text);font-weight:700;font-size:14px;">›</span>' +
+          '</div>' +
+        '</button>';
       }).join('');
       depEl.innerHTML = html;
+
+      depEl.querySelectorAll('.dep-row-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var idx = parseInt(btn.getAttribute('data-dep-idx'), 10);
+          var row = visibleRows[idx];
+          if (row) openDepartureDetail(row, station);
+        });
+      });
+    }
+
+    async function openDepartureDetail(dep, station) {
+      stopStationRefreshLoop();
+      var detailSeq = ++state.seq.dep;
+      state.seq.depSeq = detailSeq;
+      if (depAbortCtrl) depAbortCtrl.abort();
+      depAbortCtrl = new AbortController();
+      var sig = depAbortCtrl.signal;
+
+      var panel = document.getElementById('detail-panel');
+      var header = document.getElementById('detail-header');
+      var body = document.getElementById('detail-body');
+      panel.classList.remove('closed');
+
+      var b = findLineColorBadge(dep.line);
+      var aimedHm = formatHmFromIso(dep.aimedTime);
+      var expectedHm = formatHmFromIso(dep.expectedTime);
+      var opLabel = formatOperatorName(dep.operatorRaw);
+      var feats = formatVehicleFeaturesList(dep.features);
+      var occInfo = formatOccupancyInfo(dep.occupancy);
+      var liveMatch = findMatchingLiveVehicleForDeparture(dep);
+
+      var statusColor = dep.isCancelled ? 'var(--danger-text)' : (dep.delayMin >= 1 ? 'var(--warn-text)' : 'var(--good-text)');
+      var statusLabel = dep.isCancelled
+        ? 'Train / course supprimé'
+        : (dep.atStop ? 'À quai / à l’arrêt en gare' : (dep.delayMin >= 1 ? ('Retard +' + dep.delayMin + ' min') : 'À l’heure'));
+
+      header.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">' +
+          '<button id="btn-dep-back-station" type="button" style="min-height:36px;padding:4px 10px;border-radius:8px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--accent-text);font-size:12px;font-weight:700;">← ' + escapeHtml(station.name) + '</button>' +
+          '<span style="font-size:11.5px;color:var(--text-muted);">' + escapeHtml(dep.source) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<span class="line-tag" style="background:' + escapeHtml(b.bg) + ';color:' + escapeHtml(b.fg) + ';min-width:28px;height:22px;font-size:12.5px;">' + escapeHtml(b.code) + '</span>' +
+          (dep.missionCode ? '<span style="padding:2px 8px;border-radius:6px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--accent-text);font-size:12px;font-weight:800;">Mission ' + escapeHtml(dep.missionCode) + '</span>' : '') +
+          '<strong style="font-size:15px;color:var(--good-text);">' + escapeHtml(dep.waitTxt) + '</strong>' +
+        '</div>' +
+        '<h3 style="margin:6px 0 2px;font-size:16px;font-weight:800;color:var(--text-main);">→ ' + escapeHtml(dep.dest) + '</h3>' +
+        (dep.origin ? '<div style="font-size:12px;color:var(--text-sub);">Provenance : <strong>' + escapeHtml(dep.origin) + '</strong></div>' : '');
+
+      var infoRowsHtml =
+        '<div style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;">' +
+          '<div><span style="color:var(--text-muted);display:block;">Statut</span><strong style="color:' + statusColor + ';">' + escapeHtml(statusLabel) + '</strong></div>' +
+          '<div><span style="color:var(--text-muted);display:block;">Voie / Quai</span><strong style="color:var(--text-main);">' + (dep.platform ? ('Voie ' + escapeHtml(dep.platform)) : 'Non affichée') + '</strong></div>' +
+          '<div><span style="color:var(--text-muted);display:block;">Horaire prévu</span><strong style="color:var(--text-main);">' + (aimedHm || '--:--') + '</strong></div>' +
+          '<div><span style="color:var(--text-muted);display:block;">Horaire estimé</span><strong style="color:' + statusColor + ';">' + (expectedHm || aimedHm || '--:--') + '</strong></div>' +
+          '<div><span style="color:var(--text-muted);display:block;">Opérateur</span><strong style="color:var(--text-main);">' + escapeHtml(opLabel) + '</strong></div>' +
+          '<div><span style="color:var(--text-muted);display:block;">Suivi GPS / Balise</span><strong style="color:' + (dep.monitored ? 'var(--good-text)' : 'var(--text-sub)') + ';">' + (dep.monitored ? 'Actif (temps réel)' : 'Horaire théorique') + '</strong></div>' +
+        '</div>';
+
+      var occHtml = '';
+      if (occInfo) {
+        occHtml =
+          '<div style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);display:flex;flex-direction:column;gap:6px;">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">' +
+              '<span style="font-weight:700;color:var(--text-sub);"><i class="fa-solid fa-users" style="margin-right:6px;"></i>Affluence à bord (SIRI)</span>' +
+              '<strong style="color:' + occInfo.color + ';">' + escapeHtml(occInfo.label) + '</strong>' +
+            '</div>' +
+            '<div style="height:7px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">' +
+              '<div style="height:100%;width:' + occInfo.pct + '%;background:' + occInfo.color + ';border-radius:999px;"></div>' +
+            '</div>' +
+          '</div>';
+      } else {
+        occHtml =
+          '<div id="dep-crowding-box" style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);font-size:12px;color:var(--text-sub);">' +
+            '<div style="font-weight:700;color:var(--text-main);margin-bottom:4px;"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Affluence &amp; fréquentation</div>' +
+            '<div style="color:var(--text-muted);">Affluence temps réel à bord non transmise par l’opérateur sur cette course · Chargement du profil horaire IDFM en gare…</div>' +
+          '</div>';
+      }
+
+      var compHtml = '';
+      if (feats.length || dep.boarding || dep.inCongestion) {
+        var tags = feats.map(function (ft) {
+          return '<span style="padding:3px 8px;border-radius:7px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.35);color:var(--accent-text);font-size:11.5px;font-weight:700;">' + escapeHtml(ft) + '</span>';
+        });
+        if (dep.boarding === 'noBoarding') {
+          tags.push('<span style="padding:3px 8px;border-radius:7px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.35);color:var(--warn-text);font-size:11.5px;font-weight:700;">Descente uniquement</span>');
+        }
+        if (dep.inCongestion) {
+          tags.push('<span style="padding:3px 8px;border-radius:7px;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.35);color:var(--danger-text);font-size:11.5px;font-weight:700;">Trafic congestionné</span>');
+        }
+        compHtml =
+          '<div style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);display:flex;flex-wrap:wrap;gap:6px;align-items:center;">' +
+            '<span style="font-size:12px;font-weight:700;color:var(--text-sub);margin-right:4px;">Composition :</span>' + tags.join('') +
+          '</div>';
+      }
+
+      // Line traffic disruptions already loaded in state.idfTraffic
+      var lineDisrHtml = '';
+      var matchedLine = state.lines.find(function (l) { return (dep.lineId && l.id === dep.lineId) || normCodeKey(l.code) === normCodeKey(dep.line); }) ||
+        (state.allLines || []).find(function (l) { return (dep.lineId && l.id === dep.lineId) || normCodeKey(l.code) === normCodeKey(dep.line); });
+      if (matchedLine) {
+        var lStat = getLineTrafficStatus(matchedLine);
+        if (lStat && lStat.disruptions && lStat.disruptions.length) {
+          lineDisrHtml = '<div style="padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;display:flex;flex-direction:column;gap:5px;">' +
+            '<strong style="color:var(--warn-text);">Info Trafic ' + escapeHtml(dep.line) + ' (' + escapeHtml(lStat.label) + ')</strong>' +
+            lStat.disruptions.slice(0, 2).map(function (dis) {
+              return '<div style="color:var(--text-main);line-height:1.35;">• ' + escapeHtml(dis.message) + '</div>';
+            }).join('') +
+          '</div>';
+        }
+      }
+
+      var locateBtnHtml = liveMatch
+        ? '<button id="btn-dep-locate-3d" type="button" style="width:100%;min-height:44px;padding:9px 12px;border-radius:12px;background:linear-gradient(90deg,#0ea5e9,#6366f1);color:#fff;font-weight:700;font-size:12.5px;"><i class="fa-solid fa-location-crosshairs" style="margin-right:6px;"></i>Localiser &amp; suivre sur la carte 3D</button>'
+        : '';
+
+      body.innerHTML =
+        locateBtnHtml +
+        infoRowsHtml +
+        occHtml +
+        compHtml +
+        lineDisrHtml +
+        '<div id="dep-extra-alerts"></div>' +
+        '<div style="font-size:12px;font-weight:700;color:var(--text-sub);margin-top:2px;">Desserte &amp; prochains arrêts</div>' +
+        '<div id="dep-journey-stops" style="display:flex;flex-direction:column;gap:5px;"><div style="font-size:12px;color:var(--text-muted);">Recherche des arrêts desservis…</div></div>';
+
+      var btnBack = document.getElementById('btn-dep-back-station');
+      if (btnBack) btnBack.addEventListener('click', function () { openStationDetail(station, false); });
+      var btnLoc = document.getElementById('btn-dep-locate-3d');
+      if (btnLoc && liveMatch) {
+        btnLoc.addEventListener('click', function () {
+          startTrackingVehicle(liveMatch);
+          if (isMobileView()) closeDetailPanel();
+        });
+      }
+
+      var renderStopsList = function (stopsArr, fallbackOrigin, fallbackDest) {
+        var stopsEl = document.getElementById('dep-journey-stops');
+        if (!stopsEl) return;
+        if (!stopsArr || !stopsArr.length) {
+          stopsEl.innerHTML = '<div style="padding:9px 10px;border-radius:10px;background:var(--surface-card);border:1px solid var(--border-soft);font-size:12px;color:var(--text-muted);">' +
+            'Trajet : ' + escapeHtml(fallbackOrigin || station.name) + ' → ' + escapeHtml(fallbackDest || dep.dest) +
+            ' · Liste détaillée des arrêts intermédiaires non publiée pour cette mission.</div>';
+          return;
+        }
+        stopsEl.innerHTML = stopsArr.map(function (stItem) {
+          var stHm = formatHmFromIso(stItem.expectedTime || stItem.aimedTime);
+          var isCur = normalizeStopName(stItem.station) === normalizeStopName(station.name);
+          var stDel = stItem.delayMinutes >= 1 ? (' <span style="color:var(--warn-text);">+' + stItem.delayMinutes + 'm</span>') : '';
+          var stPlat = stItem.platform ? (' · Voie ' + escapeHtml(stItem.platform)) : '';
+          return '<button type="button" class="nearby-stop-row dep-stop-link" data-st-name="' + escapeHtml(stItem.station) + '" style="min-height:40px;padding:7px 10px;' + (isCur ? 'border-color:var(--accent);background:rgba(14,165,233,0.12);' : '') + (stItem.passed ? 'opacity:0.62;' : '') + '">' +
+            '<div style="min-width:0;">' +
+              '<div style="font-size:12.5px;font-weight:' + (isCur ? '800' : '600') + ';color:var(--text-main);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (stItem.passed ? '✓ ' : '• ') + escapeHtml(stItem.station) + '</div>' +
+              (stPlat ? '<div style="font-size:11px;color:var(--text-muted);">Voie ' + escapeHtml(stItem.platform) + '</div>' : '') +
+            '</div>' +
+            '<span style="font-size:12px;font-weight:700;color:' + (isCur ? 'var(--accent-text)' : 'var(--good-text)') + ';white-space:nowrap;">' + escapeHtml(stHm || '--:--') + stDel + ' ›</span>' +
+          '</button>';
+        }).join('');
+
+        stopsEl.querySelectorAll('.dep-stop-link').forEach(function (sb) {
+          sb.addEventListener('click', function () {
+            var nm = sb.getAttribute('data-st-name');
+            var nmNorm = normalizeStopName(nm);
+            var stObj = state.stations.find(function (s) { return normalizeStopName(s.name) === nmNorm; });
+            if (stObj) openStationDetail(stObj, true);
+          });
+        });
+      };
+
+      if (dep.onwardCalls && dep.onwardCalls.length) {
+        renderStopsList(dep.onwardCalls, dep.origin, dep.dest);
+      }
+
+      try {
+        var jUrl = '/api/transit/journey-detail?station=' + encodeURIComponent(station.name) +
+          '&line=' + encodeURIComponent(dep.line) +
+          '&trainNumber=' + encodeURIComponent(dep.trainNumber || dep.missionCode || '') +
+          '&journeyRef=' + encodeURIComponent(dep.journeyRef || '') +
+          '&destination=' + encodeURIComponent(dep.dest || '');
+        var jr = await trackedFetch(jUrl, { signal: sig });
+        if (detailSeq !== state.seq.dep || !jr.ok) return;
+        var jd = await jr.json();
+        if (detailSeq !== state.seq.dep) return;
+
+        var crowdEl = document.getElementById('dep-crowding-box');
+        if (crowdEl && jd && jd.stationCrowding) {
+          var sc = jd.stationCrowding;
+          var pctFill = Math.min(100, Math.max(12, Math.round(sc.sharePercent * 8)));
+          var barCol = sc.sharePercent >= 10 ? '#ef4444' : (sc.sharePercent >= 6 ? '#f97316' : (sc.sharePercent >= 3 ? '#fbbf24' : '#34d399'));
+          crowdEl.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">' +
+              '<span style="font-weight:700;color:var(--text-main);"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Fréquentation en gare (' + escapeHtml(sc.slot) + ')</span>' +
+              '<strong style="color:' + barCol + ';">' + escapeHtml(sc.level) + '</strong>' +
+            '</div>' +
+            '<div style="height:7px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;margin-bottom:5px;">' +
+              '<div style="height:100%;width:' + pctFill + '%;background:' + barCol + ';border-radius:999px;"></div>' +
+            '</div>' +
+            '<div style="font-size:11.5px;color:var(--text-muted);">Données IDFM (' + escapeHtml(sc.dayType) + ') : <strong>' + String(sc.sharePercent).replace('.', ',') + ' %</strong> du trafic journalier sur cette tranche horaire (affluence à bord non transmise par l’opérateur).</div>';
+        } else if (crowdEl) {
+          crowdEl.innerHTML =
+            '<div style="font-weight:700;color:var(--text-main);margin-bottom:3px;"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Affluence</div>' +
+            '<div style="color:var(--text-muted);">Affluence en temps réel non transmise par l’opérateur pour cette course.</div>';
+        }
+
+        if (jd && Array.isArray(jd.alerts) && jd.alerts.length) {
+          var alEl = document.getElementById('dep-extra-alerts');
+          if (alEl) {
+            alEl.innerHTML = '<div style="padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;display:flex;flex-direction:column;gap:4px;">' +
+              '<strong style="color:var(--warn-text);">Alertes réseau PAN / SNCF</strong>' +
+              jd.alerts.map(function (a) { return '<div style="color:var(--text-main);">• ' + escapeHtml(a.summary) + '</div>'; }).join('') +
+            '</div>';
+          }
+        }
+
+        if (!(dep.onwardCalls && dep.onwardCalls.length)) {
+          var jStops = (jd && jd.journey && Array.isArray(jd.journey.stops)) ? jd.journey.stops : [];
+          renderStopsList(jStops, (jd && jd.journey && jd.journey.origin) || dep.origin, (jd && jd.journey && jd.journey.destination) || dep.dest);
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (!(dep.onwardCalls && dep.onwardCalls.length)) {
+          renderStopsList([], dep.origin, dep.dest);
+        }
+      }
     }
 
     function openVehicleDetail(v) {
@@ -5844,6 +6218,7 @@
           } else if (!state.lightMode) {
             setup3DBuildingsAndSources();
           }
+          ensureThreeLayerOnTop();
           if (typeof map.setPixelRatio === 'function') {
             try {
               map.setPixelRatio(state.lightMode ? 1 : Math.min(window.devicePixelRatio || 1, 2));
