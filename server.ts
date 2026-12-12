@@ -24,6 +24,7 @@ import {
   buildAltitudeCoordKey,
   RecordedAltitudeEntry,
 } from './src/services/worldAltitudeService';
+import { registerMountainProxyRoutes } from './src/server/mountainProxyRoutes';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -4098,8 +4099,9 @@ async function startServer() {
   const LIFTRADAR_SLUG_REGEX = /^[a-z0-9-]{2,80}$/;
 
   let skiStatusCache: { fetchedAt: number; payload: any } | null = null;
-  const skiDetailCache = new Map<string, { fetchedAt: number; payload: any }>();
-  const SKI_CACHE_TTL_MS = 10 * 60 * 1000;
+  const skiDetailCache = new Map<string, { fetchedAt: number; etag: string | null; payload: any }>();
+  // Respect des conditions LiftRadar API (CC BY 4.0) : interrogation au plus 1 fois par heure avec ETag
+  const SKI_CACHE_TTL_MS = 60 * 60 * 1000;
 
   async function fetchJsonWithTimeout(url: string, timeoutMs = 7000): Promise<any> {
     const controller = new AbortController();
@@ -4107,7 +4109,7 @@ async function startServer() {
     try {
       const response = await fetch(url, {
         signal: controller.signal,
-        headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.5' }
+        headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.6' }
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return await response.json();
@@ -4117,7 +4119,7 @@ async function startServer() {
   }
 
   app.get('/api/ski-status', async (_req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=180');
+    res.setHeader('Cache-Control', 'public, max-age=900');
     const now = Date.now();
     if (skiStatusCache && now - skiStatusCache.fetchedAt < SKI_CACHE_TTL_MS) {
       return res.json(skiStatusCache.payload);
@@ -4183,7 +4185,7 @@ async function startServer() {
   });
 
   app.get('/api/ski-status/detail', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=180');
+    res.setHeader('Cache-Control', 'public, max-age=900');
     const country = String(req.query.country || '').trim().toLowerCase();
     const id = String(req.query.id || '').trim().toLowerCase();
 
@@ -4199,7 +4201,28 @@ async function startServer() {
     }
 
     try {
-      const detail = await fetchJsonWithTimeout(`https://liftradar.eu/json/${country}/${id}.json`, 6500);
+      const headers: Record<string, string> = {
+        'Accept': 'application/json',
+        'User-Agent': 'InstantMeteo/2.6',
+      };
+      if (cached?.etag) {
+        headers['If-None-Match'] = cached.etag;
+      }
+      const upstream = await fetch(`https://liftradar.eu/json/${country}/${id}.json`, {
+        signal: AbortSignal.timeout(6500),
+        headers,
+      });
+
+      if (upstream.status === 304 && cached) {
+        skiDetailCache.set(slug, { fetchedAt: now, etag: cached.etag, payload: cached.payload });
+        return res.json(cached.payload);
+      }
+      if (!upstream.ok) {
+        throw new Error(`HTTP ${upstream.status}`);
+      }
+      const detail = await upstream.json();
+      const nextEtag = upstream.headers.get('etag') || cached?.etag || null;
+
       const payload = {
         slug,
         name: detail?.name || id,
@@ -4213,8 +4236,9 @@ async function startServer() {
         checked_at: detail?.checked_at || detail?.fetched_at || new Date(now).toISOString(),
         fetched_at: detail?.fetched_at || null,
         sources: Array.isArray(detail?.sources) ? detail.sources : [],
+        credit: 'LiftRadar (liftradar.eu) · CC BY 4.0',
       };
-      skiDetailCache.set(slug, { fetchedAt: now, payload });
+      skiDetailCache.set(slug, { fetchedAt: now, etag: nextEtag, payload });
       return res.json(payload);
     } catch {
       if (cached) {
@@ -4223,6 +4247,11 @@ async function startServer() {
       return res.status(502).json({ error: 'Détail station indisponible' });
     }
   });
+
+  // =============================================================
+  // API MONTAGNE FIABILISÉE (PROFIL MULTI-ALTITUDE, BRA, SLF, DPOBS, MNT, GIBS, WEBCAMS)
+  // =============================================================
+  registerMountainProxyRoutes(app);
 
   // =============================================================
   // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)

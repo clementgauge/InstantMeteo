@@ -58,6 +58,10 @@ export interface Snowpack60dParams {
   isInternalMassif?: boolean;
   monthIndex?: number; // 0..11
   latitude?: number;
+  /** Ratio d'insolation astronomique du versant par rapport à l'horizontale (ex: ~0.35 Ubac N, ~1.45 Adret S) */
+  aspectSolarRatio?: number;
+  /** Biais de transport éolien (-0.18 crête décapée au vent .. +0.18 combe sous le vent) */
+  windDriftBias?: number;
 }
 
 export interface Snowpack60dResult {
@@ -72,7 +76,7 @@ export interface Snowpack60dResult {
 
 /**
  * Simule le bilan massique nivologique quotidien sur 60 jours à l'altitude cible exacte
- * (accumulation solide orographique + tassement métamorphique + fonte degré-jour).
+ * (accumulation solide orographique + tassement métamorphique + fonte degré-jour modulée par exposition solaire et vent).
  */
 export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack60dResult {
   const {
@@ -81,7 +85,9 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
     dailyHistory,
     isInternalMassif = true,
     monthIndex = new Date().getMonth(),
-    latitude = 45.5
+    latitude = 45.5,
+    aspectSolarRatio = 1.0,
+    windDriftBias = 0.0,
   } = params;
 
   if (!dailyHistory || dailyHistory.length === 0) {
@@ -111,7 +117,7 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
   // Facteur solaire saisonnier pour la fonte (plus faible Nov-Jan, plus fort Mar-Août)
   const isNorthern = latitude >= 0;
   const effectiveMonth = isNorthern ? monthIndex : (monthIndex + 6) % 12;
-  const seasonalSolarFactor =
+  const baseSeasonalSolar =
     effectiveMonth === 11 || effectiveMonth === 0
       ? 0.52
       : effectiveMonth === 10 || effectiveMonth === 1
@@ -121,6 +127,10 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
       : effectiveMonth === 3 || effectiveMonth === 4
       ? 1.15
       : 1.32;
+
+  const clampedSolarAspect = Math.max(0.25, Math.min(1.85, aspectSolarRatio));
+  const seasonalSolarFactor = baseSeasonalSolar * clampedSolarAspect;
+  const clampedWindBias = Math.max(-0.22, Math.min(0.22, windDriftBias));
 
   let sweMm = 0;
   let bulkDensityKgM3 = 220;
@@ -137,8 +147,10 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
     const lapseRate = isWet ? 0.0057 : 0.0065;
     const coldPoolBonus = isInternalMassif && !isWet ? -0.5 : 0;
 
+    // Effet microclimat diurne sur tMaxZ selon exposition solaire (Adret réchauffé en journée, Ubac préservé)
+    const aspectDiurnalDelta = (clampedSolarAspect - 1.0) * (isWet ? 0.4 : 1.75);
     const tMinZ = day.tempMinC - altDiffFromTempRef * lapseRate + coldPoolBonus;
-    const tMaxZ = day.tempMaxC - altDiffFromTempRef * lapseRate + coldPoolBonus * 0.4;
+    const tMaxZ = day.tempMaxC - altDiffFromTempRef * lapseRate + coldPoolBonus * 0.4 + aspectDiurnalDelta;
     const tMeanZ = (tMinZ + tMaxZ) / 2;
     sumTempZ += tMeanZ;
 
@@ -155,7 +167,7 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
       snowFraction = Math.max(0, Math.min(1, (2.4 - tMeanZ) / 3.0));
     }
 
-    const solidSweMm = precipZ * snowFraction;
+    const solidSweMm = precipZ * snowFraction * (1 + clampedWindBias);
     const liquidRainMm = precipZ * (1 - snowFraction);
 
     if (solidSweMm > 0) {
@@ -175,13 +187,18 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
       }
     }
 
-    // Métamorphisme, tassement par gravité & vent (vers 310-390 kg/m³)
+    // Métamorphisme, tassement par gravité, vent & rayonnement solaire (Ubac léger vs Adret densifié)
     if (sweMm > 0) {
-      const targetCompactedDensity = tMeanZ > 0 ? 390 : 320;
-      const compactionRate = tMeanZ > 0 ? 0.045 : 0.025;
+      const aspectDensityShift = (clampedSolarAspect - 1.0) * 32;
+      const targetCompactedDensity = Math.max(255, Math.min(430, (tMeanZ > 0 ? 390 : 315) + aspectDensityShift));
+      const compactionRate = (tMeanZ > 0 ? 0.045 : 0.025) * (0.82 + 0.25 * clampedSolarAspect);
       bulkDensityKgM3 = bulkDensityKgM3 + (targetCompactedDensity - bulkDensityKgM3) * compactionRate;
-      // Sublimation et transport éolien hors crêtes
-      sweMm = Math.max(0, sweMm * (1 - ridgeSublimationLossRate));
+      // Sublimation et transport éolien hors crêtes + ablation radiative diurne sur versants ensoleillés
+      const solarSublimationMm =
+        !isWet && tMaxZ > -6 && clampedSolarAspect > 0.65
+          ? (clampedSolarAspect - 0.6) * baseSeasonalSolar * (tMaxZ + 6) * 0.18
+          : 0;
+      sweMm = Math.max(0, sweMm * (1 - ridgeSublimationLossRate) - solarSublimationMm);
     }
 
     // Chaleur résiduelle du sol en début de saison (20 premiers jours sur roche nue peu enneigée)

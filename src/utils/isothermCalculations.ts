@@ -528,18 +528,11 @@ export function calculateSnowRainLimit(
   stationAltitude: number = 200,
   isValleyEnclosed: boolean = false
 ): number {
-  // Only shortcut to ground snow if station is cold AND not under a deep warm-nose inversion
-  const hasDeepWarmAloft = isotherm0 > stationAltitude + 500;
-  if (temperature <= 1.2 && !hasDeepWarmAloft) {
-    const subZeroOffset = temperature <= 0 ? 250 : 120;
-    return Math.max(0, stationAltitude - subZeroOffset);
-  }
-
-  // Base melting layer in stable air: snowflakes survive ~200m to 280m below Tw=0°C before complete liquefaction
+  // Base melting layer below Tw = 0°C (~210–260 m)
   const baseMeltingLayer = precipitationMm > 1.5 ? 210 : 260;
   let lpn = Math.max(0, wetBulbZero - baseMeltingLayer);
 
-  // Isothermie de précipitation: latent heat cooling under moderate to heavy rain/snow
+  // Isothermie de précipitation: latent heat cooling under moderate to heavy precipitation
   let isothermieDrop = 0;
   if (precipitationMm >= 6.0) {
     isothermieDrop = 380;
@@ -551,14 +544,23 @@ export function calculateSnowRainLimit(
     isothermieDrop = 70;
   }
 
-  // Orographic valley constriction amplification (air confinement in alpine valleys)
+  // Orographic valley constriction amplification
   if (isValleyEnclosed && isothermieDrop > 0) {
     isothermieDrop = Math.round(isothermieDrop * 1.3);
   }
 
   lpn = Math.max(0, lpn - isothermieDrop);
 
-  return Math.min(isotherm0, lpn);
+  // Cold-air surface shortcut ONLY applies when the reference station itself is at/below Tw = 0°C
+  // (never when querying a summit ridge well above Tw = 0°C, which would falsely lift LPN up to peak - 250m)
+  const hasDeepWarmAloft = isotherm0 > stationAltitude + 500;
+  if (stationAltitude <= wetBulbZero + 100 && temperature <= 1.2 && !hasDeepWarmAloft) {
+    const subZeroOffset = temperature <= 0 ? 250 : 120;
+    const coldSurfaceLpn = Math.max(0, stationAltitude - subZeroOffset);
+    lpn = Math.min(lpn, coldSurfaceLpn);
+  }
+
+  return Math.max(0, Math.min(isotherm0, wetBulbZero, Math.round(lpn)));
 }
 
 /**

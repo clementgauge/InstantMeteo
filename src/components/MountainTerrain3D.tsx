@@ -1,0 +1,1731 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import {
+  Layers,
+  Mountain,
+  RotateCcw,
+  Satellite,
+  Snowflake,
+  MapPin,
+  AlertTriangle,
+  Wind,
+  Sun,
+  CloudRain,
+  Clock,
+  Sparkles,
+} from 'lucide-react';
+import { MountainTelemetrySnapshot } from '../types/mountain';
+import { interpolateProfileAtAltitude } from '../services/mountainStore';
+import { computeWetBulbTempC } from '../utils/isothermCalculations';
+import {
+  azimuthToAspectDir,
+  computeGroundHoldingForAltitude,
+  computeSlopeSolarHours,
+  computeWindChillC,
+  computeWindRelation,
+  formatCardinalFr,
+} from '../utils/mountainSolarWind';
+
+if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function') {
+  maplibregl.setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
+}
+
+type BaseLayerMode = 'topo' | 'satellite';
+type ZoneOverlayMode =
+  | 'snow_depth_aspect'
+  | 'lpn_zones'
+  | 'wind_zones'
+  | 'solar_zones'
+  | 'gibs_modis'
+  | 'none';
+
+interface MountainTerrain3DProps {
+  snapshot: MountainTelemetrySnapshot;
+  isLightMode?: boolean;
+  onProbeAltitude?: (altitudeM: number) => void;
+}
+
+interface ProbePoint {
+  lng: number;
+  lat: number;
+  elevationM: number;
+  slopeDeg: number | null;
+  aspectDeg: number | null;
+  aspectDir: string | null;
+  sunHours: number | null;
+  windRelationLabel: string;
+  tempC: number | null;
+  wetBulbC: number | null;
+  windChillC: number | null;
+  snowDepthCm: number | null;
+  snowDepthSource: string;
+  precipStatusLabel: string;
+  precipTone: 'snow' | 'mixed' | 'rain' | 'dry';
+  groundHolding: string;
+  zoneLabel: string;
+}
+
+// 10 m altitude lookup tables from 0 m to 5000 m (501 entries)
+const ALT_MAX_M = 5000;
+const ALT_STEP_M = 10;
+const ALT_COUNT = ALT_MAX_M / ALT_STEP_M + 1;
+
+const terrainZoneState = {
+  mode: 'snow_depth_aspect' as ZoneOverlayMode,
+  lpnM: 1700,
+  ltnM: 1860,
+  iso0M: 2000,
+  windFromDeg: 315,
+  windSpeedKmh: 20,
+  lat: 45.165,
+  lon: 6.428,
+  isPrecipitating: false,
+  activePrecipMm: 0,
+  activeSnowfallCm: 0,
+  hasOfficialNorthSouth: false,
+  hasAspectSynthesis: false,
+  aspectSourceKind: 'MODEL_ONLY' as 'BRA_OFFICIEL' | 'SYNTHESE_PHYSIQUE' | 'MODEL_ONLY',
+  tempBy10m: new Float32Array(ALT_COUNT),
+  twBy10m: new Float32Array(ALT_COUNT),
+  modelSnowBy10m: new Float32Array(ALT_COUNT),
+  northSnowBy10m: new Float32Array(ALT_COUNT),
+  southSnowBy10m: new Float32Array(ALT_COUNT),
+  aspectSnowBy10m: Array.from({ length: 8 }, () => new Float32Array(ALT_COUNT)),
+  solarLookupDateKey: '',
+  // 72 aspect buckets (every 5°) x 2 slope classes (gentle <18°, steep >=18°)
+  solarHoursByBucket: new Float32Array(72 * 2),
+};
+
+function sampleTable10m(table: Float32Array, altM: number): number {
+  const clamped = Math.max(0, Math.min(ALT_MAX_M, altM));
+  const fIdx = clamped / ALT_STEP_M;
+  const lo = Math.floor(fIdx);
+  const hi = Math.min(ALT_COUNT - 1, lo + 1);
+  const frac = fIdx - lo;
+  return table[lo] + (table[hi] - table[lo]) * frac;
+}
+
+function interpolateBandSeries(
+  points: Array<{ alt: number; val: number }>,
+  z: number,
+  fallbackScale?: (refAlt: number, refVal: number, targetAlt: number) => number
+): number {
+  if (points.length === 0) return 0;
+  if (z <= points[0].alt) {
+    if (fallbackScale) return Math.max(0, fallbackScale(points[0].alt, points[0].val, z));
+    return points[0].val;
+  }
+  const last = points[points.length - 1];
+  if (z >= last.alt) {
+    if (fallbackScale) return Math.max(0, fallbackScale(last.alt, last.val, z));
+    return last.val;
+  }
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (z >= a.alt && z <= b.alt) {
+      const span = b.alt - a.alt;
+      const t = span > 0 ? (z - a.alt) / span : 0;
+      return a.val + t * (b.val - a.val);
+    }
+  }
+  return last.val;
+}
+
+function computeLocalPixelSnowDepth(
+  altM: number,
+  aspectDeg: number | null,
+  slopeDeg: number | null
+): { depthCm: number; hasNorthSouth: boolean; sourceKind: 'BRA_OFFICIEL' | 'SYNTHESE_PHYSIQUE' | 'MODEL_ONLY' } {
+  const modelCm = Math.max(0, sampleTable10m(terrainZoneState.modelSnowBy10m, altM));
+
+  // 1. Priorité au profil officiel Nord/Sud du BRA s'il est publié sur le massif
+  if (terrainZoneState.hasOfficialNorthSouth) {
+    const nRaw = sampleTable10m(terrainZoneState.northSnowBy10m, altM);
+    const sRaw = sampleTable10m(terrainZoneState.southSnowBy10m, altM);
+    if (nRaw >= 0 || sRaw >= 0) {
+      const nCm = nRaw >= 0 ? nRaw : sRaw;
+      const sCm = sRaw >= 0 ? sRaw : nRaw;
+      if (aspectDeg === null || slopeDeg === null || slopeDeg < 3) {
+        return { depthCm: Math.round((nCm + sCm) * 0.5), hasNorthSouth: true, sourceKind: 'BRA_OFFICIEL' };
+      }
+      const slopeWeight = Math.min(1, slopeDeg / 26);
+      const cosN = Math.cos((aspectDeg * Math.PI) / 180); // +1 North, -1 South
+      const northShare = 0.5 + 0.5 * cosN * slopeWeight;
+      return {
+        depthCm: Math.max(0, Math.round(sCm + (nCm - sCm) * northShare)),
+        hasNorthSouth: true,
+        sourceKind: 'BRA_OFFICIEL',
+      };
+    }
+  }
+
+  // 2. Sinon : synthèse multi-modèles + bilan solaire/vent 60j sur les 8 orientations (N..NO)
+  if (terrainZoneState.hasAspectSynthesis) {
+    let flatSum = 0;
+    for (let k = 0; k < 8; k++) {
+      flatSum += sampleTable10m(terrainZoneState.aspectSnowBy10m[k], altM);
+    }
+    const flatAvg = flatSum / 8;
+
+    if (aspectDeg === null || slopeDeg === null || slopeDeg < 3) {
+      return { depthCm: Math.max(0, Math.round(flatAvg)), hasNorthSouth: false, sourceKind: 'SYNTHESE_PHYSIQUE' };
+    }
+
+    const normAz = ((aspectDeg % 360) + 360) % 360;
+    const fBucket = normAz / 45;
+    const lo = Math.floor(fBucket) % 8;
+    const hi = (lo + 1) % 8;
+    const t = fBucket - Math.floor(fBucket);
+
+    const dLo = sampleTable10m(terrainZoneState.aspectSnowBy10m[lo], altM);
+    const dHi = sampleTable10m(terrainZoneState.aspectSnowBy10m[hi], altM);
+    const orientedCm = dLo + (dHi - dLo) * t;
+    const slopeWeight = Math.min(1, slopeDeg / 24);
+    const blended = flatAvg + (orientedCm - flatAvg) * slopeWeight;
+
+    return {
+      depthCm: Math.max(0, Math.round(blended)),
+      hasNorthSouth: false,
+      sourceKind: 'SYNTHESE_PHYSIQUE',
+    };
+  }
+
+  return { depthCm: Math.round(modelCm), hasNorthSouth: false, sourceKind: 'MODEL_ONLY' };
+}
+
+function rebuildElevationLookupTables(
+  snapshot: MountainTelemetrySnapshot,
+  activeSlotIdx: number
+) {
+  const slots = snapshot.timeline24h || [];
+  const selectedSlot = activeSlotIdx >= 0 && activeSlotIdx < slots.length ? slots[activeSlotIdx] : null;
+
+  // Temperature offset from selected 24h slot (0 when live/current)
+  let tempDeltaC = 0;
+  if (
+    selectedSlot &&
+    selectedSlot.tempPeakC !== null &&
+    snapshot.tempPeak.value !== null
+  ) {
+    tempDeltaC = selectedSlot.tempPeakC - snapshot.tempPeak.value;
+  }
+
+  // Active precipitation status (either current elevation profiles or selected slot)
+  let activePrecipMm = 0;
+  let activeSnowfallCm = 0;
+  if (selectedSlot) {
+    activePrecipMm = selectedSlot.precipMm ?? 0;
+    activeSnowfallCm = selectedSlot.snowfallCm ?? 0;
+  } else {
+    const profPrecipMax = snapshot.verticalProfile.reduce(
+      (acc, p) => Math.max(acc, p.precipitationMmH ?? 0),
+      0
+    );
+    const profSnowMax = snapshot.verticalProfile.reduce(
+      (acc, p) => Math.max(acc, p.snowfallCmH ?? 0),
+      0
+    );
+    const curSlot = slots[0];
+    activePrecipMm = Math.max(profPrecipMax, curSlot?.precipMm ?? 0);
+    activeSnowfallCm = Math.max(profSnowMax, curSlot?.snowfallCm ?? 0);
+  }
+
+  terrainZoneState.activePrecipMm = Number(activePrecipMm.toFixed(1));
+  terrainZoneState.activeSnowfallCm = Number(activeSnowfallCm.toFixed(1));
+  terrainZoneState.isPrecipitating = activePrecipMm >= 0.08 || activeSnowfallCm >= 0.05;
+
+  // Model snow depth series across real 100 m Open-Meteo steps
+  const modelSnowPts = snapshot.verticalProfile
+    .filter((p) => p.snowDepthModelCm !== null && p.snowDepthModelCm !== undefined)
+    .map((p) => ({ alt: p.altitudeM, val: Math.max(0, p.snowDepthModelCm as number) }))
+    .sort((a, b) => a.alt - b.alt);
+
+  // Official Météo-France BRA North/South snow thickness series
+  const braNs = (snapshot.avalancheBulletin.northSouthSnowByAltitude || [])
+    .slice()
+    .sort((a, b) => a.altitudeM - b.altitudeM);
+  const northPts = braNs
+    .filter((b) => b.northCm !== null)
+    .map((b) => ({ alt: b.altitudeM, val: b.northCm as number }));
+  const southPts = braNs
+    .filter((b) => b.southCm !== null)
+    .map((b) => ({ alt: b.altitudeM, val: b.southCm as number }));
+
+  const hasNS = northPts.length > 0 || southPts.length > 0;
+  terrainZoneState.hasOfficialNorthSouth = hasNS;
+
+  for (let idx = 0; idx < ALT_COUNT; idx++) {
+    const z = idx * ALT_STEP_M;
+    const interp = interpolateProfileAtAltitude(snapshot.verticalProfile, z);
+    const baseT = interp.tempC ?? (snapshot.tempPeak.value !== null ? snapshot.tempPeak.value + (snapshot.resort.altitudePeak - z) * 0.0065 : 0);
+    const tShifted = baseT + tempDeltaC;
+    const rh = interp.humidityPct ?? (terrainZoneState.isPrecipitating ? 88 : 70);
+    const twShifted = computeWetBulbTempC(tShifted, rh);
+
+    terrainZoneState.tempBy10m[idx] = tShifted;
+    terrainZoneState.twBy10m[idx] = twShifted;
+
+    // Model snow depth lookup
+    const mSnow = interpolateBandSeries(modelSnowPts, z, (refAlt, refVal, targetZ) => {
+      if (targetZ < refAlt) {
+        const dz = refAlt - targetZ;
+        return Math.max(0, refVal * Math.max(0, 1 - dz / 450));
+      }
+      return refVal;
+    });
+    terrainZoneState.modelSnowBy10m[idx] = mSnow;
+
+    // Official North / South BRA snow depth lookup
+    if (hasNS) {
+      const mAt = (altRef: number) =>
+        interpolateBandSeries(modelSnowPts, altRef, (refAlt, refVal, targetZ) =>
+          targetZ < refAlt ? Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 450)) : refVal
+        );
+
+      terrainZoneState.northSnowBy10m[idx] =
+        northPts.length > 0
+          ? interpolateBandSeries(northPts, z, (refAlt, refVal, targetZ) => {
+              const mRef = mAt(refAlt);
+              if (targetZ < refAlt) {
+                if (mRef > 4) return (refVal * mSnow) / mRef;
+                return Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 500));
+              }
+              return refVal + Math.max(0, mSnow - mRef);
+            })
+          : -1;
+
+      terrainZoneState.southSnowBy10m[idx] =
+        southPts.length > 0
+          ? interpolateBandSeries(southPts, z, (refAlt, refVal, targetZ) => {
+              const mRef = mAt(refAlt);
+              if (targetZ < refAlt) {
+                if (mRef > 4) return (refVal * mSnow) / mRef;
+                return Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 420));
+              }
+              return refVal + Math.max(0, mSnow - mRef);
+            })
+          : -1;
+    } else {
+      terrainZoneState.northSnowBy10m[idx] = -1;
+      terrainZoneState.southSnowBy10m[idx] = -1;
+    }
+  }
+
+  // 8-orientation aspect snow lookup (driven by aspectSnowProfiles: BRA ou Synthèse physique 60j)
+  const aspectProfiles = snapshot.aspectSnowProfiles || [];
+  if (!hasNS && aspectProfiles.length === 8) {
+    terrainZoneState.hasAspectSynthesis = true;
+    terrainZoneState.aspectSourceKind = 'SYNTHESE_PHYSIQUE';
+    const altBase = snapshot.resort.altitudeBase;
+    const altMid = snapshot.resort.altitudeMid;
+    const altPeak = snapshot.resort.altitudePeak;
+    const mAt = (altRef: number) => sampleTable10m(terrainZoneState.modelSnowBy10m, altRef);
+    const mBase = mAt(altBase);
+    const mPeak = mAt(altPeak);
+
+    for (let k = 0; k < 8; k++) {
+      const prof = aspectProfiles[k];
+      const cosN = Math.cos((prof.azimuthDeg * Math.PI) / 180);
+      const pts = [
+        { alt: altBase, val: prof.baseCm },
+        { alt: altMid, val: prof.midCm },
+        { alt: altPeak, val: prof.peakCm },
+      ].sort((a, b) => a.alt - b.alt);
+
+      const table = terrainZoneState.aspectSnowBy10m[k];
+      for (let idx = 0; idx < ALT_COUNT; idx++) {
+        const z = idx * ALT_STEP_M;
+        const mSnow = terrainZoneState.modelSnowBy10m[idx];
+        table[idx] = interpolateBandSeries(pts, z, (refAlt, refVal, targetZ) => {
+          if (targetZ < refAlt) {
+            const dz = refAlt - targetZ;
+            if (mBase > 6 && refVal > 0) {
+              const aspectReachBias = 1 + cosN * 0.14;
+              return Math.max(0, refVal * (mSnow / mBase) * aspectReachBias);
+            }
+            const fadeSpan = Math.max(220, 400 + cosN * 110);
+            return Math.max(0, refVal * Math.max(0, 1 - dz / fadeSpan));
+          }
+          const dzAbove = targetZ - refAlt;
+          const extraModel = Math.max(0, mSnow - mPeak);
+          const ridgeGain = Math.min(40, dzAbove * 0.032 * (1 + cosN * 0.25));
+          return refVal + extraModel + ridgeGain;
+        });
+      }
+    }
+  } else {
+    terrainZoneState.hasAspectSynthesis = false;
+    terrainZoneState.aspectSourceKind = hasNS ? 'BRA_OFFICIEL' : 'MODEL_ONLY';
+  }
+}
+
+function ensureSolarLookup(lat: number, lon: number) {
+  const todayKey = `${new Date().toISOString().slice(0, 10)}:${lat.toFixed(1)}:${lon.toFixed(1)}`;
+  if (terrainZoneState.solarLookupDateKey === todayKey) return;
+  terrainZoneState.solarLookupDateKey = todayKey;
+  const now = new Date();
+  for (let b = 0; b < 72; b++) {
+    const az = b * 5;
+    const g = computeSlopeSolarHours(lat, lon, now, az, 15, null);
+    const s = computeSlopeSolarHours(lat, lon, now, az, 32, null);
+    terrainZoneState.solarHoursByBucket[b * 2] = g.directSunHours;
+    terrainZoneState.solarHoursByBucket[b * 2 + 1] = s.directSunHours;
+  }
+}
+
+function snowDepthColorRgba(depthCm: number, northBias: number, windDriftStrength: number): [number, number, number, number] {
+  if (depthCm < 2) return [0, 0, 0, 0];
+
+  let r = 186;
+  let g = 230;
+  let b = 253;
+  let a = 140;
+
+  if (depthCm < 20) {
+    // 2..20 cm: delicate glacier ice mist
+    const t = depthCm / 20;
+    r = Math.round(186 - t * 48);
+    g = Math.round(230 - t * 20);
+    b = Math.round(253);
+    a = Math.round(95 + t * 45);
+  } else if (depthCm < 50) {
+    // 20..50 cm: crisp sky blue
+    const t = (depthCm - 20) / 30;
+    r = Math.round(138 - t * 82);
+    g = Math.round(210 - t * 21);
+    b = Math.round(253 - t * 5);
+    a = Math.round(140 + t * 20);
+  } else if (depthCm < 100) {
+    // 50..100 cm: alpine royal blue
+    const t = (depthCm - 50) / 50;
+    r = Math.round(56 - t * 19);
+    g = Math.round(189 - t * 90);
+    b = Math.round(248 - t * 13);
+    a = Math.round(160 + t * 16);
+  } else if (depthCm < 150) {
+    // 100..150 cm: deep cobalt-indigo
+    const t = (depthCm - 100) / 50;
+    r = Math.round(37 + t * 42);
+    g = Math.round(99 - t * 29);
+    b = Math.round(235 - t * 6);
+    a = Math.round(176 + t * 12);
+  } else if (depthCm < 220) {
+    // 150..220 cm: high-alpine violet
+    const t = (depthCm - 150) / 70;
+    r = Math.round(79 + t * 68);
+    g = Math.round(70 - t * 19);
+    b = Math.round(229 + t * 5);
+    a = Math.round(188 + t * 10);
+  } else {
+    // >= 220 cm: deep summit magenta-white
+    const t = Math.min(1, (depthCm - 220) / 120);
+    r = Math.round(147 + t * 85);
+    g = Math.round(51 + t * 140);
+    b = Math.round(234 + t * 20);
+    a = 202;
+  }
+
+  // Subtle aspect cue (Ubac cooler blue tint vs Adret warmer light tint) so orientation stands out
+  if (northBias > 0.25) {
+    r = Math.max(0, r - Math.round(northBias * 14));
+    b = Math.min(255, b + Math.round(northBias * 12));
+  } else if (northBias < -0.25) {
+    const adret = -northBias;
+    r = Math.min(255, r + Math.round(adret * 22));
+    g = Math.min(255, g + Math.round(adret * 14));
+  }
+
+  // Subtle amber drift tint on wind-loaded leeward slopes when wind >= 20 km/h
+  if (windDriftStrength > 0.35) {
+    r = Math.min(255, Math.round(r + 36 * windDriftStrength));
+    g = Math.min(255, Math.round(g + 16 * windDriftStrength));
+    b = Math.max(0, Math.round(b - 28 * windDriftStrength));
+  }
+
+  return [r, g, b, a];
+}
+
+let snowMaskProtocolRegistered = false;
+
+function ensureSnowMaskProtocol() {
+  if (snowMaskProtocolRegistered) return;
+  snowMaskProtocolRegistered = true;
+
+  maplibregl.addProtocol(
+    'snowmask',
+    async (params: maplibregl.RequestParameters, abortController: AbortController) => {
+      const raw = params.url.replace(/^snowmask:\/\//, '');
+      const match = raw.match(/^(\d+)\/(\d+)\/(\d+)/);
+      if (!match) {
+        return { data: new Uint8Array(0) };
+      }
+      const [, z, x, y] = match;
+      try {
+        const res = await fetch(`/api/mountain/terrain/${z}/${x}/${y}`, {
+          signal: abortController.signal,
+        });
+        if (!res.ok) {
+          return { data: new Uint8Array(0) };
+        }
+        const blob = await res.blob();
+        if (abortController.signal.aborted || blob.size < 120) {
+          return { data: new Uint8Array(0) };
+        }
+        const bitmap = await createImageBitmap(blob);
+        if (bitmap.width < 8 || bitmap.height < 8) {
+          bitmap.close();
+          return { data: new Uint8Array(0) };
+        }
+
+        const size = 256;
+        const srcCanvas = document.createElement('canvas');
+        srcCanvas.width = size;
+        srcCanvas.height = size;
+        const sCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
+        if (!sCtx) {
+          bitmap.close();
+          return { data: new Uint8Array(0) };
+        }
+        sCtx.drawImage(bitmap, 0, 0, size, size);
+        bitmap.close();
+
+        const src = sCtx.getImageData(0, 0, size, size).data;
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = size;
+        outCanvas.height = size;
+        const oCtx = outCanvas.getContext('2d');
+        if (!oCtx) {
+          return { data: new Uint8Array(0) };
+        }
+        const outImg = oCtx.createImageData(size, size);
+        const out = outImg.data;
+
+        // Decode Terrarium elevation matrix: H = (R*256 + G + B/256) - 32768
+        const elev = new Float32Array(size * size);
+        const valid = new Uint8Array(size * size);
+        for (let i = 0; i < size * size; i++) {
+          const idx = i * 4;
+          if (src[idx + 3] < 200) {
+            elev[i] = -32768;
+            valid[i] = 0;
+          } else {
+            elev[i] = src[idx] * 256 + src[idx + 1] + src[idx + 2] / 256 - 32768;
+            valid[i] = elev[i] > -500 ? 1 : 0;
+          }
+        }
+
+        const zNum = Number(z);
+        const mPerPx =
+          ((156543.03 * Math.cos((terrainZoneState.lat * Math.PI) / 180)) / Math.pow(2, zNum)) * 2;
+        const mode = terrainZoneState.mode;
+        const windFrom = terrainZoneState.windFromDeg;
+        const windSpeed = terrainZoneState.windSpeedKmh;
+        const isPrecipitating = terrainZoneState.isPrecipitating;
+        const lpn = terrainZoneState.lpnM;
+
+        if (mode === 'solar_zones') {
+          ensureSolarLookup(terrainZoneState.lat, terrainZoneState.lon);
+        }
+
+        const crossesTemp = (a: number, b: number, c: number, threshold: number) =>
+          (a - threshold) * (b - threshold) <= 0 || (a - threshold) * (c - threshold) <= 0;
+
+        for (let py = 0; py < size; py++) {
+          for (let px = 0; px < size; px++) {
+            const i = py * size + px;
+            const h = elev[i];
+            const oIdx = i * 4;
+
+            const pxL = Math.max(0, px - 1);
+            const pxR = Math.min(size - 1, px + 1);
+            const pyT = Math.max(0, py - 1);
+            const pyB = Math.min(size - 1, py + 1);
+            const hRight = elev[py * size + pxR];
+            const hDown = elev[pyB * size + px];
+
+            const dzdx = (hRight - elev[py * size + pxL]) / (2 * Math.max(8, mPerPx));
+            const dzdy = (hDown - elev[pyT * size + px]) / (2 * Math.max(8, mPerPx));
+            const slopeDeg = (Math.atan(Math.sqrt(dzdx * dzdx + dzdy * dzdy)) * 180) / Math.PI;
+
+            // Steep rocky cliffs > 54° or missing DEM pixels left clear
+            if (!valid[i] || slopeDeg > 54) {
+              out[oIdx + 3] = 0;
+              continue;
+            }
+
+            const aspectDeg = ((Math.atan2(-dzdx, dzdy) * 180) / Math.PI + 360) % 360;
+            const tCur = sampleTable10m(terrainZoneState.tempBy10m, h);
+            const twCur = sampleTable10m(terrainZoneState.twBy10m, h);
+            const tRight = sampleTable10m(terrainZoneState.tempBy10m, hRight);
+            const tDown = sampleTable10m(terrainZoneState.tempBy10m, hDown);
+            const twRight = sampleTable10m(terrainZoneState.twBy10m, hRight);
+            const twDown = sampleTable10m(terrainZoneState.twBy10m, hDown);
+
+            if (mode === 'snow_depth_aspect') {
+              // Always draw vivid falling-snow limit boundary when precipitation is active
+              if (isPrecipitating && crossesTemp(twCur, twRight, twDown, 0.8)) {
+                out[oIdx] = 232;
+                out[oIdx + 1] = 121;
+                out[oIdx + 2] = 249;
+                out[oIdx + 3] = 248;
+                continue;
+              }
+              if (isPrecipitating && crossesTemp(tCur, tRight, tDown, 0)) {
+                out[oIdx] = 34;
+                out[oIdx + 1] = 211;
+                out[oIdx + 2] = 238;
+                out[oIdx + 3] = 235;
+                continue;
+              }
+
+              // Right-neighbor & down-neighbor snow depth for ultra-crisp 25cm/50cm iso-depth contours
+              const dzdxR = (elev[py * size + Math.min(size - 1, pxR + 1)] - h) / (2 * Math.max(8, mPerPx));
+              const dzdyR = (elev[pyB * size + pxR] - elev[pyT * size + pxR]) / (2 * Math.max(8, mPerPx));
+              const slopeR = (Math.atan(Math.sqrt(dzdxR * dzdxR + dzdyR * dzdyR)) * 180) / Math.PI;
+              const aspectR = ((Math.atan2(-dzdxR, dzdyR) * 180) / Math.PI + 360) % 360;
+
+              const dzdxD = (elev[pyB * size + pxR] - elev[pyB * size + pxL]) / (2 * Math.max(8, mPerPx));
+              const dzdyD = (elev[Math.min(size - 1, pyB + 1) * size + px] - h) / (2 * Math.max(8, mPerPx));
+              const slopeD = (Math.atan(Math.sqrt(dzdxD * dzdxD + dzdyD * dzdyD)) * 180) / Math.PI;
+              const aspectD = ((Math.atan2(-dzdxD, dzdyD) * 180) / Math.PI + 360) % 360;
+
+              const curDepth = computeLocalPixelSnowDepth(h, aspectDeg, slopeDeg).depthCm;
+              const rDepth = computeLocalPixelSnowDepth(hRight, aspectR, slopeR).depthCm;
+              const dDepth = computeLocalPixelSnowDepth(hDown, aspectD, slopeD).depthCm;
+
+              // Crisp 50 cm contour lines in bright ice-white
+              if (
+                curDepth >= 5 &&
+                (Math.floor(curDepth / 50) !== Math.floor(rDepth / 50) ||
+                  Math.floor(curDepth / 50) !== Math.floor(dDepth / 50))
+              ) {
+                out[oIdx] = 248;
+                out[oIdx + 1] = 250;
+                out[oIdx + 2] = 252;
+                out[oIdx + 3] = 215;
+                continue;
+              }
+              // Subtle 25 cm contour lines
+              if (
+                curDepth >= 5 &&
+                (Math.floor(curDepth / 25) !== Math.floor(rDepth / 25) ||
+                  Math.floor(curDepth / 25) !== Math.floor(dDepth / 25))
+              ) {
+                out[oIdx] = 224;
+                out[oIdx + 1] = 242;
+                out[oIdx + 2] = 254;
+                out[oIdx + 3] = 115;
+                continue;
+              }
+
+              const slopeFactor = Math.min(1, slopeDeg / 26);
+              const northBias = Math.cos((aspectDeg * Math.PI) / 180) * slopeFactor;
+              const windDiff = Math.abs((((aspectDeg - windFrom) % 360) + 540) % 360 - 180);
+              const windDriftStrength =
+                windSpeed >= 20 && slopeDeg >= 12 && windDiff >= 135
+                  ? ((windDiff - 135) / 45) * Math.min(1, (windSpeed - 15) / 35)
+                  : 0;
+
+              const [r, g, b, a] = snowDepthColorRgba(curDepth, northBias, windDriftStrength);
+              out[oIdx] = r;
+              out[oIdx + 1] = g;
+              out[oIdx + 2] = b;
+              out[oIdx + 3] = a;
+            } else if (mode === 'lpn_zones') {
+              // Crisp thermal boundaries directly driven by real zone T° and Tw profiles (capturing inversions!)
+              if (crossesTemp(tCur, tRight, tDown, 0)) {
+                out[oIdx] = 34;
+                out[oIdx + 1] = 211;
+                out[oIdx + 2] = 238;
+                out[oIdx + 3] = 245;
+                continue;
+              }
+              if (crossesTemp(twCur, twRight, twDown, 0.8)) {
+                out[oIdx] = 249;
+                out[oIdx + 1] = 115;
+                out[oIdx + 2] = 22;
+                out[oIdx + 3] = 250;
+                continue;
+              }
+
+              // Subtle 200 m hypsometric contour rings
+              const mod200 = Math.floor(h / 200);
+              if (mod200 !== Math.floor(hRight / 200) || mod200 !== Math.floor(hDown / 200)) {
+                out[oIdx] = 255;
+                out[oIdx + 1] = 255;
+                out[oIdx + 2] = 255;
+                out[oIdx + 3] = 65;
+                continue;
+              }
+
+              if (isPrecipitating) {
+                // ACTIVE PRECIPITATION COLOR SCHEME (totally distinct from static snowpack!)
+                if (tCur <= -3 && twCur <= -2.5) {
+                  // Light cold powder snowfall (intense neon magenta-violet)
+                  out[oIdx] = 192;
+                  out[oIdx + 1] = 38;
+                  out[oIdx + 2] = 211;
+                  out[oIdx + 3] = 178;
+                } else if (twCur <= 0.4 && tCur <= 1.2) {
+                  // Active accumulating snowfall (vivid fuchsia-magenta)
+                  out[oIdx] = 232;
+                  out[oIdx + 1] = 121;
+                  out[oIdx + 2] = 249;
+                  out[oIdx + 3] = 164;
+                } else if (twCur <= 1.5) {
+                  // Active rain-snow limit / wet snow transition
+                  out[oIdx] = 249;
+                  out[oIdx + 1] = 115;
+                  out[oIdx + 2] = 22;
+                  out[oIdx + 3] = 165;
+                } else if (h >= lpn - 550) {
+                  // Active rain below the snowfall limit
+                  out[oIdx] = 239;
+                  out[oIdx + 1] = 68;
+                  out[oIdx + 2] = 68;
+                  out[oIdx + 3] = 116;
+                } else {
+                  out[oIdx + 3] = 0;
+                }
+              } else {
+                // DRY THERMAL & HOLD REGIME BASED ON TRUE PIXEL T(h) & Tw(h)
+                if (tCur <= -3) {
+                  out[oIdx] = 186;
+                  out[oIdx + 1] = 230;
+                  out[oIdx + 2] = 253;
+                  out[oIdx + 3] = 140;
+                } else if (tCur <= 0) {
+                  out[oIdx] = 14;
+                  out[oIdx + 1] = 165;
+                  out[oIdx + 2] = 233;
+                  out[oIdx + 3] = 132;
+                } else if (twCur <= 0.8) {
+                  out[oIdx] = 99;
+                  out[oIdx + 1] = 102;
+                  out[oIdx + 2] = 241;
+                  out[oIdx + 3] = 118;
+                } else if (h >= lpn - 450) {
+                  out[oIdx] = 239;
+                  out[oIdx + 1] = 68;
+                  out[oIdx + 2] = 68;
+                  out[oIdx + 3] = 74;
+                } else {
+                  out[oIdx + 3] = 0;
+                }
+              }
+            } else if (mode === 'wind_zones') {
+              if (slopeDeg < 10 || h < lpn - 150) {
+                out[oIdx + 3] = 0;
+                continue;
+              }
+              const diff = Math.abs((((aspectDeg - windFrom) % 360) + 540) % 360 - 180);
+              if (diff >= 130) {
+                out[oIdx] = 245;
+                out[oIdx + 1] = 158;
+                out[oIdx + 2] = 11;
+                out[oIdx + 3] = 148;
+              } else if (diff <= 50) {
+                out[oIdx] = 56;
+                out[oIdx + 1] = 189;
+                out[oIdx + 2] = 248;
+                out[oIdx + 3] = 128;
+              } else {
+                out[oIdx + 3] = 0;
+              }
+            } else if (mode === 'solar_zones') {
+              if (slopeDeg < 8) {
+                out[oIdx] = 52;
+                out[oIdx + 1] = 211;
+                out[oIdx + 2] = 153;
+                out[oIdx + 3] = 65;
+                continue;
+              }
+              const bucket = Math.min(71, Math.floor(aspectDeg / 5));
+              const slopeSlot = slopeDeg >= 20 ? 1 : 0;
+              const sunH = terrainZoneState.solarHoursByBucket[bucket * 2 + slopeSlot];
+              if (sunH < 2.5) {
+                out[oIdx] = 37;
+                out[oIdx + 1] = 99;
+                out[oIdx + 2] = 235;
+                out[oIdx + 3] = 138;
+              } else if (sunH >= 5.2) {
+                out[oIdx] = 250;
+                out[oIdx + 1] = 204;
+                out[oIdx + 2] = 21;
+                out[oIdx + 3] = 135;
+              } else {
+                out[oIdx] = 52;
+                out[oIdx + 1] = 211;
+                out[oIdx + 2] = 153;
+                out[oIdx + 3] = 88;
+              }
+            } else {
+              out[oIdx + 3] = 0;
+            }
+          }
+        }
+
+        oCtx.putImageData(outImg, 0, 0);
+        const outBlob = await new Promise<Blob | null>((resolve) =>
+          outCanvas.toBlob((b) => resolve(b), 'image/png')
+        );
+        if (!outBlob) return { data: new Uint8Array(0) };
+        const arrBuf = await outBlob.arrayBuffer();
+        return { data: new Uint8Array(arrBuf) };
+      } catch (err: any) {
+        if (abortController.signal.aborted || err?.name === 'AbortError') {
+          throw err;
+        }
+        return { data: new Uint8Array(0) };
+      }
+    }
+  );
+}
+
+function checkWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl') ||
+          canvas.getContext('experimental-webgl') ||
+          canvas.getContext('webgl2'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
+  snapshot,
+  isLightMode = false,
+  onProbeAltitude,
+}) => {
+  const { resort } = snapshot;
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRef = useRef<maplibregl.Marker | null>(null);
+  const probeMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const snapshotRef = useRef<MountainTelemetrySnapshot>(snapshot);
+  snapshotRef.current = snapshot;
+
+  const [baseLayer, setBaseLayer] = useState<BaseLayerMode>('topo');
+  const [zoneMode, setZoneMode] = useState<ZoneOverlayMode>('snow_depth_aspect');
+  const [activeSlotIdx, setActiveSlotIdx] = useState<number>(-1); // -1 = Actuel
+  const [exaggeration, setExaggeration] = useState<number>(1.35);
+  const [gibsSensor, setGibsSensor] = useState<'aqua' | 'terra'>('aqua');
+  const [probePoint, setProbePoint] = useState<ProbePoint | null>(null);
+  const [webglSupported] = useState<boolean>(() => checkWebGLAvailable());
+  const [styleReady, setStyleReady] = useState<boolean>(false);
+  const [mapError, setMapError] = useState<string | null>(null);
+
+  const slots = snapshot.timeline24h || [];
+  const selectedSlot = activeSlotIdx >= 0 && activeSlotIdx < slots.length ? slots[activeSlotIdx] : null;
+
+  const nextSnowSlotInfo = useMemo(() => {
+    const idx = slots.findIndex((s) => (s.snowfallCm ?? 0) > 0 || (s.precipMm ?? 0) >= 0.1);
+    if (idx < 0) return null;
+    return { idx, slot: slots[idx] };
+  }, [slots]);
+
+  // Reset slot to current when changing resort
+  useEffect(() => {
+    setActiveSlotIdx(-1);
+  }, [resort.id]);
+
+  // Keep shared spatial lookup tables synchronized with store + active timeline slot
+  const activeIso0 = selectedSlot?.isoZeroM ?? snapshot.isotherm0.value ?? resort.altitudePeak;
+  const activeLpn = selectedSlot?.lpnM ?? snapshot.rainSnowLimit.value ?? resort.altitudeMid;
+  const activeLtn = activeLpn + 160;
+
+  useMemo(() => {
+    terrainZoneState.mode = zoneMode;
+    terrainZoneState.lpnM = activeLpn;
+    terrainZoneState.ltnM = activeLtn;
+    terrainZoneState.iso0M = activeIso0;
+    terrainZoneState.windFromDeg = snapshot.windPeakDirectionDeg.value ?? 315;
+    terrainZoneState.windSpeedKmh = snapshot.windPeakSpeed.value ?? 15;
+    terrainZoneState.lat = resort.latitude;
+    terrainZoneState.lon = resort.longitude;
+    rebuildElevationLookupTables(snapshot, activeSlotIdx);
+  }, [
+    snapshot,
+    zoneMode,
+    activeSlotIdx,
+    activeLpn,
+    activeLtn,
+    activeIso0,
+    resort.latitude,
+    resort.longitude,
+  ]);
+
+  useEffect(() => {
+    if (!containerRef.current || !webglSupported) return;
+    ensureSnowMaskProtocol();
+
+    const style: maplibregl.StyleSpecification = {
+      version: 8,
+      sources: {
+        'osm-topo': {
+          type: 'raster',
+          tiles: ['https://tile.opentopomap.org/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 16,
+          attribution: '© OpenTopoMap (CC-BY-SA) · © OpenStreetMap',
+        },
+        'esri-sat': {
+          type: 'raster',
+          tiles: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+          ],
+          tileSize: 256,
+          maxzoom: 17,
+          attribution: '© Esri World Imagery',
+        },
+        'mountain-dem': {
+          type: 'raster-dem',
+          tiles: ['/api/mountain/terrain/{z}/{x}/{y}'],
+          tileSize: 512,
+          encoding: 'terrarium',
+          minzoom: 3,
+          maxzoom: 15,
+          attribution: 'MNT Mapterhorn / Terrarium',
+        },
+        'snow-model-overlay': {
+          type: 'raster',
+          tiles: [`snowmask://{z}/{x}/{y}?m=${zoneMode}&s=${activeSlotIdx}`],
+          tileSize: 256,
+          minzoom: 8,
+          maxzoom: 15,
+        },
+        'gibs-snow': {
+          type: 'raster',
+          tiles: [`/api/mountain/gibs/{z}/{x}/{y}?sensor=${gibsSensor}&daysAgo=2`],
+          tileSize: 256,
+          minzoom: 2,
+          maxzoom: 8,
+          attribution: 'NASA EOSDIS GIBS MODIS NDSI',
+        },
+      },
+      layers: [
+        {
+          id: 'layer-topo',
+          type: 'raster',
+          source: 'osm-topo',
+          layout: { visibility: baseLayer === 'topo' ? 'visible' : 'none' },
+        },
+        {
+          id: 'layer-sat',
+          type: 'raster',
+          source: 'esri-sat',
+          layout: { visibility: baseLayer === 'satellite' ? 'visible' : 'none' },
+        },
+        {
+          id: 'layer-hillshade',
+          type: 'hillshade',
+          source: 'mountain-dem',
+          paint: {
+            'hillshade-exaggeration': 0.35,
+            'hillshade-shadow-color': '#0f172a',
+            'hillshade-highlight-color': '#f8fafc',
+          },
+        },
+        {
+          id: 'layer-snow-model',
+          type: 'raster',
+          source: 'snow-model-overlay',
+          layout: {
+            visibility:
+              zoneMode === 'snow_depth_aspect' ||
+              zoneMode === 'lpn_zones' ||
+              zoneMode === 'wind_zones' ||
+              zoneMode === 'solar_zones'
+                ? 'visible'
+                : 'none',
+          },
+          paint: { 'raster-opacity': 0.88 },
+        },
+        {
+          id: 'layer-gibs-snow',
+          type: 'raster',
+          source: 'gibs-snow',
+          layout: { visibility: zoneMode === 'gibs_modis' ? 'visible' : 'none' },
+          paint: { 'raster-opacity': 0.78 },
+        },
+      ],
+      terrain: {
+        source: 'mountain-dem',
+        exaggeration,
+      },
+    };
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container: containerRef.current,
+        style,
+        center: [resort.longitude, resort.latitude],
+        zoom: 12.1,
+        pitch: 62,
+        bearing: -24,
+        maxPitch: 78,
+        minZoom: 6,
+        maxZoom: 15.5,
+      });
+    } catch {
+      setMapError('Initialisation WebGL impossible sur ce navigateur.');
+      return;
+    }
+
+    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
+
+    const el = document.createElement('div');
+    el.className =
+      'flex items-center gap-1 rounded border border-sky-400/80 bg-slate-950/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow tabular-nums';
+    el.textContent = `${resort.name.split('(')[0].trim()} · ${resort.altitudeBase}–${resort.altitudePeak} m`;
+
+    const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+      .setLngLat([resort.longitude, resort.latitude])
+      .addTo(map);
+    markerRef.current = marker;
+
+    map.on('load', () => {
+      setStyleReady(true);
+    });
+
+    map.on('click', (e: maplibregl.MapMouseEvent) => {
+      try {
+        const elev = map.queryTerrainElevation(e.lngLat);
+        if (elev === null || elev === undefined || !Number.isFinite(elev)) return;
+        const altM = Math.max(0, Math.round(elev));
+        const snap = snapshotRef.current;
+
+        // Probe 4 neighboring DEM points (~35 m offset) for local slope angle & aspect
+        const dLat = 0.00032;
+        const dLon = 0.00045;
+        const hN = map.queryTerrainElevation({ lng: e.lngLat.lng, lat: e.lngLat.lat + dLat });
+        const hS = map.queryTerrainElevation({ lng: e.lngLat.lng, lat: e.lngLat.lat - dLat });
+        const hE = map.queryTerrainElevation({ lng: e.lngLat.lng + dLon, lat: e.lngLat.lat });
+        const hW = map.queryTerrainElevation({ lng: e.lngLat.lng - dLon, lat: e.lngLat.lat });
+
+        let slopeDeg: number | null = null;
+        let aspectDeg: number | null = null;
+        let aspectDir: string | null = null;
+        let sunHours: number | null = null;
+
+        if (
+          typeof hN === 'number' && Number.isFinite(hN) &&
+          typeof hS === 'number' && Number.isFinite(hS) &&
+          typeof hE === 'number' && Number.isFinite(hE) &&
+          typeof hW === 'number' && Number.isFinite(hW)
+        ) {
+          const dxM = 2 * dLon * 111320 * Math.cos((e.lngLat.lat * Math.PI) / 180);
+          const dyM = 2 * dLat * 111320;
+          const dzdx = (hE - hW) / dxM;
+          const dzdyNorthUp = (hN - hS) / dyM;
+          slopeDeg = Math.round((Math.atan(Math.sqrt(dzdx * dzdx + dzdyNorthUp * dzdyNorthUp)) * 180) / Math.PI);
+          aspectDeg = Math.round(((Math.atan2(-dzdx, -dzdyNorthUp) * 180) / Math.PI + 360) % 360);
+          aspectDir = azimuthToAspectDir(aspectDeg);
+          const solar = computeSlopeSolarHours(
+            e.lngLat.lat,
+            e.lngLat.lng,
+            new Date(),
+            aspectDeg,
+            Math.max(10, slopeDeg),
+            snap.cloudCoverPeak?.value ?? null
+          );
+          sunHours = solar.directSunHours;
+        }
+
+        const windInfo =
+          aspectDeg !== null
+            ? computeWindRelation(
+                aspectDeg,
+                snap.windPeakDirectionDeg.value,
+                snap.windPeakSpeed.value,
+                snap.windPeakGust.value
+              )
+            : null;
+
+        const localT = Number(sampleTable10m(terrainZoneState.tempBy10m, altM).toFixed(1));
+        const localTw = Number(sampleTable10m(terrainZoneState.twBy10m, altM).toFixed(1));
+        const windChill = computeWindChillC(localT, snap.windPeakSpeed.value);
+        const snowAtPoint = computeLocalPixelSnowDepth(altM, aspectDeg, slopeDeg);
+
+        const lpn = terrainZoneState.lpnM;
+        const ltn = terrainZoneState.ltnM;
+        const iso0 = terrainZoneState.iso0M;
+        const holding = computeGroundHoldingForAltitude({
+          altitudeM: altM,
+          tempC: localT,
+          wetBulbC: localTw,
+          windSpeedKmh: snap.windPeakSpeed.value,
+          lpnM: lpn,
+          ltnM: ltn,
+          iso0M: iso0,
+        });
+
+        let zoneLabel = 'Zone thermique';
+        if (localT <= -3) zoneLabel = `Gel sec (T° ${localT}°C · au-dessus Iso ${iso0} m)`;
+        else if (localT <= 0) zoneLabel = `Gel stable (T° ${localT}°C · Tw ${localTw}°C)`;
+        else if (localTw <= 0.8) zoneLabel = `Transition pluie-neige (T° +${localT}°C · Tw ${localTw}°C)`;
+        else zoneLabel = `Douceur / fonte (T° +${localT}°C · sous la LPN ${lpn} m)`;
+
+        let precipStatusLabel = 'Temps sec sur ce créneau';
+        let precipTone: ProbePoint['precipTone'] = 'dry';
+        if (terrainZoneState.isPrecipitating) {
+          if (localTw <= 0.4 && localT <= 1.2) {
+            precipStatusLabel =
+              terrainZoneState.activeSnowfallCm > 0
+                ? `Neige active qui tient (~${terrainZoneState.activeSnowfallCm} cm/h · Tw ${localTw}°C)`
+                : `Neige active sur cette pente (Tw ${localTw}°C)`;
+            precipTone = 'snow';
+          } else if (localTw <= 1.5) {
+            precipStatusLabel = `Limite pluie-neige / neige humide (Tw ${localTw}°C)`;
+            precipTone = 'mixed';
+          } else {
+            precipStatusLabel = `Pluie active sous la limite (${terrainZoneState.activePrecipMm} mm/h · Tw +${localTw}°C)`;
+            precipTone = 'rain';
+          }
+        }
+
+        if (probeMarkerRef.current) {
+          probeMarkerRef.current.setLngLat(e.lngLat);
+        } else {
+          const pin = document.createElement('div');
+          pin.className = 'h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-500 shadow-md';
+          probeMarkerRef.current = new maplibregl.Marker({ element: pin }).setLngLat(e.lngLat).addTo(map);
+        }
+
+        setProbePoint({
+          lng: e.lngLat.lng,
+          lat: e.lngLat.lat,
+          elevationM: altM,
+          slopeDeg,
+          aspectDeg,
+          aspectDir,
+          sunHours,
+          windRelationLabel: windInfo ? windInfo.relationLabel : 'Exposition vent N/D',
+          tempC: localT,
+          wetBulbC: localTw,
+          windChillC: windChill,
+          snowDepthCm: snowAtPoint.depthCm,
+          snowDepthSource:
+            snowAtPoint.sourceKind === 'BRA_OFFICIEL'
+              ? `BRA officiel Nord/Sud interpolé à ${altM} m (face ${aspectDir ?? 'plate'})`
+              : snowAtPoint.sourceKind === 'SYNTHESE_PHYSIQUE'
+              ? `Synthèse multi-modèles & bilan solaire/vent 60 j à ${altM} m (face ${aspectDir ?? 'plate'})`
+              : `Modèle Open-Meteo à ${altM} m`,
+          precipStatusLabel,
+          precipTone,
+          groundHolding: holding.label,
+          zoneLabel,
+        });
+        onProbeAltitude?.(altM);
+      } catch {
+        // Ignore transient DEM query failure while tiles decode
+      }
+    });
+
+    map.on('webglcontextlost', () => {
+      setMapError('Contexte WebGL interrompu par le navigateur.');
+    });
+
+    map.on('error', (ev: maplibregl.ErrorEvent) => {
+      const msg = ev?.error?.message?.toLowerCase() || '';
+      if (msg.includes('webgl')) {
+        setMapError('Contexte WebGL interrompu par le navigateur.');
+      }
+    });
+
+    mapRef.current = map;
+
+    return () => {
+      setStyleReady(false);
+      probeMarkerRef.current?.remove();
+      probeMarkerRef.current = null;
+      marker.remove();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+  }, [webglSupported]);
+
+  // Recenter smoothly when resort changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    setProbePoint(null);
+    probeMarkerRef.current?.remove();
+    probeMarkerRef.current = null;
+    map.flyTo({
+      center: [resort.longitude, resort.latitude],
+      zoom: 12.1,
+      pitch: 62,
+      bearing: -24,
+      duration: 900,
+    });
+    if (markerRef.current) {
+      markerRef.current.setLngLat([resort.longitude, resort.latitude]);
+      const el = markerRef.current.getElement();
+      el.textContent = `${resort.name.split('(')[0].trim()} · ${resort.altitudeBase}–${resort.altitudePeak} m`;
+    }
+  }, [resort.id, resort.longitude, resort.latitude, resort.name, resort.altitudeBase, resort.altitudePeak]);
+
+  // Toggle base & zoning layers cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    const isCustomZone =
+      zoneMode === 'snow_depth_aspect' ||
+      zoneMode === 'lpn_zones' ||
+      zoneMode === 'wind_zones' ||
+      zoneMode === 'solar_zones';
+    map.setLayoutProperty('layer-topo', 'visibility', baseLayer === 'topo' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-sat', 'visibility', baseLayer === 'satellite' ? 'visible' : 'none');
+    map.setLayoutProperty('layer-snow-model', 'visibility', isCustomZone ? 'visible' : 'none');
+    map.setLayoutProperty('layer-gibs-snow', 'visibility', zoneMode === 'gibs_modis' ? 'visible' : 'none');
+  }, [baseLayer, zoneMode, styleReady]);
+
+  // Reload zoning raster tiles whenever mode, time slot, LPN, Iso0, resort, or wind updates
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    const src = map.getSource('snow-model-overlay') as maplibregl.RasterTileSource | undefined;
+    if (src && typeof src.setTiles === 'function') {
+      const tag = `${resort.id}-${zoneMode}-s${activeSlotIdx}-${activeLpn}-${activeIso0}-${terrainZoneState.windFromDeg}-${terrainZoneState.isPrecipitating ? 1 : 0}`;
+      src.setTiles([`snowmask://{z}/{x}/{y}?v=${tag}`]);
+    }
+  }, [
+    resort.id,
+    zoneMode,
+    activeSlotIdx,
+    styleReady,
+    activeLpn,
+    activeIso0,
+    snapshot.windPeakDirectionDeg.value,
+    snapshot.fetchedAt,
+  ]);
+
+  // Update NASA GIBS sensor cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    const src = map.getSource('gibs-snow') as maplibregl.RasterTileSource | undefined;
+    if (src && typeof src.setTiles === 'function') {
+      src.setTiles([`/api/mountain/gibs/{z}/{x}/{y}?sensor=${gibsSensor}&daysAgo=2`]);
+    }
+  }, [gibsSensor, styleReady]);
+
+  // Update 3D relief exaggeration cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    map.setTerrain({ source: 'mountain-dem', exaggeration });
+  }, [exaggeration, styleReady]);
+
+  const handleResetView = () => {
+    mapRef.current?.flyTo({
+      center: [resort.longitude, resort.latitude],
+      zoom: 12.1,
+      pitch: 62,
+      bearing: -24,
+      duration: 650,
+    });
+  };
+
+  const borderCls = isLightMode ? 'border-slate-200' : 'border-slate-800/90';
+  const panelCls = isLightMode ? 'bg-white text-slate-900 shadow-sm' : 'bg-[#0b1324] text-slate-100';
+  const mutedCls = isLightMode ? 'text-slate-600' : 'text-slate-400';
+
+  const windDirCard = formatCardinalFr(snapshot.windPeakDirectionDeg.value);
+  const leeDirCard =
+    snapshot.windPeakDirectionDeg.value !== null
+      ? formatCardinalFr((snapshot.windPeakDirectionDeg.value + 180) % 360)
+      : 'N/D';
+
+  const isSnowingNow = terrainZoneState.isPrecipitating;
+
+  return (
+    <section className={`rounded-xl border ${borderCls} ${panelCls} overflow-hidden`}>
+      {/* Top toolbar */}
+      <div className={`px-5 py-3.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-3`}>
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-sky-500">
+            <Mountain className="h-4 w-4" />
+            <span>Carte 3D haute précision · Neige par versant &amp; limite T°</span>
+          </div>
+          <h3 className="text-base font-bold">
+            Relief &amp; enneigement de {resort.name} ({resort.altitudeBase}–{resort.altitudePeak} m)
+          </h3>
+          <p className={`text-xs ${mutedCls}`}>
+            {terrainZoneState.hasOfficialNorthSouth
+              ? 'Épaisseur de neige interpolée sur les relevés officiels Nord/Sud par altitude et orientation des pentes. Cliquez sur une pente pour la sonder.'
+              : terrainZoneState.hasAspectSynthesis
+              ? 'Épaisseur de neige modulée sur les 8 orientations (solaire astronomique, redistribution vent et bilan 60 j recalé multi-modèles). Cliquez sur une pente pour la sonder.'
+              : 'Épaisseur et régime thermique calculés directement depuis la grille multi-altitudes Open-Meteo et le relief MNT. Cliquez sur une pente pour la sonder.'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Base Map selector */}
+          <div className={`inline-flex rounded-lg border ${borderCls} overflow-hidden`}>
+            <button
+              type="button"
+              onClick={() => setBaseLayer('topo')}
+              className={`px-2.5 py-1.5 font-medium transition cursor-pointer ${
+                baseLayer === 'topo'
+                  ? 'bg-sky-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              Topo
+            </button>
+            <button
+              type="button"
+              onClick={() => setBaseLayer('satellite')}
+              className={`px-2.5 py-1.5 font-medium transition cursor-pointer ${
+                baseLayer === 'satellite'
+                  ? 'bg-sky-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              Satellite
+            </button>
+          </div>
+
+          {/* Zoning selector */}
+          <div className={`inline-flex flex-wrap rounded-lg border ${borderCls} overflow-hidden`}>
+            <button
+              type="button"
+              onClick={() => setZoneMode('snow_depth_aspect')}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1 transition cursor-pointer ${
+                zoneMode === 'snow_depth_aspect'
+                  ? 'bg-indigo-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              <span>Hauteur neige &amp; Orient.</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoneMode('lpn_zones')}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1 transition cursor-pointer ${
+                zoneMode === 'lpn_zones'
+                  ? 'bg-fuchsia-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Snowflake className="h-3.5 w-3.5" />
+              <span>Neige &amp; Limite T°</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoneMode('wind_zones')}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1 transition cursor-pointer ${
+                zoneMode === 'wind_zones'
+                  ? 'bg-amber-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Wind className="h-3.5 w-3.5" />
+              <span>Vent &amp; Congères</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoneMode('solar_zones')}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1 transition cursor-pointer ${
+                zoneMode === 'solar_zones'
+                  ? 'bg-yellow-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Sun className="h-3.5 w-3.5" />
+              <span>Soleil / Ubac</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoneMode('gibs_modis')}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1 transition cursor-pointer ${
+                zoneMode === 'gibs_modis'
+                  ? 'bg-sky-700 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Satellite className="h-3.5 w-3.5" />
+              <span>NASA MODIS</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setZoneMode('none')}
+              className={`px-2.5 py-1.5 font-medium transition cursor-pointer ${
+                zoneMode === 'none'
+                  ? 'bg-slate-700 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              Relief seul
+            </button>
+          </div>
+
+          {zoneMode === 'gibs_modis' && (
+            <button
+              type="button"
+              onClick={() => setGibsSensor((s) => (s === 'aqua' ? 'terra' : 'aqua'))}
+              className={`px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs font-medium cursor-pointer hover:border-sky-500`}
+            >
+              MODIS {gibsSensor === 'aqua' ? 'Aqua' : 'Terra'}
+            </button>
+          )}
+
+          {/* Exaggeration */}
+          <label className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs tabular-nums`}>
+            <Layers className="h-3.5 w-3.5 text-sky-400" />
+            <span>×{exaggeration.toFixed(2)}</span>
+            <input
+              type="range"
+              min="1"
+              max="2"
+              step="0.1"
+              value={exaggeration}
+              onChange={(e) => setExaggeration(Number(e.target.value))}
+              className="w-14 accent-sky-500"
+              aria-label="Exagération verticale du relief"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={handleResetView}
+            className={`px-2.5 py-1.5 rounded-lg border ${borderCls} flex items-center gap-1 font-medium hover:border-sky-500 transition cursor-pointer`}
+            title="Recentrer la vue 3D"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>Recentrer</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 24h Snowfall & Temperature Time Scrubber */}
+      {slots.length > 0 && (zoneMode === 'lpn_zones' || zoneMode === 'snow_depth_aspect') && (
+        <div
+          className={`px-5 py-2.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2.5 text-xs ${
+            isLightMode ? 'bg-slate-50/90' : 'bg-slate-900/60'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 font-semibold ${isSnowingNow ? 'text-fuchsia-400' : mutedCls}`}>
+              <Clock className="h-3.5 w-3.5" />
+              {isSnowingNow ? (
+                <span>
+                  Chutes actives ({terrainZoneState.activeSnowfallCm > 0 ? `${terrainZoneState.activeSnowfallCm} cm/h neige` : `${terrainZoneState.activePrecipMm} mm/h`}) · Limite Tw ≈ {activeLpn} m
+                </span>
+              ) : (
+                <span>Temps sec sur ce créneau · Limite thermique Tw ≈ {activeLpn} m</span>
+              )}
+            </span>
+
+            {!isSnowingNow && nextSnowSlotInfo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSlotIdx(nextSnowSlotInfo.idx);
+                  setZoneMode('lpn_zones');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white px-2.5 py-1 font-semibold transition cursor-pointer shadow-sm"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  Voir chute prévue ({nextSnowSlotInfo.slot.slotLabel}
+                  {nextSnowSlotInfo.slot.snowfallCm ? ` · +${nextSnowSlotInfo.slot.snowfallCm} cm` : ''})
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5 tabular-nums">
+            <button
+              type="button"
+              onClick={() => setActiveSlotIdx(-1)}
+              className={`shrink-0 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                activeSlotIdx === -1
+                  ? 'bg-sky-600 border-sky-500 text-white'
+                  : isLightMode
+                  ? 'bg-white border-slate-200 text-slate-700 hover:border-sky-400'
+                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-sky-500'
+              }`}
+            >
+              Actuel
+            </button>
+            {slots.slice(0, 24).map((sl, idx) => {
+              const hasSnow = (sl.snowfallCm ?? 0) > 0;
+              const hasRain = !hasSnow && (sl.precipMm ?? 0) >= 0.1;
+              const isSelected = activeSlotIdx === idx;
+              return (
+                <button
+                  key={sl.isoTime}
+                  type="button"
+                  onClick={() => setActiveSlotIdx(idx)}
+                  className={`shrink-0 px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+                    isSelected
+                      ? hasSnow
+                        ? 'bg-fuchsia-600 border-fuchsia-500 text-white font-semibold'
+                        : 'bg-sky-600 border-sky-500 text-white font-semibold'
+                      : hasSnow
+                      ? isLightMode
+                        ? 'bg-fuchsia-50 border-fuchsia-300 text-fuchsia-800 hover:bg-fuchsia-100'
+                        : 'bg-fuchsia-950/60 border-fuchsia-700/70 text-fuchsia-300 hover:border-fuchsia-500'
+                      : isLightMode
+                      ? 'bg-white border-slate-200 text-slate-600 hover:border-sky-400'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:border-slate-600'
+                  }`}
+                >
+                  {hasSnow && <Snowflake className="h-3 w-3 text-fuchsia-400" />}
+                  {hasRain && <CloudRain className="h-3 w-3 text-sky-400" />}
+                  <span>{sl.slotLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 3D Map Canvas or honest fallback */}
+      <div className="relative h-[450px] sm:h-[530px] w-full bg-slate-950">
+        {!webglSupported || mapError ? (
+          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-300 space-y-2">
+            <AlertTriangle className="h-8 w-8 text-amber-400" />
+            <p className="text-sm font-semibold">
+              {mapError || 'WebGL indisponible pour afficher le relief 3D MapLibre.'}
+            </p>
+            <p className="text-xs text-slate-400 max-w-md tabular-nums">
+              {resort.name} · Lat {resort.latitude.toFixed(4)}° · Lon {resort.longitude.toFixed(4)}° · {resort.altitudeBase}–{resort.altitudePeak} m
+            </p>
+          </div>
+        ) : (
+          <div ref={containerRef} className="h-full w-full" />
+        )}
+
+        {/* Click elevation, snow-depth & slope probe card */}
+        {probePoint && (
+          <div className="radar-hud-panel absolute top-3 left-3 z-10 max-w-sm rounded-xl border border-amber-400/60 px-3.5 py-2.5 text-xs text-slate-100 backdrop-blur shadow-lg space-y-1.5">
+            <div className="flex items-center justify-between gap-2 font-bold text-amber-300 tabular-nums">
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {probePoint.elevationM} m
+                  {probePoint.aspectDir
+                    ? ` · Face ${probePoint.aspectDir} (${probePoint.aspectDeg}°)`
+                    : ''}
+                  {probePoint.slopeDeg !== null ? ` · Pente ${probePoint.slopeDeg}°` : ''}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setProbePoint(null);
+                  probeMarkerRef.current?.remove();
+                  probeMarkerRef.current = null;
+                }}
+                className="text-slate-400 hover:text-white text-[11px] font-medium cursor-pointer"
+              >
+                Fermer
+              </button>
+            </div>
+
+            {probePoint.snowDepthCm !== null && (
+              <div className="rounded-lg bg-slate-900/75 border border-sky-500/40 px-2.5 py-1.5 flex items-center justify-between gap-3 tabular-nums">
+                <div>
+                  <div className="text-[10px] text-sky-300 font-medium">Hauteur neige estimée ici</div>
+                  <div className="text-[10px] text-slate-400">{probePoint.snowDepthSource}</div>
+                </div>
+                <div className="text-base font-extrabold text-white shrink-0">
+                  {probePoint.snowDepthCm} cm
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums text-xs">
+              <span>
+                T° :{' '}
+                <strong>
+                  {probePoint.tempC !== null
+                    ? `${probePoint.tempC > 0 ? '+' : ''}${probePoint.tempC}°C`
+                    : 'N/D'}
+                </strong>
+              </span>
+              <span>
+                Tw :{' '}
+                <strong>
+                  {probePoint.wetBulbC !== null
+                    ? `${probePoint.wetBulbC > 0 ? '+' : ''}${probePoint.wetBulbC}°C`
+                    : 'N/D'}
+                </strong>
+              </span>
+              <span>
+                Ressenti :{' '}
+                <strong>
+                  {probePoint.windChillC !== null ? `${probePoint.windChillC}°C` : 'N/D'}
+                </strong>
+              </span>
+              {probePoint.sunHours !== null && (
+                <span>
+                  Soleil : <strong>{probePoint.sunHours} h/j</strong>
+                </span>
+              )}
+            </div>
+
+            <div
+              className={`text-xs font-semibold ${
+                probePoint.precipTone === 'snow'
+                  ? 'text-fuchsia-300'
+                  : probePoint.precipTone === 'mixed'
+                  ? 'text-amber-300'
+                  : probePoint.precipTone === 'rain'
+                  ? 'text-red-300'
+                  : 'text-cyan-200'
+              }`}
+            >
+              {probePoint.precipStatusLabel}
+            </div>
+            <div className="text-xs text-slate-300">{probePoint.zoneLabel}</div>
+            <div className="text-xs text-slate-300">{probePoint.windRelationLabel}</div>
+            <div className="text-xs text-emerald-300">{probePoint.groundHolding}</div>
+          </div>
+        )}
+
+        {/* Clear Visual Zoning Legend bar */}
+        <div className="radar-hud-panel absolute bottom-3 right-3 z-10 max-w-[92%] rounded-xl border border-slate-700/80 text-slate-100 px-3.5 py-2 text-xs flex flex-wrap items-center gap-3 backdrop-blur shadow-lg tabular-nums">
+          {zoneMode === 'snow_depth_aspect' ? (
+            <>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-sky-200" />
+                <span>2–20 cm</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-sky-400" />
+                <span>20–50 cm</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-blue-600" />
+                <span>50–100 cm</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-indigo-600" />
+                <span>100–150 cm</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-purple-600" />
+                <span>&gt; 150 cm</span>
+              </span>
+              <span className="text-slate-300">Courbes blanches tous les 50 cm</span>
+              {isSnowingNow && (
+                <span className="flex items-center gap-1.5 text-fuchsia-300 font-semibold">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-fuchsia-400 border border-white" />
+                  <span>Ligne magenta = limite neige active (Tw ≈ 0,8°C)</span>
+                </span>
+              )}
+            </>
+          ) : zoneMode === 'lpn_zones' ? (
+            isSnowingNow ? (
+              <>
+                <span className="flex items-center gap-1.5 font-semibold text-fuchsia-200">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-fuchsia-600 border border-cyan-300" />
+                  <span>Poudreuse froide (T° &le; -3°C)</span>
+                </span>
+                <span className="flex items-center gap-1.5 font-semibold text-fuchsia-300">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-fuchsia-400" />
+                  <span>Neige qui tombe (Tw &le; 0,4°C)</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-orange-300">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-orange-500 border border-white" />
+                  <span>Limite neige / mouillée (Tw 0,4–1,5°C · LPN ~{activeLpn} m)</span>
+                </span>
+                <span className="flex items-center gap-1.5 text-red-300">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-red-500/85" />
+                  <span>Pluie (Tw &gt; 1,5°C)</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-sky-200 border border-cyan-400" />
+                  <span>Gel sec (T° &le; -3°C · Iso {activeIso0} m)</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-sky-500" />
+                  <span>Gel / tenue (-3 à 0°C)</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-indigo-500 border border-orange-400" />
+                  <span>Transition LPN (Tw &le; 0,8°C · ~{activeLpn} m)</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-3 w-3 rounded-sm bg-red-500/80" />
+                  <span>Fonte / doux (Tw &gt; 0,8°C)</span>
+                </span>
+              </>
+            )
+          ) : zoneMode === 'wind_zones' ? (
+            <>
+              <span className="text-sky-300 font-semibold">
+                Vent sommet : {windDirCard} ({snapshot.windPeakSpeed.value ?? 'N/D'} km/h)
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-amber-500" />
+                <span>Sous le vent ({leeDirCard}) · accumulation</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-sky-400" />
+                <span>Au vent ({windDirCard}) · neige durcie / décapée</span>
+              </span>
+            </>
+          ) : zoneMode === 'solar_zones' ? (
+            <>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-blue-600" />
+                <span>Ubac / Ombragé (&lt; 2h30) · neige froide</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-emerald-400" />
+                <span>Exposition modérée (2h30–5h)</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded-sm bg-yellow-400" />
+                <span>Adret / Ensoleillé (&gt; 5h) · transformation</span>
+              </span>
+            </>
+          ) : zoneMode === 'gibs_modis' ? (
+            <>
+              <span>NASA GIBS MODIS NDSI ({gibsSensor === 'aqua' ? 'Aqua' : 'Terra'} · J-2)</span>
+              <span className="text-slate-400">Couverture neigeuse optique réelle (sensible aux nuages)</span>
+            </>
+          ) : (
+            <span>Relief Terrarium Mapterhorn · Altitudes en mètres</span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
