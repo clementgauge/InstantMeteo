@@ -2658,6 +2658,7 @@ app.get('/api/webcams', async (req, res) => {
 // 17. API Vigilance Météo-France (Flux officiel MeteoAlarm temps réel & matrice départementale)
 let cachedVigilanceData: any = null;
 let cachedVigilanceTimestamp = 0;
+let inFlightVigilancePromise: Promise<any> | null = null;
 
 const DEPT_NAME_TO_CODE: Record<string, string> = {
   'ain': '01', 'aisne': '02', 'allier': '03', 'alpes-de-haute-provence': '04', 'hautes-alpes': '05',
@@ -2747,13 +2748,8 @@ function classifyMeteoAlarmHazard(eventRaw: string, awarenessTypeRaw: string, le
   return { phenomenon: 'METEO', label: `Vigilance ${lvlText} Météo` };
 }
 
-app.get('/api/vigilance-meteofrance', async (req, res) => {
+async function computeVigilancePayload(): Promise<any> {
   const now = Date.now();
-  // Cache de 3 minutes pour éviter de saturer le serveur
-  if (cachedVigilanceData && (now - cachedVigilanceTimestamp < 180000)) {
-    return res.json(cachedVigilanceData);
-  }
-
   const departmentAlerts: Record<string, string> = {};
   const departmentDetails: Record<string, { level: string; phenomenon: string; label: string }> = {};
   const departmentHazards: Record<string, Array<{ level: string; phenomenon: string; label: string; expiresAt?: string }>> = {};
@@ -2792,54 +2788,56 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
 
   let feedOnline = false;
 
-  // 1. Flux JSON officiel MeteoAlarm v1 (rapide et fiable)
-  try {
-    const jsonApiUrl = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-france';
-    const response = await fetch(jsonApiUrl, {
-      headers: {
-        'Accept': 'application/json',
-        'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)'
-      },
-      signal: AbortSignal.timeout(7000)
-    });
+  // 1. Flux JSON officiel MeteoAlarm v1 (timeout large + 1 réessai sur latence/5xx)
+  const jsonApiUrl = 'https://feeds.meteoalarm.org/api/v1/warnings/feeds-france';
+  for (let attempt = 0; attempt < 2 && !feedOnline; attempt++) {
+    try {
+      const response = await fetch(jsonApiUrl, {
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)'
+        },
+        signal: AbortSignal.timeout(12000)
+      });
 
-    if (response.ok) {
-      const payload = await response.json() as { warnings?: any[] };
-      const warnings = Array.isArray(payload?.warnings) ? payload.warnings : [];
-      feedOnline = true;
+      if (response.ok) {
+        const payload = await response.json() as { warnings?: any[] };
+        const warnings = Array.isArray(payload?.warnings) ? payload.warnings : [];
+        feedOnline = true;
 
-      for (const item of warnings) {
-        const infos = Array.isArray(item?.alert?.info) ? item.alert.info : [];
-        const info = infos.find((i: any) => String(i?.language || '').toLowerCase().startsWith('fr')) || infos[0];
-        if (!info) continue;
+        for (const item of warnings) {
+          const infos = Array.isArray(item?.alert?.info) ? item.alert.info : [];
+          const info = infos.find((i: any) => String(i?.language || '').toLowerCase().startsWith('fr')) || infos[0];
+          if (!info) continue;
 
-        const expiresRaw = typeof info.expires === 'string' ? info.expires.trim() : '';
-        const expiresMs = expiresRaw ? Date.parse(expiresRaw) : NaN;
-        if (Number.isFinite(expiresMs) && expiresMs <= now) continue;
+          const expiresRaw = typeof info.expires === 'string' ? info.expires.trim() : '';
+          const expiresMs = expiresRaw ? Date.parse(expiresRaw) : NaN;
+          if (Number.isFinite(expiresMs) && expiresMs <= now) continue;
 
-        const params = Array.isArray(info.parameter) ? info.parameter : [];
-        const awLevel = String(params.find((p: any) => p?.valueName === 'awareness_level')?.value || '');
-        const awType = String(params.find((p: any) => p?.valueName === 'awareness_type')?.value || '');
-        const sevRaw = String(info.severity || '').trim();
+          const params = Array.isArray(info.parameter) ? info.parameter : [];
+          const awLevel = String(params.find((p: any) => p?.valueName === 'awareness_level')?.value || '');
+          const awType = String(params.find((p: any) => p?.valueName === 'awareness_type')?.value || '');
+          const sevRaw = String(info.severity || '').trim();
 
-        let level = 'VERT';
-        if (/Extreme|^4;/i.test(`${sevRaw} ${awLevel}`)) level = 'ROUGE';
-        else if (/Severe|^3;/i.test(`${sevRaw} ${awLevel}`)) level = 'ORANGE';
-        else if (/Moderate|^2;/i.test(`${sevRaw} ${awLevel}`)) level = 'JAUNE';
-        if (level === 'VERT') continue;
+          let level = 'VERT';
+          if (/Extreme|^4;/i.test(`${sevRaw} ${awLevel}`)) level = 'ROUGE';
+          else if (/Severe|^3;/i.test(`${sevRaw} ${awLevel}`)) level = 'ORANGE';
+          else if (/Moderate|^2;/i.test(`${sevRaw} ${awLevel}`)) level = 'JAUNE';
+          if (level === 'VERT') continue;
 
-        const { phenomenon, label } = classifyMeteoAlarmHazard(String(info.event || ''), awType, level);
-        const areas = Array.isArray(info.area) ? info.area : [];
-        for (const area of areas) {
-          const deptCode = resolveDeptCodeFromAreaName(String(area?.areaDesc || ''));
-          if (deptCode) {
-            recordHazard(deptCode, level, phenomenon, label, expiresRaw || undefined);
+          const { phenomenon, label } = classifyMeteoAlarmHazard(String(info.event || ''), awType, level);
+          const areas = Array.isArray(info.area) ? info.area : [];
+          for (const area of areas) {
+            const deptCode = resolveDeptCodeFromAreaName(String(area?.areaDesc || ''));
+            if (deptCode) {
+              recordHazard(deptCode, level, phenomenon, label, expiresRaw || undefined);
+            }
           }
         }
       }
+    } catch {
+      // Transient upstream timeout/network glitch: second attempt or legacy fallback handles recovery
     }
-  } catch (err: any) {
-    console.warn('MeteoAlarm JSON v1 feed warning:', err?.name || err?.message || err);
   }
 
   // 2. Repli sur le flux Atom hérité uniquement si l'API JSON v1 est indisponible
@@ -2848,7 +2846,7 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
       const feedUrl = 'https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-france';
       const response = await fetch(feedUrl, {
         headers: { 'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)' },
-        signal: AbortSignal.timeout(7000)
+        signal: AbortSignal.timeout(9000)
       });
 
       if (response.ok) {
@@ -2880,14 +2878,14 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
           }
         }
       }
-    } catch (err: any) {
-      console.warn('MeteoAlarm legacy fallback warning:', err?.name || err?.message || err);
+    } catch {
+      // Handled by cache / degraded status below
     }
   }
 
   if (!feedOnline && cachedVigilanceData) {
     cachedVigilanceTimestamp = now - 120000; // Retenter dans 60s tout en servant le dernier état valide
-    return res.json(cachedVigilanceData);
+    return cachedVigilanceData;
   }
 
   const result = {
@@ -2901,8 +2899,24 @@ app.get('/api/vigilance-meteofrance', async (req, res) => {
   };
 
   cachedVigilanceData = result;
-  cachedVigilanceTimestamp = now;
+  cachedVigilanceTimestamp = feedOnline ? now : now - 150000; // Retry in 30s if offline
+  return result;
+}
 
+app.get('/api/vigilance-meteofrance', async (req, res) => {
+  const now = Date.now();
+  // Cache de 3 minutes pour éviter de saturer le serveur
+  if (cachedVigilanceData && (now - cachedVigilanceTimestamp < 180000)) {
+    return res.json(cachedVigilanceData);
+  }
+
+  if (!inFlightVigilancePromise) {
+    inFlightVigilancePromise = computeVigilancePayload().finally(() => {
+      inFlightVigilancePromise = null;
+    });
+  }
+
+  const result = await inFlightVigilancePromise;
   res.json(result);
 });
 
