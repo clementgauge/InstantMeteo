@@ -586,6 +586,14 @@ export async function fetchMountainTelemetrySnapshot(
   let lpnVal: number | null = null;
   let ltnVal: number | null = null;
 
+  const sunriseMs = typeof peakDaily?.sunrise?.[0] === 'string' ? Date.parse(peakDaily.sunrise[0]) : NaN;
+  const sunsetMs = typeof peakDaily?.sunset?.[0] === 'string' ? Date.parse(peakDaily.sunset[0]) : NaN;
+  const obsMs = modelObservedAt ? Date.parse(modelObservedAt) : Date.now();
+  const isDayNow =
+    Number.isFinite(sunriseMs) && Number.isFinite(sunsetMs) && Number.isFinite(obsMs)
+      ? obsMs >= sunriseMs && obsMs <= sunsetMs
+      : true;
+
   if (rawPeakTempC !== null) {
     isoAnalysis = analyzeIsotherm0MultiMethod({
       stationAltitude: resort.altitudePeak,
@@ -598,6 +606,11 @@ export async function fetchMountainTelemetrySnapshot(
       soundingLevels,
       elevationLadder: elevationLadderForIso,
       isValleyEnclosed: resort.isInternalMassif,
+      windSpeedKmh: rawPeakWind,
+      windDirectionDeg: rawPeakWindDir,
+      latitude: resort.latitude,
+      isDay: isDayNow,
+      spatialZones: Array.isArray(modelPayload?.spatialZoneProbes) ? modelPayload.spatialZoneProbes : [],
       modelCandidates: modelCandidatesForIso,
     });
     iso0Val = isoAnalysis.finalIso0M;
@@ -2059,20 +2072,25 @@ export async function fetchMountainTelemetrySnapshot(
   const afternoonPeriod = periods.find((p) => p.id === 'afternoon');
   const eveningPeriod = periods.find((p) => p.id === 'evening');
 
+  const valleyVariationNote =
+    isoAnalysis && isoAnalysis.zoneSpreadMaxM - isoAnalysis.zoneSpreadMinM >= 80
+      ? ` Selon les vallées et versants, le 0 °C local s’étage actuellement de ${isoAnalysis.zoneSpreadMinM} m (vallées encaissées / ubacs) à ${isoAnalysis.zoneSpreadMaxM} m (adrets / secteurs sous le vent).`
+      : '';
+
   const isothermEvolutionSummary =
     minIso24 !== null && maxIso24 !== null
-      ? `Aujourd’hui sur ${resort.name} (${resort.altitudeBase}–${resort.altitudePeak} m), l’isotherme 0 °C évolue entre ${minIso24} m et ${maxIso24} m : ${
+      ? `Aujourd’hui sur ${resort.name} (${resort.altitudeBase}–${resort.altitudePeak} m), l’isotherme 0 °C synoptique évolue entre ${minIso24} m et ${maxIso24} m : ${
           morningPeriod ? `environ ${morningPeriod.iso0RangeM} en matinée` : `actuellement à ${iso0Val ?? '—'} m`
         }${afternoonPeriod ? `, puis ${afternoonPeriod.iso0RangeM} au cœur de l’après-midi` : ''}${
           eveningPeriod ? `, avant de ${eveningPeriod.iso0MinM && afternoonPeriod?.iso0MaxM && eveningPeriod.iso0MinM < afternoonPeriod.iso0MaxM - 80 ? 'redescendre' : 'se stabiliser'} vers ${eveningPeriod.iso0RangeM} en soirée` : ''
-        }. ${
+        }.${valleyVariationNote} ${
           maxIso24 <= resort.altitudeBase
             ? `Tout le domaine reste sous 0 °C toute la journée : aucune fonte ni humidification en station.`
             : minIso24 > resort.altitudePeak
             ? `L’air reste positif jusque sur les crêtes : privilégier les versants Nord (ubac) tôt le matin avant le ramollissement l’après-midi.`
             : `La limite pluie-neige (Tw ≈ 0 °C et isothermie) suit entre ${minLpn24 ?? '—'} m et ${maxLpn24 ?? '—'} m : gel ferme au-dessus, neige plus souple voire humide sous ${resort.altitudeMid} m aux heures douces.`
         }`
-      : `Isotherme 0 °C mesuré à ${iso0Val ?? '—'} m (Tw=0 à ${tw0Val ?? '—'} m).`;
+      : `Isotherme 0 °C mesuré à ${iso0Val ?? '—'} m (Tw=0 à ${tw0Val ?? '—'} m).${valleyVariationNote}`;
 
   const expectedTodaySummary = [
     totalSnow24 >= 1
@@ -2122,7 +2140,11 @@ export async function fetchMountainTelemetrySnapshot(
 
   const thermalAndLpn =
     lpnVal !== null
-      ? `De ${baseTempDatum.value ?? '—'} °C en station à ${peakTempDatum.value ?? '—'} °C au sommet. La LPN évolue entre ${minLpn24 ?? lpnVal} m et ${maxLpn24 ?? lpnVal} m (${lpnTrendText}), avec Iso 0 °C de ${minIso24 ?? iso0Val ?? '—'} m à ${maxIso24 ?? iso0Val ?? '—'} m.`
+      ? `De ${baseTempDatum.value ?? '—'} °C en station à ${peakTempDatum.value ?? '—'} °C au sommet. La LPN évolue entre ${minLpn24 ?? lpnVal} m et ${maxLpn24 ?? lpnVal} m (${lpnTrendText}), avec Iso 0 °C synoptique de ${minIso24 ?? iso0Val ?? '—'} m à ${maxIso24 ?? iso0Val ?? '—'} m${
+          isoAnalysis && isoAnalysis.zoneSpreadMaxM - isoAnalysis.zoneSpreadMinM >= 80
+            ? ` (fourchette vallées/versants ${isoAnalysis.zoneSpreadMinM}–${isoAnalysis.zoneSpreadMaxM} m)`
+            : ''
+        }.`
       : `Températures de ${baseTempDatum.value ?? '—'} °C en bas à ${peakTempDatum.value ?? '—'} °C au sommet.`;
 
   const windAndSurface =
@@ -2247,13 +2269,13 @@ export async function fetchMountainTelemetrySnapshot(
       physicalPeakVal,
       'cm',
       'Bilan massique 60 j (SWE / fonte degré-jour)',
-      'Estimation physique non mesurée — à comparer avec la nivôse'
+      'Estimation physique non mesurée — à comparer avec le nivôse'
     ),
     physicalEstimateBaseCm: makeDerivedDatum(
       physicalBaseVal,
       'cm',
       'Bilan massique 60 j (SWE / fonte degré-jour)',
-      'Estimation physique non mesurée — à comparer avec la nivôse'
+      'Estimation physique non mesurée — à comparer avec le nivôse'
     ),
     physicalSweMm,
     physicalBulkDensityKgM3,

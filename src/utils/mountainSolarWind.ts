@@ -399,7 +399,7 @@ export function buildDailyEssentialSummary(
   } else if (snap.multiModelSnowRange) {
     bullets.push({
       id: 'snow-model',
-      text: `Pas de nivôse publiée : les modèles estiment entre ${snap.multiModelSnowRange.minCm} et ${snap.multiModelSnowRange.maxCm} cm de neige au sommet.`,
+      text: `Aucun nivôse publié : les modèles estiment entre ${snap.multiModelSnowRange.minCm} et ${snap.multiModelSnowRange.maxCm} cm de neige au sommet.`,
       sourceLabel: `Comparatif ${snap.multiModelSnowRange.modelCount} modèles Open-Meteo`,
       nature: 'MODÈLE_NWP',
       ageMinutes: snap.tempPeak.ageMinutes,

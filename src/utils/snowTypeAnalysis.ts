@@ -152,7 +152,7 @@ export function getAdvancedSnowTypeDiagnostic(params: SnowAnalysisParams): SnowT
       slrLabel: `1:${slr} (1 cm = ${eqWater} mm d'eau)`,
       waterEquivalentMmPerCm: eqWater,
       crystalName: 'Flocons fondants agglomérés ("Cuisses de grenouille")',
-      crystalDescription: 'Agats de cristaux partiellement fondus soudés par un film d\'eau liquide supérieur à 8% de la masse.',
+      crystalDescription: 'Agrégats de cristaux partiellement fondus soudés par un film d\'eau liquide supérieur à 8% de la masse.',
       cloudGrowthZoneTempC: '-2°C à 0°C au franchissement du seuil de fonte',
       skiabilityIndex: 25,
       roadAdhesionIndex: 40,
@@ -222,7 +222,7 @@ export function getAdvancedSnowTypeDiagnostic(params: SnowAnalysisParams): SnowT
       electricalTreeWeightRiskScore: 20,
       structuralCohesion: 'Moyenne (Feutrage)',
       avalancheLayerRisk: 'Bonne stabilité relative une fois tassée, sauf en cas de vent fort créant des plaques friables.',
-      thermalContextExplanation: `Température légèrement négative (${t}°C) idéale pour la formation de dendrites parfaites sans eau liquide residuelle.`,
+      thermalContextExplanation: `Température légèrement négative (${t}°C) idéale pour la formation de dendrites parfaites sans eau liquide résiduelle.`,
       actionableRecommendations: [
         "Qualité de glisse excellente sur piste comme en hors-piste.",
         "Bonne accroche des pneus hiver avec lamelles."

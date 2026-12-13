@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  Compass,
   Layers,
   Radar,
   ShieldCheck,
@@ -193,6 +194,82 @@ export const IsothermMultiAnalysisPanel: React.FC<IsothermMultiAnalysisPanelProp
                 </span>
               </p>
             )}
+          </div>
+        )}
+
+        {/* Spatial Differentiation: Valleys, Slopes & Orographic Sectors */}
+        {report.zoneIsotherms && report.zoneIsotherms.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Compass className="h-3.5 w-3.5 text-sky-400" />
+                <span>Variation de l’isotherme 0 °C selon les vallées, versants &amp; secteurs</span>
+              </div>
+              <span className={`text-[11px] font-mono tabular-nums font-semibold ${mutedCls}`}>
+                Fourchette locale : {report.zoneSpreadMinM.toLocaleString('fr-FR')} –{' '}
+                {report.zoneSpreadMaxM.toLocaleString('fr-FR')} m
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {report.zoneIsotherms.map((z) => {
+                const deltaText =
+                  z.deltaVsSynopticM === 0
+                    ? 'Référence'
+                    : `${z.deltaVsSynopticM > 0 ? '+' : ''}${z.deltaVsSynopticM} m`;
+                const badgeCls =
+                  z.tone === 'cold'
+                    ? isLightMode
+                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                      : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                    : z.tone === 'warm'
+                    ? isLightMode
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : isLightMode
+                    ? 'bg-slate-100 text-slate-700 border-slate-300'
+                    : 'bg-slate-800 text-slate-300 border-slate-700';
+
+                const valueCls =
+                  z.tone === 'cold'
+                    ? 'text-sky-400'
+                    : z.tone === 'warm'
+                    ? 'text-amber-400'
+                    : isLightMode
+                    ? 'text-slate-900'
+                    : 'text-slate-100';
+
+                return (
+                  <div key={z.id} className={`rounded-lg border ${subCls} p-3 space-y-1.5`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold leading-snug">{z.zoneName}</div>
+                        <div className={`text-[10px] ${mutedCls}`}>{z.exposureNote}</div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-semibold ${badgeCls}`}
+                      >
+                        {deltaText}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2 pt-0.5 tabular-nums">
+                      <div className={`text-lg font-bold font-mono ${valueCls}`}>
+                        {z.iso0M.toLocaleString('fr-FR')} m
+                      </div>
+                      <div className={`text-[11px] font-mono ${mutedCls}`}>
+                        LPN ~{z.lpnM.toLocaleString('fr-FR')} m
+                        {z.localTempRefC !== null
+                          ? ` · ${z.localTempRefC > 0 ? '+' : ''}${z.localTempRefC} °C`
+                          : ''}
+                      </div>
+                    </div>
+
+                    <p className={`text-[11px] leading-snug ${mutedCls}`}>{z.mechanismSummary}</p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

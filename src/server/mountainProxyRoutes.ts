@@ -264,7 +264,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
         return res.status(400).json({ error: 'Coordonnées invalides' });
       }
 
-      const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${altBase}:${altPeak}`;
+      const rawNeighbors = String(req.query.neighbors || '').trim();
+      const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${altBase}:${altPeak}:${rawNeighbors.slice(0, 80)}`;
       const now = Date.now();
       const cached = modelCache.get(cacheKey);
       if (!force && cached && now - cached.fetchedAt < 5 * 60 * 1000) {
@@ -315,13 +316,41 @@ export function registerMountainProxyRoutes(app: express.Application) {
         timezone: 'auto',
       });
 
-      const isEuro = lat >= 34 && lat <= 72 && lon >= -15 && lon <= 32;
-      const isAromeZone = lat >= 38 && lat <= 54 && lon >= -6 && lon <= 16;
-      const mmList = isAromeZone
-        ? 'meteofrance_arome_france_hd,meteofrance_seamless,ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
-        : isEuro
-        ? 'ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
-        : 'ecmwf_ifs025,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless';
+      const inArome = lat >= 38 && lat <= 53.5 && lon >= -5.5 && lon <= 10.5;
+      const inIconD2 = lat >= 43.2 && lat <= 55.5 && lon >= 1.5 && lon <= 17.5;
+      const inEuro = lat >= 34 && lat <= 72 && lon >= -15 && lon <= 32;
+      const inNordic = lat >= 54 && lat <= 72 && lon >= 3 && lon <= 32;
+      const inHrrrConus = lat >= 24 && lat <= 51 && lon >= -130 && lon <= -60;
+      const inJapanAsia = lat >= 24 && lat <= 47 && lon >= 122 && lon <= 149;
+
+      const regionalModels: string[] = [];
+      let worldZoneLabel = 'Modèles globaux (ECMWF · ICON · GFS · UKMO · GEM)';
+      if (inArome && inIconD2) {
+        regionalModels.push('meteofrance_arome_france_hd', 'icon_d2', 'meteofrance_seamless');
+        worldZoneLabel = 'Alpes / France (AROME HD 1,3 km · ICON-D2 2 km · ECMWF · ICON-EU)';
+      } else if (inArome) {
+        regionalModels.push('meteofrance_arome_france_hd', 'meteofrance_seamless');
+        worldZoneLabel = 'France / Pyrénées / Ibérie (AROME HD 1,3 km · ARPEGE · ECMWF)';
+      } else if (inIconD2) {
+        regionalModels.push('icon_d2');
+        worldZoneLabel = 'Alpes centrales / Europe (ICON-D2 2 km · ICON-EU · ECMWF)';
+      } else if (inNordic) {
+        regionalModels.push('metno_seamless');
+        worldZoneLabel = 'Scandinavie / Nordique (MET Nordic 2,5 km · ICON-EU · ECMWF)';
+      } else if (inHrrrConus) {
+        regionalModels.push('ncep_hrrr_conus');
+        worldZoneLabel = 'Amérique du Nord (NOAA HRRR 3 km · GEM · GFS · ECMWF)';
+      } else if (inJapanAsia) {
+        regionalModels.push('jma_seamless');
+        worldZoneLabel = 'Japon / Asie-Pacifique (JMA 5 km · ECMWF · ICON · GFS)';
+      } else if (inEuro) {
+        worldZoneLabel = 'Europe (ICON-EU 7 km · ECMWF · GFS · UKMO)';
+      }
+
+      regionalModels.push('ecmwf_ifs025');
+      if (inEuro) regionalModels.push('icon_eu');
+      regionalModels.push('icon_seamless', 'gfs_seamless', 'ukmo_seamless', 'gem_seamless');
+      const mmList = Array.from(new Set(regionalModels)).join(',');
 
       // Multi-model upper-air request at NATIVE DEM elevation (do NOT force elevation=altPeak which shifts freezing_level_height!)
       const mmParams = new URLSearchParams({
@@ -333,22 +362,155 @@ export function registerMountainProxyRoutes(app: express.Application) {
         timezone: 'auto',
       });
 
-      // Single batch request for ALL 100 m elevation steps
+      const altMid = Math.round((altBase + altPeak) / 2);
+      const clampLat = (v: number) => Math.max(-89.9, Math.min(89.9, v));
+      const wrapLon = (v: number) => ((((v + 180) % 360) + 360) % 360) - 180;
+      const distKmLocal = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+        const toRad = Math.PI / 180;
+        const dLat = (lat2 - lat1) * toRad;
+        const dLon = (lon2 - lon1) * toRad;
+        const a =
+          Math.sin(dLat / 2) ** 2 +
+          Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+        return Math.round(6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+      };
+
+      const spatialZoneSpecs: Array<{
+        id: string;
+        label: string;
+        role: 'valley_floor' | 'sector_north' | 'sector_south' | 'sector_west' | 'sector_east';
+        lat: number;
+        lon: number;
+        alt: number;
+      }> = [
+        {
+          id: 'valley_floor',
+          label: 'Fond de vallée / approche',
+          role: 'valley_floor',
+          lat: clampLat(lat - 0.035),
+          lon: wrapLon(lon),
+          alt: Math.max(150, altBase - 250),
+        },
+        {
+          id: 'sector_north',
+          label: 'Secteur Nord / Ubac (~6 km)',
+          role: 'sector_north',
+          lat: clampLat(lat + 0.055),
+          lon: wrapLon(lon),
+          alt: altMid,
+        },
+        {
+          id: 'sector_south',
+          label: 'Secteur Sud / Adret (~6 km)',
+          role: 'sector_south',
+          lat: clampLat(lat - 0.055),
+          lon: wrapLon(lon),
+          alt: altMid,
+        },
+        {
+          id: 'sector_west',
+          label: 'Secteur Ouest (~6 km)',
+          role: 'sector_west',
+          lat: clampLat(lat),
+          lon: wrapLon(lon - 0.075),
+          alt: altMid,
+        },
+        {
+          id: 'sector_east',
+          label: 'Secteur Est (~6 km)',
+          role: 'sector_east',
+          lat: clampLat(lat),
+          lon: wrapLon(lon + 0.075),
+          alt: altMid,
+        },
+      ];
+
+      // Parse named neighboring valleys passed from frontend + fill up with 4 regional valleys (~20 km N/S/E/W)
+      type NeighborSpec = {
+        id: string;
+        name: string;
+        roleLabel: string;
+        lat: number;
+        lon: number;
+        altRef: number;
+        distanceKm: number;
+      };
+      const neighborSpecs: NeighborSpec[] = [];
+      if (rawNeighbors) {
+        for (const chunk of rawNeighbors.split(';').slice(0, 4)) {
+          const parts = chunk.split('|');
+          if (parts.length >= 4) {
+            const nId = parts[0].trim();
+            const nName = parts[1].trim();
+            const nLat = Number(parts[2]);
+            const nLon = Number(parts[3]);
+            const nAlt = Number(parts[4]) || altMid;
+            if (nId && nName && Number.isFinite(nLat) && Number.isFinite(nLon)) {
+              neighborSpecs.push({
+                id: nId,
+                name: nName,
+                roleLabel: 'Vallée / station voisine',
+                lat: clampLat(nLat),
+                lon: wrapLon(nLon),
+                altRef: Math.round(nAlt),
+                distanceKm: distKmLocal(lat, lon, nLat, nLon),
+              });
+            }
+          }
+        }
+      }
+      const regionalOffsets: Array<{ id: string; name: string; roleLabel: string; dLat: number; dLon: number }> = [
+        { id: 'reg-north', name: 'Vallées au Nord (~20 km)', roleLabel: 'Secteur régional Nord', dLat: 0.18, dLon: 0 },
+        { id: 'reg-south', name: 'Vallées au Sud (~20 km)', roleLabel: 'Secteur régional Sud', dLat: -0.18, dLon: 0 },
+        { id: 'reg-west', name: 'Vallées à l’Ouest (~20 km)', roleLabel: 'Secteur régional Ouest', dLat: 0, dLon: -0.25 },
+        { id: 'reg-east', name: 'Vallées à l’Est (~20 km)', roleLabel: 'Secteur régional Est', dLat: 0, dLon: 0.25 },
+      ];
+      for (const ro of regionalOffsets) {
+        if (neighborSpecs.length >= 6) break;
+        const rLat = clampLat(lat + ro.dLat);
+        const rLon = wrapLon(lon + ro.dLon);
+        neighborSpecs.push({
+          id: ro.id,
+          name: ro.name,
+          roleLabel: ro.roleLabel,
+          lat: rLat,
+          lon: rLon,
+          altRef: altMid,
+          distanceKm: distKmLocal(lat, lon, rLat, rLon),
+        });
+      }
+
+      const neighborParams = new URLSearchParams({
+        latitude: neighborSpecs.map((n) => n.lat.toFixed(4)).join(','),
+        longitude: neighborSpecs.map((n) => n.lon.toFixed(4)).join(','),
+        hourly:
+          'freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa',
+        forecast_days: '1',
+        timezone: 'auto',
+      });
+
+      const allBatchPoints = [
+        ...elevSpecs.map((s) => ({ lat, lon, alt: s.alt })),
+        ...spatialZoneSpecs.map((s) => ({ lat: s.lat, lon: s.lon, alt: s.alt })),
+      ];
+
+      // Single batch request for ALL 100 m elevation steps + 5 surrounding valley/sector probes
       const batchParams = new URLSearchParams({
-        latitude: elevSpecs.map(() => lat.toFixed(4)).join(','),
-        longitude: elevSpecs.map(() => lon.toFixed(4)).join(','),
-        elevation: elevSpecs.map((s) => String(s.alt)).join(','),
+        latitude: allBatchPoints.map((p) => p.lat.toFixed(4)).join(','),
+        longitude: allBatchPoints.map((p) => p.lon.toFixed(4)).join(','),
+        elevation: allBatchPoints.map((p) => String(p.alt)).join(','),
         current:
           'temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,surface_pressure,pressure_msl',
         forecast_days: '1',
         timezone: 'auto',
       });
 
-      const [peakData, baseDailyData, mmData, batchElevRaw] = await Promise.all([
+      const [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
         fetchJsonSafe(buildOpenMeteoUrl(peakParams), 11000),
         fetchJsonSafe(buildOpenMeteoUrl(baseDailyParams), 8500),
         fetchJsonSafe(buildOpenMeteoUrl(mmParams), 9500),
         fetchJsonSafe(buildOpenMeteoUrl(batchParams), 11000),
+        neighborSpecs.length > 0 ? fetchJsonSafe(buildOpenMeteoUrl(neighborParams), 9500) : Promise.resolve(null),
       ]);
 
       if (!peakData) {
@@ -375,6 +537,105 @@ export function registerMountainProxyRoutes(app: express.Application) {
         })
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
+      const spatialZoneProbes = spatialZoneSpecs
+        .map((spec, idx) => {
+          const item = batchList[elevSpecs.length + idx];
+          if (!item || !item.current) return null;
+          const c = item.current;
+          return {
+            id: spec.id,
+            label: spec.label,
+            role: spec.role,
+            latitude: Number(spec.lat.toFixed(4)),
+            longitude: Number(spec.lon.toFixed(4)),
+            altitudeM: Math.round(item.elevation ?? spec.alt),
+            tempC: typeof c.temperature_2m === 'number' ? Number(c.temperature_2m.toFixed(1)) : null,
+            humidityPct: typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : null,
+            precipMm: typeof c.precipitation === 'number' ? Number(c.precipitation.toFixed(1)) : null,
+            windSpeedKmh: typeof c.wind_speed_10m === 'number' ? Math.round(c.wind_speed_10m) : null,
+            windDirectionDeg: typeof c.wind_direction_10m === 'number' ? Math.round(c.wind_direction_10m) : null,
+            cloudCoverPct: typeof c.cloud_cover === 'number' ? Math.round(c.cloud_cover) : null,
+            pressureQfeHpa: typeof c.surface_pressure === 'number' ? Math.round(c.surface_pressure) : null,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+      const neighborList = Array.isArray(neighborRaw)
+        ? neighborRaw
+        : neighborRaw && neighborRaw.hourly
+        ? [neighborRaw]
+        : [];
+      const curTimePrefix = String(peakData?.current?.time || '').slice(0, 13);
+
+      const neighborValleyRaw = neighborSpecs
+        .map((spec, idx) => {
+          const item = neighborList[idx];
+          const h = item?.hourly;
+          const times: string[] = Array.isArray(h?.time) ? h.time : [];
+          if (!h || times.length === 0) return null;
+          let hIdx = curTimePrefix ? times.findIndex((t) => t.startsWith(curTimePrefix)) : -1;
+          if (hIdx === -1) {
+            const nowMs = Date.now();
+            let bestDiff = Infinity;
+            times.forEach((t, ti) => {
+              const ms = Date.parse(t);
+              if (Number.isFinite(ms) && Math.abs(ms - nowMs) < bestDiff) {
+                bestDiff = Math.abs(ms - nowMs);
+                hIdx = ti;
+              }
+            });
+          }
+          if (hIdx < 0) hIdx = 0;
+
+          const sounding = [925, 850, 700, 600]
+            .map((p) => ({
+              pressureHpa: p,
+              geopotentialMeters: h[`geopotential_height_${p}hPa`]?.[hIdx],
+              tempC: h[`temperature_${p}hPa`]?.[hIdx],
+            }))
+            .filter(
+              (pt) =>
+                typeof pt.geopotentialMeters === 'number' &&
+                Number.isFinite(pt.geopotentialMeters) &&
+                typeof pt.tempC === 'number' &&
+                Number.isFinite(pt.tempC)
+            );
+
+          return {
+            id: spec.id,
+            name: spec.name,
+            roleLabel: spec.roleLabel,
+            distanceKm: spec.distanceKm,
+            altitudeM: Math.round(item.elevation ?? spec.altRef),
+            nativeFlhM:
+              typeof h.freezing_level_height?.[hIdx] === 'number'
+                ? Math.round(h.freezing_level_height[hIdx])
+                : null,
+            surfaceTempC:
+              typeof h.temperature_2m?.[hIdx] === 'number'
+                ? Number(h.temperature_2m[hIdx].toFixed(1))
+                : null,
+            humidityPct:
+              typeof h.relative_humidity_2m?.[hIdx] === 'number'
+                ? Math.round(h.relative_humidity_2m[hIdx])
+                : null,
+            precipMm:
+              typeof h.precipitation?.[hIdx] === 'number'
+                ? Number(h.precipitation[hIdx].toFixed(1))
+                : 0,
+            surfacePressureHpa:
+              typeof h.surface_pressure?.[hIdx] === 'number'
+                ? Math.round(h.surface_pressure[hIdx])
+                : null,
+            temp850C:
+              typeof h.temperature_850hPa?.[hIdx] === 'number'
+                ? Number(h.temperature_850hPa[hIdx].toFixed(1))
+                : null,
+            soundingLevels: sounding,
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
       if (elevationProfiles.length === 0 && peakData.current) {
         elevationProfiles = [
           {
@@ -389,10 +650,13 @@ export function registerMountainProxyRoutes(app: express.Application) {
       const payload = {
         fetchedAt: new Date(now).toISOString(),
         provider: process.env.OPEN_METEO_API_KEY ? 'Open-Meteo Commercial' : 'Open-Meteo',
+        worldZoneLabel,
         peakData,
         baseDailyData,
         multiModelData: mmData,
         elevationProfiles,
+        spatialZoneProbes,
+        neighborValleyRaw,
       };
 
       setBoundedCache(modelCache, cacheKey, { fetchedAt: now, payload });

@@ -483,7 +483,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
             <span>Domaine skiable &amp; analyse multi-glisses · {resort.name}</span>
           </div>
           <h2 className="text-lg md:text-xl font-bold">
-            Ouverture des pistes, remontées &amp; grandes analyses par type de ski
+            Ouverture des pistes, remontées &amp; analyses complètes par type de ski
           </h2>
           <p className={`text-xs ${mutedCls}`}>
             {ops.source !== 'Non raccordé'

@@ -78,6 +78,55 @@ export interface IsothermModelEstimate {
   weight: number;
 }
 
+export type IsothermZoneType =
+  | 'SYNOPTIQUE'
+  | 'VALLEE_ENCAISSEE'
+  | 'UBAC_OMBRE'
+  | 'ADRET_SOLEIL'
+  | 'AU_VENT_BLOCAGE'
+  | 'SOUS_LE_VENT_FOEHN';
+
+export interface SpatialZoneProbeInput {
+  id: string;
+  label: string;
+  role: 'valley_floor' | 'sector_north' | 'sector_south' | 'sector_west' | 'sector_east';
+  altitudeM: number;
+  tempC: number | null;
+  humidityPct?: number | null;
+  precipMm?: number | null;
+  windSpeedKmh?: number | null;
+  windDirectionDeg?: number | null;
+  cloudCoverPct?: number | null;
+  pressureQfeHpa?: number | null;
+}
+
+export interface IsothermZoneEstimate {
+  id: string;
+  zoneName: string;
+  zoneType: IsothermZoneType;
+  iso0M: number;
+  lpnM: number;
+  deltaVsSynopticM: number;
+  localTempRefC: number | null;
+  exposureNote: string;
+  mechanismSummary: string;
+  tone: 'cold' | 'neutral' | 'warm';
+}
+
+export interface NeighborValleyIsotherm {
+  id: string;
+  name: string;
+  roleLabel: string;
+  distanceKm: number;
+  altitudeM: number;
+  iso0M: number;
+  lpnM: number;
+  deltaVsHereM: number;
+  temp850C: number | null;
+  surfaceTempC: number | null;
+  sourceLabel: string;
+}
+
 export interface IsothermMultiAnalysisReport {
   finalIso0M: number;
   wetBulbZeroM: number;
@@ -88,6 +137,7 @@ export interface IsothermMultiAnalysisReport {
   confidencePct: number;
   confidenceLabel: 'Très élevée' | 'Élevée' | 'Modérée' | 'Contraste marqué';
   dominantMethodLabel: string;
+  worldZoneLabel?: string;
   // Method breakdown (all real values)
   consensusModelsIso0M: number | null;
   soundingPrimaryIso0M: number | null;
@@ -111,6 +161,12 @@ export interface IsothermMultiAnalysisReport {
   hypsometricDeltaM: number | null;
   diagnosticNotes: string[];
   modelBreakdown: IsothermModelEstimate[];
+  // Spatial differentiation across valleys, slopes & wind sectors
+  zoneIsotherms: IsothermZoneEstimate[];
+  zoneSpreadMinM: number;
+  zoneSpreadMaxM: number;
+  // Real NWP comparison across nearby valleys / surrounding regions
+  neighborValleys?: NeighborValleyIsotherm[];
 }
 
 export interface IsothermComprehensiveDiagnostic {
@@ -697,7 +753,7 @@ function weightedMedianAndStats(
  * Reconciles a single model's sounding 0 °C isotherm with its native freezing_level_height.
  * Respects surface cold pools / elevated warm noses while preventing coarse underground artifacts.
  */
-function reconcileSingleModelIso0(params: {
+export function reconcileSingleModelIso0(params: {
   stationAltitude: number;
   surfaceTempC: number;
   surfacePressureHpa?: number;
@@ -766,12 +822,21 @@ export function analyzeIsotherm0MultiMethod(params: {
   soundingLevels?: PressureLevelSoundingPoint[];
   elevationLadder?: ElevationLadderPoint[];
   isValleyEnclosed?: boolean;
+  windSpeedKmh?: number | null;
+  windDirectionDeg?: number | null;
+  latitude?: number | null;
+  isDay?: boolean | null;
+  worldZoneLabel?: string;
+  spatialZones?: SpatialZoneProbeInput[];
+  neighborValleys?: NeighborValleyIsotherm[];
   modelCandidates?: Array<{
     modelId: string;
     modelName: string;
     resolutionLabel?: string;
     weight?: number;
     surfaceTempC?: number | null;
+    rawGridTempC?: number | null;
+    nativeGridElevationM?: number | null;
     surfacePressureHpa?: number | null;
     nativeFlhM?: number | null;
     soundingLevels?: PressureLevelSoundingPoint[];
@@ -818,13 +883,37 @@ export function analyzeIsotherm0MultiMethod(params: {
       typeof cand.nativeFlhM === 'number' && Number.isFinite(cand.nativeFlhM) && cand.nativeFlhM >= 0
         ? Math.round(Math.min(6000, cand.nativeFlhM))
         : null;
-    const { iso0M, soundingDiag } = reconcileSingleModelIso0({
+    const { iso0M: rawModelIso, soundingDiag } = reconcileSingleModelIso0({
       stationAltitude: alt,
       surfaceTempC: mSurfTemp,
       surfacePressureHpa: cand.surfacePressureHpa ?? params.surfacePressureHpa,
       nativeFlhM: mFlh,
       soundingLevels: mLevels,
     });
+
+    // High-resolution surface-only models (e.g. Météo-France AROME HD 1.3 km) lack upper-air pressure levels/FLH
+    // in Open-Meteo; reconstruct their local 0°C level from their native 1.3 km grid T2m + grid elevation.
+    let iso0M = rawModelIso;
+    let isGridSurfaceColdPool = false;
+    if (
+      iso0M === null &&
+      typeof cand.rawGridTempC === 'number' &&
+      Number.isFinite(cand.rawGridTempC) &&
+      typeof cand.nativeGridElevationM === 'number' &&
+      Number.isFinite(cand.nativeGridElevationM)
+    ) {
+      iso0M = Math.max(
+        0,
+        Math.min(6000, Math.round(cand.nativeGridElevationM + cand.rawGridTempC / calibratedLrPerM))
+      );
+      if (
+        cand.rawGridTempC <= 0.3 &&
+        primarySoundingDiag.primaryIso0M !== null &&
+        cand.nativeGridElevationM < primarySoundingDiag.primaryIso0M - 200
+      ) {
+        isGridSurfaceColdPool = true;
+      }
+    }
 
     const rowIdx = modelBreakdown.length;
     const weight = cand.weight ?? 1.0;
@@ -845,12 +934,12 @@ export function analyzeIsotherm0MultiMethod(params: {
           : null,
       validSoundingLevels: soundingDiag.validLevelsCount,
       hasWarmNose: soundingDiag.hasElevatedWarmNose,
-      hasSurfaceInversion: soundingDiag.hasSurfaceColdPoolInversion,
+      hasSurfaceInversion: soundingDiag.hasSurfaceColdPoolInversion || isGridSurfaceColdPool,
       isOutlier: false,
       weight,
     });
 
-    if (iso0M !== null) {
+    if (iso0M !== null && !isGridSurfaceColdPool) {
       candidateStatsList.push({ idx: rowIdx, value: iso0M, weight });
     }
   }
@@ -1014,6 +1103,277 @@ export function analyzeIsotherm0MultiMethod(params: {
     );
   }
 
+  // 8. Valley, slope aspect & windward/leeward spatial differentiation of the 0 °C isotherm
+  const toCardinalFrLocal = (deg: number): string => {
+    const dirs = ['Nord', 'Nord-Est', 'Est', 'Sud-Est', 'Sud', 'Sud-Ouest', 'Ouest', 'Nord-Ouest'];
+    return dirs[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+  };
+
+  const spatialZones = params.spatialZones || [];
+  const pValley = spatialZones.find((z) => z.role === 'valley_floor');
+  const pNorth = spatialZones.find((z) => z.role === 'sector_north');
+  const pSouth = spatialZones.find((z) => z.role === 'sector_south');
+  const pWest = spatialZones.find((z) => z.role === 'sector_west');
+  const pEast = spatialZones.find((z) => z.role === 'sector_east');
+
+  const zoneIsotherms: IsothermZoneEstimate[] = [];
+
+  // 8a. Synoptic / free-air reference
+  zoneIsotherms.push({
+    id: 'synoptique',
+    zoneName: 'Massif ouvert & crêtes (référence)',
+    zoneType: 'SYNOPTIQUE',
+    iso0M: finalIso0M,
+    lpnM: lpnActiveM,
+    deltaVsSynopticM: 0,
+    localTempRefC: Number(temp.toFixed(1)),
+    exposureNote: 'Atmosphère libre / altitude de référence',
+    mechanismSummary:
+      'Niveau 0 °C en air libre (consensus multi-modèles et radiosondage), avant effets locaux de confinement ou d’exposition.',
+    tone: 'neutral',
+  });
+
+  // 8b. Enclosed / narrow valley floor (cold-air pooling + latent-heat isothermie)
+  let valleyProbeShiftM = 0;
+  if (pValley && typeof pValley.tempC === 'number' && Number.isFinite(pValley.tempC)) {
+    const expectedValleyT = temp + (alt - pValley.altitudeM) * calibratedLrPerM;
+    const tempDiff = pValley.tempC - expectedValleyT;
+    valleyProbeShiftM = Math.max(-420, Math.min(140, Math.round(tempDiff / calibratedLrPerM)));
+  }
+  const valleyPrecipIsoDrop =
+    precip >= 0.4 ? Math.round(Math.min(340, (isEnclosed ? 125 : 70) + precip * 34)) : 0;
+  let valleyInversionDrop = 0;
+  if (surfaceInversionDetected) {
+    if (
+      primarySoundingDiag.lowestCrossingM !== null &&
+      primarySoundingDiag.lowestCrossingM < finalIso0M - 120
+    ) {
+      valleyInversionDrop = Math.max(-520, primarySoundingDiag.lowestCrossingM - finalIso0M);
+    } else {
+      valleyInversionDrop = -Math.round(isEnclosed ? 210 : 140);
+    }
+  }
+  const valleyBaseBias = isEnclosed ? -75 : -40;
+  const rawValleyDelta =
+    valleyProbeShiftM < 0
+      ? Math.round(valleyProbeShiftM * 0.75) - valleyPrecipIsoDrop + Math.round(valleyInversionDrop * 0.45) + valleyBaseBias
+      : valleyBaseBias - valleyPrecipIsoDrop + valleyInversionDrop + Math.round(valleyProbeShiftM * 0.35);
+  const clampedValleyDelta = Math.max(-560, Math.min(110, rawValleyDelta));
+  const valleyIso0M = Math.max(0, Math.min(6000, finalIso0M + clampedValleyDelta));
+  const valleyDeltaReal = valleyIso0M - finalIso0M;
+  const valleyLpnM = Math.max(
+    0,
+    Math.min(valleyIso0M, lpnActiveM + valleyDeltaReal - (precip >= 0.4 && isEnclosed ? 60 : 0))
+  );
+
+  const valleyReasons: string[] = [];
+  if (valleyPrecipIsoDrop > 0) {
+    valleyReasons.push(`isothermie renforcée en vallée étroite sous ${precip.toFixed(1)} mm/h`);
+  }
+  if (surfaceInversionDetected) {
+    valleyReasons.push("lac d'air froid piégé par inversion thermique");
+  }
+  if (pValley && typeof pValley.tempC === 'number') {
+    valleyReasons.push(
+      `sonde vallée ${pValley.tempC > 0 ? '+' : ''}${pValley.tempC.toFixed(1)} °C à ${pValley.altitudeM} m`
+    );
+  }
+  if (valleyReasons.length === 0) {
+    valleyReasons.push(
+      isEnclosed
+        ? 'confinement orographique en fond de vallée abrité du brassage'
+        : 'drainage nocturne et moindre brassage en fond de vallée'
+    );
+  }
+
+  zoneIsotherms.push({
+    id: 'vallee-encaissee',
+    zoneName: isEnclosed ? 'Vallée étroite / fond encaissé' : 'Fond de vallée / cuvette abritée',
+    zoneType: 'VALLEE_ENCAISSEE',
+    iso0M: valleyIso0M,
+    lpnM: valleyLpnM,
+    deltaVsSynopticM: valleyDeltaReal,
+    localTempRefC: pValley?.tempC ?? null,
+    exposureNote: pValley ? `Réf. fond à ${pValley.altitudeM} m` : 'Fonds abrités',
+    mechanismSummary: `${valleyReasons.join(' · ')}.`,
+    tone: valleyDeltaReal <= -80 ? 'cold' : valleyDeltaReal >= 80 ? 'warm' : 'neutral',
+  });
+
+  // 8c. Shaded North / Ubac slope vs Sunny South / Adret slope
+  const effectiveCloud = typeof cloud === 'number' && Number.isFinite(cloud) ? cloud : 45;
+  const sunClarity = Math.max(0.18, 1 - effectiveCloud / 120);
+  const dayFactor = params.isDay === false ? 0.52 : 1.0;
+  const nsTempGradient =
+    pNorth && pSouth && typeof pNorth.tempC === 'number' && typeof pSouth.tempC === 'number'
+      ? pNorth.tempC - pSouth.tempC
+      : 0;
+  const nsSpatialShiftM = Math.max(
+    -170,
+    Math.min(110, Math.round((nsTempGradient * 0.55) / calibratedLrPerM))
+  );
+
+  const ubacDeltaTarget = Math.max(
+    -320,
+    Math.min(
+      -40,
+      -Math.round((85 + (isEnclosed ? 25 : 0)) * sunClarity * dayFactor + 35) +
+        Math.min(0, nsSpatialShiftM)
+    )
+  );
+  const ubacIso0M = Math.max(0, Math.min(6000, finalIso0M + ubacDeltaTarget));
+  const ubacDeltaReal = ubacIso0M - finalIso0M;
+  const ubacLpnM = Math.max(0, Math.min(ubacIso0M, lpnActiveM + ubacDeltaReal));
+
+  zoneIsotherms.push({
+    id: 'ubac-nord',
+    zoneName: 'Versants Nord / Ubac (ombragés)',
+    zoneType: 'UBAC_OMBRE',
+    iso0M: ubacIso0M,
+    lpnM: ubacLpnM,
+    deltaVsSynopticM: ubacDeltaReal,
+    localTempRefC: pNorth?.tempC ?? Number((temp - 0.8).toFixed(1)),
+    exposureNote: 'Exposition N / NE / NO · peu de rayonnement',
+    mechanismSummary: `Déficit radiatif à l’ombre (${Math.round(effectiveCloud)}% nébulosité) préservant le gel et la neige sèche plus bas${
+      pNorth && typeof pNorth.tempC === 'number'
+        ? ` (secteur Nord ${pNorth.tempC > 0 ? '+' : ''}${pNorth.tempC.toFixed(1)} °C)`
+        : ''
+    }.`,
+    tone: ubacDeltaReal <= -60 ? 'cold' : 'neutral',
+  });
+
+  const adretRadiativeDelta = Math.round(
+    (params.isDay === false ? 35 : 145) * sunClarity + 35
+  );
+  const adretDeltaTarget = Math.max(
+    35,
+    Math.min(340, adretRadiativeDelta + Math.max(0, -nsSpatialShiftM))
+  );
+  const adretIso0M = Math.max(0, Math.min(6000, finalIso0M + adretDeltaTarget));
+  const adretDeltaReal = adretIso0M - finalIso0M;
+  const adretLpnM = Math.max(0, Math.min(adretIso0M, lpnActiveM + Math.round(adretDeltaReal * 0.72)));
+
+  zoneIsotherms.push({
+    id: 'adret-sud',
+    zoneName: 'Versants Sud / Adret (ensoleillés)',
+    zoneType: 'ADRET_SOLEIL',
+    iso0M: adretIso0M,
+    lpnM: adretLpnM,
+    deltaVsSynopticM: adretDeltaReal,
+    localTempRefC: pSouth?.tempC ?? Number((temp + 1.0).toFixed(1)),
+    exposureNote: 'Exposition S / SE / SO · fort réchauffement diurne',
+    mechanismSummary: `${
+      params.isDay === false
+        ? 'Inertie thermique des pentes sud avant le regel nocturne complet'
+        : `Apport solaire direct en adret (${Math.round(effectiveCloud)}% nébulosité) relevant la limite de fonte en surface`
+    }${
+      pSouth && typeof pSouth.tempC === 'number'
+        ? ` (secteur Sud ${pSouth.tempC > 0 ? '+' : ''}${pSouth.tempC.toFixed(1)} °C)`
+        : ''
+    }.`,
+    tone: adretDeltaReal >= 70 ? 'warm' : 'neutral',
+  });
+
+  // 8d. Windward orographic blocking vs Leeward Foehn effect (or East/West spatial gradient)
+  const wSpeed = typeof params.windSpeedKmh === 'number' && Number.isFinite(params.windSpeedKmh) ? params.windSpeedKmh : null;
+  const wDir = typeof params.windDirectionDeg === 'number' && Number.isFinite(params.windDirectionDeg) ? params.windDirectionDeg : null;
+
+  if (wSpeed !== null && wDir !== null && wSpeed >= 10) {
+    const windCard = toCardinalFrLocal(wDir);
+    const leeCard = toCardinalFrLocal((wDir + 180) % 360);
+    const isZonal = Math.abs(Math.sin((wDir * Math.PI) / 180)) >= Math.abs(Math.cos((wDir * Math.PI) / 180));
+    const windProbe = isZonal ? (Math.sin((wDir * Math.PI) / 180) < 0 ? pWest : pEast) : (Math.cos((wDir * Math.PI) / 180) > 0 ? pNorth : pSouth);
+    const leeProbe = isZonal ? (Math.sin((wDir * Math.PI) / 180) < 0 ? pEast : pWest) : (Math.cos((wDir * Math.PI) / 180) > 0 ? pSouth : pNorth);
+
+    const crossTempDiff =
+      windProbe?.tempC !== null && windProbe?.tempC !== undefined && leeProbe?.tempC !== null && leeProbe?.tempC !== undefined
+        ? leeProbe.tempC - windProbe.tempC
+        : 0;
+
+    const windwardDrop = -Math.round(
+      Math.min(240, Math.max(50, wSpeed * 2.4 + (precip >= 0.3 ? 55 : 20) + (crossTempDiff > 0.5 ? 25 : 0)))
+    );
+    const windwardIso0M = Math.max(0, Math.min(6000, finalIso0M + windwardDrop));
+    const windwardDelta = windwardIso0M - finalIso0M;
+    const windwardLpnM = Math.max(0, Math.min(windwardIso0M, lpnActiveM + windwardDelta));
+
+    zoneIsotherms.push({
+      id: 'secteur-au-vent',
+      zoneName: `Vallées au vent (secteur ${windCard})`,
+      zoneType: 'AU_VENT_BLOCAGE',
+      iso0M: windwardIso0M,
+      lpnM: windwardLpnM,
+      deltaVsSynopticM: windwardDelta,
+      localTempRefC: windProbe?.tempC ?? null,
+      exposureNote: `Flux ${windCard} (${Math.round(wSpeed)} km/h) · ascendance forcée`,
+      mechanismSummary: `Blocage orographique au vent du massif (${windCard}) : soulèvement humide refroidissant la masse d'air et abaissant la neige.`,
+      tone: 'cold',
+    });
+
+    const leewardRise = Math.round(
+      Math.min(360, Math.max(70, wSpeed * 3.1 + (crossTempDiff > 0 ? crossTempDiff * 85 : 0)))
+    );
+    const leewardIso0M = Math.max(0, Math.min(6000, finalIso0M + leewardRise));
+    const leewardDelta = leewardIso0M - finalIso0M;
+    const leewardLpnM = Math.max(0, Math.min(leewardIso0M, lpnActiveM + Math.round(leewardDelta * 0.85)));
+
+    zoneIsotherms.push({
+      id: 'secteur-sous-le-vent',
+      zoneName: `Vallées sous le vent / Foehn (${leeCard})`,
+      zoneType: 'SOUS_LE_VENT_FOEHN',
+      iso0M: leewardIso0M,
+      lpnM: leewardLpnM,
+      deltaVsSynopticM: leewardDelta,
+      localTempRefC: leeProbe?.tempC ?? null,
+      exposureNote: `Abri ${leeCard} · subsidence sèche`,
+      mechanismSummary: `Compression adiabatique sous le vent (${leeCard}) : assèchement et réchauffement par effet de Foehn relevant nettement l'isotherme 0 °C.`,
+      tone: 'warm',
+    });
+  } else if (pWest && pEast && pWest.tempC !== null && pEast.tempC !== null) {
+    const ewDiff = pEast.tempC - pWest.tempC;
+    const westShift = Math.max(-180, Math.min(180, Math.round((-ewDiff * 0.5) / calibratedLrPerM))) - 35;
+    const eastShift = Math.max(-180, Math.min(180, Math.round((ewDiff * 0.5) / calibratedLrPerM))) + 35;
+    const westIso = Math.max(0, Math.min(6000, finalIso0M + westShift));
+    const eastIso = Math.max(0, Math.min(6000, finalIso0M + eastShift));
+    zoneIsotherms.push({
+      id: 'secteur-ouest',
+      zoneName: 'Vallées côté Ouest du massif',
+      zoneType: westShift <= 0 ? 'AU_VENT_BLOCAGE' : 'SOUS_LE_VENT_FOEHN',
+      iso0M: westIso,
+      lpnM: Math.max(0, Math.min(westIso, lpnActiveM + (westIso - finalIso0M))),
+      deltaVsSynopticM: westIso - finalIso0M,
+      localTempRefC: pWest.tempC,
+      exposureNote: `Sonde Ouest à ${pWest.altitudeM} m`,
+      mechanismSummary: `Gradient horizontal mesuré côté Ouest (${pWest.tempC > 0 ? '+' : ''}${pWest.tempC.toFixed(1)} °C) avec vent faible en crête.`,
+      tone: westIso - finalIso0M <= -50 ? 'cold' : westIso - finalIso0M >= 50 ? 'warm' : 'neutral',
+    });
+    zoneIsotherms.push({
+      id: 'secteur-est',
+      zoneName: 'Vallées côté Est du massif',
+      zoneType: eastShift >= 0 ? 'SOUS_LE_VENT_FOEHN' : 'AU_VENT_BLOCAGE',
+      iso0M: eastIso,
+      lpnM: Math.max(0, Math.min(eastIso, lpnActiveM + (eastIso - finalIso0M))),
+      deltaVsSynopticM: eastIso - finalIso0M,
+      localTempRefC: pEast.tempC,
+      exposureNote: `Sonde Est à ${pEast.altitudeM} m`,
+      mechanismSummary: `Gradient horizontal mesuré côté Est (${pEast.tempC > 0 ? '+' : ''}${pEast.tempC.toFixed(1)} °C) selon l’abri local.`,
+      tone: eastIso - finalIso0M >= 50 ? 'warm' : eastIso - finalIso0M <= -50 ? 'cold' : 'neutral',
+    });
+  }
+
+  const zoneSpreadMinM = Math.min(...zoneIsotherms.map((z) => z.iso0M));
+  const zoneSpreadMaxM = Math.max(...zoneIsotherms.map((z) => z.iso0M));
+
+  if (zoneSpreadMaxM - zoneSpreadMinM >= 100) {
+    diagnosticNotes.push(
+      `Écart géographique selon les vallées et versants : de ${zoneSpreadMinM} m (vallées abritées / ubacs) à ${zoneSpreadMaxM} m (adrets / vallées foehnées).`
+    );
+  }
+
+  const neighborValleys = (params.neighborValleys || []).map((nv) => ({
+    ...nv,
+    deltaVsHereM: nv.iso0M - finalIso0M,
+  }));
+
   return {
     finalIso0M,
     wetBulbZeroM,
@@ -1024,6 +1384,7 @@ export function analyzeIsotherm0MultiMethod(params: {
     confidencePct,
     confidenceLabel,
     dominantMethodLabel,
+    worldZoneLabel: params.worldZoneLabel,
     consensusModelsIso0M,
     soundingPrimaryIso0M: primarySoundingDiag.primaryIso0M,
     terrainLadderIso0M,
@@ -1044,6 +1405,10 @@ export function analyzeIsotherm0MultiMethod(params: {
     hypsometricDeltaM: primarySoundingDiag.hypsometricCheckDiffM,
     diagnosticNotes,
     modelBreakdown,
+    zoneIsotherms,
+    zoneSpreadMinM,
+    zoneSpreadMaxM,
+    neighborValleys,
   };
 }
 
@@ -1451,7 +1816,7 @@ export function getIsothermComprehensiveDiagnostic(
   if (temp <= 0 && isotherm0 > stationAlt + 450) {
     explanationText = `Inversion thermique de basse couche : il gèle en surface (${temp}°C à ${stationAlt} m), mais la masse d'air libre reste positive jusqu'à l'isotherme 0°C situé à ${isotherm0} m.`;
   } else if (temp <= 0) {
-    explanationText = `Masse d'air gelée au niveau du sol (${temp}°C). Le niveau 0°C se situe à ${isotherm0} m. Tout précipité tombera sous forme de neige seule dès ${groundSnowLimit} m avec tenue immédiate.`;
+    explanationText = `Masse d'air gelée au niveau du sol (${temp}°C). Le niveau 0°C se situe à ${isotherm0} m. Toute précipitation tombera sous forme de neige seule dès ${groundSnowLimit} m avec tenue immédiate.`;
   } else if (deltaStation > 2500) {
     explanationText = `Masse d'air très douce et chaude en altitude : isotherme 0°C haut perché à ${isotherm0} m (${mountainStage}). Fonte rapide des neiges résiduelles.`;
   } else if (isIsothermieRisk) {

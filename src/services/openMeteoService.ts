@@ -2127,6 +2127,10 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       surfacePressureHpa: cur.surface_pressure ?? qfe,
       modelFreezingHeight: modelFreezingLevel,
       soundingLevels: currentSoundingLevels,
+      windSpeedKmh: typeof cur.wind_speed_10m === 'number' ? cur.wind_speed_10m : null,
+      windDirectionDeg: typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : null,
+      latitude: station.latitude,
+      isDay: Boolean(cur.is_day),
       modelCandidates: modelCandidatesList,
     });
 

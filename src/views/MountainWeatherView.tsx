@@ -645,6 +645,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           <div className="text-2xl sm:text-3xl font-bold tracking-tight">
             {snapshot.isotherm0.value !== null ? `${snapshot.isotherm0.value} m` : 'N/D'}
           </div>
+          {snapshot.isothermAnalysis &&
+            snapshot.isothermAnalysis.zoneSpreadMaxM - snapshot.isothermAnalysis.zoneSpreadMinM >= 80 && (
+              <div className="text-[11px] font-medium text-sky-400">
+                Vallées &amp; versants : {snapshot.isothermAnalysis.zoneSpreadMinM}–{snapshot.isothermAnalysis.zoneSpreadMaxM} m
+              </div>
+            )}
           <div className={`text-[11px] ${mutedCls}`}>
             Tw = 0 °C : {snapshot.wetBulbZero.value !== null ? `${snapshot.wetBulbZero.value} m` : 'N/D'} ·{' '}
             {formatAgeLabel(snapshot.isotherm0.ageMinutes)}
@@ -1416,7 +1422,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                 </div>
               ) : (
                 <p className={`text-xs ${mutedCls}`}>
-                  Aucune nivôse sectorielle publiée pour ce domaine.
+                  Aucun nivôse sectoriel publié pour ce domaine.
                 </p>
               )}
 
