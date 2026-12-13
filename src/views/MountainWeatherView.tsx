@@ -183,9 +183,20 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     return CURATED_SKI_RESORTS[0].id;
   });
 
+  const [dynamicResorts, setDynamicResorts] = useState<CuratedSkiResort[]>([]);
+  const [remoteResults, setRemoteResults] = useState<CuratedSkiResort[]>([]);
+  const [isSearchingRemote, setIsSearchingRemote] = useState<boolean>(false);
+
+  const allKnownResorts = useMemo(() => {
+    const byId = new Map<string, CuratedSkiResort>();
+    for (const r of CURATED_SKI_RESORTS) byId.set(r.id, r);
+    for (const r of dynamicResorts) if (!byId.has(r.id)) byId.set(r.id, r);
+    return Array.from(byId.values());
+  }, [dynamicResorts]);
+
   const selectedResort: CuratedSkiResort = useMemo(
-    () => CURATED_SKI_RESORTS.find((r) => r.id === selectedResortId) || CURATED_SKI_RESORTS[0],
-    [selectedResortId]
+    () => allKnownResorts.find((r) => r.id === selectedResortId) || CURATED_SKI_RESORTS[0],
+    [allKnownResorts, selectedResortId]
   );
 
   const [snapshotsById, setSnapshotsById] = useState<Record<string, MountainTelemetrySnapshot>>({});
@@ -226,7 +237,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   const loadResortSnapshot = async (resort: CuratedSkiResort, force = false) => {
     const existing = snapshotsById[resort.id];
-    if (!force && existing && Date.now() - Date.parse(existing.fetchedAt) < 4 * 60 * 1000) {
+    if (!force && existing && Date.now() - Date.parse(existing.fetchedAt) < 90 * 1000) {
       setLoadError(null);
       setIsLoading(false);
       return;
@@ -235,7 +246,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     setLoadError(null);
     setIsLoading(true);
     try {
-      const snap = await fetchMountainTelemetrySnapshot(resort);
+      const snap = await fetchMountainTelemetrySnapshot(resort, force);
       if (seq !== requestSeqRef.current) return;
       setSnapshotsById((prev) => ({ ...prev, [resort.id]: snap }));
       if (snap.isotherm0.nature === 'N/D' && snap.verticalProfile.length === 0) {
@@ -256,6 +267,44 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     loadResortSnapshot(selectedResort, false);
   }, [selectedResort.id]);
 
+  // Actualisation automatique toutes les 2 minutes des ouvertures pistes/remontées & télémétrie
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      loadResortSnapshot(selectedResort, true);
+    }, 2 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [selectedResort.id]);
+
+  // Recherche mondiale complémentaire (OpenSkiMap + 994 stations LiftRadar)
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setRemoteResults([]);
+      setIsSearchingRemote(false);
+      return;
+    }
+    let cancelled = false;
+    setIsSearchingRemote(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/mountain/resorts/search?q=${encodeURIComponent(q)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const list: CuratedSkiResort[] = Array.isArray(data?.resorts) ? data.resorts : [];
+        setRemoteResults(list);
+      } catch {
+        if (!cancelled) setRemoteResults([]);
+      } finally {
+        if (!cancelled) setIsSearchingRemote(false);
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
   const snapshot: MountainTelemetrySnapshot = useMemo(
     () => snapshotsById[selectedResort.id] || buildInitialSnapshot(selectedResort),
     [snapshotsById, selectedResort]
@@ -273,11 +322,11 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     snapshot.pistesData?.summary?.pistesCount,
   ]);
 
-  // Curated search filtering ONLY — never hits free-text city geocoding
+  // Curated + worldwide LiftRadar/OpenSkiMap search results
   const filteredResorts = useMemo(() => {
     const base =
       regionFilter === 'FAVORITES'
-        ? CURATED_SKI_RESORTS.filter((r) => favoriteIds.includes(r.id))
+        ? allKnownResorts.filter((r) => favoriteIds.includes(r.id))
         : regionFilter === 'LOCAL'
         ? nearestToUser.map((n) => n.resort)
         : regionFilter === 'ALL'
@@ -288,12 +337,33 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     if (!q) return base;
 
     const curatedHits = searchCuratedResorts(q);
-    if (regionFilter === 'ALL' || regionFilter === 'LOCAL' || regionFilter === 'FAVORITES') {
-      return curatedHits;
-    }
-    const regionalHits = curatedHits.filter((r) => r.euroRegion === regionFilter);
-    return regionalHits.length > 0 ? regionalHits : curatedHits;
-  }, [regionFilter, favoriteIds, searchQuery, nearestToUser]);
+    const mergedMap = new Map<string, CuratedSkiResort>();
+    const addUnique = (r: CuratedSkiResort) => {
+      if (mergedMap.has(r.id)) return;
+      // Avoid near-duplicate entries already matched by LiftRadar slug
+      const dup = Array.from(mergedMap.values()).some(
+        (existing) =>
+          (r.liftradarCountry &&
+            r.liftradarId &&
+            existing.liftradarCountry === r.liftradarCountry &&
+            existing.liftradarId === r.liftradarId) ||
+          (Math.abs(existing.latitude - r.latitude) < 0.03 &&
+            Math.abs(existing.longitude - r.longitude) < 0.03)
+      );
+      if (!dup) mergedMap.set(r.id, r);
+    };
+
+    const hitsToAdd =
+      regionFilter === 'ALL' || regionFilter === 'LOCAL' || regionFilter === 'FAVORITES'
+        ? curatedHits
+        : curatedHits.filter((r) => r.euroRegion === regionFilter).length > 0
+        ? curatedHits.filter((r) => r.euroRegion === regionFilter)
+        : curatedHits;
+
+    for (const r of hitsToAdd) addUnique(r);
+    for (const r of remoteResults) addUnique(r);
+    return Array.from(mergedMap.values());
+  }, [regionFilter, favoriteIds, searchQuery, nearestToUser, remoteResults, allKnownResorts]);
 
   // Suggestions when a user searches a town not in curated ski registry (e.g. "Valloires")
   const fallbackSuggestions = useMemo(() => {
@@ -451,7 +521,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               )}
             </div>
 
-            {searchQuery.trim() && filteredResorts.length === 0 && (
+            {searchQuery.trim() && filteredResorts.length === 0 && !isSearchingRemote && (
               <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs space-y-2">
                 <div className="flex items-center gap-2 font-semibold text-amber-400">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -517,7 +587,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                   <button
                     key={r.id}
                     type="button"
-                    onClick={() => setSelectedResortId(r.id)}
+                    onClick={() => {
+                      if (!CURATED_SKI_RESORTS.some((c) => c.id === r.id)) {
+                        setDynamicResorts((prev) => (prev.some((d) => d.id === r.id) ? prev : [...prev, r]));
+                      }
+                      setSelectedResortId(r.id);
+                    }}
                     className={`shrink-0 rounded-lg border px-3.5 py-2 text-left transition cursor-pointer min-w-[190px] ${
                       active
                         ? 'border-sky-500 bg-sky-500/12 ring-1 ring-sky-500/30'
@@ -655,7 +730,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         </div>
       </section>
 
-      {/* 2b. Bulletin Montagne du Jour (clair, concis & structuré) */}
+      {/* 2b. Bulletin Montagne du Jour (écrit, précis, évolution de l'isotherme 0 °C & attendu du jour) */}
       {snapshot.snowBulletinBrief && (
         <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
           <div
@@ -666,7 +741,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
                 <FileText className="h-4 w-4" />
-                <span>Bulletin Montagne du Jour · {selectedResort.name}</span>
+                <span>Bulletin Montagne Écrit du Jour · {selectedResort.name}</span>
               </div>
               <h3 className="text-base sm:text-lg font-bold mt-0.5">
                 {snapshot.snowBulletinBrief.headline}
@@ -703,34 +778,108 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
-            <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-sky-400">
-                <Sun className="h-3.5 w-3.5" />
-                <span>Ciel &amp; Précipitations</span>
+          {/* Synthèse écrite : Ce qui est attendu + Évolution écrite de l'isotherme 0 °C */}
+          <div className="p-4 sm:p-5 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 text-xs sm:text-sm">
+              <div className={`rounded-lg border ${subCardCls} p-4 space-y-1.5`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-sky-400">
+                  <FileText className="h-3.5 w-3.5" />
+                  <span>L’attendu météorologique du jour</span>
+                </div>
+                <p className="leading-relaxed">
+                  {snapshot.snowBulletinBrief.expectedTodaySummary}
+                </p>
               </div>
-              <p className="leading-relaxed">{snapshot.snowBulletinBrief.skyAndPrecip}</p>
+
+              <div className={`rounded-lg border ${subCardCls} p-4 space-y-1.5`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-orange-400">
+                  <Thermometer className="h-3.5 w-3.5" />
+                  <span>Évolution de l’isotherme 0 °C au fil de la journée</span>
+                </div>
+                <p className="leading-relaxed">
+                  {snapshot.snowBulletinBrief.isothermEvolutionSummary}
+                </p>
+              </div>
             </div>
-            <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-orange-400">
-                <Thermometer className="h-3.5 w-3.5" />
-                <span>Températures &amp; Limite Pluie-Neige</span>
+
+            {/* Détail écrit chronologique : Matinée -> Après-midi -> Soirée -> Nuit */}
+            {snapshot.snowBulletinBrief.periods && snapshot.snowBulletinBrief.periods.length > 0 && (
+              <div className="space-y-2.5">
+                <div className={`text-xs font-bold uppercase tracking-wide ${mutedCls}`}>
+                  Déroulé horaire détaillé de la journée (isotherme 0 °C, limite pluie-neige &amp; conditions)
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 text-xs">
+                  {snapshot.snowBulletinBrief.periods.map((p) => (
+                    <div key={p.id} className={`rounded-lg border ${subCardCls} p-3.5 flex flex-col justify-between gap-2`}>
+                      <div className="space-y-2">
+                        <div className={`flex items-center justify-between gap-2 pb-1.5 border-b ${borderCls}`}>
+                          <div>
+                            <div className="font-bold text-sm">{p.label}</div>
+                            <div className={`text-[11px] tabular-nums ${mutedCls}`}>{p.timeRange}</div>
+                          </div>
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-orange-500/15 text-orange-400 border border-orange-500/30 tabular-nums">
+                            {p.iso0TrendLabel}
+                          </span>
+                        </div>
+
+                        <div className="space-y-1 tabular-nums text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={mutedCls}>Isotherme 0 °C</span>
+                            <span className="font-bold text-orange-400">{p.iso0RangeM}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={mutedCls}>Limite pluie-neige</span>
+                            <span className="font-bold text-sky-400">{p.lpnRangeM}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={mutedCls}>Températures</span>
+                            <span className="font-semibold">{p.tempBasePeakLabel}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={mutedCls}>Précipitations</span>
+                            <span className="font-semibold">{p.expectedPrecipLabel}</span>
+                          </div>
+                        </div>
+
+                        <p className={`pt-1.5 border-t ${borderCls} text-xs leading-relaxed`}>
+                          {p.weatherSummary}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <p className="leading-relaxed">{snapshot.snowBulletinBrief.thermalAndLpn}</p>
-            </div>
-            <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-400">
-                <Wind className="h-3.5 w-3.5" />
-                <span>Vent en Crête &amp; État de la Neige</span>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs sm:text-sm">
+              <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-sky-400">
+                  <Sun className="h-3.5 w-3.5" />
+                  <span>Ciel &amp; Précipitations</span>
+                </div>
+                <p className="leading-relaxed">{snapshot.snowBulletinBrief.skyAndPrecip}</p>
               </div>
-              <p className="leading-relaxed">{snapshot.snowBulletinBrief.windAndSurface}</p>
-            </div>
-            <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
-                <ShieldAlert className="h-3.5 w-3.5" />
-                <span>Avalanche &amp; Ouverture</span>
+              <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-orange-400">
+                  <Thermometer className="h-3.5 w-3.5" />
+                  <span>Températures &amp; Limite Pluie-Neige</span>
+                </div>
+                <p className="leading-relaxed">{snapshot.snowBulletinBrief.thermalAndLpn}</p>
               </div>
-              <p className="leading-relaxed">{snapshot.snowBulletinBrief.safetyAndDomain}</p>
+              <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-400">
+                  <Wind className="h-3.5 w-3.5" />
+                  <span>Vent en Crête &amp; État de la Neige</span>
+                </div>
+                <p className="leading-relaxed">{snapshot.snowBulletinBrief.windAndSurface}</p>
+              </div>
+              <div className={`rounded-lg border ${subCardCls} p-3.5 space-y-1`}>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span>Avalanche &amp; Ouverture</span>
+                </div>
+                <p className="leading-relaxed">{snapshot.snowBulletinBrief.safetyAndDomain}</p>
+              </div>
             </div>
           </div>
 
@@ -1016,7 +1165,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
       />
 
       {/* 5b. Pistes en direct, activités d'hiver & répertoire des pistes/remontées */}
-      <MountainPistesAnalysisCard snapshot={snapshot} isLightMode={isLightMode} />
+      <MountainPistesAnalysisCard
+        snapshot={snapshot}
+        isLightMode={isLightMode}
+        onRefreshOperations={() => loadResortSnapshot(selectedResort, true)}
+        isRefreshing={isLoading}
+      />
 
       {/* 6. Analyses parallèles : Synthèse fiabilisée + 8 orientations + Comparatif 3 sources */}
       <section className={`rounded-xl border ${cardCls} overflow-hidden`}>

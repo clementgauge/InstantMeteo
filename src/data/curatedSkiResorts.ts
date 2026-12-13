@@ -487,7 +487,7 @@ export const CURATED_SKI_RESORTS: CuratedSkiResort[] = [
     officialBulletinUrl: 'https://meteofrance.com/meteo-montagne/alpes-du-nord/maurienne',
     officialWebcamsUrl: 'https://www.sybelles.ski/webcams/',
     liftradarCountry: 'fr',
-    liftradarId: 'les-sybelles',
+    liftradarId: 'le-corbier',
     topographicRegime: 'Massif Interne Maurienne',
     isInternalMassif: true
   },
@@ -719,7 +719,7 @@ export const CURATED_SKI_RESORTS: CuratedSkiResort[] = [
     officialBulletinUrl: 'https://meteofrance.com/meteo-montagne/alpes-du-sud/champsaur',
     officialWebcamsUrl: 'https://www.orcieres.com/fr/webcams/',
     liftradarCountry: 'fr',
-    liftradarId: 'orcieres-merlette-1850',
+    liftradarId: 'orcieres',
     topographicRegime: 'Alpes du Sud (Adret d’altitude Champsaur)',
     isInternalMassif: true
   },
@@ -1538,6 +1538,8 @@ export const CURATED_SKI_RESORTS: CuratedSkiResort[] = [
     latitude: 63.3992,
     longitude: 13.0819,
     officialWebcamsUrl: 'https://www.skistar.com/en/are/weather-snow/webcams/',
+    liftradarCountry: 'se',
+    liftradarId: 'are',
     topographicRegime: 'Scandes Atlantique-Subarctique (Forts vents d’Ouest)',
     isInternalMassif: false
   },

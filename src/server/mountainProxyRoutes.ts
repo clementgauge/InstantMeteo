@@ -253,7 +253,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
   // 1. Open-Meteo Multi-Elevation Vertical Profile + Multi-Model Comparison + 60d History
   app.get('/api/mountain/model', async (req, res) => {
     try {
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      const force = req.query.force === '1' || req.query.force === 'true';
+      res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=60');
       const lat = Number(req.query.lat);
       const lon = Number(req.query.lon);
       const altBase = Math.max(100, Math.min(4500, Math.round(Number(req.query.altitudeBase) || 1200)));
@@ -266,7 +267,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
       const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${altBase}:${altPeak}`;
       const now = Date.now();
       const cached = modelCache.get(cacheKey);
-      if (cached && now - cached.fetchedAt < 15 * 60 * 1000) {
+      if (!force && cached && now - cached.fetchedAt < 5 * 60 * 1000) {
         return res.json(cached.payload);
       }
 
@@ -405,7 +406,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
   // 2. Official Avalanche Bulletins (Météo-France BRA XML, SLF CAAML FR, EAWS Euregio FR, LiftRadar Official Massif)
   app.get('/api/mountain/bra', async (req, res) => {
     try {
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    const force = req.query.force === '1' || req.query.force === 'true';
+    res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=120');
     const massifId = String(req.query.massifId || '').trim();
     const countryCode = String(req.query.countryCode || 'FR').trim().toUpperCase();
     const lrCountry = String(req.query.liftradarCountry || '').trim().toLowerCase();
@@ -415,7 +417,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
     const cacheKey = `${massifId}:${countryCode}:${lrCountry}/${lrId}`;
     const now = Date.now();
     const cached = braCache.get(cacheKey);
-    if (cached && now - cached.fetchedAt < 60 * 60 * 1000) {
+    if (!force && cached && now - cached.fetchedAt < 15 * 60 * 1000) {
       return res.json(cached.payload);
     }
 
@@ -679,7 +681,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
   // 3. Météo-France DPObs (infrahoraire-6m)
   app.get('/api/mountain/dpobs', async (req, res) => {
     try {
-    res.setHeader('Cache-Control', 'public, max-age=180');
+    const force = req.query.force === '1' || req.query.force === 'true';
+    res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=60');
     const stationId = String(req.query.stationId || '').trim();
     if (!stationId || !/^[A-Za-z0-9_-]{4,16}$/.test(stationId)) {
       return res.json({
@@ -700,7 +703,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
 
     const now = Date.now();
     const cached = dpobsCache.get(stationId);
-    if (cached && now - cached.fetchedAt < 5 * 60 * 1000) {
+    if (!force && cached && now - cached.fetchedAt < 3 * 60 * 1000) {
       return res.json(cached.payload);
     }
 
@@ -1159,7 +1162,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
 
   app.get('/api/mountain/webcams', async (req, res) => {
     try {
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    const force = req.query.force === '1' || req.query.force === 'true';
+    res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=120');
     const lat = Number(req.query.lat);
     const lon = Number(req.query.lon);
     const resortName = String(req.query.resortName || 'Station').trim();
@@ -1173,7 +1177,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
     const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}:${officialWebcamsUrl || websiteUrl || 'none'}`;
     const now = Date.now();
     const cached = webcamCache.get(cacheKey);
-    if (cached && now - cached.fetchedAt < 15 * 60 * 1000) {
+    if (!force && cached && now - cached.fetchedAt < 5 * 60 * 1000) {
       return res.json(cached.payload);
     }
 
@@ -1563,6 +1567,23 @@ export function registerMountainProxyRoutes(app: express.Application) {
     snow_park: { label: 'Snowpark / Freestyle', color: '#f97316' },
     sled: { label: 'Luge', color: '#f59e0b' },
     hike: { label: 'Raquettes & Piétons', color: '#eab308' },
+    sleigh: { label: 'Traîneau & Balade', color: '#d97706' },
+    fatbike: { label: 'Fatbike / VTT neige', color: '#14b8a6' },
+    ski_jump: { label: 'Tremplin de saut', color: '#38bdf8' },
+    playground: { label: 'Jardin des neiges', color: '#22c55e' },
+    connection: { label: 'Liaison domaine', color: '#64748b' },
+    ice_skate: { label: 'Patinage / Glace', color: '#38bdf8' },
+    novice: { label: 'Espace débutant', color: '#22c55e' },
+  };
+
+  const GROOMING_LABELS: Record<string, string> = {
+    classic: 'Classique (alternatif)',
+    skating: 'Skating (pas de patineur)',
+    'classic;skating': 'Classique + Skating',
+    'classic+skating': 'Classique + Skating',
+    scooter: 'Traçage léger / scooter',
+    backcountry: 'Non damé / Naturel',
+    moguls: 'Piste à bosses',
   };
 
   const LIFT_LABELS: Record<string, string> = {
@@ -1588,7 +1609,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
 
   app.get('/api/mountain/pistes', async (req, res) => {
     try {
-      res.setHeader('Cache-Control', 'public, max-age=1800');
+      const force = req.query.force === '1' || req.query.force === 'true';
+      res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=300');
       const lat = Number(req.query.lat);
       const lon = Number(req.query.lon);
       const nameQuery = String(req.query.name || '').trim();
@@ -1598,16 +1620,16 @@ export function registerMountainProxyRoutes(app: express.Application) {
         return res.status(400).json({ error: 'Coordonnées invalides' });
       }
 
-      const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${openskimapId || normalizeText(nameQuery).slice(0, 20)}`;
+      const cacheKey = `v2:${lat.toFixed(3)}:${lon.toFixed(3)}:${openskimapId || normalizeText(nameQuery).slice(0, 20)}`;
       const now = Date.now();
       const cached = pistesCache.get(cacheKey);
-      if (cached && now - cached.fetchedAt < 6 * 60 * 60 * 1000) {
+      if (!force && cached && now - cached.fetchedAt < 3 * 60 * 60 * 1000) {
         return res.json(cached.payload);
       }
 
-      // Query 2x2 compact OSM tiles (~7.5 km x 6.6 km) via official CGImap API (no Overpass ban)
-      const dLon = 0.042;
-      const dLat = 0.028;
+      // Query 2x2 OSM tiles (~8.2 km x 7.5 km) via official CGImap API with automatic half-tile split fallback for dense towns
+      const dLon = 0.052;
+      const dLat = 0.034;
       const tileBoxes: Array<[number, number, number, number]> = [
         [lon - dLon, lat - dLat, lon, lat],
         [lon, lat - dLat, lon + dLon, lat],
@@ -1615,9 +1637,20 @@ export function registerMountainProxyRoutes(app: express.Application) {
         [lon, lat, lon + dLon, lat + dLat],
       ];
 
-      const fetchOsmTile = async (bb: [number, number, number, number]) => {
+      const fetchSingleOsmBox = async (bb: [number, number, number, number]) => {
         const url = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${bb[0].toFixed(4)},${bb[1].toFixed(4)},${bb[2].toFixed(4)},${bb[3].toFixed(4)}`;
-        return fetchJsonSafe(url, 7500);
+        return fetchJsonSafe(url, 8000);
+      };
+
+      const fetchOsmTile = async (bb: [number, number, number, number]): Promise<any[]> => {
+        const direct = await fetchSingleOsmBox(bb);
+        if (direct && Array.isArray(direct.elements)) return [direct];
+        const midLon = (bb[0] + bb[2]) / 2;
+        const [left, right] = await Promise.all([
+          fetchSingleOsmBox([bb[0], bb[1], midLon, bb[3]]),
+          fetchSingleOsmBox([midLon, bb[1], bb[2], bb[3]]),
+        ]);
+        return [left, right].filter((t) => t && Array.isArray(t.elements));
       };
 
       // Also resolve OpenSkiMap whole-domain statistics in parallel if not already provided
@@ -1651,21 +1684,50 @@ export function registerMountainProxyRoutes(app: express.Application) {
       ]);
 
       const nodesMap = new Map<number, [number, number]>();
+      const allWaysMap = new Map<number, any>();
       const pisteWays = new Map<number, any>();
       const liftWays = new Map<number, any>();
+      const wayToRelationTags = new Map<number, any>();
 
-      for (const tile of [t0, t1, t2, t3]) {
+      for (const tile of [...t0, ...t1, ...t2, ...t3]) {
         const els = Array.isArray(tile?.elements) ? tile.elements : [];
         for (const el of els) {
           if (el.type === 'node' && typeof el.lon === 'number' && typeof el.lat === 'number') {
             nodesMap.set(el.id, [el.lon, el.lat]);
-          } else if (el.type === 'way' && el.tags) {
-            if (typeof el.tags['piste:type'] === 'string') {
-              pisteWays.set(el.id, el);
+          } else if (el.type === 'way') {
+            allWaysMap.set(el.id, el);
+            if (el.tags) {
+              if (typeof el.tags['piste:type'] === 'string') {
+                pisteWays.set(el.id, el);
+              }
+              if (typeof el.tags.aerialway === 'string' && el.tags.aerialway !== 'station' && el.tags.aerialway !== 'pylon') {
+                liftWays.set(el.id, el);
+              }
             }
-            if (typeof el.tags.aerialway === 'string' && el.tags.aerialway !== 'station' && el.tags.aerialway !== 'pylon') {
-              liftWays.set(el.id, el);
+          } else if (
+            el.type === 'relation' &&
+            el.tags &&
+            (el.tags.route === 'piste' || typeof el.tags['piste:type'] === 'string')
+          ) {
+            for (const m of el.members || []) {
+              if (m?.type === 'way' && typeof m.ref === 'number') {
+                const prev = wayToRelationTags.get(m.ref);
+                // Prefer named piste relation over unnamed helper relation
+                if (!prev || (!prev.name && !prev['piste:name'] && (el.tags.name || el.tags['piste:name']))) {
+                  wayToRelationTags.set(m.ref, el.tags);
+                }
+              }
             }
+          }
+        }
+      }
+
+      // Attach relation-only piste member ways that carry route=piste metadata without direct way tags
+      for (const [wid, relTags] of wayToRelationTags.entries()) {
+        if (!pisteWays.has(wid)) {
+          const w = allWaysMap.get(wid);
+          if (w && Array.isArray(w.nodes) && w.nodes.length >= 2) {
+            pisteWays.set(wid, w);
           }
         }
       }
@@ -1682,6 +1744,22 @@ export function registerMountainProxyRoutes(app: express.Application) {
         black: { count: 0, lengthKm: 0 },
         other: { count: 0, lengthKm: 0 },
       };
+      const nordicDifficultyBuckets: Record<'green' | 'blue' | 'red' | 'black' | 'other', { count: number; lengthKm: number }> = {
+        green: { count: 0, lengthKm: 0 },
+        blue: { count: 0, lengthKm: 0 },
+        red: { count: 0, lengthKm: 0 },
+        black: { count: 0, lengthKm: 0 },
+        other: { count: 0, lengthKm: 0 },
+      };
+      const groomingBreakdown = {
+        classicKm: 0,
+        skatingKm: 0,
+        bothKm: 0,
+        backcountryKm: 0,
+        mogulsKm: 0,
+      };
+      let snowmakingKm = 0;
+      let litCount = 0;
 
       for (const way of pisteWays.values()) {
         const coords: Array<[number, number]> = [];
@@ -1691,13 +1769,49 @@ export function registerMountainProxyRoutes(app: express.Application) {
         }
         if (coords.length < 2) continue;
 
-        const tags = way.tags || {};
-        const rawActivity = String(tags['piste:type'] || 'downhill').split(';')[0].trim().toLowerCase();
-        const actMeta = ACTIVITY_META[rawActivity] || { label: rawActivity, color: '#38bdf8' };
+        const relTags = wayToRelationTags.get(way.id) || {};
+        const wayTags = way.tags || {};
+        const tags = { ...relTags, ...wayTags };
+
+        const rawPisteTypes = String(tags['piste:type'] || 'downhill')
+          .split(';')
+          .map((t: string) => t.trim().toLowerCase())
+          .filter(Boolean);
         const rawDiff = String(tags['piste:difficulty'] || '').split(';')[0].trim().toLowerCase();
+        const rawGrooming = String(tags['piste:grooming'] || '').trim().toLowerCase();
+
+        // Detect true freeride routes even when OSM authors tag piste:type=downhill + piste:difficulty=freeride
+        let rawActivity = rawPisteTypes[0] || 'downhill';
+        if (rawPisteTypes.includes('freeride') || rawDiff === 'freeride' || rawDiff === 'extreme') {
+          rawActivity = 'freeride';
+        } else if (rawActivity === 'downhill' && rawGrooming === 'backcountry') {
+          rawActivity = 'freeride';
+        } else if (rawPisteTypes.includes('snow_park')) {
+          rawActivity = 'snow_park';
+        } else if (rawPisteTypes.includes('skitour') && !rawPisteTypes.includes('downhill')) {
+          rawActivity = 'skitour';
+        }
+
+        const actMeta = ACTIVITY_META[rawActivity] || { label: 'Autre tracé neige', color: '#38bdf8' };
         const diffMeta = DIFFICULTY_META[rawDiff] || { label: 'Non classée / Itinéraire', color: '#94a3b8', bucket: 'other' as const };
-        const lineColor = rawActivity === 'downhill' || rawDiff ? diffMeta.color : actMeta.color;
+        const lineColor =
+          rawActivity === 'freeride'
+            ? '#ec4899'
+            : rawActivity === 'downhill' || (rawActivity === 'nordic' && rawDiff && DIFFICULTY_META[rawDiff])
+            ? diffMeta.color
+            : actMeta.color;
         const lenKm = wayLengthKm(coords);
+        const groomingLabel =
+          GROOMING_LABELS[rawGrooming] ||
+          (rawGrooming.includes('classic') && rawGrooming.includes('skating')
+            ? 'Classique + Skating'
+            : rawGrooming.includes('skating')
+            ? 'Skating'
+            : rawGrooming.includes('classic')
+            ? 'Classique'
+            : null);
+        const isLit = tags.lit === 'yes' || tags['piste:lit'] === 'yes';
+        const hasSnowmaking = tags['piste:snowmaking'] === 'yes';
 
         const prevAct = activityStatsMap.get(rawActivity) || {
           activity: rawActivity,
@@ -1710,19 +1824,46 @@ export function registerMountainProxyRoutes(app: express.Application) {
         prevAct.lengthKm = Number((prevAct.lengthKm + lenKm).toFixed(2));
         activityStatsMap.set(rawActivity, prevAct);
 
-        if (rawActivity === 'downhill' || rawActivity === 'freeride') {
+        if (rawActivity === 'downhill') {
           difficultyBuckets[diffMeta.bucket].count += 1;
           difficultyBuckets[diffMeta.bucket].lengthKm = Number(
             (difficultyBuckets[diffMeta.bucket].lengthKm + lenKm).toFixed(2)
           );
+        } else if (rawActivity === 'nordic') {
+          nordicDifficultyBuckets[diffMeta.bucket].count += 1;
+          nordicDifficultyBuckets[diffMeta.bucket].lengthKm = Number(
+            (nordicDifficultyBuckets[diffMeta.bucket].lengthKm + lenKm).toFixed(2)
+          );
+          if (rawGrooming.includes('classic') && rawGrooming.includes('skating')) {
+            groomingBreakdown.bothKm = Number((groomingBreakdown.bothKm + lenKm).toFixed(2));
+          } else if (rawGrooming.includes('skating')) {
+            groomingBreakdown.skatingKm = Number((groomingBreakdown.skatingKm + lenKm).toFixed(2));
+          } else if (rawGrooming.includes('classic')) {
+            groomingBreakdown.classicKm = Number((groomingBreakdown.classicKm + lenKm).toFixed(2));
+          }
         }
+        if (rawGrooming === 'backcountry') {
+          groomingBreakdown.backcountryKm = Number((groomingBreakdown.backcountryKm + lenKm).toFixed(2));
+        } else if (rawGrooming === 'moguls') {
+          groomingBreakdown.mogulsKm = Number((groomingBreakdown.mogulsKm + lenKm).toFixed(2));
+        }
+        if (hasSnowmaking) {
+          snowmakingKm = Number((snowmakingKm + lenKm).toFixed(2));
+        }
+        if (isLit) litCount += 1;
+
+        const explicitName = tags['piste:name'] || tags.name || relTags['piste:name'] || relTags.name || null;
+        const explicitRef = tags['piste:ref'] || tags.ref || relTags['piste:ref'] || relTags.ref || null;
+        const isNamed = Boolean(explicitName || explicitRef);
 
         pisteFeatures.push({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: coords },
           properties: {
             id: way.id,
-            name: tags['piste:name'] || tags.name || tags.ref || `${actMeta.label}`,
+            name: explicitName || explicitRef || `${actMeta.label}`,
+            ref: explicitRef ? String(explicitRef) : null,
+            isNamed,
             activity: rawActivity,
             activityLabel: actMeta.label,
             difficulty: rawDiff || 'other',
@@ -1730,8 +1871,10 @@ export function registerMountainProxyRoutes(app: express.Application) {
             difficultyLabel: diffMeta.label,
             color: lineColor,
             lengthKm: lenKm,
-            lit: tags.lit === 'yes' || tags['piste:lit'] === 'yes',
-            grooming: tags['piste:grooming'] || null,
+            lit: isLit,
+            snowmaking: hasSnowmaking,
+            grooming: rawGrooming || null,
+            groomingLabel,
           },
         });
       }
@@ -1750,13 +1893,16 @@ export function registerMountainProxyRoutes(app: express.Application) {
         const aType = String(tags.aerialway || 'lift').toLowerCase();
         const typeLabel = LIFT_LABELS[aType] || aType;
         liftCountsByType[aType] = (liftCountsByType[aType] || 0) + 1;
+        const explicitLiftName = tags.name || tags['aerialway:name'] || tags.ref || null;
 
         liftFeatures.push({
           type: 'Feature',
           geometry: { type: 'LineString', coordinates: coords },
           properties: {
             id: way.id,
-            name: tags.name || tags.ref || typeLabel,
+            name: explicitLiftName || typeLabel,
+            ref: tags.ref ? String(tags.ref) : null,
+            isNamed: Boolean(explicitLiftName),
             aerialway: aType,
             typeLabel,
             lengthKm: wayLengthKm(coords),
@@ -1783,6 +1929,10 @@ export function registerMountainProxyRoutes(app: express.Application) {
           liftsCount: liftFeatures.length,
           activities: Array.from(activityStatsMap.values()).sort((a, b) => b.lengthKm - a.lengthKm),
           downhillByDifficulty: difficultyBuckets,
+          nordicByDifficulty: nordicDifficultyBuckets,
+          groomingBreakdown,
+          snowmakingKm,
+          litCount,
           liftsByType: liftCountsByType,
           openSkiMapStats,
         },

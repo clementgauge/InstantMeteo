@@ -4094,14 +4094,14 @@ async function startServer() {
 
   // API temps réel des stations de ski (LiftRadar Europe + SkiRadar France Data.gouv)
   const ALLOWED_LIFTRADAR_COUNTRIES = new Set([
-    'fr', 'ch', 'at', 'it', 'de', 'es', 'ad', 'no', 'fi', 'se', 'sk', 'pl', 'cz', 'si'
+    'fr', 'ch', 'at', 'it', 'de', 'es', 'ad', 'no', 'fi', 'se', 'sk', 'pl', 'cz', 'si', 'bg', 'gr', 'ro'
   ]);
   const LIFTRADAR_SLUG_REGEX = /^[a-z0-9-]{2,80}$/;
 
   let skiStatusCache: { fetchedAt: number; payload: any } | null = null;
   const skiDetailCache = new Map<string, { fetchedAt: number; etag: string | null; payload: any }>();
-  // Respect des conditions LiftRadar API (CC BY 4.0) : interrogation au plus 1 fois par heure avec ETag
-  const SKI_CACHE_TTL_MS = 60 * 60 * 1000;
+  // Cache court (2 minutes) pour actualisation rapide des ouvertures pistes/remontées + support ?force=1
+  const SKI_CACHE_TTL_MS = 2 * 60 * 1000;
 
   async function fetchJsonWithTimeout(url: string, timeoutMs = 7000): Promise<any> {
     const controller = new AbortController();
@@ -4118,10 +4118,36 @@ async function startServer() {
     }
   }
 
-  app.get('/api/ski-status', async (_req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=900');
+  async function fetchSkiradarLookup(): Promise<Record<string, any>> {
+    if (skiStatusCache && Date.now() - skiStatusCache.fetchedAt < 15 * 60 * 1000) {
+      return skiStatusCache.payload?.skiradar || {};
+    }
+    const [srPage1, srPage2] = await Promise.all([
+      fetchJsonWithTimeout('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=1', 4500).catch(() => null),
+      fetchJsonWithTimeout('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=2', 4500).catch(() => null),
+    ]);
+    const skiradarBySlug: Record<string, any> = {};
+    for (const pg of [srPage1, srPage2]) {
+      const items = Array.isArray(pg?.stations) ? pg.stations : Array.isArray(pg?.data) ? pg.data : [];
+      for (const s of items) {
+        const slug = String(s?.slug || s?.id || '').toLowerCase();
+        if (!LIFTRADAR_SLUG_REGEX.test(slug)) continue;
+        skiradarBySlug[slug] = {
+          slug,
+          nom: s.nom || s.name || slug,
+          altitudes: s.altitudes || null,
+          pistes: s.pistes || null,
+        };
+      }
+    }
+    return skiradarBySlug;
+  }
+
+  app.get('/api/ski-status', async (req, res) => {
+    const force = req.query.force === '1' || req.query.force === 'true';
+    res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=30, stale-while-revalidate=60');
     const now = Date.now();
-    if (skiStatusCache && now - skiStatusCache.fetchedAt < SKI_CACHE_TTL_MS) {
+    if (!force && skiStatusCache && now - skiStatusCache.fetchedAt < SKI_CACHE_TTL_MS) {
       return res.json(skiStatusCache.payload);
     }
 
@@ -4149,7 +4175,7 @@ async function startServer() {
           snow: r.snow || null,
           avalanche: r.avalanche || null,
           linked_area: r.linked_area || null,
-          checked_at: r.checked_at || lrRaw?.generated_at || new Date(now).toISOString(),
+          checked_at: r.checked_at || r.fetched_at || lrRaw?.generated_at || new Date(now).toISOString(),
         };
       }
 
@@ -4185,7 +4211,8 @@ async function startServer() {
   });
 
   app.get('/api/ski-status/detail', async (req, res) => {
-    res.setHeader('Cache-Control', 'public, max-age=900');
+    const force = req.query.force === '1' || req.query.force === 'true';
+    res.setHeader('Cache-Control', force ? 'no-store' : 'public, max-age=30, stale-while-revalidate=60');
     const country = String(req.query.country || '').trim().toLowerCase();
     const id = String(req.query.id || '').trim().toLowerCase();
 
@@ -4196,7 +4223,7 @@ async function startServer() {
     const slug = `${country}/${id}`;
     const now = Date.now();
     const cached = skiDetailCache.get(slug);
-    if (cached && now - cached.fetchedAt < SKI_CACHE_TTL_MS) {
+    if (!force && cached && now - cached.fetchedAt < SKI_CACHE_TTL_MS) {
       return res.json(cached.payload);
     }
 
@@ -4205,17 +4232,28 @@ async function startServer() {
         'Accept': 'application/json',
         'User-Agent': 'InstantMeteo/2.6',
       };
-      if (cached?.etag) {
+      if (!force && cached?.etag) {
         headers['If-None-Match'] = cached.etag;
       }
-      const upstream = await fetch(`https://liftradar.eu/json/${country}/${id}.json`, {
-        signal: AbortSignal.timeout(6500),
-        headers,
-      });
+      const [upstream, skiradarMap] = await Promise.all([
+        fetch(`https://liftradar.eu/json/${country}/${id}.json`, {
+          signal: AbortSignal.timeout(6500),
+          headers,
+        }),
+        country === 'fr' ? fetchSkiradarLookup().catch(() => ({} as Record<string, any>)) : Promise.resolve({} as Record<string, any>),
+      ]);
+      const skiradarEntry =
+        country === 'fr'
+          ? skiradarMap[id] ||
+            skiradarMap[id.replace(/-1850$|-2000$|-la-vanoise$/, '')] ||
+            Object.values(skiradarMap).find((v: any) => typeof v?.slug === 'string' && (v.slug === id || id.includes(v.slug) || v.slug.includes(id))) ||
+            null
+          : null;
 
       if (upstream.status === 304 && cached) {
-        skiDetailCache.set(slug, { fetchedAt: now, etag: cached.etag, payload: cached.payload });
-        return res.json(cached.payload);
+        const refreshed = { ...cached.payload, skiradar: skiradarEntry ?? cached.payload.skiradar ?? null };
+        skiDetailCache.set(slug, { fetchedAt: now, etag: cached.etag, payload: refreshed });
+        return res.json(refreshed);
       }
       if (!upstream.ok) {
         throw new Error(`HTTP ${upstream.status}`);
@@ -4224,13 +4262,14 @@ async function startServer() {
       const nextEtag = upstream.headers.get('etag') || cached?.etag || null;
 
       let detailedLists: { slopes: any[]; lifts: any[] } | null = null;
-      if (typeof detail?.details === 'string' && /^json\/[a-z]{2}\/[a-z0-9-]{2,80}\.details\.json$/i.test(detail.details)) {
+      const detailsPath = typeof detail?.details === 'string' ? detail.details.replace(/^\/+/, '') : '';
+      if (detailsPath && /^json\/[a-z]{2}\/[a-z0-9-]{2,80}\.details\.json$/i.test(detailsPath)) {
         try {
-          const detJson = await fetchJsonWithTimeout(`https://liftradar.eu/${detail.details}`, 5000);
+          const detJson = await fetchJsonWithTimeout(`https://liftradar.eu/${detailsPath}`, 5500);
           if (detJson && (Array.isArray(detJson.slopes) || Array.isArray(detJson.lifts))) {
             detailedLists = {
               slopes: Array.isArray(detJson.slopes)
-                ? detJson.slopes.slice(0, 260).map((s: any) => ({
+                ? detJson.slopes.slice(0, 600).map((s: any) => ({
                     id: String(s.id || s.name || ''),
                     name: String(s.name || 'Piste'),
                     difficulty: s.difficulty || null,
@@ -4242,7 +4281,7 @@ async function startServer() {
                   }))
                 : [],
               lifts: Array.isArray(detJson.lifts)
-                ? detJson.lifts.slice(0, 140).map((l: any) => ({
+                ? detJson.lifts.slice(0, 300).map((l: any) => ({
                     id: String(l.id || l.name || ''),
                     name: String(l.name || 'Remontée'),
                     type: l.type || null,
@@ -4271,6 +4310,7 @@ async function startServer() {
         avalanche: detail?.avalanche || null,
         snow: detail?.snow || null,
         linked_area: detail?.linked_area || null,
+        skiradar: skiradarEntry,
         checked_at: detail?.checked_at || detail?.fetched_at || new Date(now).toISOString(),
         fetched_at: detail?.fetched_at || null,
         sources: Array.isArray(detail?.sources) ? detail.sources : [],

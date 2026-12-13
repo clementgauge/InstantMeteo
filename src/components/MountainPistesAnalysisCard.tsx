@@ -3,44 +3,42 @@ import {
   Activity,
   AlertTriangle,
   CableCar,
+  Clock,
   Compass,
   ExternalLink,
   Mountain,
+  RefreshCw,
   Route,
   Search,
+  ShieldAlert,
   Snowflake,
   Wind,
 } from 'lucide-react';
 import { MountainTelemetrySnapshot } from '../types/mountain';
 import { formatAgeLabel } from '../services/mountainStore';
+import { matchTrailToLiveRecord, resolveOsmTrailStatus } from '../utils/trailStatusMatcher';
+import {
+  buildAllSkiDisciplineAnalyses,
+  type DisciplineAnalysis,
+  type WinterActivityId,
+} from '../utils/skiActivityAnalysis';
 
 interface MountainPistesAnalysisCardProps {
   snapshot: MountainTelemetrySnapshot;
   isLightMode?: boolean;
+  onRefreshOperations?: () => void;
+  isRefreshing?: boolean;
 }
 
-type WinterActivityId =
-  | 'alpine'
-  | 'nordic'
-  | 'freeride'
-  | 'snowboard'
-  | 'skitour'
-  | 'sled_hike';
+type DirectoryActivityFilter = 'all' | 'downhill' | 'nordic' | 'freeride_skitour' | 'snow_park' | 'sled_hike';
 
-interface ActivityDescriptor {
-  id: WinterActivityId;
-  label: string;
-  osmKeys: string[];
-  accentClass: string;
-}
-
-const WINTER_ACTIVITIES: ActivityDescriptor[] = [
-  { id: 'alpine', label: 'Ski alpin', osmKeys: ['downhill'], accentClass: 'text-sky-400' },
-  { id: 'nordic', label: 'Ski de fond', osmKeys: ['nordic'], accentClass: 'text-cyan-400' },
-  { id: 'freeride', label: 'Freeride & Hors-piste', osmKeys: ['freeride'], accentClass: 'text-fuchsia-400' },
-  { id: 'snowboard', label: 'Snowboard & Snowpark', osmKeys: ['snow_park', 'downhill'], accentClass: 'text-orange-400' },
-  { id: 'skitour', label: 'Ski de randonnée', osmKeys: ['skitour'], accentClass: 'text-purple-400' },
-  { id: 'sled_hike', label: 'Raquettes & Luge', osmKeys: ['hike', 'sled'], accentClass: 'text-amber-400' },
+const DIRECTORY_ACTIVITY_TABS: Array<{ id: DirectoryActivityFilter; label: string }> = [
+  { id: 'all', label: 'Toutes glisses' },
+  { id: 'downhill', label: 'Ski alpin' },
+  { id: 'nordic', label: 'Ski de fond' },
+  { id: 'freeride_skitour', label: 'Freeride & Rando' },
+  { id: 'snow_park', label: 'Snowpark' },
+  { id: 'sled_hike', label: 'Raquettes & Luge' },
 ];
 
 function computeOpenPct(open: number | null | undefined, total: number | null | undefined): number | null {
@@ -48,13 +46,32 @@ function computeOpenPct(open: number | null | undefined, total: number | null | 
   return Math.min(100, Math.max(0, Math.round((open / total) * 100)));
 }
 
+function mapOsmActivityToDirFilter(act: string): DirectoryActivityFilter {
+  if (act === 'nordic') return 'nordic';
+  if (act === 'freeride' || act === 'skitour') return 'freeride_skitour';
+  if (act === 'snow_park') return 'snow_park';
+  if (act === 'sled' || act === 'hike' || act === 'sleigh') return 'sled_hike';
+  return 'downhill';
+}
+
+function toneTextClass(tone: DisciplineAnalysis['tone']): string {
+  if (tone === 'emerald') return 'text-emerald-400';
+  if (tone === 'sky') return 'text-sky-400';
+  if (tone === 'amber') return 'text-amber-400';
+  if (tone === 'rose') return 'text-rose-400';
+  return 'text-slate-400';
+}
+
 export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProps> = ({
   snapshot,
   isLightMode = false,
+  onRefreshOperations,
+  isRefreshing = false,
 }) => {
-  const { resort, domainOperations: ops, pistesData, avalancheBulletin: bra } = snapshot;
+  const { resort, domainOperations: ops, pistesData } = snapshot;
   const [activeActivity, setActiveActivity] = useState<WinterActivityId>('alpine');
   const [directoryTab, setDirectoryTab] = useState<'slopes' | 'lifts'>('slopes');
+  const [dirActivityFilter, setDirActivityFilter] = useState<DirectoryActivityFilter>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'closed'>('all');
   const [trailQuery, setTrailQuery] = useState('');
   const [showAllRows, setShowAllRows] = useState(false);
@@ -72,39 +89,30 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
   const liftsPct = computeOpenPct(ops.liftsOpen, ops.liftsTotal);
   const kmPct = computeOpenPct(ops.openKm, ops.totalKm);
 
-  const peakWind = snapshot.windPeakSpeed.value ?? 0;
-  const peakGust = snapshot.windPeakGust.value ?? peakWind;
+  const peakGust = snapshot.windPeakGust.value ?? snapshot.windPeakSpeed.value ?? 0;
   const lpnM = snapshot.rainSnowLimit.value;
-  const visPeak = snapshot.visibilityPeak?.value ?? null;
-  const peakSnowCm = snapshot.snowStationPeak.value ?? snapshot.physicalEstimatePeakCm.value;
-  const baseSnowCm = snapshot.snowStationBase.value ?? snapshot.physicalEstimateBaseCm.value;
 
   const osmActivities = pistesData?.summary?.activities || [];
   const osmDiff = pistesData?.summary?.downhillByDifficulty;
-  const osmStatsByAct = pistesData?.summary?.openSkiMapStats?.runs?.byActivity || {};
 
-  const getActivityStats = (keys: string[]) => {
-    let count = 0;
-    let lengthKm = 0;
-    for (const k of keys) {
-      const osmAct = osmActivities.find((a) => a.activity === k);
-      if (osmAct) {
-        count += osmAct.count;
-        lengthKm += osmAct.lengthKm;
-      } else if (osmStatsByAct?.[k]?.byDifficulty) {
-        for (const d of Object.values(osmStatsByAct[k].byDifficulty) as any[]) {
-          if (typeof d?.count === 'number') count += d.count;
-          if (typeof d?.lengthInKm === 'number') lengthKm += d.lengthInKm;
-        }
-      }
-    }
-    return { count, lengthKm: Number(lengthKm.toFixed(1)) };
+  // All 6 winter ski disciplines analyzed deeply in parallel
+  const disciplineAnalyses = useMemo(() => buildAllSkiDisciplineAnalyses(snapshot), [snapshot]);
+  const selectedAnalysis = useMemo(
+    () => disciplineAnalyses.find((d) => d.id === activeActivity) || disciplineAnalyses[0],
+    [disciplineAnalyses, activeActivity]
+  );
+
+  const handleSelectDiscipline = (disc: DisciplineAnalysis) => {
+    setActiveActivity(disc.id);
+    setDirActivityFilter(disc.directoryFilter);
+    setDirectoryTab('slopes');
+    setShowAllRows(false);
   };
 
-  // Difficulty cards (align LiftRadar open/total with OSM geometric track data)
+  // Difficulty breakdown cards (Alpine Vertes/Bleues, Rouges, Noires + Itinéraires/Ski-routes)
   const difficultyRows = useMemo(() => {
     const lrDiff = ops.slopesByDifficulty;
-    return [
+    const rows = [
       {
         key: 'easy',
         label: 'Vertes & Bleues (Faciles)',
@@ -119,8 +127,8 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         altitudeZone: `${resort.altitudeBase}–${resort.altitudeMid} m`,
         snowHint:
           lpnM !== null && lpnM > resort.altitudeBase + 150
-            ? `Douceur sous ${lpnM} m en bas de station · neige de printemps l’après-midi`
-            : 'Neige travaillée / damée sur le bas et le cœur du domaine',
+            ? `Douceur sous ${lpnM} m en bas · privilégier le matin`
+            : 'Neige travaillée / damée sur le bas et cœur du domaine',
       },
       {
         key: 'intermediate',
@@ -136,7 +144,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         altitudeZone: `${resort.altitudeMid}–${resort.altitudePeak} m`,
         snowHint:
           lpnM !== null && lpnM <= resort.altitudeMid
-            ? 'Bonne accroche sèche sur la majorité des secteurs intermédiaires'
+            ? 'Accroche froide et sèche sur la majorité des secteurs'
             : `Accroche optimale au-dessus de ${lpnM ?? resort.altitudeMid} m`,
       },
       {
@@ -153,10 +161,27 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         altitudeZone: `${resort.altitudeMid + 150}–${resort.altitudePeak} m`,
         snowHint:
           peakGust >= 50
-            ? `Pentes raides exposées aux rafales (${peakGust} km/h) · neige travaillée par le vent`
+            ? `Pentes raides exposées aux rafales (${peakGust} km/h)`
             : 'Secteurs raides d’altitude · neige froide et technique',
       },
     ];
+    if ((lrDiff?.other && (lrDiff.other.total ?? 0) > 0) || (osmDiff?.other?.count ?? 0) > 0) {
+      rows.push({
+        key: 'other',
+        label: 'Ski-Routes & Itinéraires',
+        dotCls: 'bg-purple-500',
+        barCls: 'bg-purple-500',
+        open: lrDiff?.other?.open ?? null,
+        total: lrDiff?.other?.total ?? null,
+        openKm: lrDiff?.other?.open_km ?? null,
+        totalKm: lrDiff?.other?.total_km ?? null,
+        osmCount: osmDiff?.other?.count ?? 0,
+        osmKm: Number((osmDiff?.other?.lengthKm ?? 0).toFixed(1)),
+        altitudeZone: `${resort.altitudeMid}–${resort.altitudePeak} m`,
+        snowHint: 'Itinéraires freeride, zones non damées et liaisons',
+      });
+    }
+    return rows;
   }, [ops.slopesByDifficulty, osmDiff, resort, lpnM, peakGust]);
 
   // Lifts breakdown by type
@@ -169,215 +194,284 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         open: lrLifts?.gondola?.open ?? null,
         total: lrLifts?.gondola?.total ?? null,
         osmCount: (osmLifts.gondola ?? 0) + (osmLifts.cable_car ?? 0) + (osmLifts.mixed_lift ?? 0) + (osmLifts.funicular ?? 0),
-        windRisk: peakGust >= 65 ? 'Risque de fermeture vent fort' : peakGust >= 50 ? 'Sensible aux rafales' : 'Normale',
       },
       {
         label: 'Télésièges',
         open: lrLifts?.chairlift?.open ?? null,
         total: lrLifts?.chairlift?.total ?? null,
         osmCount: osmLifts.chair_lift ?? 0,
-        windRisk: peakGust >= 70 ? 'Exposition crêtes élevée' : peakGust >= 55 ? 'Ralentissement possible' : 'Normale',
       },
       {
         label: 'Téléskis',
         open: lrLifts?.drag_lift?.open ?? null,
         total: lrLifts?.drag_lift?.total ?? null,
         osmCount: (osmLifts.drag_lift ?? 0) + (osmLifts.platter ?? 0) + (osmLifts['t-bar'] ?? 0),
-        windRisk: 'Très bonne tenue au vent',
       },
       {
         label: 'Tapis & Fils neige',
         open: lrLifts?.carpet?.open ?? null,
         total: lrLifts?.carpet?.total ?? null,
         osmCount: (osmLifts.magic_carpet ?? 0) + (osmLifts.rope_tow ?? 0),
-        windRisk: 'Abrités en front de neige',
       },
     ];
     return items.filter((it) => it.total !== null || it.osmCount > 0);
-  }, [ops.liftsByType, pistesData?.summary?.liftsByType, peakGust]);
+  }, [ops.liftsByType, pistesData?.summary?.liftsByType]);
 
-  // Activity advisory synthesis (strictly derived from real meteorological, LPN, wind, snow & BRA metrics)
-  const activityAnalysis = useMemo(() => {
-    const desc = WINTER_ACTIVITIES.find((a) => a.id === activeActivity) || WINTER_ACTIVITIES[0];
-    const stats = getActivityStats(desc.osmKeys);
-
-    let conditionVerdict = 'Conditions favorables';
-    let toneCls = 'text-emerald-400';
-    const bullets: string[] = [];
-
-    if (activeActivity === 'alpine') {
-      if (slopesPct !== null && slopesPct >= 75) {
-        conditionVerdict = `Très bonne ouverture (${slopesPct}% des pistes)`;
-      } else if (slopesPct !== null && slopesPct < 35) {
-        conditionVerdict = `Ouverture partielle (${slopesPct}% des pistes)`;
-        toneCls = 'text-amber-400';
-      } else if (baseSnowCm !== null && baseSnowCm < 15) {
-        conditionVerdict = 'Bas du domaine juste enneigé · privilégier l’altitude';
-        toneCls = 'text-amber-400';
-      }
-      bullets.push(
-        `Enneigement du domaine : ${snapshot.snowStationBase.value ?? snapshot.physicalEstimateBaseCm.value ?? 'N/D'} cm en station (${resort.altitudeBase} m) jusqu’à ${peakSnowCm ?? 'N/D'} cm au sommet (${resort.altitudePeak} m).`
-      );
-      bullets.push(
-        lpnM !== null
-          ? `Tenue sur piste : la limite pluie-neige se situe vers ${lpnM} m (${snapshot.snowPhysicsPeak?.title || 'neige d’altitude'} au sommet).`
-          : `Températures actuelles de ${snapshot.tempBase.value ?? 'N/D'} °C en bas à ${snapshot.tempPeak.value ?? 'N/D'} °C au sommet.`
-      );
-      bullets.push(
-        visPeak !== null && visPeak < 800
-          ? `Visibilité réduite en altitude (${visPeak} m) · privilégier les pistes bordées de sapins.`
-          : `Visibilité correcte en altitude${peakGust >= 55 ? ` mais rafales à ${peakGust} km/h sur les crêtes.` : '.'}`
-      );
-    } else if (activeActivity === 'nordic') {
-      const hasNordic = stats.count > 0 || stats.lengthKm > 0;
-      if (!hasNordic) {
-        conditionVerdict = 'Boucles nordiques non tracées ou très limitées ici';
-        toneCls = 'text-slate-400';
-      } else if (baseSnowCm !== null && baseSnowCm < 20) {
-        conditionVerdict = 'Vigilance sur les boucles basses de vallée';
-        toneCls = 'text-amber-400';
-      } else {
-        conditionVerdict = `${stats.lengthKm > 0 ? `${stats.lengthKm} km de boucles` : 'Domaine nordique'} favorable`;
-      }
-      bullets.push(
-        stats.lengthKm > 0
-          ? `${stats.count} tronçons de ski de fond cartographiés (${stats.lengthKm} km cumulés sur le secteur).`
-          : 'Aucun itinéraire nordique balisé OpenStreetMap détecté dans le périmètre immédiat.'
-      );
-      bullets.push(
-        `Température fond de piste (${resort.altitudeBase} m) : ${snapshot.tempBase.value ?? 'N/D'} °C · glisse ${
-          (snapshot.tempBase.value ?? 0) <= -1 ? 'rapide sur neige froide' : 'plus humide en après-midi'
-        }.`
-      );
-      bullets.push('Vent généralement plus modéré sur les plateaux et vallées abritées que sur les crêtes alpines.');
-    } else if (activeActivity === 'freeride' || activeActivity === 'skitour') {
-      if (bra.available && bra.dangerLevel && bra.dangerLevel >= 4) {
-        conditionVerdict = `Risque avalanche fort (${bra.dangerLabel}) · sorties exposées déconseillées`;
-        toneCls = 'text-rose-400';
-      } else if (bra.available && bra.dangerLevel === 3) {
-        conditionVerdict = `Risque avalanche marqué (${bra.dangerLabel}) · vigilance plaques à vent`;
-        toneCls = 'text-amber-400';
-      } else if (bra.available && bra.dangerLevel) {
-        conditionVerdict = `Bulletin officiel ${bra.dangerLabel}`;
-      } else {
-        conditionVerdict = 'Bulletin avalanche officiel non raccordé sur ce massif';
-        toneCls = 'text-slate-400';
-      }
-      bullets.push(
-        bra.available
-          ? `Risque officiel : ${bra.dangerLabel}${bra.problems.length > 0 ? ` — ${bra.problems.map((p) => p.problemType).join(', ')}` : ''}.`
-          : 'Consulter impérativement les secours en montagne locaux avant toute sortie hors des pistes balisées.'
-      );
-      bullets.push(
-        peakGust >= 35
-          ? `Vent de sommet à ${peakWind} km/h (rafales ${peakGust} km/h) générant un transport actif de neige et des accumulations sous le vent.`
-          : `Vent modéré (${peakWind} km/h) limitant le transport éolien récent.`
-      );
-      bullets.push('Équipement DVA / pelle / sonde obligatoire hors domaine balisé.');
-    } else if (activeActivity === 'snowboard') {
-      conditionVerdict = peakGust >= 60 ? 'Attention aux sections plates & télésièges exposés au vent' : 'Bonnes conditions de ride';
-      if (peakGust >= 60) toneCls = 'text-amber-400';
-      bullets.push(
-        `${stats.lengthKm > 0 ? `${stats.lengthKm} km de pistes adaptées et snowparks` : 'Secteurs freestyle selon ouverture du domaine'}.`
-      );
-      bullets.push(
-        `Qualité de surface : ${snapshot.snowPhysicsPeak?.title || 'neige damée'} en altitude (${peakSnowCm ?? 'N/D'} cm) · attention aux zones verglacées tôt le matin sur les versants Nord.`
-      );
-      bullets.push(
-        `Rafales en haut : ${peakGust} km/h · réception souple en journée au-dessus de ${lpnM ?? resort.altitudeMid} m.`
-      );
-    } else {
-      conditionVerdict =
-        baseSnowCm !== null && baseSnowCm >= 15
-          ? 'Front de neige & sentiers enneigés pratiquables'
-          : 'Enneigement léger en bas de station · préférer les sentiers d’altitude';
-      if (baseSnowCm !== null && baseSnowCm < 15) toneCls = 'text-amber-400';
-      bullets.push(
-        stats.lengthKm > 0
-          ? `${stats.count} sentiers raquettes/piétons ou pistes de luge tracés (${stats.lengthKm} km) sur OpenStreetMap.`
-          : 'Espaces luge et promenades hivernales disponibles au départ du front de neige selon ouverture station.'
-      );
-      bullets.push(
-        `Ressenti thermique au village (${resort.altitudeBase} m) : ${snapshot.windChillBase?.value ?? snapshot.tempBase.value ?? 'N/D'} °C · ensoleillement prévu ${snapshot.sunEvents?.sunshineHoursToday ?? 'N/D'} h.`
-      );
-      bullets.push('Privilégier le créneau de fin de matinée / début d’après-midi pour les familles et enfants.');
-    }
-
-    return { desc, stats, conditionVerdict, toneCls, bullets };
-  }, [activeActivity, slopesPct, baseSnowCm, peakSnowCm, snapshot, resort, lpnM, visPeak, peakGust, peakWind, bra, osmActivities, osmStatsByAct]);
-
-  // Unified browsable directory rows (LiftRadar live details first, OSM trails fallback)
-  const directoryRows = useMemo(() => {
+  // Unified, activity-filterable & consolidated directory merging LiftRadar live details + named OSM trails
+  const { directoryAllRows, statusCounts } = useMemo(() => {
     const q = trailQuery.trim().toLowerCase();
+
+    type DirectoryRow = {
+      id: string;
+      name: string;
+      tag: string;
+      metaNote: string;
+      dirGroup: DirectoryActivityFilter;
+      status: 'open' | 'closed' | 'unknown';
+      lengthLabel: string;
+      elevLabel: string;
+      dotColor: string;
+    };
+
+    let baseRows: DirectoryRow[] = [];
+
     if (directoryTab === 'slopes') {
       const liveSlopes = ops.individualSlopes || [];
-      const rows =
-        liveSlopes.length > 0
-          ? liveSlopes.map((s) => ({
-              id: s.id,
-              name: s.name,
-              tag: s.colour || s.difficulty || 'Piste',
-              status: s.status,
-              lengthLabel: s.lengthM ? `${(s.lengthM / 1000).toFixed(2)} km` : '—',
-              elevLabel: s.bottomM && s.topM ? `${s.bottomM}–${s.topM} m` : '—',
-              dotColor:
-                s.colour === 'green' || s.difficulty === 'novice'
-                  ? '#22c55e'
-                  : s.colour === 'blue' || s.difficulty === 'easy'
-                  ? '#2563eb'
-                  : s.colour === 'red' || s.difficulty === 'intermediate'
-                  ? '#ef4444'
-                  : s.colour === 'black' || s.difficulty === 'advanced'
-                  ? '#0f172a'
-                  : '#64748b',
-            }))
-          : (pistesData?.pistesGeoJson?.features || []).map((f: any, idx: number) => ({
-              id: `osm-p-${f.properties?.id || idx}`,
-              name: String(f.properties?.name || `Piste #${idx + 1}`),
-              tag: `${f.properties?.activityLabel || 'Ski'} · ${f.properties?.difficultyLabel || ''}`.replace(/\s*·\s*$/, ''),
-              status: 'unknown' as const,
-              lengthLabel: typeof f.properties?.lengthKm === 'number' ? `${f.properties.lengthKm} km` : '—',
-              elevLabel: 'OSM',
-              dotColor: String(f.properties?.color || '#2563eb'),
-            }));
+      const osmFeatures = pistesData?.pistesGeoJson?.features || [];
 
-      return rows.filter((r) => {
-        if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-        if (q && !r.name.toLowerCase().includes(q) && !r.tag.toLowerCase().includes(q)) return false;
-        return true;
+      // Pre-index named OSM metadata by trail name to enrich LiftRadar entries (grooming, lit, snowmaking)
+      const osmByName = new Map<string, { snowmaking: boolean; lit: boolean; groomingLabel: string | null }>();
+      for (const f of osmFeatures) {
+        const p = f?.properties || {};
+        if (!p.isNamed && !p.name) continue;
+        const k = String(p.name || '').toLowerCase();
+        const prev = osmByName.get(k);
+        osmByName.set(k, {
+          snowmaking: Boolean(prev?.snowmaking || p.snowmaking),
+          lit: Boolean(prev?.lit || p.lit),
+          groomingLabel: p.groomingLabel || prev?.groomingLabel || null,
+        });
+      }
+
+      const liveRows: DirectoryRow[] = liveSlopes.map((s) => {
+        const lowerName = s.name.toLowerCase();
+        const isPark = lowerName.includes('snowpark') || lowerName.includes('boardercross') || lowerName.includes('park');
+        const isRoute = s.difficulty === 'ski_route' || lowerName.includes('itinéraire') || lowerName.includes('freeride');
+        const dirGroup: DirectoryActivityFilter = isPark ? 'snow_park' : isRoute ? 'freeride_skitour' : 'downhill';
+
+        const osmMeta = osmByName.get(lowerName);
+        const notes: string[] = [];
+        if (osmMeta?.snowmaking) notes.push('Neige de culture');
+        if (osmMeta?.lit) notes.push('Éclairée');
+        if (osmMeta?.groomingLabel) notes.push(osmMeta.groomingLabel);
+
+        const diffLabel =
+          s.colour === 'green' || s.difficulty === 'novice'
+            ? 'Verte'
+            : s.colour === 'blue' || s.difficulty === 'easy'
+            ? 'Bleue'
+            : s.colour === 'red' || s.difficulty === 'intermediate'
+            ? 'Rouge'
+            : s.colour === 'black' || s.difficulty === 'advanced' || s.difficulty === 'expert'
+            ? 'Noire'
+            : isPark
+            ? 'Snowpark'
+            : isRoute
+            ? 'Itinéraire / Ski-route'
+            : 'Piste alpine';
+
+        return {
+          id: `lr-s-${s.id}`,
+          name: s.name,
+          tag: diffLabel,
+          metaNote: notes.join(' · '),
+          dirGroup,
+          status: s.status,
+          lengthLabel: s.lengthM ? `${(s.lengthM / 1000).toFixed(2)} km` : '—',
+          elevLabel: s.bottomM && s.topM ? `${s.bottomM}–${s.topM} m` : '—',
+          dotColor:
+            s.colour === 'green' || s.difficulty === 'novice'
+              ? '#22c55e'
+              : s.colour === 'blue' || s.difficulty === 'easy'
+              ? '#2563eb'
+              : s.colour === 'red' || s.difficulty === 'intermediate'
+              ? '#ef4444'
+              : s.colour === 'black' || s.difficulty === 'advanced'
+              ? '#0f172a'
+              : isPark
+              ? '#f97316'
+              : '#a855f7',
+        };
       });
+
+      // Consolidate multi-segment named OSM features into 1 trail row with summed km
+      // Exclude unnamed generic alpine fragments when LiftRadar already provides real slopes
+      const consolidatedOsm = new Map<
+        string,
+        {
+          id: string;
+          name: string;
+          ref: string | null;
+          act: string;
+          actLabel: string;
+          diffLabel: string;
+          totalKm: number;
+          segCount: number;
+          groomingLabel: string | null;
+          lit: boolean;
+          snowmaking: boolean;
+          color: string;
+        }
+      >();
+
+      for (let idx = 0; idx < osmFeatures.length; idx++) {
+        const f = osmFeatures[idx];
+        const props = f?.properties || {};
+        const act = String(props.activity || 'downhill');
+        const isNamed = props.isNamed !== false;
+
+        // Skip generic unnamed segments ("Ski alpin & Snowboard") and connection micro-links
+        if (!isNamed || act === 'connection') continue;
+
+        const fName = String(props.name || '').trim();
+        if (!fName) continue;
+
+        // Skip OSM alpine tracks already matched in LiftRadar live records (to avoid duplicates)
+        if (act === 'downhill' && liveSlopes.length > 0 && matchTrailToLiveRecord(fName, liveSlopes, props.ref) !== null) {
+          continue;
+        }
+
+        const dedupKey = `${fName.toLowerCase()}::${act}`;
+        const segLen = typeof props.lengthKm === 'number' ? props.lengthKm : 0;
+        const prev = consolidatedOsm.get(dedupKey);
+        if (prev) {
+          prev.totalKm = Number((prev.totalKm + segLen).toFixed(2));
+          prev.segCount += 1;
+          prev.lit = prev.lit || Boolean(props.lit);
+          prev.snowmaking = prev.snowmaking || Boolean(props.snowmaking);
+          if (!prev.groomingLabel && props.groomingLabel) prev.groomingLabel = String(props.groomingLabel);
+        } else {
+          consolidatedOsm.set(dedupKey, {
+            id: `osm-p-${props.id || idx}`,
+            name: fName,
+            ref: props.ref ? String(props.ref) : null,
+            act,
+            actLabel: String(props.activityLabel || 'Ski'),
+            diffLabel: String(props.difficultyLabel || ''),
+            totalKm: segLen,
+            segCount: 1,
+            groomingLabel: props.groomingLabel ? String(props.groomingLabel) : null,
+            lit: Boolean(props.lit),
+            snowmaking: Boolean(props.snowmaking),
+            color: String(props.color || '#2563eb'),
+          });
+        }
+      }
+
+      const osmRows: DirectoryRow[] = [];
+      for (const item of consolidatedOsm.values()) {
+        // When LiftRadar provides real official downhill list AND domain is open, keep directory crisp:
+        // show non-downhill disciplines (Nordic, Freeride, Skitour, Snowpark, Sled/Hike) + alpine only when LiftRadar details are absent
+        if (item.act === 'downhill' && liveSlopes.length > 0) continue;
+
+        const resolved = resolveOsmTrailStatus(item.name, 'piste', ops, item.act, item.ref);
+        const notes: string[] = [];
+        if (item.groomingLabel) notes.push(item.groomingLabel);
+        if (item.snowmaking) notes.push('Neige de culture');
+        if (item.lit) notes.push('Éclairée');
+        if (item.segCount > 1) notes.push(`${item.segCount} tronçons`);
+
+        osmRows.push({
+          id: item.id,
+          name: item.name,
+          tag: `${item.actLabel}${item.diffLabel && item.diffLabel !== 'Non classée / Itinéraire' ? ` · ${item.diffLabel}` : ''}`,
+          metaNote: notes.join(' · '),
+          dirGroup: mapOsmActivityToDirFilter(item.act),
+          status: resolved.status,
+          lengthLabel: item.totalKm > 0 ? `${item.totalKm} km` : '—',
+          elevLabel: resolved.bottomM && resolved.topM ? `${resolved.bottomM}–${resolved.topM} m` : 'OSM',
+          dotColor: item.color,
+        });
+      }
+
+      baseRows = [...liveRows, ...osmRows];
+    } else {
+      const liveLifts = ops.individualLifts || [];
+      const osmFeatures = pistesData?.liftsGeoJson?.features || [];
+
+      const liveRows: DirectoryRow[] = liveLifts.map((l) => ({
+        id: `lr-l-${l.id}`,
+        name: l.name,
+        tag: l.type || 'Remontée mécanique',
+        metaNote: '',
+        dirGroup: 'all',
+        status: l.status,
+        lengthLabel: l.lengthM ? `${(l.lengthM / 1000).toFixed(2)} km` : '—',
+        elevLabel: l.bottomM && l.topM ? `${l.bottomM}–${l.topM} m` : '—',
+        dotColor: l.status === 'closed' ? '#94a3b8' : '#f59e0b',
+      }));
+
+      const extraOsmRows: DirectoryRow[] = [];
+      const seenLiftNames = new Set<string>();
+      for (let idx = 0; idx < osmFeatures.length; idx++) {
+        const f = osmFeatures[idx];
+        const props = f?.properties || {};
+        if (props.isNamed === false) continue;
+        const fName = String(props.name || '').trim();
+        if (!fName) continue;
+        const alreadyInLive = liveLifts.length > 0 && matchTrailToLiveRecord(fName, liveLifts, props.ref) !== null;
+        if (alreadyInLive) continue;
+        const dedupKey = fName.toLowerCase();
+        if (seenLiftNames.has(dedupKey)) continue;
+        seenLiftNames.add(dedupKey);
+
+        const resolved = resolveOsmTrailStatus(fName, 'lift', ops, undefined, props.ref ? String(props.ref) : null);
+        extraOsmRows.push({
+          id: `osm-l-${props.id || idx}`,
+          name: fName,
+          tag: String(props.typeLabel || 'Remontée'),
+          metaNote: typeof props.capacity === 'number' ? `${props.capacity} pers/h` : '',
+          dirGroup: 'all',
+          status: resolved.status,
+          lengthLabel: typeof props.lengthKm === 'number' ? `${props.lengthKm} km` : '—',
+          elevLabel: resolved.bottomM && resolved.topM ? `${resolved.bottomM}–${resolved.topM} m` : 'OSM',
+          dotColor: resolved.status === 'closed' ? '#94a3b8' : '#f59e0b',
+        });
+      }
+
+      baseRows = liveRows.length > 0 ? liveRows : extraOsmRows;
     }
 
-    const liveLifts = ops.individualLifts || [];
-    const rows =
-      liveLifts.length > 0
-        ? liveLifts.map((l) => ({
-            id: l.id,
-            name: l.name,
-            tag: l.type || 'Remontée',
-            status: l.status,
-            lengthLabel: l.lengthM ? `${(l.lengthM / 1000).toFixed(2)} km` : '—',
-            elevLabel: l.bottomM && l.topM ? `${l.bottomM}–${l.topM} m` : '—',
-            dotColor: '#f59e0b',
-          }))
-        : (pistesData?.liftsGeoJson?.features || []).map((f: any, idx: number) => ({
-            id: `osm-l-${f.properties?.id || idx}`,
-            name: String(f.properties?.name || `Remontée #${idx + 1}`),
-            tag: String(f.properties?.typeLabel || 'Remontée'),
-            status: 'unknown' as const,
-            lengthLabel: typeof f.properties?.lengthKm === 'number' ? `${f.properties.lengthKm} km` : '—',
-            elevLabel: 'OSM',
-            dotColor: '#f59e0b',
-          }));
+    const activityMatched =
+      directoryTab === 'lifts' || dirActivityFilter === 'all'
+        ? baseRows
+        : baseRows.filter((r) => r.dirGroup === dirActivityFilter);
 
-    return rows.filter((r) => {
+    const queryMatched = q
+      ? activityMatched.filter(
+          (r) =>
+            r.name.toLowerCase().includes(q) ||
+            r.tag.toLowerCase().includes(q) ||
+            r.metaNote.toLowerCase().includes(q)
+        )
+      : activityMatched;
+
+    const counts = {
+      all: queryMatched.length,
+      open: queryMatched.filter((r) => r.status === 'open').length,
+      closed: queryMatched.filter((r) => r.status === 'closed').length,
+      unknown: queryMatched.filter((r) => r.status === 'unknown').length,
+    };
+
+    const filtered = queryMatched.filter((r) => {
       if (statusFilter !== 'all' && r.status !== statusFilter) return false;
-      if (q && !r.name.toLowerCase().includes(q) && !r.tag.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [directoryTab, ops.individualSlopes, ops.individualLifts, pistesData, statusFilter, trailQuery]);
 
-  const visibleRows = showAllRows ? directoryRows : directoryRows.slice(0, 12);
+    return { directoryAllRows: filtered, statusCounts: counts };
+  }, [directoryTab, ops, pistesData, dirActivityFilter, statusFilter, trailQuery]);
+
+  const visibleRows = showAllRows ? directoryAllRows : directoryAllRows.slice(0, 12);
 
   return (
     <section id="analyse-pistes" className={`rounded-xl border p-5 md:p-6 space-y-6 ${cardCls}`}>
@@ -386,16 +480,20 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-500">
             <Route className="h-4 w-4" />
-            <span>Domaine skiable &amp; activités d’hiver · {resort.name}</span>
+            <span>Domaine skiable &amp; analyse multi-glisses · {resort.name}</span>
           </div>
           <h2 className="text-lg md:text-xl font-bold">
-            Ouverture des pistes, remontées &amp; conditions multi-glisses
+            Ouverture des pistes, remontées &amp; grandes analyses par type de ski
           </h2>
           <p className={`text-xs ${mutedCls}`}>
             {ops.source !== 'Non raccordé'
-              ? `Statut en direct : ${ops.source} (${formatAgeLabel(ops.ageMinutes)}) + tracé OpenStreetMap`
+              ? `Statut en direct : ${ops.source} (${formatAgeLabel(ops.ageMinutes)}) · tracés OpenStreetMap & OpenSkiMap`
               : 'Cartographie multi-activités OpenStreetMap & OpenSkiMap · bulletin d’ouverture exploitant non publié'}
-            {ops.seasonOpens && ops.seasonCloses ? ` · Saison ${ops.seasonOpens} → ${ops.seasonCloses}` : ''}
+            {ops.seasonOpens
+              ? ops.seasonCloses
+                ? ` · Saison ${ops.seasonOpens} → ${ops.seasonCloses}`
+                : ` · Ouverture annoncée ${ops.seasonOpens}`
+              : ''}
           </p>
         </div>
 
@@ -403,7 +501,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
           <div className="text-right tabular-nums">
             <div className={`text-[11px] font-medium ${mutedCls}`}>Statut domaine</div>
             <div
-              className={`font-bold ${
+              className={`font-bold whitespace-nowrap shrink-0 ${
                 ops.status === 'open'
                   ? 'text-emerald-400'
                   : ops.status === 'closed'
@@ -415,12 +513,29 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
             </div>
           </div>
 
+          {onRefreshOperations && (
+            <button
+              type="button"
+              onClick={onRefreshOperations}
+              disabled={isRefreshing}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60 ${
+                isLightMode
+                  ? 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100'
+                  : 'border-sky-500/50 bg-sky-500/15 text-sky-300 hover:bg-sky-500/25'
+              }`}
+              title="Recharger immédiatement l'état ouvert/fermé des pistes et remontées"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{isRefreshing ? 'Actualisation…' : 'Actualiser'}</span>
+            </button>
+          )}
+
           {ops.officialWebsite && (
             <a
               href={ops.officialWebsite}
               target="_blank"
               rel="noopener noreferrer"
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition hover:border-sky-500 ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition hover:border-sky-500 whitespace-nowrap shrink-0 ${
                 isLightMode ? 'border-slate-300 text-slate-800' : 'border-slate-700 text-slate-200'
               }`}
             >
@@ -431,10 +546,10 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
       </div>
 
-      {/* Top 4 Headline KPI Strips (Zero-Pill flat grid) */}
+      {/* Top 4 Headline KPI Strips */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 tabular-nums">
         <div className={`rounded-xl border p-4 space-y-1.5 ${subBoxCls}`}>
-          <div className={`text-[11px] font-semibold uppercase tracking-wide ${mutedCls}`}>Pistes ouvertes</div>
+          <div className={`text-xs font-semibold ${mutedCls}`}>Pistes ouvertes</div>
           <div className="text-2xl font-extrabold">
             {ops.slopesOpen !== null && ops.slopesTotal !== null ? (
               <>
@@ -461,7 +576,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
 
         <div className={`rounded-xl border p-4 space-y-1.5 ${subBoxCls}`}>
-          <div className={`text-[11px] font-semibold uppercase tracking-wide ${mutedCls}`}>Kilomètres skiables</div>
+          <div className={`text-xs font-semibold ${mutedCls}`}>Kilomètres skiables</div>
           <div className="text-2xl font-extrabold">
             {ops.openKm !== null && ops.totalKm !== null ? (
               <>
@@ -474,19 +589,20 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
               </>
             )}
           </div>
-          {ops.linkedDomainName && (
+          {ops.linkedDomainName ? (
             <div className={`text-[11px] ${mutedCls}`}>
-              Domaine relié : <strong className={isLightMode ? 'text-slate-900' : 'text-slate-200'}>{ops.linkedDomainName}</strong>
+              Relié : <strong className={isLightMode ? 'text-slate-900' : 'text-slate-200'}>{ops.linkedDomainName}</strong>
               {ops.linkedDomainKm ? ` (${ops.linkedDomainKm} km)` : ''}
             </div>
-          )}
-          {kmPct !== null && !ops.linkedDomainName && (
+          ) : ops.nordicKm ? (
+            <div className={`text-[11px] text-cyan-400 font-semibold`}>{ops.nordicKm} km nordiques</div>
+          ) : kmPct !== null ? (
             <div className="text-[11px] text-sky-400 font-semibold">{kmPct}% ouverts</div>
-          )}
+          ) : null}
         </div>
 
         <div className={`rounded-xl border p-4 space-y-1.5 ${subBoxCls}`}>
-          <div className={`text-[11px] font-semibold uppercase tracking-wide ${mutedCls}`}>Remontées mécaniques</div>
+          <div className={`text-xs font-semibold ${mutedCls}`}>Remontées mécaniques</div>
           <div className="text-2xl font-extrabold">
             {ops.liftsOpen !== null && ops.liftsTotal !== null ? (
               <>
@@ -512,7 +628,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
 
         <div className={`rounded-xl border p-4 space-y-1.5 ${subBoxCls}`}>
-          <div className={`text-[11px] font-semibold uppercase tracking-wide ${mutedCls}`}>Dénivelé skiable</div>
+          <div className={`text-xs font-semibold ${mutedCls}`}>Dénivelé skiable</div>
           <div className="text-2xl font-extrabold">
             {Math.max(0, resort.altitudePeak - resort.altitudeBase)} m
           </div>
@@ -522,24 +638,28 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
       </div>
 
-      {/* Difficulty breakdown */}
+      {/* Difficulty breakdown (Alpin + Ski-routes) */}
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold flex items-center gap-2">
             <Mountain className="h-4 w-4 text-sky-500" />
-            <span>Répartition &amp; tenue de neige par niveau de piste</span>
+            <span>Répartition &amp; tenue de neige par niveau de piste alpine</span>
           </h3>
-          <span className={`text-[11px] ${mutedCls}`}>Vertes, bleues, rouges &amp; noires</span>
+          <span className={`text-[11px] ${mutedCls}`}>Vertes, bleues, rouges, noires &amp; ski-routes</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 tabular-nums">
+        <div
+          className={`grid grid-cols-1 md:grid-cols-2 ${
+            difficultyRows.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+          } gap-3.5 tabular-nums`}
+        >
           {difficultyRows.map((d) => {
             const pct = computeOpenPct(d.open, d.total);
             return (
               <div key={d.key} className={`rounded-xl border p-4 space-y-2 ${subBoxCls}`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 font-bold text-xs">
-                    <span className={`inline-block h-2.5 w-2.5 rounded-full ${d.dotCls}`} />
+                    <span className={`inline-block h-2.5 w-2.5 rounded-sm ${d.dotCls}`} />
                     <span>{d.label}</span>
                   </span>
                   <span className={`text-[11px] ${mutedCls}`}>{d.altitudeZone}</span>
@@ -553,7 +673,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                       </>
                     ) : d.osmCount > 0 ? (
                       <>
-                        {d.osmCount} <span className={`text-xs font-medium ${mutedCls}`}>tracés OSM</span>
+                        {d.osmCount} <span className={`text-xs font-medium ${mutedCls}`}>segments OSM</span>
                       </>
                     ) : (
                       <span className="text-sm font-medium text-slate-500">Non renseigné</span>
@@ -581,56 +701,117 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
       </div>
 
-      {/* Interactive Winter Multi-Activity Analysis */}
-      <div className={`rounded-xl border p-4 md:p-5 space-y-4 ${subBoxCls}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-sm font-bold">
+      {/* Comparative Multi-Discipline Matrix (ALL 6 ski types at once) */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold flex items-center gap-2">
             <Activity className="h-4 w-4 text-indigo-400" />
-            <span>Analyse selon votre activité hivernale</span>
+            <span>Synthèse comparative de tous les types de ski &amp; glisses</span>
+          </h3>
+          <span className={`text-[11px] ${mutedCls}`}>Cliquez sur une discipline pour ouvrir son analyse détaillée en 4 piliers</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 tabular-nums">
+          {disciplineAnalyses.map((disc) => {
+            const isSelected = disc.id === selectedAnalysis.id;
+            return (
+              <button
+                key={disc.id}
+                type="button"
+                onClick={() => handleSelectDiscipline(disc)}
+                className={`text-left rounded-xl border p-4 space-y-2 transition cursor-pointer ${
+                  isSelected
+                    ? isLightMode
+                      ? 'bg-sky-50/70 border-sky-500 ring-1 ring-sky-500/40'
+                      : 'bg-sky-950/35 border-sky-500 ring-1 ring-sky-500/40'
+                    : `${subBoxCls} hover:border-sky-500/60`
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-bold text-sm">{disc.label}</div>
+                  <div className={`text-xs font-semibold shrink-0 ${toneTextClass(disc.tone)}`}>
+                    {disc.statusTag}
+                  </div>
+                </div>
+
+                <div className={`flex flex-wrap items-center gap-2 text-xs ${mutedCls}`}>
+                  <span className={isLightMode ? 'text-slate-900 font-semibold' : 'text-slate-200 font-semibold'}>
+                    {disc.mappedLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{disc.keyMetricValue}</span>
+                </div>
+
+                <p className={`text-xs leading-relaxed line-clamp-2 ${mutedCls}`}>{disc.executiveSummary}</p>
+
+                <div className={`pt-1 flex items-center justify-between gap-2 text-[11px] border-t ${borderCls} ${mutedCls}`}>
+                  <span className="truncate">{disc.recommendedZone}</span>
+                  <span className="shrink-0 font-semibold text-sky-400">
+                    {isSelected ? 'Affichée' : 'Analyser'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Deep 4-Pillar Technical Analysis Panel for Selected Ski Type */}
+      <div className={`rounded-xl border p-4 md:p-5 space-y-4 ${subBoxCls}`}>
+        <div className={`flex flex-wrap items-start justify-between gap-3 pb-3 border-b ${borderCls}`}>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+              <span className="text-sky-400">Analyse approfondie</span>
+              <span aria-hidden="true" className={mutedCls}>·</span>
+              <span className={toneTextClass(selectedAnalysis.tone)}>{selectedAnalysis.statusTag}</span>
+            </div>
+            <h3 className="text-base md:text-lg font-bold">{selectedAnalysis.label}</h3>
+            <p className={`text-xs leading-relaxed max-w-3xl ${mutedCls}`}>
+              {selectedAnalysis.executiveSummary}
+            </p>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {WINTER_ACTIVITIES.map((act) => {
-              const active = act.id === activeActivity;
-              const stats = getActivityStats(act.osmKeys);
-              return (
-                <button
-                  key={act.id}
-                  type="button"
-                  onClick={() => setActiveActivity(act.id)}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition cursor-pointer tabular-nums ${
-                    active
-                      ? 'bg-sky-600 border-sky-500 text-white'
-                      : isLightMode
-                      ? 'bg-white border-slate-200 text-slate-700 hover:border-sky-400'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-300 hover:border-slate-600'
-                  }`}
-                >
-                  {act.label}
-                  {stats.lengthKm > 0 ? ` (${stats.lengthKm} km)` : ''}
-                </button>
-              );
-            })}
+
+          <div className={`flex flex-col sm:items-end gap-1 text-xs tabular-nums ${mutedCls}`}>
+            <div className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+              <span>
+                Créneau idéal : <strong className={isLightMode ? 'text-slate-900' : 'text-slate-100'}>{selectedAnalysis.bestWindow}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Compass className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <span>
+                Zone : <strong className={isLightMode ? 'text-slate-900' : 'text-slate-100'}>{selectedAnalysis.recommendedZone}</strong>
+              </span>
+            </div>
           </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
-          <div className="lg:col-span-2 space-y-2">
-            <div className={`text-sm font-bold ${activityAnalysis.toneCls}`}>
-              {activityAnalysis.conditionVerdict}
-            </div>
-            <ul className={`space-y-1.5 text-xs leading-relaxed ${mutedCls}`}>
-              {activityAnalysis.bullets.map((b, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <Snowflake className="h-3.5 w-3.5 mt-0.5 shrink-0 text-sky-400" />
-                  <span>{b}</span>
-                </li>
-              ))}
-            </ul>
+          {/* 4 Technical Pillars in clean 2x2 grid */}
+          <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 tabular-nums">
+            {[
+              { icon: Route, iconCls: 'text-sky-400', p: selectedAnalysis.pillars.territoire },
+              { icon: Snowflake, iconCls: 'text-cyan-400', p: selectedAnalysis.pillars.neigeQualite },
+              { icon: Clock, iconCls: 'text-indigo-400', p: selectedAnalysis.pillars.fenetreJournee },
+              { icon: ShieldAlert, iconCls: 'text-amber-400', p: selectedAnalysis.pillars.securiteExploitation },
+            ].map(({ icon: Icon, iconCls, p }, idx) => (
+              <div key={idx} className={`rounded-lg border p-3.5 space-y-1.5 ${cardCls}`}>
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <Icon className={`h-3.5 w-3.5 shrink-0 ${iconCls}`} />
+                  <span>{p.title}</span>
+                </div>
+                <div className={`text-xs font-bold ${isLightMode ? 'text-slate-900' : 'text-slate-100'}`}>
+                  {p.headlineMetric}
+                </div>
+                <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{p.detail}</p>
+              </div>
+            ))}
           </div>
 
-          {/* Real Lifts Park Breakdown & Wind Hold Notice */}
+          {/* Lifts Mechanical Breakdown & Wind Hold Panel */}
           {liftBreakdown.length > 0 && (
-            <div className={`rounded-lg border p-3.5 space-y-2 ${cardCls}`}>
+            <div className={`rounded-lg border p-3.5 space-y-2.5 ${cardCls}`}>
               <div className="flex items-center justify-between text-xs font-bold">
                 <span className="flex items-center gap-1.5">
                   <CableCar className="h-3.5 w-3.5 text-amber-400" />
@@ -648,15 +829,15 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                     <span className="font-semibold">
                       {lb.open !== null && lb.total !== null
                         ? `${lb.open}/${lb.total}`
-                        : `${lb.osmCount} tracés`}
+                        : `${lb.osmCount} appareils`}
                     </span>
                   </div>
                 ))}
               </div>
               {peakGust >= 55 && (
-                <div className="pt-1.5 border-t border-slate-700/40 flex items-start gap-1.5 text-[11px] text-amber-400">
+                <div className={`pt-2 border-t ${borderCls} flex items-start gap-1.5 text-[11px] text-amber-400`}>
                   <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                  <span>Rafales soutenues en crête pouvant ralentir les appareils d’altitude.</span>
+                  <span>Rafales soutenues en crête pouvant ralentir ou interrompre les appareils d’altitude.</span>
                 </div>
               )}
             </div>
@@ -664,10 +845,10 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         </div>
       </div>
 
-      {/* Individual Slopes & Lifts Live Directory */}
-      {directoryRows.length > 0 || trailQuery || statusFilter !== 'all' ? (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {/* Unified, Activity-Synced, Consolidated Pistes & Lifts Directory */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className={`inline-flex rounded-lg border ${borderCls} overflow-hidden text-xs`}>
               <button
                 type="button"
@@ -675,7 +856,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                   setDirectoryTab('slopes');
                   setShowAllRows(false);
                 }}
-                className={`px-3 py-1.5 font-semibold cursor-pointer transition ${
+                className={`px-3 py-1.5 font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
                   directoryTab === 'slopes'
                     ? 'bg-sky-600 text-white'
                     : isLightMode
@@ -683,7 +864,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                     : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                Détail des pistes ({ops.individualSlopes?.length || pistesData?.summary?.pistesCount || 0})
+                Pistes &amp; Itinéraires ({ops.slopesTotal ?? (directoryTab === 'slopes' ? statusCounts.all : pistesData?.summary?.pistesCount ?? 0)})
               </button>
               <button
                 type="button"
@@ -691,7 +872,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                   setDirectoryTab('lifts');
                   setShowAllRows(false);
                 }}
-                className={`px-3 py-1.5 font-semibold cursor-pointer transition ${
+                className={`px-3 py-1.5 font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
                   directoryTab === 'lifts'
                     ? 'bg-amber-600 text-white'
                     : isLightMode
@@ -699,102 +880,157 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
                     : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
                 }`}
               >
-                Détail des remontées ({ops.individualLifts?.length || pistesData?.summary?.liftsCount || 0})
+                Remontées ({ops.liftsTotal ?? (ops.individualLifts?.length || pistesData?.summary?.liftsCount || 0)})
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              {(ops.individualSlopes?.length || 0) > 0 && (
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as 'all' | 'open' | 'closed')}
-                  aria-label="Filtrer par état d'ouverture"
-                  className={`px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs cursor-pointer ${
-                    isLightMode ? 'bg-white text-slate-800' : 'bg-slate-900 text-slate-100'
-                  }`}
-                >
-                  <option value="all">Tous états</option>
-                  <option value="open">Ouvertes uniquement</option>
-                  <option value="closed">Fermées uniquement</option>
-                </select>
-              )}
-
-              <div className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${borderCls} ${isLightMode ? 'bg-white' : 'bg-slate-900'}`}>
-                <Search className={`h-3.5 w-3.5 ${mutedCls}`} />
-                <input
-                  type="text"
-                  value={trailQuery}
-                  onChange={(e) => setTrailQuery(e.target.value)}
-                  placeholder={directoryTab === 'slopes' ? 'Filtrer une piste…' : 'Filtrer une remontée…'}
-                  className="bg-transparent text-xs outline-none w-36 sm:w-44"
-                />
-              </div>
-            </div>
-          </div>
-
-          {visibleRows.length === 0 ? (
-            <div className={`rounded-lg border p-4 text-xs text-center ${subBoxCls} ${mutedCls}`}>
-              Aucune piste ou remontée ne correspond à ce filtre.
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs tabular-nums">
-                {visibleRows.map((row) => (
-                  <div
-                    key={row.id}
-                    className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${subBoxCls}`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 font-semibold truncate">
-                        <span
-                          className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: row.dotColor }}
-                        />
-                        <span className="truncate">{row.name}</span>
-                      </div>
-                      <div className={`text-[11px] truncate ${mutedCls}`}>
-                        {row.tag} · {row.lengthLabel}
-                        {row.elevLabel !== 'OSM' && row.elevLabel !== '—' ? ` · ${row.elevLabel}` : ''}
-                      </div>
-                    </div>
-
-                    {row.status !== 'unknown' && (
-                      <span
-                        className={`shrink-0 text-[11px] font-bold ${
-                          row.status === 'open' ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
-                        {row.status === 'open' ? 'Ouverte' : 'Fermée'}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {directoryRows.length > 12 && (
-                <div className="flex justify-center">
+            {directoryTab === 'slopes' && (
+              <div className="flex flex-wrap gap-1">
+                {DIRECTORY_ACTIVITY_TABS.map((tab) => (
                   <button
+                    key={tab.id}
                     type="button"
-                    onClick={() => setShowAllRows((v) => !v)}
-                    className={`px-4 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition hover:border-sky-500 ${
-                      isLightMode ? 'border-slate-300 text-slate-700' : 'border-slate-700 text-slate-200'
+                    onClick={() => {
+                      setDirActivityFilter(tab.id);
+                      setShowAllRows(false);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      dirActivityFilter === tab.id
+                        ? 'bg-indigo-600 border-indigo-500 text-white font-semibold'
+                        : isLightMode
+                        ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        : 'bg-slate-900 border-slate-800 text-slate-300 hover:bg-slate-800'
                     }`}
                   >
-                    {showAllRows
-                      ? 'Réduire la liste'
-                      : `Afficher les ${directoryRows.length} éléments (${directoryRows.length - 12} de plus)`}
+                    {tab.label}
                   </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {(statusCounts.open > 0 || statusCounts.closed > 0) && (
+              <div className={`inline-flex rounded-lg border ${borderCls} overflow-hidden text-xs tabular-nums`}>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className={`px-2.5 py-1.5 font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
+                    statusFilter === 'all'
+                      ? 'bg-slate-700 text-white'
+                      : isLightMode
+                      ? 'bg-white text-slate-700 hover:bg-slate-50'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Toutes ({statusCounts.all})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('open')}
+                  className={`px-2.5 py-1.5 font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
+                    statusFilter === 'open'
+                      ? 'bg-emerald-600 text-white'
+                      : isLightMode
+                      ? 'bg-white text-emerald-700 hover:bg-emerald-50'
+                      : 'bg-slate-900 text-emerald-400 hover:bg-slate-800'
+                  }`}
+                >
+                  Ouvertes ({statusCounts.open})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('closed')}
+                  className={`px-2.5 py-1.5 font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
+                    statusFilter === 'closed'
+                      ? 'bg-rose-600 text-white'
+                      : isLightMode
+                      ? 'bg-white text-rose-700 hover:bg-rose-50'
+                      : 'bg-slate-900 text-rose-400 hover:bg-slate-800'
+                  }`}
+                >
+                  Fermées ({statusCounts.closed})
+                </button>
+              </div>
+            )}
+
+            <div className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${borderCls} ${isLightMode ? 'bg-white' : 'bg-slate-900'}`}>
+              <Search className={`h-3.5 w-3.5 ${mutedCls}`} />
+              <input
+                type="text"
+                value={trailQuery}
+                onChange={(e) => setTrailQuery(e.target.value)}
+                placeholder={directoryTab === 'slopes' ? 'Filtrer une piste…' : 'Filtrer une remontée…'}
+                className="bg-transparent text-xs outline-none w-36 sm:w-44"
+              />
+            </div>
+          </div>
+        </div>
+
+        {visibleRows.length === 0 ? (
+          <div className={`rounded-lg border p-4 text-xs text-center ${subBoxCls} ${mutedCls}`}>
+            {pistesData
+              ? 'Aucune piste ou remontée nommée trouvée pour ce filtre sur cette station.'
+              : 'Chargement de la cartographie OpenStreetMap des pistes et remontées du secteur…'}
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs tabular-nums">
+              {visibleRows.map((row) => (
+                <div
+                  key={row.id}
+                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${subBoxCls}`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 font-semibold truncate">
+                      <span
+                        className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: row.dotColor }}
+                      />
+                      <span className="truncate">{row.name}</span>
+                    </div>
+                    <div className={`text-[11px] truncate ${mutedCls}`}>
+                      {row.tag} · {row.lengthLabel}
+                      {row.elevLabel !== 'OSM' && row.elevLabel !== '—' ? ` · ${row.elevLabel}` : ''}
+                      {row.metaNote ? ` · ${row.metaNote}` : ''}
+                    </div>
+                  </div>
+
+                  {row.status !== 'unknown' ? (
+                    <span
+                      className={`shrink-0 text-[11px] font-bold ${
+                        row.status === 'open' ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {row.status === 'open' ? 'Ouverte' : 'Fermée'}
+                    </span>
+                  ) : (
+                    <span className={`shrink-0 text-[10px] ${mutedCls}`}>
+                      Carto OSM
+                    </span>
+                  )}
                 </div>
-              )}
-            </>
-          )}
-        </div>
-      ) : (
-        <div className={`rounded-lg border p-3.5 flex items-center gap-2 text-xs ${subBoxCls} ${mutedCls}`}>
-          <Compass className="h-4 w-4 text-sky-400 shrink-0" />
-          <span>Chargement de la cartographie OpenStreetMap des pistes et remontées du secteur…</span>
-        </div>
-      )}
+              ))}
+            </div>
+
+            {directoryAllRows.length > 12 && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllRows((v) => !v)}
+                  className={`px-4 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer transition hover:border-sky-500 ${
+                    isLightMode ? 'border-slate-300 text-slate-700' : 'border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {showAllRows
+                    ? 'Réduire la liste'
+                    : `Afficher les ${directoryAllRows.length} éléments (${directoryAllRows.length - 12} de plus)`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 };

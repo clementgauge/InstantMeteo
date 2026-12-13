@@ -7,6 +7,7 @@ import {
   DpObsObservation,
   MeasuredDatum,
   MountainBulletinBrief,
+  MountainBulletinPeriod,
   MountainSourceAge,
   MountainTelemetrySnapshot,
   MountainWebcamItem,
@@ -45,6 +46,7 @@ import {
   formatCardinalFr,
 } from '../utils/mountainSolarWind';
 import { getAdvancedSnowTypeDiagnostic } from '../utils/snowTypeAnalysis';
+import { extractSeasonDateString } from '../utils/trailStatusMatcher';
 
 function computeAgeMinutes(iso?: string | null): number | null {
   if (!iso) return null;
@@ -233,9 +235,12 @@ const MODEL_CATALOG: Array<{
   { id: 'gem_seamless', name: 'CMC GEM Global', resolution: '15–25 km · Mondial', weight: 1.0 },
 ];
 
-async function safeFetchJson<T>(url: string, timeoutMs = 10000): Promise<T | null> {
+async function safeFetchJson<T>(url: string, timeoutMs = 10000, forceRefresh = false): Promise<T | null> {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(timeoutMs),
+      cache: forceRefresh ? 'no-store' : 'default',
+    });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -244,13 +249,15 @@ async function safeFetchJson<T>(url: string, timeoutMs = 10000): Promise<T | nul
 }
 
 export async function fetchMountainTelemetrySnapshot(
-  resort: CuratedSkiResort
+  resort: CuratedSkiResort,
+  forceRefresh = false
 ): Promise<MountainTelemetrySnapshot> {
   const fetchedAt = new Date().toISOString();
+  const forceSuffix = forceRefresh ? '&force=1' : '';
 
   const modelUrl = `/api/mountain/model?lat=${resort.latitude.toFixed(4)}&lon=${resort.longitude.toFixed(
     4
-  )}&altitudeBase=${resort.altitudeBase}&altitudePeak=${resort.altitudePeak}`;
+  )}&altitudeBase=${resort.altitudeBase}&altitudePeak=${resort.altitudePeak}${forceSuffix}`;
 
   const braParams = new URLSearchParams({
     massifId: resort.massifBeraId || '',
@@ -261,10 +268,13 @@ export async function fetchMountainTelemetrySnapshot(
     braParams.set('liftradarCountry', resort.liftradarCountry);
     braParams.set('liftradarId', resort.liftradarId);
   }
+  if (forceRefresh) braParams.set('force', '1');
 
   const dpObsPromise = resort.meteoFranceStationId
     ? safeFetchJson<DpObsObservation>(
-        `/api/mountain/dpobs?stationId=${encodeURIComponent(resort.meteoFranceStationId)}`
+        `/api/mountain/dpobs?stationId=${encodeURIComponent(resort.meteoFranceStationId)}${forceSuffix}`,
+        10000,
+        forceRefresh
       )
     : Promise.resolve<DpObsObservation>({
         available: false,
@@ -287,7 +297,9 @@ export async function fetchMountainTelemetrySnapshot(
       ? safeFetchJson<any>(
           `/api/mountain/slf?lat=${resort.latitude.toFixed(4)}&lon=${resort.longitude.toFixed(
             4
-          )}&targetAlt=${resort.altitudePeak}&maxDistKm=5&maxAltDeltaM=300`
+          )}&targetAlt=${resort.altitudePeak}&maxDistKm=5&maxAltDeltaM=300${forceSuffix}`,
+          10000,
+          forceRefresh
         )
       : Promise.resolve(null);
 
@@ -296,7 +308,9 @@ export async function fetchMountainTelemetrySnapshot(
       ? safeFetchJson<any>(
           `/api/ski-status/detail?country=${encodeURIComponent(resort.liftradarCountry)}&id=${encodeURIComponent(
             resort.liftradarId
-          )}`
+          )}${forceSuffix}`,
+          10000,
+          forceRefresh
         )
       : Promise.resolve(null);
 
@@ -311,6 +325,7 @@ export async function fetchMountainTelemetrySnapshot(
   if (resort.websiteUrl) {
     webcamParams.set('websiteUrl', resort.websiteUrl);
   }
+  if (forceRefresh) webcamParams.set('force', '1');
 
   const pistesParams = new URLSearchParams({
     lat: resort.latitude.toFixed(4),
@@ -320,16 +335,17 @@ export async function fetchMountainTelemetrySnapshot(
   if (resort.openskimapId) {
     pistesParams.set('openskimapId', resort.openskimapId);
   }
+  if (forceRefresh) pistesParams.set('force', '1');
 
   const [modelPayload, braPayload, dpObsPayload, slfPayload, skiDetail, webcamPayload, pistesPayload] =
     await Promise.all([
-      safeFetchJson<any>(modelUrl, 16000),
-      safeFetchJson<OfficialAvalancheBulletin>(`/api/mountain/bra?${braParams.toString()}`, 9000),
+      safeFetchJson<any>(modelUrl, 16000, forceRefresh),
+      safeFetchJson<OfficialAvalancheBulletin>(`/api/mountain/bra?${braParams.toString()}`, 9000, forceRefresh),
       dpObsPromise,
       slfPromise,
       skiDetailPromise,
-      safeFetchJson<any>(`/api/mountain/webcams?${webcamParams.toString()}`, 10000),
-      safeFetchJson<any>(`/api/mountain/pistes?${pistesParams.toString()}`, 12000),
+      safeFetchJson<any>(`/api/mountain/webcams?${webcamParams.toString()}`, 10000, forceRefresh),
+      safeFetchJson<any>(`/api/mountain/pistes?${pistesParams.toString()}`, 12000, forceRefresh),
     ]);
 
   const peakData = modelPayload?.peakData || null;
@@ -1145,8 +1161,9 @@ export async function fetchMountainTelemetrySnapshot(
     }
   }
 
-  // Domain operations (LiftRadar official ONLY)
-  const opsStatus = skiDetail?.status === 'open' || skiDetail?.status === 'closed' ? skiDetail.status : 'no_report';
+  // Domain operations (LiftRadar official + reconciled slope/lift counts, km & difficulty buckets)
+  const opsStatus: 'open' | 'closed' | 'no_report' =
+    skiDetail?.status === 'open' || skiDetail?.status === 'closed' ? skiDetail.status : 'no_report';
   const opsLabel =
     opsStatus === 'open'
       ? 'Domaine ouvert'
@@ -1157,27 +1174,248 @@ export async function fetchMountainTelemetrySnapshot(
   const rawSlopesList = Array.isArray(skiDetail?.details?.slopes) ? skiDetail.details.slopes : [];
   const rawLiftsList = Array.isArray(skiDetail?.details?.lifts) ? skiDetail.details.lifts : [];
 
-  const individualSlopes = rawSlopesList.map((s: any, idx: number) => ({
-    id: String(s.id || `slope-${idx}`),
-    name: String(s.name || `Piste ${idx + 1}`),
-    difficulty: s.difficulty ? String(s.difficulty) : null,
-    colour: s.colour ? String(s.colour) : null,
-    status: s.status === 'open' || s.status === 'closed' ? s.status : ('unknown' as const),
-    lengthM: typeof s.length_m === 'number' ? Math.round(s.length_m) : null,
-    bottomM: typeof s.map_bottom_m === 'number' ? Math.round(s.map_bottom_m) : null,
-    topM: typeof s.map_top_m === 'number' ? Math.round(s.map_top_m) : null,
-  }));
+  const individualSlopes: NonNullable<MountainTelemetrySnapshot['domainOperations']['individualSlopes']> = rawSlopesList.map((s: any, idx: number) => {
+    const rawLength =
+      typeof s.lengthM === 'number'
+        ? s.lengthM
+        : typeof s.length_m === 'number'
+        ? s.length_m
+        : typeof s.map_length_m === 'number'
+        ? s.map_length_m
+        : null;
+    const rawBottom =
+      typeof s.bottomM === 'number'
+        ? s.bottomM
+        : typeof s.bottom_m === 'number'
+        ? s.bottom_m
+        : typeof s.map_bottom_m === 'number'
+        ? s.map_bottom_m
+        : null;
+    const rawTop =
+      typeof s.topM === 'number'
+        ? s.topM
+        : typeof s.top_m === 'number'
+        ? s.top_m
+        : typeof s.map_top_m === 'number'
+        ? s.map_top_m
+        : null;
+    const rawStatus: 'open' | 'closed' | 'unknown' =
+      s.status === 'open'
+        ? 'open'
+        : s.status === 'closed' || opsStatus === 'closed'
+        ? 'closed'
+        : 'unknown';
+    return {
+      id: String(s.id || `slope-${idx}`),
+      name: String(s.name || `Piste ${idx + 1}`),
+      difficulty: s.difficulty ? String(s.difficulty) : null,
+      colour: s.colour ? String(s.colour) : null,
+      status: rawStatus,
+      lengthM: rawLength !== null ? Math.round(rawLength) : null,
+      bottomM: rawBottom !== null ? Math.round(rawBottom) : null,
+      topM: rawTop !== null ? Math.round(rawTop) : null,
+    };
+  });
 
-  const individualLifts = rawLiftsList.map((l: any, idx: number) => ({
-    id: String(l.id || `lift-${idx}`),
-    name: String(l.name || `Remontée ${idx + 1}`),
-    type: l.type ? String(l.type) : null,
-    status: l.status === 'open' || l.status === 'closed' ? l.status : ('unknown' as const),
-    lengthM: typeof l.length_m === 'number' ? Math.round(l.length_m) : null,
-    bottomM: typeof l.map_bottom_m === 'number' ? Math.round(l.map_bottom_m) : null,
-    topM: typeof l.map_top_m === 'number' ? Math.round(l.map_top_m) : null,
-  }));
+  const individualLifts: NonNullable<MountainTelemetrySnapshot['domainOperations']['individualLifts']> = rawLiftsList.map((l: any, idx: number) => {
+    const rawLength =
+      typeof l.lengthM === 'number'
+        ? l.lengthM
+        : typeof l.length_m === 'number'
+        ? l.length_m
+        : typeof l.map_length_m === 'number'
+        ? l.map_length_m
+        : null;
+    const rawBottom =
+      typeof l.bottomM === 'number'
+        ? l.bottomM
+        : typeof l.bottom_m === 'number'
+        ? l.bottom_m
+        : typeof l.map_bottom_m === 'number'
+        ? l.map_bottom_m
+        : null;
+    const rawTop =
+      typeof l.topM === 'number'
+        ? l.topM
+        : typeof l.top_m === 'number'
+        ? l.top_m
+        : typeof l.map_top_m === 'number'
+        ? l.map_top_m
+        : null;
+    const rawStatus: 'open' | 'closed' | 'unknown' =
+      l.status === 'open'
+        ? 'open'
+        : l.status === 'closed' || opsStatus === 'closed'
+        ? 'closed'
+        : 'unknown';
+    return {
+      id: String(l.id || `lift-${idx}`),
+      name: String(l.name || `Remontée ${idx + 1}`),
+      type: l.type ? String(l.type) : null,
+      status: rawStatus,
+      lengthM: rawLength !== null ? Math.round(rawLength) : null,
+      bottomM: rawBottom !== null ? Math.round(rawBottom) : null,
+      topM: rawTop !== null ? Math.round(rawTop) : null,
+    };
+  });
 
+  // Reconcile slope/lift counts & km from detailed list & difficulty buckets when LiftRadar omits aggregates
+  const classifySlopeBucket = (s: { difficulty: string | null; colour: string | null }): 'easy' | 'intermediate' | 'difficult' | 'other' => {
+    const c = (s.colour || '').toLowerCase();
+    const d = (s.difficulty || '').toLowerCase();
+    if (c === 'green' || c === 'blue' || d === 'novice' || d === 'easy') return 'easy';
+    if (c === 'red' || d === 'intermediate') return 'intermediate';
+    if (c === 'black' || d === 'advanced' || d === 'expert' || d === 'difficult') return 'difficult';
+    return 'other';
+  };
+
+  let reconciledDiff: MountainTelemetrySnapshot['domainOperations']['slopesByDifficulty'] = skiDetail?.slopes_by_difficulty
+    ? {
+        easy: skiDetail.slopes_by_difficulty.easy ?? null,
+        intermediate: skiDetail.slopes_by_difficulty.intermediate ?? null,
+        difficult: skiDetail.slopes_by_difficulty.difficult ?? null,
+        other: skiDetail.slopes_by_difficulty.other ?? skiDetail.slopes_by_difficulty.ski_route ?? null,
+      }
+    : null;
+
+  if (individualSlopes.length > 0) {
+    const buckets: Record<'easy' | 'intermediate' | 'difficult' | 'other', { open: number; total: number; openM: number; totalM: number }> = {
+      easy: { open: 0, total: 0, openM: 0, totalM: 0 },
+      intermediate: { open: 0, total: 0, openM: 0, totalM: 0 },
+      difficult: { open: 0, total: 0, openM: 0, totalM: 0 },
+      other: { open: 0, total: 0, openM: 0, totalM: 0 },
+    };
+    for (const s of individualSlopes) {
+      const b = classifySlopeBucket(s);
+      buckets[b].total += 1;
+      if (s.lengthM) buckets[b].totalM += s.lengthM;
+      if (s.status === 'open') {
+        buckets[b].open += 1;
+        if (s.lengthM) buckets[b].openM += s.lengthM;
+      }
+    }
+    const mergeBucket = (key: 'easy' | 'intermediate' | 'difficult' | 'other') => {
+      const existing = reconciledDiff?.[key];
+      const b = buckets[key];
+      if (!existing && b.total === 0) return null;
+      const open = existing?.open ?? b.open;
+      const total = existing?.total ?? b.total;
+      const openKm =
+        typeof existing?.open_km === 'number'
+          ? existing.open_km
+          : b.openM > 0 || open === 0
+          ? Number((b.openM / 1000).toFixed(1))
+          : null;
+      const totalKm =
+        typeof existing?.total_km === 'number'
+          ? existing.total_km
+          : b.totalM > 0
+          ? Number((b.totalM / 1000).toFixed(1))
+          : null;
+      return { open, total, open_km: openKm, total_km: totalKm };
+    };
+    reconciledDiff = {
+      easy: mergeBucket('easy'),
+      intermediate: mergeBucket('intermediate'),
+      difficult: mergeBucket('difficult'),
+      other: mergeBucket('other'),
+    };
+  } else if (opsStatus === 'closed' && !reconciledDiff && pistesPayload?.summary?.downhillByDifficulty) {
+    const osmD = pistesPayload.summary.downhillByDifficulty;
+    const easyTot = (osmD.green?.count ?? 0) + (osmD.blue?.count ?? 0);
+    const easyKm = Number(((osmD.green?.lengthKm ?? 0) + (osmD.blue?.lengthKm ?? 0)).toFixed(1));
+    const redTot = osmD.red?.count ?? 0;
+    const redKm = Number((osmD.red?.lengthKm ?? 0).toFixed(1));
+    const blackTot = osmD.black?.count ?? 0;
+    const blackKm = Number((osmD.black?.lengthKm ?? 0).toFixed(1));
+    reconciledDiff = {
+      easy: easyTot > 0 ? { open: 0, total: easyTot, open_km: 0, total_km: easyKm } : null,
+      intermediate: redTot > 0 ? { open: 0, total: redTot, open_km: 0, total_km: redKm } : null,
+      difficult: blackTot > 0 ? { open: 0, total: blackTot, open_km: 0, total_km: blackKm } : null,
+      other: null,
+    };
+  }
+
+  let slopesOpen =
+    typeof skiDetail?.slopes?.open === 'number'
+      ? skiDetail.slopes.open
+      : opsStatus === 'closed'
+      ? 0
+      : individualSlopes.length > 0
+      ? individualSlopes.filter((s) => s.status === 'open').length
+      : null;
+
+  const slopesTotal =
+    typeof skiDetail?.slopes?.total === 'number'
+      ? skiDetail.slopes.total
+      : individualSlopes.length > 0
+      ? individualSlopes.length
+      : null;
+
+  if (opsStatus === 'closed' && slopesTotal !== null && slopesOpen === null) {
+    slopesOpen = 0;
+  }
+
+  const diffOpenKmSum = reconciledDiff
+    ? ['easy', 'intermediate', 'difficult', 'other'].reduce((acc, k) => {
+        const b = (reconciledDiff as any)?.[k];
+        return typeof b?.open_km === 'number' ? acc + b.open_km : acc;
+      }, 0)
+    : 0;
+  const hasAnyDiffOpenKm = Boolean(
+    reconciledDiff &&
+      ['easy', 'intermediate', 'difficult', 'other'].some(
+        (k) => typeof (reconciledDiff as any)?.[k]?.open_km === 'number'
+      )
+  );
+  const slopesOpenMFromList = individualSlopes
+    .filter((s) => s.status === 'open' && typeof s.lengthM === 'number')
+    .reduce((acc, s) => acc + (s.lengthM || 0), 0);
+  const slopesTotalMFromList = individualSlopes
+    .filter((s) => typeof s.lengthM === 'number')
+    .reduce((acc, s) => acc + (s.lengthM || 0), 0);
+
+  let openKm: number | null =
+    typeof skiDetail?.slopes?.open_km === 'number'
+      ? Number(skiDetail.slopes.open_km.toFixed(1))
+      : opsStatus === 'closed' || slopesOpen === 0
+      ? 0
+      : hasAnyDiffOpenKm && diffOpenKmSum > 0
+      ? Number(diffOpenKmSum.toFixed(1))
+      : slopesOpenMFromList > 0
+      ? Number((slopesOpenMFromList / 1000).toFixed(1))
+      : null;
+
+  const totalKm: number | null =
+    typeof skiDetail?.slopes?.total_km === 'number'
+      ? Number(skiDetail.slopes.total_km.toFixed(1))
+      : slopesTotalMFromList > 0
+      ? Number((slopesTotalMFromList / 1000).toFixed(1))
+      : null;
+
+  if (openKm !== null && totalKm !== null && openKm > totalKm) {
+    openKm = totalKm;
+  }
+
+  let liftsOpen =
+    typeof skiDetail?.lifts?.open === 'number'
+      ? skiDetail.lifts.open
+      : opsStatus === 'closed'
+      ? 0
+      : individualLifts.length > 0
+      ? individualLifts.filter((l) => l.status === 'open').length
+      : null;
+  const liftsTotal =
+    typeof skiDetail?.lifts?.total === 'number'
+      ? skiDetail.lifts.total
+      : individualLifts.length > 0
+      ? individualLifts.length
+      : null;
+  if (opsStatus === 'closed' && liftsTotal !== null && liftsOpen === null) {
+    liftsOpen = 0;
+  }
+
+  const srPistes = skiDetail?.skiradar?.pistes || null;
   const domainOperations: MountainTelemetrySnapshot['domainOperations'] = {
     status: opsStatus,
     statusLabel: opsLabel,
@@ -1185,26 +1423,26 @@ export async function fetchMountainTelemetrySnapshot(
     nature: skiDetail ? 'BULLETIN_OFFICIEL' : 'N/D',
     observedAt: liftCheckedAt,
     ageMinutes: computeAgeMinutes(liftCheckedAt),
-    slopesOpen: typeof skiDetail?.slopes?.open === 'number' ? skiDetail.slopes.open : null,
-    slopesTotal: typeof skiDetail?.slopes?.total === 'number' ? skiDetail.slopes.total : null,
-    openKm: typeof skiDetail?.slopes?.open_km === 'number' ? Number(skiDetail.slopes.open_km.toFixed(1)) : null,
-    totalKm: typeof skiDetail?.slopes?.total_km === 'number' ? Number(skiDetail.slopes.total_km.toFixed(1)) : null,
-    liftsOpen: typeof skiDetail?.lifts?.open === 'number' ? skiDetail.lifts.open : null,
-    liftsTotal: typeof skiDetail?.lifts?.total === 'number' ? skiDetail.lifts.total : null,
-    linkedDomainName: skiDetail?.linked_area?.name || null,
-    linkedDomainKm: typeof skiDetail?.linked_area?.total_km === 'number' ? skiDetail.linked_area.total_km : null,
-    seasonOpens: skiDetail?.season?.opens || null,
-    seasonCloses: skiDetail?.season?.closes || null,
+    slopesOpen,
+    slopesTotal,
+    openKm,
+    totalKm,
+    liftsOpen,
+    liftsTotal,
+    linkedDomainName: skiDetail?.linked_area?.name || srPistes?.domaineRelie || null,
+    linkedDomainKm:
+      typeof skiDetail?.linked_area?.total_km === 'number'
+        ? skiDetail.linked_area.total_km
+        : typeof srPistes?.kmDomaineRelie === 'number'
+        ? srPistes.kmDomaineRelie
+        : null,
+    nordicKm: typeof srPistes?.nordiqueKm === 'number' ? srPistes.nordiqueKm : null,
+    hasSnowpark: typeof srPistes?.snowpark === 'boolean' ? srPistes.snowpark : null,
+    seasonOpens: extractSeasonDateString(skiDetail?.season?.opens),
+    seasonCloses: extractSeasonDateString(skiDetail?.season?.closes),
     officialWebsite: skiDetail?.website || pistesPayload?.officialWebsite || resort.websiteUrl || null,
     liftsByType: skiDetail?.lifts_by_type || null,
-    slopesByDifficulty: skiDetail?.slopes_by_difficulty
-      ? {
-          easy: skiDetail.slopes_by_difficulty.easy ?? null,
-          intermediate: skiDetail.slopes_by_difficulty.intermediate ?? null,
-          difficult: skiDetail.slopes_by_difficulty.difficult ?? null,
-          other: skiDetail.slopes_by_difficulty.other ?? null,
-        }
-      : null,
+    slopesByDifficulty: reconciledDiff,
     individualSlopes,
     individualLifts,
   };
@@ -1642,31 +1880,240 @@ export async function fetchMountainTelemetrySnapshot(
     };
   });
 
-  // Vrai Bulletin Montagne clair et concis (synthèse factuelle de la journée)
+  // Vrai Bulletin Montagne très précis : évolution écrite de l'isotherme 0 °C au fil de la journée + attendu complet
   const lpnsToday = timeline24h.map((s) => s.lpnM).filter((v): v is number => v !== null);
+  const isosToday = timeline24h.map((s) => s.isoZeroM).filter((v): v is number => v !== null);
   const minLpn24 = lpnsToday.length > 0 ? Math.min(...lpnsToday) : lpnVal;
   const maxLpn24 = lpnsToday.length > 0 ? Math.max(...lpnsToday) : lpnVal;
+  const minIso24 = isosToday.length > 0 ? Math.min(...isosToday) : iso0Val;
+  const maxIso24 = isosToday.length > 0 ? Math.max(...isosToday) : iso0Val;
   const totalSnow24 = timeline24h.reduce((acc, s) => acc + (s.snowfallCm ?? 0), 0);
   const totalPrecip24 = timeline24h.reduce((acc, s) => acc + (s.precipMm ?? 0), 0);
   const firstSnowHour = timeline24h.find((s) => (s.snowfallCm ?? 0) >= 0.2);
+  const peakPrecipSlot = timeline24h.reduce<Timeline24hSlot | null>(
+    (best, cur) =>
+      !best || (cur.precipMm ?? 0) + (cur.snowfallCm ?? 0) > (best.precipMm ?? 0) + (best.snowfallCm ?? 0)
+        ? cur
+        : best,
+    null
+  );
 
   const lpnTrendText =
     lpnsToday.length >= 4
       ? lpnsToday[lpnsToday.length - 1] < lpnsToday[0] - 120
-        ? `en baisse vers ${lpnsToday[lpnsToday.length - 1]} m en fin de journée`
+        ? `en baisse progressive vers ${lpnsToday[lpnsToday.length - 1]} m`
         : lpnsToday[lpnsToday.length - 1] > lpnsToday[0] + 120
-        ? `en hausse jusqu’à ${maxLpn24} m l’après-midi`
-        : `stable autour de ${lpnVal ?? '—'} m`
+        ? `en hausse jusqu’à ${maxLpn24} m`
+        : `relativement stable autour de ${lpnVal ?? '—'} m`
       : `autour de ${lpnVal ?? '—'} m`;
+
+  const getSlotHour = (sl: Timeline24hSlot): number => {
+    const m = sl.slotLabel.match(/^(\d{1,2})/);
+    if (m) return Number(m[1]);
+    const ms = Date.parse(sl.isoTime);
+    return Number.isFinite(ms) ? new Date(ms).getHours() : 12;
+  };
+
+  type PeriodMeta = { id: MountainBulletinPeriod['id']; label: string; timeRange: string };
+  const PERIOD_DEFS: Record<MountainBulletinPeriod['id'], PeriodMeta> = {
+    morning: { id: 'morning', label: 'Matinée', timeRange: '06h – 12h' },
+    afternoon: { id: 'afternoon', label: 'Après-midi', timeRange: '12h – 18h' },
+    evening: { id: 'evening', label: 'Soirée', timeRange: '18h – 23h' },
+    night: { id: 'night', label: 'Nuit suivante', timeRange: '23h – 06h' },
+  };
+  const classifySlotPeriod = (h: number): MountainBulletinPeriod['id'] => {
+    if (h >= 6 && h < 12) return 'morning';
+    if (h >= 12 && h < 18) return 'afternoon';
+    if (h >= 18 && h < 23) return 'evening';
+    return 'night';
+  };
+
+  const windCard = formatCardinalFr(rawPeakWindDir);
+  const leeCard = rawPeakWindDir !== null ? formatCardinalFr((rawPeakWindDir + 180) % 360) : 'N/D';
+
+  // Group timeline24h in chronological order starting from the first hour encountered
+  const periodOrder: MountainBulletinPeriod['id'][] = [];
+  const periodBuckets: Record<MountainBulletinPeriod['id'], Timeline24hSlot[]> = {
+    morning: [],
+    afternoon: [],
+    evening: [],
+    night: [],
+  };
+  for (const sl of timeline24h) {
+    const pId = classifySlotPeriod(getSlotHour(sl));
+    if (!periodOrder.includes(pId)) periodOrder.push(pId);
+    periodBuckets[pId].push(sl);
+  }
+
+  const periods: MountainBulletinPeriod[] = periodOrder.map((pId, pIdx) => {
+    const def = PERIOD_DEFS[pId];
+    const items = periodBuckets[pId];
+    const pIsos = items.map((x) => x.isoZeroM).filter((v): v is number => v !== null);
+    const pLpns = items.map((x) => x.lpnM).filter((v): v is number => v !== null);
+    const pBaseTs = items.map((x) => x.tempBaseC).filter((v): v is number => v !== null);
+    const pPeakTs = items.map((x) => x.tempPeakC).filter((v): v is number => v !== null);
+    const pWinds = items.map((x) => x.windPeakKmh).filter((v): v is number => v !== null);
+    const pGusts = items.map((x) => x.windGustKmh).filter((v): v is number => v !== null);
+    const pClouds = items.map((x) => x.cloudCoverPct).filter((v): v is number => v !== null);
+    const pSnowCm = Number(items.reduce((acc, x) => acc + (x.snowfallCm ?? 0), 0).toFixed(1));
+    const pRainMm = Number(items.reduce((acc, x) => acc + (x.precipMm ?? 0), 0).toFixed(1));
+
+    const isoMin = pIsos.length > 0 ? Math.min(...pIsos) : null;
+    const isoMax = pIsos.length > 0 ? Math.max(...pIsos) : null;
+    const isoStart = pIsos[0] ?? null;
+    const isoEnd = pIsos[pIsos.length - 1] ?? null;
+    const isoDelta = isoStart !== null && isoEnd !== null ? isoEnd - isoStart : 0;
+
+    let iso0RangeM = 'N/D';
+    if (isoStart !== null && isoEnd !== null) {
+      iso0RangeM =
+        Math.abs(isoMax! - isoMin!) >= 80
+          ? `${isoStart} → ${isoEnd} m (pointe ${isoMax} m)`
+          : `~${Math.round((isoMin! + isoMax!) / 2)} m`;
+    }
+
+    const iso0TrendLabel =
+      isoDelta >= 100
+        ? `Hausse (+${isoDelta} m)`
+        : isoDelta <= -100
+        ? `Baisse (${isoDelta} m)`
+        : 'Quasi stable';
+
+    const lpnMin = pLpns.length > 0 ? Math.min(...pLpns) : null;
+    const lpnMax = pLpns.length > 0 ? Math.max(...pLpns) : null;
+    const lpnRangeM =
+      lpnMin !== null && lpnMax !== null
+        ? Math.abs(lpnMax - lpnMin) >= 80
+          ? `${lpnMin}–${lpnMax} m`
+          : `~${Math.round((lpnMin + lpnMax) / 2)} m`
+        : 'N/D';
+
+    const bMin = pBaseTs.length > 0 ? Math.min(...pBaseTs) : null;
+    const bMax = pBaseTs.length > 0 ? Math.max(...pBaseTs) : null;
+    const pkMin = pPeakTs.length > 0 ? Math.min(...pPeakTs) : null;
+    const pkMax = pPeakTs.length > 0 ? Math.max(...pPeakTs) : null;
+    const fmtT = (v: number) => `${v > 0 ? '+' : ''}${v}`;
+    const tempBasePeakLabel =
+      bMin !== null && pkMin !== null
+        ? `Bas ${bMin === bMax ? fmtT(bMin) : `${fmtT(bMin)}/${fmtT(bMax!)}`} °C · Sommet ${
+            pkMin === pkMax ? fmtT(pkMin) : `${fmtT(pkMin)}/${fmtT(pkMax!)}`
+          } °C`
+        : 'Températures N/D';
+
+    const avgCloud = pClouds.length > 0 ? Math.round(pClouds.reduce((a, b) => a + b, 0) / pClouds.length) : null;
+    const maxWind = pWinds.length > 0 ? Math.max(...pWinds) : null;
+    const maxGust = pGusts.length > 0 ? Math.max(...pGusts) : null;
+
+    const expectedPrecipLabel =
+      pSnowCm >= 0.3
+        ? `+${pSnowCm} cm neige (LPN ${lpnRangeM})`
+        : pRainMm >= 0.3
+        ? `${pRainMm} mm précip. (neige > ${lpnRangeM})`
+        : 'Temps sec attendu';
+
+    const windLabel =
+      maxWind !== null
+        ? `Vent ${windCard} jusqu’à ${maxWind} km/h${maxGust && maxGust > maxWind + 5 ? ` (raf. ${maxGust} km/h)` : ''}`
+        : 'Vent faible à modéré';
+
+    const skyTxt =
+      pSnowCm >= 0.5
+        ? `Passage neigeux actif (${pSnowCm} cm attendus au sommet)`
+        : pRainMm >= 0.4
+        ? `Ciel couvert avec averses (${pRainMm} mm) et limite pluie-neige vers ${lpnRangeM}`
+        : avgCloud !== null && avgCloud <= 30
+        ? 'Ciel bien dégagé et très lumineux'
+        : avgCloud !== null && avgCloud <= 65
+        ? 'Alternance d’éclaircies et de passages nuageux'
+        : 'Ciel très nuageux à couvert, temps sec';
+
+    const isoPosTxt =
+      isoMin !== null && isoMax !== null
+        ? isoMax <= resort.altitudeBase
+          ? `L’isotherme 0 °C reste sous la station (${iso0RangeM}), maintenant un gel sec et une excellente tenue sur toutes les pistes.`
+          : isoMin > resort.altitudePeak
+          ? `L’isotherme 0 °C s’élève au-dessus des sommets (${iso0RangeM}), favorisant un net redoux en altitude.`
+          : isoStart !== null && isoEnd !== null && Math.abs(isoDelta) >= 100
+          ? `L’isotherme 0 °C passe de ${isoStart} m à ${isoEnd} m (${iso0TrendLabel.toLowerCase()}) entre le bas (${resort.altitudeBase} m) et le sommet (${resort.altitudePeak} m).`
+          : `L’isotherme 0 °C oscille vers ${iso0RangeM}, coupant le domaine à mi-pente.`
+        : '';
+
+    const labelPrefix = pIdx > 0 && pId === 'morning' ? 'Matin suivant' : def.label;
+    return {
+      id: pId,
+      label: labelPrefix,
+      timeRange: def.timeRange,
+      iso0RangeM,
+      iso0MinM: isoMin,
+      iso0MaxM: isoMax,
+      iso0TrendLabel,
+      lpnRangeM,
+      tempBasePeakLabel,
+      expectedPrecipLabel,
+      windLabel,
+      weatherSummary: `${skyTxt}. ${isoPosTxt} ${windLabel}.`.trim(),
+    };
+  });
+
+  const morningPeriod = periods.find((p) => p.id === 'morning');
+  const afternoonPeriod = periods.find((p) => p.id === 'afternoon');
+  const eveningPeriod = periods.find((p) => p.id === 'evening');
+
+  const isothermEvolutionSummary =
+    minIso24 !== null && maxIso24 !== null
+      ? `Aujourd’hui sur ${resort.name} (${resort.altitudeBase}–${resort.altitudePeak} m), l’isotherme 0 °C évolue entre ${minIso24} m et ${maxIso24} m : ${
+          morningPeriod ? `environ ${morningPeriod.iso0RangeM} en matinée` : `actuellement à ${iso0Val ?? '—'} m`
+        }${afternoonPeriod ? `, puis ${afternoonPeriod.iso0RangeM} au cœur de l’après-midi` : ''}${
+          eveningPeriod ? `, avant de ${eveningPeriod.iso0MinM && afternoonPeriod?.iso0MaxM && eveningPeriod.iso0MinM < afternoonPeriod.iso0MaxM - 80 ? 'redescendre' : 'se stabiliser'} vers ${eveningPeriod.iso0RangeM} en soirée` : ''
+        }. ${
+          maxIso24 <= resort.altitudeBase
+            ? `Tout le domaine reste sous 0 °C toute la journée : aucune fonte ni humidification en station.`
+            : minIso24 > resort.altitudePeak
+            ? `L’air reste positif jusque sur les crêtes : privilégier les versants Nord (ubac) tôt le matin avant le ramollissement l’après-midi.`
+            : `La limite pluie-neige (Tw ≈ 0 °C et isothermie) suit entre ${minLpn24 ?? '—'} m et ${maxLpn24 ?? '—'} m : gel ferme au-dessus, neige plus souple voire humide sous ${resort.altitudeMid} m aux heures douces.`
+        }`
+      : `Isotherme 0 °C mesuré à ${iso0Val ?? '—'} m (Tw=0 à ${tw0Val ?? '—'} m).`;
+
+  const expectedTodaySummary = [
+    totalSnow24 >= 1
+      ? `Ce qui est attendu aujourd’hui : épisode neigeux prévu dès ${firstSnowHour?.slotLabel || 'le milieu de journée'} apportant environ +${totalSnow24.toFixed(1)} cm de neige fraîche au sommet (${resort.altitudePeak} m)${
+          peakPrecipSlot ? `, avec un pic d’intensité attendu vers ${peakPrecipSlot.slotLabel}` : ''
+        } et une limite pluie-neige ${lpnTrendText} (${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m).`
+      : totalPrecip24 >= 0.8
+      ? `Ce qui est attendu aujourd’hui : temps humide par passages (${totalPrecip24.toFixed(1)} mm cumulés sur 24 h), donnant de la pluie en vallée et de la neige au-dessus de ${minLpn24 ?? lpnVal ?? '—'}–${maxLpn24 ?? lpnVal ?? '—'} m.`
+      : `Ce qui est attendu aujourd’hui : temps globalement sec sur le massif avec ${sunEvents.sunshineHoursToday ?? '—'} h d’ensoleillement${
+          (rawPeakCloud ?? 50) <= 35 ? ' et une très bonne visibilité sur les pistes' : ' sous un ciel parfois voilé ou nuageux'
+        }.`,
+    rawPeakWind !== null
+      ? `Côté vent et glisse : flux de secteur ${windCard} à ${rawPeakWind} km/h sur les crêtes (rafales ${rawPeakGust ?? rawPeakWind} km/h)${
+          (rawPeakGust ?? rawPeakWind) >= 50 ? ' — prudence sur les remontées d’altitude exposées' : ' permettant une exploitation sereine des appareils'
+        }, sur une neige ${snowPhysicsPeak ? snowPhysicsPeak.title.toLowerCase() : 'froide'} en haut${
+          snowPhysicsBase ? ` et ${snowPhysicsBase.title.toLowerCase()} en bas` : ''
+        }.`
+      : '',
+    domainOperations.status === 'open'
+      ? `Exploitation & sécurité : ${domainOperations.slopesOpen ?? '—'}/${domainOperations.slopesTotal ?? '—'} pistes ouvertes (${
+          domainOperations.openKm !== null ? `${domainOperations.openKm} km` : 'km en cours'
+        }) et ${domainOperations.liftsOpen ?? '—'}/${domainOperations.liftsTotal ?? '—'} remontées en service.${
+          braData.available && braData.dangerLabel ? ` Risque avalanche officiel ${braData.dangerLabel}.` : ''
+        }`
+      : domainOperations.status === 'closed'
+      ? `Exploitation : domaine actuellement fermé${
+          domainOperations.seasonOpens ? ` (ouverture annoncée le ${domainOperations.seasonOpens})` : ''
+        }.${braData.available && braData.dangerLabel ? ` Risque avalanche ${braData.dangerLabel} sur le massif.` : ''}`
+      : `${braData.available && braData.dangerLabel ? `Risque avalanche officiel ${braData.dangerLabel} sur le massif.` : ''}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   const headline =
     totalSnow24 >= 2
-      ? `Épisode neigeux attendu (+${totalSnow24.toFixed(0)} cm en altitude) · LPN ${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m`
+      ? `Épisode neigeux attendu (+${totalSnow24.toFixed(0)} cm en altitude) · Iso 0 °C ${minIso24 ?? '—'}–${maxIso24 ?? '—'} m · LPN ${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m`
       : totalPrecip24 >= 1
-      ? `Passages humides sur le massif · Limite pluie-neige ${lpnTrendText}`
+      ? `Passages humides sur le massif · Iso 0 °C ${minIso24 ?? '—'}–${maxIso24 ?? '—'} m · LPN ${lpnTrendText}`
       : (rawPeakCloud ?? 50) <= 35
-      ? `Temps sec et lumineux en altitude · Iso 0 °C à ${iso0Val ?? '—'} m`
-      : `Temps sec sous ciel variable · Iso 0 °C vers ${iso0Val ?? '—'} m`;
+      ? `Temps sec et lumineux en altitude · Iso 0 °C ${minIso24 ?? iso0Val ?? '—'}–${maxIso24 ?? iso0Val ?? '—'} m`
+      : `Temps sec sous ciel variable · Iso 0 °C ${minIso24 ?? iso0Val ?? '—'}–${maxIso24 ?? iso0Val ?? '—'} m`;
 
   const skyAndPrecip =
     totalSnow24 >= 0.5
@@ -1675,11 +2122,9 @@ export async function fetchMountainTelemetrySnapshot(
 
   const thermalAndLpn =
     lpnVal !== null
-      ? `De ${baseTempDatum.value ?? '—'} °C en station à ${peakTempDatum.value ?? '—'} °C au sommet. La LPN évolue entre ${minLpn24 ?? lpnVal} m et ${maxLpn24 ?? lpnVal} m (${lpnTrendText}), avec Iso 0 °C à ${iso0Val ?? '—'} m.`
+      ? `De ${baseTempDatum.value ?? '—'} °C en station à ${peakTempDatum.value ?? '—'} °C au sommet. La LPN évolue entre ${minLpn24 ?? lpnVal} m et ${maxLpn24 ?? lpnVal} m (${lpnTrendText}), avec Iso 0 °C de ${minIso24 ?? iso0Val ?? '—'} m à ${maxIso24 ?? iso0Val ?? '—'} m.`
       : `Températures de ${baseTempDatum.value ?? '—'} °C en bas à ${peakTempDatum.value ?? '—'} °C au sommet.`;
 
-  const windCard = formatCardinalFr(rawPeakWindDir);
-  const leeCard = rawPeakWindDir !== null ? formatCardinalFr((rawPeakWindDir + 180) % 360) : 'N/D';
   const windAndSurface =
     rawPeakWind !== null
       ? `Vent de secteur ${windCard} à ${rawPeakWind} km/h en crête (rafales ${rawPeakGust ?? rawPeakWind} km/h)${
@@ -1702,6 +2147,9 @@ export async function fetchMountainTelemetrySnapshot(
 
   const snowBulletinBrief: MountainBulletinBrief = {
     headline,
+    expectedTodaySummary,
+    isothermEvolutionSummary,
+    periods,
     skyAndPrecip,
     thermalAndLpn,
     windAndSurface,

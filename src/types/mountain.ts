@@ -234,8 +234,26 @@ export interface AspectSnowProfile {
   source: 'BRA_OFFICIEL' | 'SYNTHESE_PHYSIQUE';
 }
 
+export interface MountainBulletinPeriod {
+  id: 'morning' | 'afternoon' | 'evening' | 'night';
+  label: string;
+  timeRange: string;
+  iso0RangeM: string;
+  iso0MinM: number | null;
+  iso0MaxM: number | null;
+  iso0TrendLabel: string;
+  lpnRangeM: string;
+  tempBasePeakLabel: string;
+  expectedPrecipLabel: string;
+  windLabel: string;
+  weatherSummary: string;
+}
+
 export interface MountainBulletinBrief {
   headline: string;
+  expectedTodaySummary: string;
+  isothermEvolutionSummary: string;
+  periods?: MountainBulletinPeriod[];
   skyAndPrecip: string;
   thermalAndLpn: string;
   windAndSurface: string;
@@ -394,6 +412,8 @@ export interface MountainTelemetrySnapshot {
     liftsTotal: number | null;
     linkedDomainName: string | null;
     linkedDomainKm: number | null;
+    nordicKm?: number | null;
+    hasSnowpark?: boolean | null;
     seasonOpens?: string | null;
     seasonCloses?: string | null;
     officialWebsite?: string | null;
@@ -451,6 +471,19 @@ export interface MountainTelemetrySnapshot {
         'green' | 'blue' | 'red' | 'black' | 'other',
         { count: number; lengthKm: number }
       >;
+      nordicByDifficulty?: Record<
+        'green' | 'blue' | 'red' | 'black' | 'other',
+        { count: number; lengthKm: number }
+      >;
+      groomingBreakdown?: {
+        classicKm: number;
+        skatingKm: number;
+        bothKm: number;
+        backcountryKm: number;
+        mogulsKm: number;
+      };
+      snowmakingKm?: number;
+      litCount?: number;
       liftsByType: Record<string, number>;
       openSkiMapStats?: any;
     } | null;

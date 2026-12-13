@@ -29,6 +29,7 @@ import {
   computeWindRelation,
   formatCardinalFr,
 } from '../utils/mountainSolarWind';
+import { resolveOsmTrailStatus } from '../utils/trailStatusMatcher';
 
 if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function') {
   maplibregl.setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
@@ -44,6 +45,7 @@ type ZoneOverlayMode =
   | 'none';
 
 type PisteActivityFilter = 'all' | 'downhill' | 'nordic' | 'skitour_freeride' | 'other';
+type PisteStatusFilter = 'all' | 'open' | 'closed';
 
 interface MountainTerrain3DProps {
   snapshot: MountainTelemetrySnapshot;
@@ -468,6 +470,11 @@ function snowDepthColorRgba(depthCm: number, northBias: number, windDriftStrengt
 
 let snowMaskProtocolRegistered = false;
 
+const EMPTY_TRANSPARENT_PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
+  (c) => c.charCodeAt(0)
+);
+
 function ensureSnowMaskProtocol() {
   if (snowMaskProtocolRegistered) return;
   snowMaskProtocolRegistered = true;
@@ -478,7 +485,7 @@ function ensureSnowMaskProtocol() {
       const raw = params.url.replace(/^snowmask:\/\//, '');
       const match = raw.match(/^(\d+)\/(\d+)\/(\d+)/);
       if (!match) {
-        return { data: new Uint8Array(0) };
+        return { data: EMPTY_TRANSPARENT_PNG.slice() };
       }
       const [, z, x, y] = match;
       try {
@@ -486,16 +493,16 @@ function ensureSnowMaskProtocol() {
           signal: abortController.signal,
         });
         if (!res.ok) {
-          return { data: new Uint8Array(0) };
+          return { data: EMPTY_TRANSPARENT_PNG.slice() };
         }
         const blob = await res.blob();
         if (abortController.signal.aborted || blob.size < 120) {
-          return { data: new Uint8Array(0) };
+          return { data: EMPTY_TRANSPARENT_PNG.slice() };
         }
         const bitmap = await createImageBitmap(blob);
         if (bitmap.width < 8 || bitmap.height < 8) {
           bitmap.close();
-          return { data: new Uint8Array(0) };
+          return { data: EMPTY_TRANSPARENT_PNG.slice() };
         }
 
         const size = 256;
@@ -505,7 +512,7 @@ function ensureSnowMaskProtocol() {
         const sCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
         if (!sCtx) {
           bitmap.close();
-          return { data: new Uint8Array(0) };
+          return { data: EMPTY_TRANSPARENT_PNG.slice() };
         }
         sCtx.drawImage(bitmap, 0, 0, size, size);
         bitmap.close();
@@ -516,7 +523,7 @@ function ensureSnowMaskProtocol() {
         outCanvas.height = size;
         const oCtx = outCanvas.getContext('2d');
         if (!oCtx) {
-          return { data: new Uint8Array(0) };
+          return { data: EMPTY_TRANSPARENT_PNG.slice() };
         }
         const outImg = oCtx.createImageData(size, size);
         const out = outImg.data;
@@ -790,14 +797,14 @@ function ensureSnowMaskProtocol() {
         const outBlob = await new Promise<Blob | null>((resolve) =>
           outCanvas.toBlob((b) => resolve(b), 'image/png')
         );
-        if (!outBlob) return { data: new Uint8Array(0) };
+        if (!outBlob) return { data: EMPTY_TRANSPARENT_PNG.slice() };
         const arrBuf = await outBlob.arrayBuffer();
         return { data: new Uint8Array(arrBuf) };
       } catch (err: any) {
         if (abortController.signal.aborted || err?.name === 'AbortError') {
           throw err;
         }
-        return { data: new Uint8Array(0) };
+        return { data: EMPTY_TRANSPARENT_PNG.slice() };
       }
     }
   );
@@ -835,6 +842,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   const [showPistes, setShowPistes] = useState<boolean>(true);
   const [showLifts, setShowLifts] = useState<boolean>(true);
   const [pisteActivityFilter, setPisteActivityFilter] = useState<PisteActivityFilter>('all');
+  const [pisteStatusFilter, setPisteStatusFilter] = useState<PisteStatusFilter>('all');
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(-1); // -1 = Actuel
   const [exaggeration, setExaggeration] = useState<number>(1.35);
   const [gibsSensor, setGibsSensor] = useState<'aqua' | 'terra'>('aqua');
@@ -945,21 +953,28 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           type: 'raster',
           source: 'osm-topo',
           layout: { visibility: baseLayer === 'topo' ? 'visible' : 'none' },
+          paint: {
+            'raster-brightness-min': 0.04,
+            'raster-contrast': 0.04,
+          },
         },
         {
           id: 'layer-sat',
           type: 'raster',
           source: 'esri-sat',
           layout: { visibility: baseLayer === 'satellite' ? 'visible' : 'none' },
+          paint: {
+            'raster-brightness-min': 0.04,
+          },
         },
         {
           id: 'layer-hillshade',
           type: 'hillshade',
           source: 'mountain-dem',
           paint: {
-            'hillshade-exaggeration': 0.35,
-            'hillshade-shadow-color': '#0f172a',
-            'hillshade-highlight-color': '#f8fafc',
+            'hillshade-exaggeration': 0.24,
+            'hillshade-shadow-color': '#475569',
+            'hillshade-highlight-color': '#ffffff',
           },
         },
         {
@@ -975,7 +990,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                 ? 'visible'
                 : 'none',
           },
-          paint: { 'raster-opacity': 0.88 },
+          paint: { 'raster-opacity': 0.72 },
         },
         {
           id: 'layer-gibs-snow',
@@ -994,9 +1009,19 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             'line-join': 'round',
           },
           paint: {
-            'line-color': '#020617',
+            'line-color': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              '#7f1d1d',
+              '#020617',
+            ],
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 5.2],
-            'line-opacity': 0.72,
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.42,
+              0.78,
+            ],
           },
         },
         {
@@ -1011,8 +1036,21 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           },
           paint: {
             'line-color': ['coalesce', ['get', 'color'], '#2563eb'],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 3.2],
-            'line-opacity': 0.95,
+            'line-width': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              10,
+              ['case', ['==', ['get', 'liveStatus'], 'closed'], 1.0, 1.6],
+              14,
+              ['case', ['==', ['get', 'liveStatus'], 'closed'], 2.2, 3.6],
+            ],
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.38,
+              0.96,
+            ],
           },
         },
         {
@@ -1029,7 +1067,12 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             'line-color': '#06b6d4',
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.9],
             'line-dasharray': [3, 2],
-            'line-opacity': 0.92,
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.38,
+              0.92,
+            ],
           },
         },
         {
@@ -1046,7 +1089,12 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             'line-color': ['coalesce', ['get', 'color'], '#a855f7'],
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 14, 2.7],
             'line-dasharray': [1.5, 2],
-            'line-opacity': 0.9,
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.38,
+              0.9,
+            ],
           },
         },
         {
@@ -1061,7 +1109,12 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           paint: {
             'line-color': '#0f172a',
             'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2],
-            'line-opacity': 0.75,
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.35,
+              0.78,
+            ],
           },
         },
         {
@@ -1074,10 +1127,20 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             'line-join': 'round',
           },
           paint: {
-            'line-color': '#f59e0b',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.4],
+            'line-color': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              '#94a3b8',
+              '#f59e0b',
+            ],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.5],
             'line-dasharray': [5, 2.5],
-            'line-opacity': 0.96,
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.42,
+              0.96,
+            ],
           },
         },
       ],
@@ -1137,14 +1200,6 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       });
     }
 
-    const normTrailName = (s: string) =>
-      (s || '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
-
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       try {
         const snap = snapshotRef.current;
@@ -1159,37 +1214,41 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             const props = (top.properties || {}) as Record<string, any>;
             const isLift = top.layer?.id === 'layer-lifts-line';
             const fName = String(props.name || (isLift ? 'Remontée mécanique' : 'Piste'));
-            const nf = normTrailName(fName);
+            const resolved = resolveOsmTrailStatus(
+              fName,
+              isLift ? 'lift' : 'piste',
+              snap.domainOperations,
+              props.activity ? String(props.activity) : undefined,
+              props.ref ? String(props.ref) : null
+            );
+            const fallbackLengthKm =
+              typeof props.lengthKm === 'number'
+                ? props.lengthKm
+                : resolved.lengthM
+                ? Number((resolved.lengthM / 1000).toFixed(2))
+                : null;
             if (isLift) {
-              const matchedLift = (snap.domainOperations.individualLifts || []).find((l) => {
-                const nl = normTrailName(l.name);
-                return nl && nf && (nl.includes(nf) || nf.includes(nl));
-              });
               clickedTrail = {
                 kind: 'lift',
                 name: fName,
                 subLabel: String(props.typeLabel || props.aerialway || 'Remontée'),
-                color: '#f59e0b',
-                lengthKm: typeof props.lengthKm === 'number' ? props.lengthKm : null,
-                liveStatus: matchedLift?.status ?? null,
-                bottomM: matchedLift?.bottomM ?? null,
-                topM: matchedLift?.topM ?? null,
+                color: resolved.status === 'closed' ? '#94a3b8' : '#f59e0b',
+                lengthKm: fallbackLengthKm,
+                liveStatus: resolved.status,
+                bottomM: resolved.bottomM ?? null,
+                topM: resolved.topM ?? null,
                 capacity: typeof props.capacity === 'number' ? props.capacity : null,
               };
             } else {
-              const matchedSlope = (snap.domainOperations.individualSlopes || []).find((s) => {
-                const ns = normTrailName(s.name);
-                return ns && nf && (ns.includes(nf) || nf.includes(ns));
-              });
               clickedTrail = {
                 kind: 'piste',
                 name: fName,
                 subLabel: `${props.activityLabel || 'Ski'} · ${props.difficultyLabel || ''}`.replace(/\s*·\s*$/, ''),
                 color: String(props.color || '#2563eb'),
-                lengthKm: typeof props.lengthKm === 'number' ? props.lengthKm : null,
-                liveStatus: matchedSlope?.status ?? null,
-                bottomM: matchedSlope?.bottomM ?? null,
-                topM: matchedSlope?.topM ?? null,
+                lengthKm: fallbackLengthKm,
+                liveStatus: resolved.status,
+                bottomM: resolved.bottomM ?? null,
+                topM: resolved.topM ?? null,
                 lit: props.lit === true || props.lit === 'true',
               };
             }
@@ -1396,30 +1455,76 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     }
   }, [baseLayer, zoneMode, showPistes, showLifts, styleReady]);
 
-  // Push OSM GeoJSON pistes & lifts whenever resort pistes data or activity filter updates
+  // Push OSM GeoJSON pistes & lifts enriched with live open/closed status from domainOperations
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady || !map.isStyleLoaded()) return;
     const pistesSrc = map.getSource('resort-pistes') as maplibregl.GeoJSONSource | undefined;
     const liftsSrc = map.getSource('resort-lifts') as maplibregl.GeoJSONSource | undefined;
+
     const rawPistes = snapshot.pistesData?.pistesGeoJson?.features || [];
-    const filteredFeatures =
-      pisteActivityFilter === 'all'
-        ? rawPistes
-        : rawPistes.filter((f: any) => {
-            const act = f?.properties?.activity || 'downhill';
-            if (pisteActivityFilter === 'downhill') return act === 'downhill' || act === 'snow_park';
-            if (pisteActivityFilter === 'nordic') return act === 'nordic';
-            if (pisteActivityFilter === 'skitour_freeride') return act === 'skitour' || act === 'freeride';
-            return !['downhill', 'snow_park', 'nordic', 'skitour', 'freeride'].includes(act);
-          });
+    const enrichedPistes = rawPistes.map((f: any) => {
+      const props = f?.properties || {};
+      const resolved = resolveOsmTrailStatus(
+        String(props.name || ''),
+        'piste',
+        snapshot.domainOperations,
+        props.activity ? String(props.activity) : undefined,
+        props.ref ? String(props.ref) : null
+      );
+      return {
+        ...f,
+        properties: {
+          ...props,
+          liveStatus: resolved.status,
+        },
+      };
+    });
+
+    const filteredPistes = enrichedPistes.filter((f: any) => {
+      const act = f?.properties?.activity || 'downhill';
+      if (pisteActivityFilter !== 'all') {
+        if (pisteActivityFilter === 'downhill' && act !== 'downhill' && act !== 'snow_park') return false;
+        if (pisteActivityFilter === 'nordic' && act !== 'nordic') return false;
+        if (pisteActivityFilter === 'skitour_freeride' && act !== 'skitour' && act !== 'freeride') return false;
+        if (pisteActivityFilter === 'other' && ['downhill', 'snow_park', 'nordic', 'skitour', 'freeride'].includes(act)) return false;
+      }
+      if (pisteStatusFilter !== 'all') {
+        return f?.properties?.liveStatus === pisteStatusFilter;
+      }
+      return true;
+    });
+
+    const rawLifts = snapshot.pistesData?.liftsGeoJson?.features || [];
+    const enrichedLifts = rawLifts.map((f: any) => {
+      const props = f?.properties || {};
+      const resolved = resolveOsmTrailStatus(
+        String(props.name || ''),
+        'lift',
+        snapshot.domainOperations,
+        undefined,
+        props.ref ? String(props.ref) : null
+      );
+      return {
+        ...f,
+        properties: {
+          ...props,
+          liveStatus: resolved.status,
+        },
+      };
+    });
+    const filteredLifts =
+      pisteStatusFilter === 'all'
+        ? enrichedLifts
+        : enrichedLifts.filter((f: any) => f?.properties?.liveStatus === pisteStatusFilter);
+
     if (pistesSrc) {
-      pistesSrc.setData({ type: 'FeatureCollection', features: filteredFeatures });
+      pistesSrc.setData({ type: 'FeatureCollection', features: filteredPistes });
     }
     if (liftsSrc) {
-      liftsSrc.setData(snapshot.pistesData?.liftsGeoJson || { type: 'FeatureCollection', features: [] });
+      liftsSrc.setData({ type: 'FeatureCollection', features: filteredLifts });
     }
-  }, [snapshot.pistesData, pisteActivityFilter, styleReady]);
+  }, [snapshot.pistesData, snapshot.domainOperations, pisteActivityFilter, pisteStatusFilter, styleReady]);
 
   // Reload zoning raster tiles whenever mode, time slot, LPN, Iso0, resort, or wind updates
   useEffect(() => {
@@ -1688,6 +1793,22 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             </select>
           )}
 
+          {(showPistes || showLifts) &&
+            (snapshot.domainOperations.status === 'open' || snapshot.domainOperations.status === 'closed') && (
+              <select
+                value={pisteStatusFilter}
+                onChange={(e) => setPisteStatusFilter(e.target.value as PisteStatusFilter)}
+                aria-label="Filtrer par état d'ouverture sur la carte 3D"
+                className={`px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs font-medium cursor-pointer ${
+                  isLightMode ? 'bg-white text-slate-800' : 'bg-slate-900 text-slate-100'
+                }`}
+              >
+                <option value="all">Pistes : Toutes</option>
+                <option value="open">Ouvertes uniquement</option>
+                <option value="closed">Fermées uniquement</option>
+              </select>
+            )}
+
           {/* Exaggeration */}
           <label className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs tabular-nums`}>
             <Layers className="h-3.5 w-3.5 text-sky-400" />
@@ -1801,19 +1922,38 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       )}
 
       {/* 3D Map Canvas or honest fallback */}
-      <div className="relative h-[450px] sm:h-[530px] w-full bg-slate-950">
+      <div
+        className={`relative h-[450px] sm:h-[530px] w-full ${
+          isLightMode ? 'bg-slate-100' : 'bg-slate-900'
+        }`}
+      >
         {!webglSupported || mapError ? (
-          <div className="flex h-full flex-col items-center justify-center p-6 text-center text-slate-300 space-y-2">
-            <AlertTriangle className="h-8 w-8 text-amber-400" />
+          <div
+            className={`flex h-full flex-col items-center justify-center p-6 text-center space-y-2 ${
+              isLightMode ? 'text-slate-700' : 'text-slate-300'
+            }`}
+          >
+            <AlertTriangle className="h-8 w-8 text-amber-500" />
             <p className="text-sm font-semibold">
               {mapError || 'WebGL indisponible pour afficher le relief 3D MapLibre.'}
             </p>
-            <p className="text-xs text-slate-400 max-w-md tabular-nums">
+            <p className={`text-xs max-w-md tabular-nums ${isLightMode ? 'text-slate-500' : 'text-slate-400'}`}>
               {resort.name} · Lat {resort.latitude.toFixed(4)}° · Lon {resort.longitude.toFixed(4)}° · {resort.altitudeBase}–{resort.altitudePeak} m
             </p>
           </div>
         ) : (
-          <div ref={containerRef} className="h-full w-full" />
+          <>
+            <div ref={containerRef} className="h-full w-full" />
+            {!styleReady && (
+              <div
+                className={`pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium ${
+                  isLightMode ? 'bg-slate-100/80 text-slate-600' : 'bg-slate-900/75 text-slate-300'
+                }`}
+              >
+                Chargement du relief topographique 3D…
+              </div>
+            )}
+          </>
         )}
 
         {/* Click elevation, snow-depth & slope probe card */}
@@ -1853,13 +1993,21 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                     />
                     <span>{probePoint.clickedTrail.name}</span>
                   </span>
-                  {probePoint.clickedTrail.liveStatus && probePoint.clickedTrail.liveStatus !== 'unknown' && (
+                  {probePoint.clickedTrail.liveStatus && (
                     <span
                       className={`text-[11px] font-semibold ${
-                        probePoint.clickedTrail.liveStatus === 'open' ? 'text-emerald-400' : 'text-rose-400'
+                        probePoint.clickedTrail.liveStatus === 'open'
+                          ? 'text-emerald-400'
+                          : probePoint.clickedTrail.liveStatus === 'closed'
+                          ? 'text-rose-400'
+                          : 'text-slate-400'
                       }`}
                     >
-                      {probePoint.clickedTrail.liveStatus === 'open' ? 'Ouverte' : 'Fermée'}
+                      {probePoint.clickedTrail.liveStatus === 'open'
+                        ? 'Ouverte'
+                        : probePoint.clickedTrail.liveStatus === 'closed'
+                        ? 'Fermée'
+                        : 'Statut non publié'}
                     </span>
                   )}
                 </div>
@@ -2064,6 +2212,9 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                 <span className="flex items-center gap-1 text-amber-300">
                   <span className="inline-block h-1 w-3 border-b-2 border-dashed border-amber-400" /> Remontées
                 </span>
+              )}
+              {(snapshot.domainOperations.status === 'open' || snapshot.domainOperations.status === 'closed') && (
+                <span className="text-slate-400">· Trait atténué = fermée</span>
               )}
             </span>
           )}
