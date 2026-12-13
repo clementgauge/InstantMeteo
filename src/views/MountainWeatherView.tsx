@@ -50,6 +50,9 @@ import { MountainVerticalCrossSection } from '../components/MountainVerticalCros
 import { MountainSourcesModal } from '../components/MountainSourcesModal';
 import { MountainAdaptivePhysicsCard } from '../components/MountainAdaptivePhysicsCard';
 import { MountainLpnTimeline24h } from '../components/MountainLpnTimeline24h';
+import { MountainPistesAnalysisCard } from '../components/MountainPistesAnalysisCard';
+import { IsothermMultiAnalysisPanel } from '../components/IsothermMultiAnalysisPanel';
+import { updateDocumentSeoForSkiResort } from '../utils/seoVerification';
 
 interface MountainWeatherViewProps {
   station: LocationPoint;
@@ -257,6 +260,18 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     () => snapshotsById[selectedResort.id] || buildInitialSnapshot(selectedResort),
     [snapshotsById, selectedResort]
   );
+
+  // Mise à jour dynamique SEO (<title>, meta description, OpenGraph & SkiResort JSON-LD)
+  useEffect(() => {
+    updateDocumentSeoForSkiResort(selectedResort, snapshot);
+  }, [
+    selectedResort.id,
+    snapshot.fetchedAt,
+    snapshot.snowStationPeak.value,
+    snapshot.physicalEstimatePeakCm.value,
+    snapshot.domainOperations.slopesOpen,
+    snapshot.pistesData?.summary?.pistesCount,
+  ]);
 
   // Curated search filtering ONLY — never hits free-text city geocoding
   const filteredResorts = useMemo(() => {
@@ -983,12 +998,25 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         onChangeProbeAltitude={setProbedAltitudeM}
       />
 
+      {/* 4b. Multi-analyses mondiales de l'isotherme 0 °C (Radiosondages, NWP & hypsométrie) */}
+      {snapshot.isothermAnalysis && (
+        <IsothermMultiAnalysisPanel
+          report={snapshot.isothermAnalysis}
+          locationLabel={selectedResort.name}
+          altitudeMeters={selectedResort.altitudePeak}
+          isLightMode={isLightMode}
+        />
+      )}
+
       {/* 5. Relief 3D Réel MapLibre + Zonages Physiques + NASA MODIS */}
       <MountainTerrain3D
         snapshot={snapshot}
         isLightMode={isLightMode}
         onProbeAltitude={setProbedAltitudeM}
       />
+
+      {/* 5b. Pistes en direct, activités d'hiver & répertoire des pistes/remontées */}
+      <MountainPistesAnalysisCard snapshot={snapshot} isLightMode={isLightMode} />
 
       {/* 6. Analyses parallèles : Synthèse fiabilisée + 8 orientations + Comparatif 3 sources */}
       <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
@@ -1318,7 +1346,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                           )}
                         </div>
                         <div className={`text-[11px] ${mutedCls}`}>
-                          {m.availableVars?.freezingLevel && m.freezingLevelM !== null ? `Iso ${m.freezingLevelM} m` : `Vent ${m.windPeakKmh ?? '—'} km/h`}
+                          {m.freezingLevelM !== null ? `Iso ${m.freezingLevelM} m` : `Vent ${m.windPeakKmh ?? '—'} km/h`}
                           {m.availableVars?.snowfall && m.snowfall48hCm !== null ? ` · +${m.snowfall48hCm} cm/48h` : ''}
                           {m.availableVars?.visibility && m.visibilityM != null ? ` · Vis ${Math.round(m.visibilityM / 1000)} km` : ''}
                         </div>

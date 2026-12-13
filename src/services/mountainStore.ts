@@ -18,12 +18,14 @@ import {
   VerticalElevationSample,
 } from '../types/mountain';
 import {
+  analyzeIsotherm0MultiMethod,
   calculateGroundSnowLimit,
   calculateSnowRainLimit,
   calculateWetBulbZero,
   computeDewPointC,
   computeWetBulbTempC,
   extractOpenMeteoSoundingAt,
+  IsothermMultiAnalysisReport,
   reconcileReliableIsotherm0,
 } from '../utils/isothermCalculations';
 import {
@@ -99,6 +101,7 @@ export function buildInitialSnapshot(resort: CuratedSkiResort): MountainTelemetr
     wetBulbZero: ndDatum<number>('m'),
     rainSnowLimit: ndDatum<number>('m'),
     groundSnowLimit: ndDatum<number>('m'),
+    isothermAnalysis: null,
     tempBase: ndDatum<number>('°C'),
     tempMid: ndDatum<number>('°C'),
     tempPeak: ndDatum<number>('°C'),
@@ -171,10 +174,18 @@ export function buildInitialSnapshot(resort: CuratedSkiResort): MountainTelemetr
       liftsTotal: null,
       linkedDomainName: null,
       linkedDomainKm: null,
+      seasonOpens: null,
+      seasonCloses: null,
+      officialWebsite: resort.websiteUrl || null,
+      liftsByType: null,
       slopesByDifficulty: null,
+      individualSlopes: [],
+      individualLifts: [],
     },
+    pistesData: null,
     webcams: [],
     webcamsStatus: 'CHARGEMENT',
+    resolvedWebcamsPageUrl: resort.officialWebcamsUrl || null,
     sources: [],
   };
 }
@@ -210,11 +221,16 @@ const MODEL_CATALOG: Array<{
   id: string;
   name: string;
   resolution: string;
+  weight: number;
 }> = [
-  { id: 'meteofrance_arome_france_hd', name: 'Météo-France AROME HD', resolution: '1,3 km · France/Alpes' },
-  { id: 'ecmwf_ifs025', name: 'ECMWF IFS HRES', resolution: '9–25 km · Européen' },
-  { id: 'icon_seamless', name: 'DWD ICON Seamless', resolution: '2–13 km · Alpin' },
-  { id: 'gfs_seamless', name: 'NOAA GFS', resolution: '13–25 km · Global' },
+  { id: 'meteofrance_arome_france_hd', name: 'Météo-France AROME HD', resolution: '1,3 km · France/Alpes', weight: 1.3 },
+  { id: 'meteofrance_seamless', name: 'Météo-France (AROME / ARPEGE)', resolution: '1,3–5 km · Europe', weight: 1.25 },
+  { id: 'ecmwf_ifs025', name: 'ECMWF IFS HRES', resolution: '9–25 km · Mondial', weight: 1.25 },
+  { id: 'icon_eu', name: 'DWD ICON-EU', resolution: '7 km · Europe', weight: 1.15 },
+  { id: 'icon_seamless', name: 'DWD ICON Seamless', resolution: '2–13 km · Global', weight: 1.1 },
+  { id: 'gfs_seamless', name: 'NOAA GFS', resolution: '13–25 km · Mondial', weight: 1.0 },
+  { id: 'ukmo_seamless', name: 'UK Met Office', resolution: '10–17 km · Mondial', weight: 1.05 },
+  { id: 'gem_seamless', name: 'CMC GEM Global', resolution: '15–25 km · Mondial', weight: 1.0 },
 ];
 
 async function safeFetchJson<T>(url: string, timeoutMs = 10000): Promise<T | null> {
@@ -292,15 +308,28 @@ export async function fetchMountainTelemetrySnapshot(
   if (resort.officialWebcamsUrl) {
     webcamParams.set('officialWebcamsUrl', resort.officialWebcamsUrl);
   }
+  if (resort.websiteUrl) {
+    webcamParams.set('websiteUrl', resort.websiteUrl);
+  }
 
-  const [modelPayload, braPayload, dpObsPayload, slfPayload, skiDetail, webcamPayload] =
+  const pistesParams = new URLSearchParams({
+    lat: resort.latitude.toFixed(4),
+    lon: resort.longitude.toFixed(4),
+    name: resort.name,
+  });
+  if (resort.openskimapId) {
+    pistesParams.set('openskimapId', resort.openskimapId);
+  }
+
+  const [modelPayload, braPayload, dpObsPayload, slfPayload, skiDetail, webcamPayload, pistesPayload] =
     await Promise.all([
       safeFetchJson<any>(modelUrl, 16000),
       safeFetchJson<OfficialAvalancheBulletin>(`/api/mountain/bra?${braParams.toString()}`, 9000),
       dpObsPromise,
       slfPromise,
       skiDetailPromise,
-      safeFetchJson<any>(`/api/mountain/webcams?${webcamParams.toString()}`, 8000),
+      safeFetchJson<any>(`/api/mountain/webcams?${webcamParams.toString()}`, 10000),
+      safeFetchJson<any>(`/api/mountain/pistes?${pistesParams.toString()}`, 12000),
     ]);
 
   const peakData = modelPayload?.peakData || null;
@@ -387,24 +416,85 @@ export async function fetchMountainTelemetrySnapshot(
   const hasNonNullSeries = (arr: any): boolean =>
     Array.isArray(arr) && arr.some((v: any) => typeof v === 'number' && Number.isFinite(v));
 
+  const mmGridElevM =
+    typeof mmData?.elevation === 'number' && Number.isFinite(mmData.elevation)
+      ? Math.round(mmData.elevation)
+      : resort.altitudePeak;
+
+  const modelCandidatesForIso: Array<{
+    modelId: string;
+    modelName: string;
+    resolutionLabel?: string;
+    weight?: number;
+    surfaceTempC?: number | null;
+    surfacePressureHpa?: number | null;
+    nativeFlhM?: number | null;
+    soundingLevels?: ReturnType<typeof extractOpenMeteoSoundingAt>;
+  }> = [];
+
   if (mmHourly) {
     for (const m of MODEL_CATALOG) {
       const sdArr = mmHourly[`snow_depth_${m.id}`];
       const sfArr = mmHourly[`snowfall_${m.id}`];
       const flhArr = mmHourly[`freezing_level_height_${m.id}`];
       const tArr = mmHourly[`temperature_2m_${m.id}`];
+      const spArr = mmHourly[`surface_pressure_${m.id}`];
       const wArr = mmHourly[`wind_speed_10m_${m.id}`];
       const ccArr = mmHourly[`cloud_cover_${m.id}`];
       const visArr = mmHourly[`visibility_${m.id}`];
-      const hasAny = hasNonNullSeries(sdArr) || hasNonNullSeries(tArr) || hasNonNullSeries(flhArr);
+      const mSounding = extractOpenMeteoSoundingAt(mmHourly, mmIdx, m.id);
+      const hasAny =
+        hasNonNullSeries(sdArr) ||
+        hasNonNullSeries(tArr) ||
+        hasNonNullSeries(flhArr) ||
+        mSounding.length >= 2;
       if (!hasAny) continue;
 
       const sdVal = typeof sdArr?.[mmIdx] === 'number' ? Math.round(sdArr[mmIdx] * 100) : null;
-      const tVal = typeof tArr?.[mmIdx] === 'number' ? Number(tArr[mmIdx].toFixed(1)) : null;
-      const flhVal = typeof flhArr?.[mmIdx] === 'number' ? Math.round(flhArr[mmIdx]) : null;
+      const rawMmTemp = typeof tArr?.[mmIdx] === 'number' ? Number(tArr[mmIdx].toFixed(1)) : null;
+      const mSpVal = typeof spArr?.[mmIdx] === 'number' ? Math.round(spArr[mmIdx]) : null;
+      const rawFlhVal = typeof flhArr?.[mmIdx] === 'number' && Number.isFinite(flhArr[mmIdx])
+        ? Math.round(flhArr[mmIdx])
+        : null;
       const wVal = typeof wArr?.[mmIdx] === 'number' ? Math.round(wArr[mmIdx]) : null;
       const ccVal = typeof ccArr?.[mmIdx] === 'number' ? Math.round(ccArr[mmIdx]) : null;
       const visVal = typeof visArr?.[mmIdx] === 'number' ? Math.round(visArr[mmIdx]) : null;
+
+      // Project native-grid model T2m to peak elevation for consistent surface node comparison
+      const dzGridToPeak = mmGridElevM - resort.altitudePeak;
+      const tAdjustedPeak =
+        rawMmTemp !== null ? Number((rawMmTemp + dzGridToPeak * 0.0062).toFixed(1)) : null;
+      const effSurfaceSp =
+        mSpVal !== null && rawPeakQfe !== null
+          ? Math.min(mSpVal, rawPeakQfe)
+          : rawPeakQfe ?? mSpVal ?? undefined;
+
+      const reconciledFlh =
+        rawFlhVal !== null || mSounding.length >= 2
+          ? reconcileReliableIsotherm0({
+              stationAltitude: resort.altitudePeak,
+              temperature: tAdjustedPeak ?? rawPeakTempC ?? 0,
+              relativeHumidity: rawPeakRh ?? 70,
+              precipitationMm: rawPrecipNow,
+              surfacePressureHpa: effSurfaceSp,
+              modelFreezingHeight: rawFlhVal,
+              soundingLevels: mSounding,
+              isValleyEnclosed: resort.isInternalMassif,
+            })
+          : null;
+
+      if (rawFlhVal !== null || mSounding.length >= 2) {
+        modelCandidatesForIso.push({
+          modelId: m.id,
+          modelName: m.name,
+          resolutionLabel: m.resolution,
+          weight: m.weight,
+          surfaceTempC: tAdjustedPeak ?? rawPeakTempC,
+          surfacePressureHpa: effSurfaceSp ?? null,
+          nativeFlhM: rawFlhVal,
+          soundingLevels: mSounding,
+        });
+      }
 
       let sf24: number | null = null;
       let sf48: number | null = null;
@@ -419,12 +509,12 @@ export async function fetchMountainTelemetrySnapshot(
         modelId: m.id,
         modelName: m.name,
         resolutionLabel: m.resolution,
-        gridElevationM: typeof mmData?.elevation === 'number' ? Math.round(mmData.elevation) : resort.altitudePeak,
+        gridElevationM: mmGridElevM,
         snowDepthCm: sdVal,
         snowfall24hCm: sf24,
         snowfall48hCm: sf48,
-        freezingLevelM: flhVal,
-        tempPeakC: tVal,
+        freezingLevelM: reconciledFlh,
+        tempPeakC: tAdjustedPeak ?? rawMmTemp,
         windPeakKmh: wVal,
         cloudCoverPct: ccVal,
         visibilityM: visVal,
@@ -432,7 +522,7 @@ export async function fetchMountainTelemetrySnapshot(
         availableVars: {
           snowDepth: hasNonNullSeries(sdArr),
           snowfall: hasNonNullSeries(sfArr),
-          freezingLevel: hasNonNullSeries(flhArr),
+          freezingLevel: rawFlhVal !== null || mSounding.length >= 2,
           cloudCover: hasNonNullSeries(ccArr),
           visibility: hasNonNullSeries(visArr),
         },
@@ -455,41 +545,49 @@ export async function fetchMountainTelemetrySnapshot(
         }
       : null;
 
-  // Reconcile SINGLE canonical Isotherm 0°C, Wet-Bulb 0°C, LPN, LTN
+  // Reconcile SINGLE canonical Isotherm 0°C, Wet-Bulb 0°C, LPN, LTN via Multi-Analysis Engine
   const soundingLevels = extractOpenMeteoSoundingAt(peakHourly, curHourIdx);
   const peakFlh = typeof peakHourly?.freezing_level_height?.[curHourIdx] === 'number'
     ? peakHourly.freezing_level_height[curHourIdx]
     : null;
-  const multiModelIso0s = nwpModels
-    .map((m) => m.freezingLevelM)
-    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const peakSpHourly = typeof peakHourly?.surface_pressure?.[curHourIdx] === 'number'
+    ? peakHourly.surface_pressure[curHourIdx]
+    : rawPeakQfe;
 
+  const elevationLadderForIso = [...elevProfiles]
+    .sort((a, b) => a.requestedElevationM - b.requestedElevationM)
+    .map((p) => ({
+      altitudeM: Math.round(p.requestedElevationM),
+      tempC: Number(p.current?.temperature_2m),
+      humidityPct: typeof p.current?.relative_humidity_2m === 'number' ? Math.round(p.current.relative_humidity_2m) : undefined,
+      pressureHpa: typeof p.current?.surface_pressure === 'number' ? Math.round(p.current.surface_pressure) : undefined,
+    }))
+    .filter((pt) => Number.isFinite(pt.tempC));
+
+  let isoAnalysis: IsothermMultiAnalysisReport | null = null;
   let iso0Val: number | null = null;
   let tw0Val: number | null = null;
   let lpnVal: number | null = null;
   let ltnVal: number | null = null;
 
   if (rawPeakTempC !== null) {
-    iso0Val = reconcileReliableIsotherm0({
+    isoAnalysis = analyzeIsotherm0MultiMethod({
       stationAltitude: resort.altitudePeak,
       temperature: rawPeakTempC,
       relativeHumidity: rawPeakRh ?? 70,
       precipitationMm: rawPrecipNow,
+      cloudCoverPct: rawPeakCloud ?? undefined,
+      surfacePressureHpa: peakSpHourly ?? undefined,
       modelFreezingHeight: peakFlh,
       soundingLevels,
-      multiModelIso0s,
+      elevationLadder: elevationLadderForIso,
       isValleyEnclosed: resort.isInternalMassif,
+      modelCandidates: modelCandidatesForIso,
     });
-    tw0Val = calculateWetBulbZero(iso0Val, rawPeakTempC, rawPeakRh ?? 70, resort.altitudePeak);
-    lpnVal = calculateSnowRainLimit(
-      iso0Val,
-      tw0Val,
-      rawPrecipNow,
-      rawPeakTempC,
-      resort.altitudePeak,
-      resort.isInternalMassif
-    );
-    ltnVal = calculateGroundSnowLimit(lpnVal, iso0Val);
+    iso0Val = isoAnalysis.finalIso0M;
+    tw0Val = isoAnalysis.wetBulbZeroM;
+    lpnVal = isoAnalysis.lpnActiveM;
+    ltnVal = isoAnalysis.ltnM;
   }
 
   // Station snow measurements (ONLY real SLF IMIS <= 5 km & <= 300 m / LiftRadar / Official BRA)
@@ -849,13 +947,41 @@ export async function fetchMountainTelemetrySnapshot(
         slotLtn = ltnVal;
       } else if (tPeakH !== null) {
         const hFlh = typeof peakHourly.freezing_level_height?.[i] === 'number' ? peakHourly.freezing_level_height[i] : null;
+        const hSp = typeof peakHourly.surface_pressure?.[i] === 'number' ? peakHourly.surface_pressure[i] : peakSpHourly ?? undefined;
+        // Also collect multi-model Iso0s for this hour if present in mmHourly (48h coverage)
+        const slotMmIsos: number[] = [];
+        const hPrefix = String(hTimes[i] || '').slice(0, 13);
+        const mmMatchIdx = hPrefix ? mmTimes.findIndex((mt) => mt.startsWith(hPrefix)) : -1;
+        if (mmHourly && mmMatchIdx >= 0) {
+          for (const m of MODEL_CATALOG) {
+            const mSnd = extractOpenMeteoSoundingAt(mmHourly, mmMatchIdx, m.id);
+            const mFlhVal = typeof mmHourly[`freezing_level_height_${m.id}`]?.[mmMatchIdx] === 'number'
+              ? mmHourly[`freezing_level_height_${m.id}`][mmMatchIdx]
+              : null;
+            if (mFlhVal !== null || mSnd.length >= 2) {
+              const mIso = reconcileReliableIsotherm0({
+                stationAltitude: resort.altitudePeak,
+                temperature: tPeakH,
+                relativeHumidity: rhH,
+                precipitationMm: pH,
+                surfacePressureHpa: hSp,
+                modelFreezingHeight: mFlhVal,
+                soundingLevels: mSnd,
+                isValleyEnclosed: resort.isInternalMassif,
+              });
+              if (Number.isFinite(mIso)) slotMmIsos.push(mIso);
+            }
+          }
+        }
         slotIso = reconcileReliableIsotherm0({
           stationAltitude: resort.altitudePeak,
           temperature: tPeakH,
           relativeHumidity: rhH,
           precipitationMm: pH,
+          surfacePressureHpa: hSp,
           modelFreezingHeight: hFlh,
           soundingLevels: extractOpenMeteoSoundingAt(peakHourly, i),
+          multiModelIso0s: slotMmIsos,
           isValleyEnclosed: resort.isInternalMassif,
         });
         slotTw = calculateWetBulbZero(slotIso, tPeakH, rhH, resort.altitudePeak);
@@ -928,11 +1054,13 @@ export async function fetchMountainTelemetrySnapshot(
             const rh = typeof peakHourly?.relative_humidity_2m?.[hi] === 'number' ? peakHourly.relative_humidity_2m[hi] : 70;
             const p = typeof peakHourly?.precipitation?.[hi] === 'number' ? peakHourly.precipitation[hi] : 0;
             const flh = typeof peakHourly?.freezing_level_height?.[hi] === 'number' ? peakHourly.freezing_level_height[hi] : null;
+            const dSp = typeof peakHourly?.surface_pressure?.[hi] === 'number' ? peakHourly.surface_pressure[hi] : peakSpHourly ?? undefined;
             const iso = reconcileReliableIsotherm0({
               stationAltitude: resort.altitudePeak,
               temperature: tP,
               relativeHumidity: rh,
               precipitationMm: p,
+              surfacePressureHpa: dSp,
               modelFreezingHeight: flh,
               soundingLevels: extractOpenMeteoSoundingAt(peakHourly, hi),
               isValleyEnclosed: resort.isInternalMassif,
@@ -1026,6 +1154,30 @@ export async function fetchMountainTelemetrySnapshot(
       ? 'Domaine fermé'
       : 'Non publié par l’exploitant';
 
+  const rawSlopesList = Array.isArray(skiDetail?.details?.slopes) ? skiDetail.details.slopes : [];
+  const rawLiftsList = Array.isArray(skiDetail?.details?.lifts) ? skiDetail.details.lifts : [];
+
+  const individualSlopes = rawSlopesList.map((s: any, idx: number) => ({
+    id: String(s.id || `slope-${idx}`),
+    name: String(s.name || `Piste ${idx + 1}`),
+    difficulty: s.difficulty ? String(s.difficulty) : null,
+    colour: s.colour ? String(s.colour) : null,
+    status: s.status === 'open' || s.status === 'closed' ? s.status : ('unknown' as const),
+    lengthM: typeof s.length_m === 'number' ? Math.round(s.length_m) : null,
+    bottomM: typeof s.map_bottom_m === 'number' ? Math.round(s.map_bottom_m) : null,
+    topM: typeof s.map_top_m === 'number' ? Math.round(s.map_top_m) : null,
+  }));
+
+  const individualLifts = rawLiftsList.map((l: any, idx: number) => ({
+    id: String(l.id || `lift-${idx}`),
+    name: String(l.name || `Remontée ${idx + 1}`),
+    type: l.type ? String(l.type) : null,
+    status: l.status === 'open' || l.status === 'closed' ? l.status : ('unknown' as const),
+    lengthM: typeof l.length_m === 'number' ? Math.round(l.length_m) : null,
+    bottomM: typeof l.map_bottom_m === 'number' ? Math.round(l.map_bottom_m) : null,
+    topM: typeof l.map_top_m === 'number' ? Math.round(l.map_top_m) : null,
+  }));
+
   const domainOperations: MountainTelemetrySnapshot['domainOperations'] = {
     status: opsStatus,
     statusLabel: opsLabel,
@@ -1041,29 +1193,38 @@ export async function fetchMountainTelemetrySnapshot(
     liftsTotal: typeof skiDetail?.lifts?.total === 'number' ? skiDetail.lifts.total : null,
     linkedDomainName: skiDetail?.linked_area?.name || null,
     linkedDomainKm: typeof skiDetail?.linked_area?.total_km === 'number' ? skiDetail.linked_area.total_km : null,
+    seasonOpens: skiDetail?.season?.opens || null,
+    seasonCloses: skiDetail?.season?.closes || null,
+    officialWebsite: skiDetail?.website || pistesPayload?.officialWebsite || resort.websiteUrl || null,
+    liftsByType: skiDetail?.lifts_by_type || null,
     slopesByDifficulty: skiDetail?.slopes_by_difficulty
       ? {
           easy: skiDetail.slopes_by_difficulty.easy ?? null,
           intermediate: skiDetail.slopes_by_difficulty.intermediate ?? null,
           difficult: skiDetail.slopes_by_difficulty.difficult ?? null,
+          other: skiDetail.slopes_by_difficulty.other ?? null,
         }
       : null,
+    individualSlopes,
+    individualLifts,
   };
 
-  // Webcams (real Windy Webcams API v3 or official station directory — NEVER fake video stock)
+  // Webcams (flux officiels Skaping/Roundshot/Webcam-HD ou Windy Webcams — ZERO stock générique)
   const webcams: MountainWebcamItem[] = Array.isArray(webcamPayload?.webcams) ? webcamPayload.webcams : [];
+  const resolvedWebcamsPageUrl: string | null =
+    webcamPayload?.officialWebcamsUrl || resort.officialWebcamsUrl || resort.websiteUrl || null;
 
   // Sources registry with explicit freshness & licensing
   const sources: MountainSourceAge[] = [
     {
       id: 'open-meteo',
-      label: 'Modèles NWP multi-altitudes (AROME HD, ECMWF, ICON, GFS)',
+      label: 'Modèles NWP multi-altitudes (AROME/ARPEGE, ECMWF, ICON, GFS, UKMO, GEM)',
       provider: modelPayload?.provider || 'Open-Meteo',
-      license: 'CC BY 4.0 Open-Meteo / Météo-France / ECMWF / DWD / NOAA',
+      license: 'CC BY 4.0 Open-Meteo / Météo-France / ECMWF / DWD / NOAA / UKMO / CMC',
       status: peakData ? 'OK' : 'UNAVAILABLE',
       updatedAt: modelObservedAt,
       ageMinutes: modelAgeMin,
-      detail: `${elevProfiles.length} altitudes MNT interrogées + radiosondage 925–500 hPa`,
+      detail: `${elevProfiles.length} altitudes MNT interrogées + radiosondage 1000–500 hPa (${nwpModels.length} modèles)`,
     },
     {
       id: 'avalanche-bulletin',
@@ -1131,15 +1292,31 @@ export async function fetchMountainTelemetrySnapshot(
       detail: 'Tuiles MNT Terrarium (zoom 0–15) + MODIS Aqua/Terra NDSI Snow Cover',
     },
     {
+      id: 'pistes-osm',
+      label: 'Tracé des pistes & remontées multi-activités',
+      provider: 'OpenStreetMap & OpenSkiMap',
+      license: 'ODbL (© OpenStreetMap contributors) · OpenSkiMap',
+      status: pistesPayload?.available ? 'OK' : 'UNAVAILABLE',
+      updatedAt: fetchedAt,
+      ageMinutes: 0,
+      detail: pistesPayload?.available
+        ? `${pistesPayload.summary?.pistesCount ?? 0} tronçons de pistes et ${pistesPayload.summary?.liftsCount ?? 0} remontées cartographiés`
+        : 'Aucune trace géométrique publiée sur ce secteur',
+    },
+    {
       id: 'webcams',
-      label: 'Webcams station',
-      provider: webcamPayload?.available ? 'Windy Webcams' : 'Site officiel station',
-      license: webcamPayload?.available ? 'Webcams by Windy.com' : 'Liens exploitants station',
+      label: 'Webcams station en direct',
+      provider: webcamPayload?.available
+        ? webcams.some((w) => w.provider !== 'Windy Webcams')
+          ? 'Stations officielles (Skaping / Roundshot / Webcam-HD) & Windy'
+          : 'Windy Webcams'
+        : 'Site officiel station',
+      license: webcamPayload?.available ? 'Flux webcams officiels stations' : 'Liens exploitants station',
       status: webcamPayload?.available ? 'OK' : 'UNAVAILABLE',
       updatedAt: fetchedAt,
       ageMinutes: 0,
       detail: webcamPayload?.available
-        ? 'Flux webcams actifs'
+        ? `${webcams.length} flux live détecté(s)`
         : 'Webcams accessibles via le site officiel du domaine',
     },
   ];
@@ -1537,13 +1714,15 @@ export async function fetchMountainTelemetrySnapshot(
     isotherm0: makeDerivedDatum(
       iso0Val,
       'm',
-      'Profil multi-altitudes + radiosondage Open-Meteo',
-      'Référentiel unique partagé'
+      isoAnalysis?.dominantMethodLabel || 'Multi-modèles NWP + radiosondage 1000–500 hPa + MNT',
+      isoAnalysis
+        ? `Confiance ${isoAnalysis.confidencePct}% (${isoAnalysis.inlierCount} modèles retenus)`
+        : 'Référentiel unique partagé'
     ),
     wetBulbZero: makeDerivedDatum(
       tw0Val,
       'm',
-      'Profil vertical + humidité',
+      'Profil vertical + humidité en colonne (Tw = 0 °C)',
       tw0Val === null ? 'Profil vertical indisponible pour calculer le point Tw = 0 °C' : undefined
     ),
     rainSnowLimit: makeDerivedDatum(
@@ -1553,6 +1732,7 @@ export async function fetchMountainTelemetrySnapshot(
       lpnVal === null ? 'Température en altitude indisponible pour calculer la limite pluie-neige' : undefined
     ),
     groundSnowLimit: makeDerivedDatum(ltnVal, 'm', 'LPN + 160 m de tenue au sol'),
+    isothermAnalysis: isoAnalysis,
     tempBase: baseTempDatum,
     tempMid: makeModelDatum(midTempVal, '°C', `Open-Meteo (${resort.altitudeMid} m)`),
     tempPeak: peakTempDatum,
@@ -1639,8 +1819,10 @@ export async function fetchMountainTelemetrySnapshot(
     aspectInsights,
     sunEvents,
     domainOperations,
+    pistesData: pistesPayload || null,
     webcams,
     webcamsStatus: webcamPayload?.status || 'UNAVAILABLE',
+    resolvedWebcamsPageUrl,
     sources,
   };
 

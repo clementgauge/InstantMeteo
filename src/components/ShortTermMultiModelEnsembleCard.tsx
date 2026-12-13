@@ -95,7 +95,9 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
   const baseRain = daily[0]?.precipitationSumMm ?? 1.5;
   const baseWind = weather.windGust || weather.windSpeed * 1.5 || 25;
   const basePressure = weather.pressureMsl || 1016;
+  const isoReport = weather.altitudeMetrics?.isothermAnalysis;
   const baseFreezing =
+    isoReport?.finalIso0M ??
     weather.altitudeMetrics?.isotherm0Altitude ??
     weather.altitudeMetrics?.freezingLevelAltitudeMeters ??
     weather.isotherm0Meters ??
@@ -105,6 +107,30 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       relativeHumidity: weather.humidity,
       precipitationMm: weather.precipitation
     });
+
+  const realIsoByCardId: Record<string, number> = {};
+  if (isoReport?.modelBreakdown?.length) {
+    const idMap: Record<string, string[]> = {
+      meteofrance_arome_france: ['arome', 'arome-nowcast'],
+      meteofrance_seamless: ['arpege-hd', 'arpege-global'],
+      ecmwf_ifs025: ['ecmwf'],
+      icon_eu: ['icon-eu', 'icon-d2'],
+      icon_seamless: ['icon-global'],
+      gfs_seamless: ['gfs'],
+      ukmo_seamless: ['ukmo', 'ukmo-euro4'],
+      gem_seamless: ['gem'],
+    };
+    for (const entry of isoReport.modelBreakdown) {
+      if (entry.reconciledIso0M !== null && Number.isFinite(entry.reconciledIso0M)) {
+        const targets = idMap[entry.modelId] || [];
+        for (const t of targets) {
+          realIsoByCardId[t] = entry.reconciledIso0M;
+        }
+      }
+    }
+  }
+  const resolveModelIso0 = (cardId: string, syntheticOffset: number): number =>
+    realIsoByCardId[cardId] ?? Math.max(0, Math.round(baseFreezing + syntheticOffset));
 
   // 22 Leading International Numerical Weather Prediction Models & AI Neural Forecast Systems
   const allModels: ModelDetails[] = [
@@ -130,7 +156,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.05).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.04),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing,
+      freezingLevelMeters: resolveModelIso0('arome', 0),
       rainStartTime: '14h30',
       capeJoulesKg: 850,
       cloudCoverPct: 65,
@@ -161,7 +187,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.02).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.06),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing,
+      freezingLevelMeters: resolveModelIso0('arome-nowcast', 0),
       rainStartTime: '14h20',
       capeJoulesKg: 920,
       cloudCoverPct: 68,
@@ -192,7 +218,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.95).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.98),
       forecastPressure: basePressure + 1,
-      freezingLevelMeters: baseFreezing - 40,
+      freezingLevelMeters: resolveModelIso0('arpege-hd', -40),
       rainStartTime: '14h45',
       capeJoulesKg: 650,
       cloudCoverPct: 60,
@@ -223,7 +249,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.98).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.97),
       forecastPressure: basePressure + 1,
-      freezingLevelMeters: baseFreezing - 20,
+      freezingLevelMeters: resolveModelIso0('arpege-global', -20),
       rainStartTime: '15h00',
       capeJoulesKg: 580,
       cloudCoverPct: 58,
@@ -256,7 +282,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.08).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.02),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing + 30,
+      freezingLevelMeters: resolveModelIso0('ecmwf', 30),
       rainStartTime: '14h15',
       capeJoulesKg: 780,
       cloudCoverPct: 62,
@@ -415,7 +441,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.92).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.97),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing - 20,
+      freezingLevelMeters: resolveModelIso0('icon-d2', -20),
       rainStartTime: '15h00',
       capeJoulesKg: 810,
       cloudCoverPct: 69,
@@ -446,7 +472,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.97).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.00),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing,
+      freezingLevelMeters: resolveModelIso0('icon-eu', 0),
       rainStartTime: '14h35',
       capeJoulesKg: 720,
       cloudCoverPct: 63,
@@ -477,7 +503,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.95).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.98),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing - 15,
+      freezingLevelMeters: resolveModelIso0('icon-global', -15),
       rainStartTime: '14h50',
       capeJoulesKg: 660,
       cloudCoverPct: 61,
@@ -510,7 +536,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 0.85).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.94),
       forecastPressure: basePressure - 1,
-      freezingLevelMeters: baseFreezing + 90,
+      freezingLevelMeters: resolveModelIso0('gfs', 90),
       rainStartTime: '13h50',
       capeJoulesKg: 890,
       cloudCoverPct: 56,
@@ -605,7 +631,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.04).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.06),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing - 10,
+      freezingLevelMeters: resolveModelIso0('ukmo', -10),
       rainStartTime: '14h30',
       capeJoulesKg: 670,
       cloudCoverPct: 67,
@@ -636,7 +662,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.06).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 1.05),
       forecastPressure: basePressure,
-      freezingLevelMeters: baseFreezing - 25,
+      freezingLevelMeters: resolveModelIso0('ukmo-euro4', -25),
       rainStartTime: '14h25',
       capeJoulesKg: 730,
       cloudCoverPct: 68,
@@ -700,7 +726,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       forecastRain24h: Number((baseRain * 1.0).toFixed(1)),
       forecastWindGust: Math.round(baseWind * 0.96),
       forecastPressure: basePressure + 1,
-      freezingLevelMeters: baseFreezing - 80,
+      freezingLevelMeters: resolveModelIso0('gem', -80),
       rainStartTime: '15h15',
       capeJoulesKg: 520,
       cloudCoverPct: 63,

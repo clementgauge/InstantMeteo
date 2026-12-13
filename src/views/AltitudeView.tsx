@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 import { AltitudeMeteorologyCard } from '../components/AltitudeMeteorologyCard';
+import { IsothermMultiAnalysisPanel } from '../components/IsothermMultiAnalysisPanel';
 import {
   getIsothermComprehensiveDiagnostic,
   probeAltitudePrecipitationPhase,
@@ -254,7 +255,7 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
   const customMetrics = computeAltitudeMetrics(customAltitude);
 
   const calcObservedIso0 = calcIsStationSynced
-    ? altMetrics.isotherm0Altitude
+    ? weather.altitudeMetrics?.isothermAnalysis?.finalIso0M ?? altMetrics.isotherm0Altitude
     : calcSimulatedInversion
     ? 2150
     : null;
@@ -479,6 +480,16 @@ export const AltitudeView: React.FC<AltitudeViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 2A. Multi-Analyses Mondiales Isotherme 0°C (Radiosondages, Modèles NWP & Hypsométrie) */}
+      {weather.altitudeMetrics?.isothermAnalysis && (
+        <IsothermMultiAnalysisPanel
+          report={weather.altitudeMetrics.isothermAnalysis}
+          locationLabel={station.name}
+          altitudeMeters={stationAlt}
+          compact
+        />
+      )}
 
       {/* 2B. Calculateur Isotherme 0°C (Formule Adiabatique, Humidité, Inversion & LPN) */}
       <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 sm:p-5 space-y-4">

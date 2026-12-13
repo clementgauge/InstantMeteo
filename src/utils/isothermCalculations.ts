@@ -1,20 +1,29 @@
 /**
  * Comprehensive Atmospheric & Mountain Isotherm Calculation Engine
- * 
- * Implements standard WMO and Météo-France mountain meteorology:
- * - Isotherme 0°C synoptique (Free-air Atmospheric Freezing Level, ASL)
- * - Radiosounding vertical profile interpolation (1000 / 925 / 850 / 700 / 600 / 500 hPa)
- * - Multi-model freezing level cross-validation & outlier rejection
- * - Isotherme 0°C du thermomètre mouillé (Tw = 0°C / Wet Bulb Freezing Level)
- * - Limite Pluie-Neige (LPN) avec effet d'isothermie de précipitation (latent heat of fusion)
- * - Limite de Tenue au Sol de la neige (LTN)
- * - Gradient thermique vertical (sec / saturé) & profil altimétrique ancré sur l'isotherme 0°C
+ *
+ * Implements WMO & Météo-France mountain thermodynamics and multi-model consensus:
+ * - Strict subterranean pressure-level filtering (p > surface_pressure + 8 hPa or Z < Z_terrain - 30 m)
+ * - Log-pressure hypsometric radiosounding interpolation (1000 / 950 / 925 / 900 / 850 / 800 / 700 / 600 / 500 hPa)
+ * - Hypsometric layer thickness verification ΔZ = (R_d · T̄_v / g) · ln(p₁ / p₂)
+ * - Surface cold-pool inversion & elevated warm-nose detection (exposes all 0 °C crossings)
+ * - Multi-model freezing level cross-validation with MAD outlier rejection & model weighting
+ * - Column Wet-Bulb Zero (Tw = 0 °C, Stull 2011) computed across actual upper-air RH levels
+ * - Limite Pluie-Neige (LPN) with latent heat of fusion cooling (isothermie de précipitation)
+ * - Limite de Tenue au Sol (LTN) & 100 m vertical thermodynamic profiling
  */
 
 export interface PressureLevelSoundingPoint {
   pressureHpa: number;
   geopotentialMeters: number;
   tempC: number;
+  relativeHumidityPct?: number;
+}
+
+export interface ElevationLadderPoint {
+  altitudeM: number;
+  tempC: number;
+  humidityPct?: number;
+  pressureHpa?: number;
 }
 
 export interface IsothermCalculationParams {
@@ -22,12 +31,86 @@ export interface IsothermCalculationParams {
   temperature: number;
   relativeHumidity?: number;
   precipitationMm?: number;
+  cloudCoverPct?: number;
+  surfacePressureHpa?: number;
   modelFreezingHeight?: number | null;
   soundingLevels?: PressureLevelSoundingPoint[];
   multiModelIso0s?: number[];
+  elevationLadder?: ElevationLadderPoint[];
   isNight?: boolean;
   month?: number;
   isValleyEnclosed?: boolean; // Encaissement orographique en fond de vallée
+}
+
+export interface IsothermSoundingDiagnostics {
+  primaryIso0M: number | null;
+  lowestCrossingM: number | null;
+  allCoolingCrossingsM: number[];
+  hasSurfaceColdPoolInversion: boolean;
+  hasElevatedWarmNose: boolean;
+  warmNoseLayer: {
+    baseAltM: number;
+    peakAltM: number;
+    peakTempC: number;
+    topAltM: number;
+  } | null;
+  columnLapseRateCPer100m: number | null; // Signed, e.g. -0.62 °C/100m
+  wetBulbZeroFromColumnM: number | null;
+  validLevelsCount: number;
+  filteredUndergroundCount: number;
+  usedPressureRangeHpa: string | null;
+  hypsometricCheckDiffM: number | null;
+}
+
+export interface IsothermModelEstimate {
+  modelId: string;
+  modelName: string;
+  resolutionLabel?: string;
+  soundingIso0M: number | null;
+  nativeFlhM: number | null;
+  reconciledIso0M: number | null;
+  surfaceTempC: number | null;
+  surfacePressureHpa: number | null;
+  validSoundingLevels: number;
+  hasWarmNose: boolean;
+  hasSurfaceInversion: boolean;
+  isOutlier: boolean;
+  weight: number;
+}
+
+export interface IsothermMultiAnalysisReport {
+  finalIso0M: number;
+  wetBulbZeroM: number;
+  lpnNominalM: number;
+  lpnActiveM: number;
+  ltnM: number;
+  isothermieDropM: number;
+  confidencePct: number;
+  confidenceLabel: 'Très élevée' | 'Élevée' | 'Modérée' | 'Contraste marqué';
+  dominantMethodLabel: string;
+  // Method breakdown (all real values)
+  consensusModelsIso0M: number | null;
+  soundingPrimaryIso0M: number | null;
+  terrainLadderIso0M: number | null;
+  calibratedSurfaceIso0M: number;
+  standardOaciIso0M: number;
+  calibratedLapseCPer100m: number;
+  observedColumnLapseCPer100m: number | null;
+  // Ensemble spread stats
+  modelCount: number;
+  inlierCount: number;
+  spreadMinM: number | null;
+  spreadMaxM: number | null;
+  spreadWidthM: number | null;
+  stdDevM: number | null;
+  // Physical flags & notices
+  hasSurfaceInversion: boolean;
+  hasElevatedWarmNose: boolean;
+  warmNoseSummary: string | null;
+  lowestCrossingM: number | null;
+  hypsometricDeltaM: number | null;
+  diagnosticNotes: string[];
+  modelBreakdown: IsothermModelEstimate[];
 }
 
 export interface IsothermComprehensiveDiagnostic {
@@ -52,15 +135,28 @@ export interface AltitudePrecipitationProbeResult {
   dewPointC?: number;
   localLapseRateCPer100m?: number;
   isInversionLayer?: boolean;
-  phaseId: 'PLUIE_LIQUIDE' | 'PLUIE_FROIDE' | 'PLUIE_NEIGE_MELEE' | 'NEIGE_LOURDE_HUMIDE' | 'NEIGE_DENSE' | 'NEIGE_SECHE_POUDREUSE' | 'GIVRE_RIME' | 'TEMPS_SEC';
+  phaseId:
+    | 'PLUIE_LIQUIDE'
+    | 'PLUIE_FROIDE'
+    | 'PLUIE_NEIGE_MELEE'
+    | 'NEIGE_LOURDE_HUMIDE'
+    | 'NEIGE_DENSE'
+    | 'NEIGE_SECHE_POUDREUSE'
+    | 'GIVRE_RIME'
+    | 'TEMPS_SEC';
   phaseLabel: string;
   phaseEmoji: string;
   phaseBadgeBg: string;
   phaseBadgeText: string;
   phaseBadgeBorder: string;
-  snowWaterRatioCmPerMm: number; // Ex: 1.0 = 1mm donne 1cm, 1.3 = 1mm donne 1.3cm
-  expectedSnowRateCmH: number; // Chute estimée en cm/h
-  groundAccumulationRisk: 'NUL' | 'FAIBLE_FONTE' | 'TEMPORAIRE' | 'TENUE_RAPIDE' | 'FORTE_ACCUMULATION';
+  snowWaterRatioCmPerMm: number;
+  expectedSnowRateCmH: number;
+  groundAccumulationRisk:
+    | 'NUL'
+    | 'FAIBLE_FONTE'
+    | 'TEMPORAIRE'
+    | 'TENUE_RAPIDE'
+    | 'FORTE_ACCUMULATION';
   groundAccumulationLabel: string;
   roadConditionDiagnostic: string;
   isInsideMeltingLayer: boolean;
@@ -74,11 +170,13 @@ export interface AltitudeStepState {
   humidityPct: number;
   dewPointC: number;
   wetBulbTemperatureC: number;
-  localLapseRateCPer100m: number; // Signed delta T per +100 m step (e.g. -0.62 cooling, +0.35 inversion warming)
+  localLapseRateCPer100m: number; // Signed delta T per +100 m step
   isInversionLayer: boolean;
   isAtIsotherm0: boolean;
   localEvolutionNote: string;
 }
+
+const SOUNDING_PRESSURES_HPA = [1000, 950, 925, 900, 850, 800, 700, 600, 500] as const;
 
 /**
  * Magnus-Tetens exact Dew Point (°C) from T (°C) and RH (%)
@@ -104,6 +202,32 @@ export function computeRelativeHumidityFromDewPoint(tempC: number, dewPointC: nu
 }
 
 /**
+ * Hypsometric equation: ΔZ = (R_d · T̄_v / g) · ln(p_lower / p_upper)
+ * Computes geopotential thickness between two pressure levels accounting for moisture via virtual temperature T_v.
+ */
+export function computeHypsometricLayerMeters(
+  pLowerHpa: number,
+  pUpperHpa: number,
+  tLowerC: number,
+  tUpperC: number,
+  rhLowerPct: number = 68,
+  rhUpperPct: number = 68
+): number {
+  if (pLowerHpa <= pUpperHpa || pUpperHpa <= 0) return 0;
+  const satVapor = (t: number) => 6.112 * Math.exp((17.67 * t) / (t + 243.5));
+  const eLower = (Math.max(5, Math.min(100, rhLowerPct)) / 100) * satVapor(tLowerC);
+  const eUpper = (Math.max(5, Math.min(100, rhUpperPct)) / 100) * satVapor(tUpperC);
+  const qLower = (0.622 * eLower) / Math.max(100, pLowerHpa - eLower);
+  const qUpper = (0.622 * eUpper) / Math.max(100, pUpperHpa - eUpper);
+  const tvLowerK = (tLowerC + 273.15) * (1 + 0.61 * qLower);
+  const tvUpperK = (tUpperC + 273.15) * (1 + 0.61 * qUpper);
+  const tvMeanK = (tvLowerK + tvUpperK) / 2;
+  const Rd = 287.058;
+  const g = 9.80665;
+  return (Rd * tvMeanK / g) * Math.log(pLowerHpa / pUpperHpa);
+}
+
+/**
  * Computes continuous humidity-calibrated atmospheric lapse rate (positive magnitude in °C/m, centered on 0.0065).
  * Physically calibrated over the meteorological envelope:
  * - Standard atmosphere (~65% RH, dry/moderate cloud): 0.65 °C / 100 m (0.0065 °C/m)
@@ -121,23 +245,22 @@ export function computeHumidityCalibratedLapseRate(
   const isCloudy = cloudCoverPct !== undefined && cloudCoverPct >= 75;
 
   if (isPrecip) {
-    // Active condensation / precipitation: saturated pseudo-adiabatic gradient (~0.50 - 0.53 °C / 100 m)
-    const precipLr = precipMm >= 1.2 ? 0.0050 : Math.max(0.0050, Math.min(0.0054, 0.0053 - Math.max(0, tempC) * 0.000015));
+    const precipLr =
+      precipMm >= 1.2
+        ? 0.0050
+        : Math.max(0.0050, Math.min(0.0054, 0.0053 - Math.max(0, tempC) * 0.000015));
     return Number(precipLr.toFixed(5));
   }
 
   let lr: number;
   if (rh <= 65) {
-    // Standard 0.65 °C/100m at 65% RH scaling linearly up to 1.00 °C/100m at 10% RH
     const dryRatio = (65 - rh) / 55;
     lr = 0.0065 + dryRatio * 0.0035;
   } else {
-    // Standard 0.65 °C/100m at 65% RH scaling down to 0.50 °C/100m at 95–100% RH
     const moistRatio = Math.min(1, (rh - 65) / 30);
     lr = 0.0065 - moistRatio * 0.0015;
   }
 
-  // Overcast cloud layer releases latent heat / traps moisture, pulling toward 0.50 °C/100m
   if (isCloudy) {
     const cloudBlend = rh >= 75 ? 0.35 : 0.2;
     lr = lr * (1 - cloudBlend) + 0.0050 * cloudBlend;
@@ -161,71 +284,314 @@ export function computeWetBulbTempC(tempC: number, rhPct: number): number {
 }
 
 /**
- * Computes true free-atmosphere 0°C Isotherm (m ASL) from pressure-level radiosounding points
- * (e.g. 1000, 925, 850, 700, 600, 500 hPa geopotential height & temperature).
- * Walks top-down so a shallow surface cold pool / nocturnal inversion never drags
- * the free-atmosphere freezing level down to valley floor.
+ * Log-pressure hypsometric crossing altitude between two levels (lo -> hi) for threshold 0 °C.
+ */
+function interpolateIso0BetweenNodes(
+  lo: { pressureHpa: number; geopotentialMeters: number; val: number },
+  hi: { pressureHpa: number; geopotentialMeters: number; val: number }
+): number {
+  const span = lo.val - hi.val;
+  const ratio = Math.abs(span) > 0.005 ? lo.val / span : 0.5;
+  const clampedRatio = Math.max(0, Math.min(1, ratio));
+
+  if (lo.pressureHpa > hi.pressureHpa && hi.pressureHpa > 50 && lo.pressureHpa <= 1080) {
+    const lnLo = Math.log(lo.pressureHpa);
+    const lnHi = Math.log(hi.pressureHpa);
+    const lnTarget = lnLo + clampedRatio * (lnHi - lnLo);
+    const zFrac = Math.max(0, Math.min(1, (lnLo - lnTarget) / (lnLo - lnHi)));
+    return lo.geopotentialMeters + zFrac * (hi.geopotentialMeters - lo.geopotentialMeters);
+  }
+
+  return lo.geopotentialMeters + clampedRatio * (hi.geopotentialMeters - lo.geopotentialMeters);
+}
+
+/**
+ * Complete physical analysis of a vertical radiosounding column:
+ * - Filters out underground pressure levels (p > surfacePressure + 8 hPa or Z < terrainAlt - 30 m)
+ * - Anchors the true surface station boundary node (terrainAlt, surfaceTempC, surfaceHumidityPct)
+ * - Detects ALL 0 °C crossings (surface cold pools & elevated warm noses)
+ * - Computes WMO highest free-atmosphere 0 °C isotherm + real-column Tw=0 °C + lapse rate + hypsometric QA
+ */
+export function analyzeSoundingColumn(params: {
+  levels: PressureLevelSoundingPoint[];
+  surfaceTempC?: number;
+  stationAltitudeM?: number;
+  surfaceHumidityPct?: number;
+  surfacePressureHpa?: number;
+}): IsothermSoundingDiagnostics {
+  const levels = params.levels || [];
+  const stationAlt =
+    typeof params.stationAltitudeM === 'number' && Number.isFinite(params.stationAltitudeM)
+      ? params.stationAltitudeM
+      : undefined;
+  const surfPressure =
+    typeof params.surfacePressureHpa === 'number' &&
+    Number.isFinite(params.surfacePressureHpa) &&
+    params.surfacePressureHpa > 300
+      ? params.surfacePressureHpa
+      : undefined;
+
+  const physicallyValid = levels.filter(
+    (pt) =>
+      Number.isFinite(pt.geopotentialMeters) &&
+      Number.isFinite(pt.tempC) &&
+      Number.isFinite(pt.pressureHpa) &&
+      pt.geopotentialMeters >= -200 &&
+      pt.geopotentialMeters <= 12000
+  );
+
+  const aboveGround = physicallyValid
+    .filter((pt) => {
+      if (surfPressure !== undefined && pt.pressureHpa > surfPressure + 8) return false;
+      if (stationAlt !== undefined && pt.geopotentialMeters < stationAlt - 30) return false;
+      return true;
+    })
+    .sort((a, b) => a.geopotentialMeters - b.geopotentialMeters);
+
+  const filteredUndergroundCount = Math.max(0, physicallyValid.length - aboveGround.length);
+
+  if (aboveGround.length === 0) {
+    return {
+      primaryIso0M: null,
+      lowestCrossingM: null,
+      allCoolingCrossingsM: [],
+      hasSurfaceColdPoolInversion: false,
+      hasElevatedWarmNose: false,
+      warmNoseLayer: null,
+      columnLapseRateCPer100m: null,
+      wetBulbZeroFromColumnM: null,
+      validLevelsCount: 0,
+      filteredUndergroundCount,
+      usedPressureRangeHpa: null,
+      hypsometricCheckDiffM: null,
+    };
+  }
+
+  // Hypsometric QA check between lowest and highest kept pressure levels
+  let hypsometricCheckDiffM: number | null = null;
+  if (aboveGround.length >= 2) {
+    let hypsSum = 0;
+    for (let i = 1; i < aboveGround.length; i++) {
+      const a = aboveGround[i - 1];
+      const b = aboveGround[i];
+      hypsSum += computeHypsometricLayerMeters(
+        a.pressureHpa,
+        b.pressureHpa,
+        a.tempC,
+        b.tempC,
+        a.relativeHumidityPct ?? 68,
+        b.relativeHumidityPct ?? 68
+      );
+    }
+    const actualDz =
+      aboveGround[aboveGround.length - 1].geopotentialMeters - aboveGround[0].geopotentialMeters;
+    hypsometricCheckDiffM = Math.round(Math.abs(hypsSum - actualDz));
+  }
+
+  // Column lapse rate from lowest free level up to ~700 hPa (or top level if higher)
+  let columnLapseRateCPer100m: number | null = null;
+  if (aboveGround.length >= 2) {
+    const lowNode = aboveGround[0];
+    const highRef =
+      aboveGround.find((p) => p.pressureHpa <= 700 && p.geopotentialMeters - lowNode.geopotentialMeters >= 600) ??
+      aboveGround[aboveGround.length - 1];
+    const dz = highRef.geopotentialMeters - lowNode.geopotentialMeters;
+    if (dz >= 300) {
+      columnLapseRateCPer100m = Number((((highRef.tempC - lowNode.tempC) / dz) * 100).toFixed(2));
+    }
+  }
+
+  // Build ordered column including surface node when it sits cleanly below first pressure level
+  type ColumnNode = {
+    pressureHpa: number;
+    geopotentialMeters: number;
+    tempC: number;
+    relativeHumidityPct?: number;
+    isSurface: boolean;
+  };
+
+  const column: ColumnNode[] = aboveGround.map((pt) => ({ ...pt, isSurface: false }));
+  const hasSurfaceNode =
+    stationAlt !== undefined &&
+    typeof params.surfaceTempC === 'number' &&
+    Number.isFinite(params.surfaceTempC) &&
+    stationAlt < column[0].geopotentialMeters - 10;
+
+  if (hasSurfaceNode) {
+    const estSurfP =
+      surfPressure ??
+      Math.round(column[0].pressureHpa * Math.exp((column[0].geopotentialMeters - stationAlt!) / 8100));
+    column.unshift({
+      pressureHpa: estSurfP,
+      geopotentialMeters: stationAlt!,
+      tempC: params.surfaceTempC!,
+      relativeHumidityPct: params.surfaceHumidityPct,
+      isSurface: true,
+    });
+  }
+
+  // Scan ALL bottom-to-top crossings across 0 °C
+  const coolingCrossings: number[] = [];
+  const warmingCrossings: Array<{ z: number; baseIdx: number }> = [];
+
+  for (let i = 1; i < column.length; i++) {
+    const lo = column[i - 1];
+    const hi = column[i];
+    if (lo.tempC > 0 && hi.tempC <= 0) {
+      const zCross = interpolateIso0BetweenNodes(
+        { pressureHpa: lo.pressureHpa, geopotentialMeters: lo.geopotentialMeters, val: lo.tempC },
+        { pressureHpa: hi.pressureHpa, geopotentialMeters: hi.geopotentialMeters, val: hi.tempC }
+      );
+      coolingCrossings.push(Math.round(Math.max(0, Math.min(6000, zCross))));
+    } else if (lo.tempC <= 0 && hi.tempC > 0) {
+      const zWarm = interpolateIso0BetweenNodes(
+        { pressureHpa: lo.pressureHpa, geopotentialMeters: lo.geopotentialMeters, val: lo.tempC },
+        { pressureHpa: hi.pressureHpa, geopotentialMeters: hi.geopotentialMeters, val: hi.tempC }
+      );
+      warmingCrossings.push({ z: Math.round(Math.max(0, zWarm)), baseIdx: i });
+    }
+  }
+
+  let hasSurfaceColdPoolInversion = false;
+  let hasElevatedWarmNose = false;
+  let warmNoseLayer: IsothermSoundingDiagnostics['warmNoseLayer'] = null;
+
+  if (warmingCrossings.length > 0 && coolingCrossings.length > 0) {
+    const firstWarm = warmingCrossings[0];
+    if (firstWarm.baseIdx === 1 && column[0].isSurface && column[0].tempC <= 0) {
+      hasSurfaceColdPoolInversion = true;
+    } else {
+      hasElevatedWarmNose = true;
+      // Find peak >0 °C above warming crossing and subsequent cooling crossing
+      let peakAltM = column[firstWarm.baseIdx].geopotentialMeters;
+      let peakTempC = column[firstWarm.baseIdx].tempC;
+      for (let k = firstWarm.baseIdx; k < column.length; k++) {
+        if (column[k].tempC > peakTempC) {
+          peakTempC = column[k].tempC;
+          peakAltM = column[k].geopotentialMeters;
+        }
+        if (column[k].tempC <= 0) break;
+      }
+      const topCrossing = coolingCrossings[coolingCrossings.length - 1];
+      warmNoseLayer = {
+        baseAltM: firstWarm.z,
+        peakAltM: Math.round(peakAltM),
+        peakTempC: Number(peakTempC.toFixed(1)),
+        topAltM: topCrossing,
+      };
+    }
+  } else if (
+    column[0].isSurface &&
+    column[0].tempC <= 0 &&
+    aboveGround.some((l) => l.tempC > 0)
+  ) {
+    hasSurfaceColdPoolInversion = true;
+  }
+
+  // Determine WMO primary 0 °C isotherm (highest permanent freezing crossing)
+  let primaryIso0M: number | null = null;
+  if (coolingCrossings.length > 0) {
+    primaryIso0M = coolingCrossings[coolingCrossings.length - 1];
+  } else {
+    const top = column[column.length - 1];
+    if (top.tempC > 0) {
+      primaryIso0M = Math.round(Math.min(6000, top.geopotentialMeters + top.tempC / 0.0065));
+    } else {
+      // Entire column <= 0 °C down to lowest node
+      const bottom = column[0];
+      if (bottom.geopotentialMeters <= 120 && bottom.tempC <= 0) {
+        primaryIso0M = 0;
+      } else {
+        const obsRate =
+          columnLapseRateCPer100m !== null && columnLapseRateCPer100m < -0.35
+            ? Math.min(0.0085, Math.max(0.0052, Math.abs(columnLapseRateCPer100m) / 100))
+            : 0.0063;
+        primaryIso0M = Math.round(Math.max(0, Math.min(6000, bottom.geopotentialMeters + bottom.tempC / obsRate)));
+      }
+    }
+  }
+
+  // Compute exact column Wet-Bulb 0 °C crossing when RH is available aloft
+  let wetBulbZeroFromColumnM: number | null = null;
+  const twNodes = column
+    .filter((n) => typeof n.relativeHumidityPct === 'number' && Number.isFinite(n.relativeHumidityPct))
+    .map((n) => ({
+      pressureHpa: n.pressureHpa,
+      geopotentialMeters: n.geopotentialMeters,
+      twC: computeWetBulbTempC(n.tempC, n.relativeHumidityPct!),
+    }));
+
+  if (twNodes.length >= 2) {
+    const twCrossings: number[] = [];
+    for (let i = 1; i < twNodes.length; i++) {
+      const lo = twNodes[i - 1];
+      const hi = twNodes[i];
+      if (lo.twC > 0 && hi.twC <= 0) {
+        const zTw = interpolateIso0BetweenNodes(
+          { pressureHpa: lo.pressureHpa, geopotentialMeters: lo.geopotentialMeters, val: lo.twC },
+          { pressureHpa: hi.pressureHpa, geopotentialMeters: hi.geopotentialMeters, val: hi.twC }
+        );
+        twCrossings.push(Math.round(Math.max(0, Math.min(6000, zTw))));
+      }
+    }
+    if (twCrossings.length > 0) {
+      wetBulbZeroFromColumnM = twCrossings[twCrossings.length - 1];
+    } else if (twNodes[0].twC <= 0 && primaryIso0M !== null) {
+      // Entire column Tw <= 0 -> extrapolate downward symmetrically from bottom Tw
+      const botTw = twNodes[0];
+      if (botTw.geopotentialMeters <= 120) {
+        wetBulbZeroFromColumnM = 0;
+      } else {
+        wetBulbZeroFromColumnM = Math.max(
+          0,
+          Math.min(primaryIso0M, Math.round(botTw.geopotentialMeters + botTw.twC / 0.0060))
+        );
+      }
+    }
+  }
+
+  const lowestP = aboveGround[0].pressureHpa;
+  const highestP = aboveGround[aboveGround.length - 1].pressureHpa;
+
+  return {
+    primaryIso0M,
+    lowestCrossingM: coolingCrossings.length > 0 ? coolingCrossings[0] : null,
+    allCoolingCrossingsM: coolingCrossings,
+    hasSurfaceColdPoolInversion,
+    hasElevatedWarmNose,
+    warmNoseLayer,
+    columnLapseRateCPer100m,
+    wetBulbZeroFromColumnM,
+    validLevelsCount: aboveGround.length,
+    filteredUndergroundCount,
+    usedPressureRangeHpa: `${lowestP}→${highestP} hPa`,
+    hypsometricCheckDiffM,
+  };
+}
+
+/**
+ * Computes true free-atmosphere 0°C Isotherm (m ASL) from pressure-level radiosounding points.
+ * Strictly filters out subterranean levels when surfacePressureHpa or stationAltitudeM is supplied.
  */
 export function computeSoundingIsotherm0(
   levels: PressureLevelSoundingPoint[],
   surfaceTempC?: number,
-  stationAltitudeM?: number
+  stationAltitudeM?: number,
+  surfacePressureHpa?: number
 ): number | null {
-  const valid = levels
-    .filter(
-      (pt) =>
-        Number.isFinite(pt.geopotentialMeters) &&
-        Number.isFinite(pt.tempC) &&
-        pt.geopotentialMeters >= -200 &&
-        pt.geopotentialMeters <= 12000
-    )
-    .sort((a, b) => a.geopotentialMeters - b.geopotentialMeters);
-
-  if (valid.length < 2) return null;
-
-  // Walk top-down to find the highest 0°C crossing in the free troposphere
-  for (let i = valid.length - 1; i >= 1; i--) {
-    const hi = valid[i];
-    const lo = valid[i - 1];
-    if (hi.tempC <= 0 && lo.tempC > 0) {
-      const spanT = lo.tempC - hi.tempC;
-      const ratio = spanT > 0.01 ? lo.tempC / spanT : 0.5;
-      const crossing = lo.geopotentialMeters + ratio * (hi.geopotentialMeters - lo.geopotentialMeters);
-      return Math.round(Math.max(0, Math.min(5800, crossing)));
-    }
-  }
-
-  // If even the highest available level (e.g. 500 hPa) is > 0°C
-  const top = valid[valid.length - 1];
-  if (top.tempC > 0) {
-    return Math.round(Math.min(5800, top.geopotentialMeters + top.tempC / 0.0065));
-  }
-
-  // All pressure levels are <= 0°C; check if warm boundary air exists near surface
-  const bottom = valid[0];
-  if (
-    typeof surfaceTempC === 'number' &&
-    Number.isFinite(surfaceTempC) &&
-    typeof stationAltitudeM === 'number' &&
-    Number.isFinite(stationAltitudeM) &&
-    surfaceTempC > 0 &&
-    stationAltitudeM < bottom.geopotentialMeters
-  ) {
-    const spanT = surfaceTempC - bottom.tempC;
-    const ratio = spanT > 0.01 ? surfaceTempC / spanT : 0.5;
-    return Math.round(
-      Math.max(0, stationAltitudeM + ratio * (bottom.geopotentialMeters - stationAltitudeM))
-    );
-  }
-
-  // Entire column <= 0°C down to bottom level -> extrapolate downward to 0 m ASL
-  const lapseRate = 0.0062;
-  const est = bottom.geopotentialMeters + bottom.tempC / lapseRate;
-  return Math.round(Math.max(0, Math.min(5800, est)));
+  const diag = analyzeSoundingColumn({
+    levels,
+    surfaceTempC,
+    stationAltitudeM,
+    surfacePressureHpa,
+  });
+  return diag.primaryIso0M;
 }
 
 /**
  * Helper to extract PressureLevelSoundingPoint[] from an Open-Meteo hourly object at index `idx`
+ * Supports full mandatory & significant levels: 1000, 950, 925, 900, 850, 800, 700, 600, 500 hPa
+ * including optional relative humidity at each level.
  */
 export function extractOpenMeteoSoundingAt(
   hourlyData: any,
@@ -234,21 +600,457 @@ export function extractOpenMeteoSoundingAt(
 ): PressureLevelSoundingPoint[] {
   if (!hourlyData || idx < 0) return [];
   const suffix = modelSuffix ? `_${modelSuffix}` : '';
-  const pressures = [1000, 925, 850, 700, 600, 500];
   const out: PressureLevelSoundingPoint[] = [];
-  for (const p of pressures) {
+  for (const p of SOUNDING_PRESSURES_HPA) {
     const z = hourlyData[`geopotential_height_${p}hPa${suffix}`]?.[idx];
     const t = hourlyData[`temperature_${p}hPa${suffix}`]?.[idx];
+    const rh = hourlyData[`relative_humidity_${p}hPa${suffix}`]?.[idx];
     if (typeof z === 'number' && Number.isFinite(z) && typeof t === 'number' && Number.isFinite(t)) {
-      out.push({ pressureHpa: p, geopotentialMeters: z, tempC: t });
+      out.push({
+        pressureHpa: p,
+        geopotentialMeters: z,
+        tempC: t,
+        relativeHumidityPct: typeof rh === 'number' && Number.isFinite(rh) ? rh : undefined,
+      });
     }
   }
   return out;
 }
 
 /**
+ * Finds 0 °C crossing across a multi-elevation terrain DEM surface ladder (e.g. resort 100 m steps).
+ */
+export function computeElevationLadderIso0(
+  ladder: ElevationLadderPoint[] | undefined
+): number | null {
+  if (!ladder || ladder.length < 2) return null;
+  const sorted = [...ladder]
+    .filter((pt) => Number.isFinite(pt.altitudeM) && Number.isFinite(pt.tempC))
+    .sort((a, b) => a.altitudeM - b.altitudeM);
+  if (sorted.length < 2) return null;
+
+  for (let i = sorted.length - 1; i >= 1; i--) {
+    const hi = sorted[i];
+    const lo = sorted[i - 1];
+    if (lo.tempC > 0 && hi.tempC <= 0) {
+      const span = lo.tempC - hi.tempC;
+      const ratio = span > 0.01 ? lo.tempC / span : 0.5;
+      return Math.round(Math.max(0, lo.altitudeM + ratio * (hi.altitudeM - lo.altitudeM)));
+    }
+  }
+  return null;
+}
+
+function weightedMedianAndStats(
+  items: Array<{ value: number; weight: number }>
+): {
+  consensus: number;
+  inliers: Array<{ value: number; weight: number; isOutlier: boolean }>;
+  minM: number;
+  maxM: number;
+  stdDevM: number;
+} {
+  const sorted = [...items].sort((a, b) => a.value - b.value);
+  const vals = sorted.map((s) => s.value);
+  const mid = Math.floor(vals.length / 2);
+  const rawMedian =
+    vals.length % 2 === 1 ? vals[mid] : (vals[mid - 1] + vals[mid]) / 2;
+
+  const absDevs = vals.map((v) => Math.abs(v - rawMedian)).sort((a, b) => a - b);
+  const mad =
+    absDevs.length % 2 === 1
+      ? absDevs[Math.floor(absDevs.length / 2)]
+      : (absDevs[Math.floor(absDevs.length / 2) - 1] + absDevs[Math.floor(absDevs.length / 2)]) / 2;
+
+  // Threshold: reject genuine outliers (> max(350 m, 2.5 * 1.4826 * MAD)) when at least 3 models exist
+  const threshold = Math.max(350, 2.5 * 1.4826 * mad);
+  const tagged = items.map((it) => ({
+    ...it,
+    isOutlier: items.length >= 3 && Math.abs(it.value - rawMedian) > threshold,
+  }));
+
+  const kept = tagged.filter((t) => !t.isOutlier);
+  const active = kept.length >= 2 ? kept : tagged;
+
+  let wSum = 0;
+  let vSum = 0;
+  for (const item of active) {
+    vSum += item.value * item.weight;
+    wSum += item.weight;
+  }
+  const consensus = Math.round(wSum > 0 ? vSum / wSum : rawMedian);
+  const activeVals = active.map((a) => a.value);
+  const mean = activeVals.reduce((a, b) => a + b, 0) / activeVals.length;
+  const variance =
+    activeVals.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / activeVals.length;
+
+  return {
+    consensus,
+    inliers: tagged,
+    minM: Math.min(...activeVals),
+    maxM: Math.max(...activeVals),
+    stdDevM: Math.round(Math.sqrt(variance)),
+  };
+}
+
+/**
+ * Reconciles a single model's sounding 0 °C isotherm with its native freezing_level_height.
+ * Respects surface cold pools / elevated warm noses while preventing coarse underground artifacts.
+ */
+function reconcileSingleModelIso0(params: {
+  stationAltitude: number;
+  surfaceTempC: number;
+  surfacePressureHpa?: number;
+  nativeFlhM: number | null;
+  soundingLevels: PressureLevelSoundingPoint[];
+}): {
+  iso0M: number | null;
+  soundingDiag: IsothermSoundingDiagnostics;
+} {
+  const diag = analyzeSoundingColumn({
+    levels: params.soundingLevels,
+    surfaceTempC: params.surfaceTempC,
+    stationAltitudeM: params.stationAltitude,
+    surfacePressureHpa: params.surfacePressureHpa,
+  });
+  const flh =
+    params.nativeFlhM !== null &&
+    Number.isFinite(params.nativeFlhM) &&
+    params.nativeFlhM >= 0
+      ? Math.round(Math.min(6000, params.nativeFlhM))
+      : null;
+  const snd = diag.primaryIso0M;
+
+  if (snd !== null && flh !== null) {
+    // Reject freezing_level_height artifacts on high mountains when ground & all aloft levels are clearly sub-zero
+    if (
+      params.surfaceTempC <= -2.0 &&
+      snd < params.stationAltitude - 200 &&
+      flh > params.stationAltitude - 150 &&
+      !diag.hasSurfaceColdPoolInversion &&
+      !diag.hasElevatedWarmNose
+    ) {
+      return { iso0M: snd, soundingDiag: diag };
+    }
+    // If radiosonde detects an elevated warm nose or cold-pool inversion that coarse FLH misses (> 350 m drop)
+    if ((diag.hasElevatedWarmNose || diag.hasSurfaceColdPoolInversion) && snd - flh > 300) {
+      return { iso0M: snd, soundingDiag: diag };
+    }
+    // If FLH is clearly below sounding during a coarse-model cold-pool trap (> 350 m below sounding)
+    if (snd - flh > 350 && snd > params.stationAltitude + 250) {
+      return { iso0M: snd, soundingDiag: diag };
+    }
+    // When sounding has fine resolution (>= 4 above-ground levels including 950/900/800), weight sounding strongly (65/35)
+    const sndWeight = diag.validLevelsCount >= 5 ? 0.65 : 0.48;
+    return {
+      iso0M: Math.round(snd * sndWeight + flh * (1 - sndWeight)),
+      soundingDiag: diag,
+    };
+  }
+
+  return { iso0M: snd ?? flh, soundingDiag: diag };
+}
+
+/**
+ * Runs a full multi-method atmospheric, thermodynamic and multi-model consensus analysis
+ * for the 0 °C isotherm, Wet-Bulb 0 °C (Tw=0 °C), LPN, and LTN at ANY location worldwide.
+ */
+export function analyzeIsotherm0MultiMethod(params: {
+  stationAltitude: number;
+  temperature: number;
+  relativeHumidity?: number;
+  precipitationMm?: number;
+  cloudCoverPct?: number;
+  surfacePressureHpa?: number;
+  modelFreezingHeight?: number | null;
+  soundingLevels?: PressureLevelSoundingPoint[];
+  elevationLadder?: ElevationLadderPoint[];
+  isValleyEnclosed?: boolean;
+  modelCandidates?: Array<{
+    modelId: string;
+    modelName: string;
+    resolutionLabel?: string;
+    weight?: number;
+    surfaceTempC?: number | null;
+    surfacePressureHpa?: number | null;
+    nativeFlhM?: number | null;
+    soundingLevels?: PressureLevelSoundingPoint[];
+  }>;
+}): IsothermMultiAnalysisReport {
+  const alt = Math.max(0, Math.round(params.stationAltitude || 0));
+  const temp = Number.isFinite(params.temperature) ? params.temperature : 0;
+  const rh = Math.max(10, Math.min(100, Math.round(params.relativeHumidity ?? 68)));
+  const precip = Math.max(0, params.precipitationMm ?? 0);
+  const cloud = params.cloudCoverPct;
+  const isEnclosed = params.isValleyEnclosed ?? (alt > 350 && alt < 1600);
+
+  // 1. Primary Sounding Analysis
+  const primarySoundingDiag = analyzeSoundingColumn({
+    levels: params.soundingLevels || [],
+    surfaceTempC: temp,
+    stationAltitudeM: alt,
+    surfaceHumidityPct: rh,
+    surfacePressureHpa: params.surfacePressureHpa,
+  });
+
+  // 2. Terrain DEM Multi-Elevation Ladder crossing (when available, e.g. Mountain 100 m bands)
+  const terrainLadderIso0M = computeElevationLadderIso0(params.elevationLadder);
+
+  // 3. Theoretical Surface Formulas (Calibrated & OACI standard)
+  const calibratedLrPerM = computeHumidityCalibratedLapseRate(rh, precip, temp, cloud);
+  const calibratedLapseCPer100m = Number((calibratedLrPerM * 100).toFixed(2));
+  const calibratedSurfaceIso0M = Math.round(
+    Math.max(0, Math.min(6000, alt + temp / calibratedLrPerM))
+  );
+  const standardOaciIso0M = Math.round(Math.max(0, Math.min(6000, alt + temp / 0.0065)));
+
+  // 4. Multi-Model NWP Per-Model Evaluation & MAD Outlier Rejection
+  const modelBreakdown: IsothermModelEstimate[] = [];
+  const candidateStatsList: Array<{ idx: number; value: number; weight: number }> = [];
+
+  for (const cand of params.modelCandidates || []) {
+    const mLevels = cand.soundingLevels || [];
+    const mSurfTemp =
+      typeof cand.surfaceTempC === 'number' && Number.isFinite(cand.surfaceTempC)
+        ? cand.surfaceTempC
+        : temp;
+    const mFlh =
+      typeof cand.nativeFlhM === 'number' && Number.isFinite(cand.nativeFlhM) && cand.nativeFlhM >= 0
+        ? Math.round(Math.min(6000, cand.nativeFlhM))
+        : null;
+    const { iso0M, soundingDiag } = reconcileSingleModelIso0({
+      stationAltitude: alt,
+      surfaceTempC: mSurfTemp,
+      surfacePressureHpa: cand.surfacePressureHpa ?? params.surfacePressureHpa,
+      nativeFlhM: mFlh,
+      soundingLevels: mLevels,
+    });
+
+    const rowIdx = modelBreakdown.length;
+    const weight = cand.weight ?? 1.0;
+    modelBreakdown.push({
+      modelId: cand.modelId,
+      modelName: cand.modelName,
+      resolutionLabel: cand.resolutionLabel,
+      soundingIso0M: soundingDiag.primaryIso0M,
+      nativeFlhM: mFlh,
+      reconciledIso0M: iso0M,
+      surfaceTempC:
+        typeof cand.surfaceTempC === 'number' && Number.isFinite(cand.surfaceTempC)
+          ? Number(cand.surfaceTempC.toFixed(1))
+          : null,
+      surfacePressureHpa:
+        typeof cand.surfacePressureHpa === 'number' && Number.isFinite(cand.surfacePressureHpa)
+          ? Math.round(cand.surfacePressureHpa)
+          : null,
+      validSoundingLevels: soundingDiag.validLevelsCount,
+      hasWarmNose: soundingDiag.hasElevatedWarmNose,
+      hasSurfaceInversion: soundingDiag.hasSurfaceColdPoolInversion,
+      isOutlier: false,
+      weight,
+    });
+
+    if (iso0M !== null) {
+      candidateStatsList.push({ idx: rowIdx, value: iso0M, weight });
+    }
+  }
+
+  let consensusModelsIso0M: number | null = null;
+  let spreadMinM: number | null = null;
+  let spreadMaxM: number | null = null;
+  let spreadWidthM: number | null = null;
+  let stdDevM: number | null = null;
+  let inlierCount = candidateStatsList.length;
+
+  if (candidateStatsList.length > 0) {
+    const stats = weightedMedianAndStats(candidateStatsList);
+    consensusModelsIso0M = stats.consensus;
+    spreadMinM = stats.minM;
+    spreadMaxM = stats.maxM;
+    spreadWidthM = stats.maxM - stats.minM;
+    stdDevM = stats.stdDevM;
+    inlierCount = stats.inliers.filter((i) => !i.isOutlier).length;
+    stats.inliers.forEach((entry, k) => {
+      const targetRowIdx = candidateStatsList[k].idx;
+      modelBreakdown[targetRowIdx].isOutlier = entry.isOutlier;
+    });
+  }
+
+  // 5. Reconcile Primary Sounding + Primary Model FLH + Multi-Model Consensus + Terrain Ladder
+  const primaryModelFlh =
+    typeof params.modelFreezingHeight === 'number' &&
+    Number.isFinite(params.modelFreezingHeight) &&
+    params.modelFreezingHeight >= 0
+      ? Math.round(Math.min(6000, params.modelFreezingHeight))
+      : null;
+
+  const primaryReconciled = reconcileSingleModelIso0({
+    stationAltitude: alt,
+    surfaceTempC: temp,
+    surfacePressureHpa: params.surfacePressureHpa,
+    nativeFlhM: primaryModelFlh,
+    soundingLevels: params.soundingLevels || [],
+  });
+
+  const warmNoseDetected =
+    primarySoundingDiag.hasElevatedWarmNose ||
+    modelBreakdown.some((m) => !m.isOutlier && m.hasWarmNose);
+  const surfaceInversionDetected =
+    primarySoundingDiag.hasSurfaceColdPoolInversion ||
+    modelBreakdown.some((m) => !m.isOutlier && m.hasSurfaceInversion) ||
+    (temp <= 1.2 &&
+      (consensusModelsIso0M ?? primarySoundingDiag.primaryIso0M ?? 0) > alt + 380);
+
+  let finalIso0M = calibratedSurfaceIso0M;
+  let dominantMethodLabel = 'Thermodynamique calibrée HR/Nuages (repli)';
+
+  if (consensusModelsIso0M !== null && primarySoundingDiag.primaryIso0M !== null) {
+    if (terrainLadderIso0M !== null && Math.abs(terrainLadderIso0M - consensusModelsIso0M) <= 350 && !warmNoseDetected) {
+      finalIso0M = Math.round(
+        consensusModelsIso0M * 0.55 +
+          primarySoundingDiag.primaryIso0M * 0.25 +
+          terrainLadderIso0M * 0.2
+      );
+      dominantMethodLabel = 'Consensus Multi-Modèles NWP + Radiosondage + Profil MNT';
+    } else {
+      finalIso0M = Math.round(consensusModelsIso0M * 0.72 + primarySoundingDiag.primaryIso0M * 0.28);
+      dominantMethodLabel =
+        modelBreakdown.length >= 3
+          ? `Consensus Multi-Modèles (${inlierCount} modèles) & Radiosondage`
+          : 'Radiosondage multi-niveaux & NWP';
+    }
+  } else if (consensusModelsIso0M !== null) {
+    finalIso0M = consensusModelsIso0M;
+    dominantMethodLabel = `Consensus Multi-Modèles (${inlierCount} modèles)`;
+  } else if (primaryReconciled.iso0M !== null) {
+    finalIso0M = primaryReconciled.iso0M;
+    dominantMethodLabel =
+      primarySoundingDiag.primaryIso0M !== null
+        ? `Radiosondage libre (${primarySoundingDiag.usedPressureRangeHpa})`
+        : 'Hauteur de gel NWP native';
+  } else if (terrainLadderIso0M !== null) {
+    finalIso0M = terrainLadderIso0M;
+    dominantMethodLabel = 'Profil altimétrique MNT';
+  }
+
+  finalIso0M = Math.max(0, Math.min(6000, Math.round(finalIso0M)));
+
+  // 6. Wet-Bulb Zero (Tw = 0 °C), LPN (Nominal + Isothermie), LTN
+  let wetBulbZeroM = calculateWetBulbZero(finalIso0M, temp, rh, alt);
+  if (
+    primarySoundingDiag.wetBulbZeroFromColumnM !== null &&
+    primarySoundingDiag.wetBulbZeroFromColumnM <= finalIso0M
+  ) {
+    // Blend exact column Tw=0 °C with surface-guarded psychometric Tw=0 °C
+    wetBulbZeroM = Math.round(
+      primarySoundingDiag.wetBulbZeroFromColumnM * 0.7 + wetBulbZeroM * 0.3
+    );
+  }
+  wetBulbZeroM = Math.max(0, Math.min(finalIso0M, wetBulbZeroM));
+
+  const lpnNominalM = calculateSnowRainLimit(finalIso0M, wetBulbZeroM, 0, temp, alt, isEnclosed);
+  const lpnActiveM = calculateSnowRainLimit(finalIso0M, wetBulbZeroM, precip, temp, alt, isEnclosed);
+  const isothermieDropM = Math.max(0, lpnNominalM - lpnActiveM);
+  const ltnM = calculateGroundSnowLimit(lpnActiveM, finalIso0M);
+
+  // 7. Confidence score & honest meteorological notes
+  let confidencePct = 58;
+  if (inlierCount >= 4) confidencePct += 24;
+  else if (inlierCount >= 2) confidencePct += 15;
+  else if (primarySoundingDiag.validLevelsCount >= 4) confidencePct += 10;
+
+  if (spreadWidthM !== null) {
+    if (spreadWidthM <= 150) confidencePct += 12;
+    else if (spreadWidthM <= 300) confidencePct += 6;
+    else if (spreadWidthM >= 600) confidencePct -= 16;
+    else if (spreadWidthM >= 450) confidencePct -= 8;
+  }
+  if (primarySoundingDiag.validLevelsCount >= 6) confidencePct += 4;
+  if (warmNoseDetected) confidencePct -= 6;
+  confidencePct = Math.max(42, Math.min(98, Math.round(confidencePct)));
+
+  const confidenceLabel: IsothermMultiAnalysisReport['confidenceLabel'] =
+    confidencePct >= 86
+      ? 'Très élevée'
+      : confidencePct >= 72
+      ? 'Élevée'
+      : confidencePct >= 58
+      ? 'Modérée'
+      : 'Contraste marqué';
+
+  const warmNoseLayer = primarySoundingDiag.warmNoseLayer;
+  const warmNoseSummary = warmNoseLayer
+    ? `Nez chaud d'altitude (+${warmNoseLayer.peakTempC} °C vers ${warmNoseLayer.peakAltM} m) entre deux couches négatives (${warmNoseLayer.baseAltM} m → ${warmNoseLayer.topAltM} m).`
+    : warmNoseDetected
+    ? "Stratification avec poche tiède en moyenne troposphère (subsidence) : croisement 0 °C retenu au niveau supérieur permanent."
+    : null;
+
+  const diagnosticNotes: string[] = [];
+  if (primarySoundingDiag.filteredUndergroundCount > 0) {
+    diagnosticNotes.push(
+      `${primarySoundingDiag.filteredUndergroundCount} niveau(x) isobare(s) souterrain(s) (> ${
+        params.surfacePressureHpa ? Math.round(params.surfacePressureHpa) : 'Psol'
+      } hPa) exclu(s) du sondage.`
+    );
+  }
+  if (surfaceInversionDetected) {
+    diagnosticNotes.push(
+      `Inversion thermique en basse couche : air froid au sol (${temp.toFixed(1)} °C à ${alt} m) sous une masse d'air libre à 0 °C vers ${finalIso0M} m.`
+    );
+  }
+  if (warmNoseSummary) {
+    diagnosticNotes.push(warmNoseSummary);
+  }
+  if (spreadWidthM !== null && inlierCount >= 2) {
+    diagnosticNotes.push(
+      `Dispersion inter-modèles maîtrisée : ${spreadMinM}–${spreadMaxM} m (±${stdDevM ?? 0} m sur ${inlierCount} modèle${
+        inlierCount > 1 ? 's' : ''
+      }).`
+    );
+  }
+  if (isothermieDropM >= 100) {
+    diagnosticNotes.push(
+      `Effet d'isothermie actif (-${isothermieDropM} m sous ${precip.toFixed(1)} mm/h) abaissant la LPN à ${lpnActiveM} m.`
+    );
+  }
+
+  return {
+    finalIso0M,
+    wetBulbZeroM,
+    lpnNominalM,
+    lpnActiveM,
+    ltnM,
+    isothermieDropM,
+    confidencePct,
+    confidenceLabel,
+    dominantMethodLabel,
+    consensusModelsIso0M,
+    soundingPrimaryIso0M: primarySoundingDiag.primaryIso0M,
+    terrainLadderIso0M,
+    calibratedSurfaceIso0M,
+    standardOaciIso0M,
+    calibratedLapseCPer100m,
+    observedColumnLapseCPer100m: primarySoundingDiag.columnLapseRateCPer100m,
+    modelCount: modelBreakdown.length,
+    inlierCount,
+    spreadMinM,
+    spreadMaxM,
+    spreadWidthM,
+    stdDevM,
+    hasSurfaceInversion: surfaceInversionDetected,
+    hasElevatedWarmNose: warmNoseDetected,
+    warmNoseSummary,
+    lowestCrossingM: primarySoundingDiag.lowestCrossingM,
+    hypsometricDeltaM: primarySoundingDiag.hypsometricCheckDiffM,
+    diagnosticNotes,
+    modelBreakdown,
+  };
+}
+
+/**
  * Robustly reconciles model freezing_level_height, radiosounding pressure profile,
- * and multi-model upper-air estimates into a single physically reliable 0°C isotherm.
+ * surface pressure filtering, terrain elevation ladder, and multi-model upper-air estimates
+ * into a single physically reliable 0°C isotherm.
  */
 export function reconcileReliableIsotherm0(params: IsothermCalculationParams): number {
   const alt = Math.max(0, params.stationAltitude || 0);
@@ -261,63 +1063,91 @@ export function reconcileReliableIsotherm0(params: IsothermCalculationParams): n
     params.modelFreezingHeight !== null &&
     Number.isFinite(params.modelFreezingHeight) &&
     params.modelFreezingHeight >= 0
-      ? Math.round(Math.min(5800, params.modelFreezingHeight))
+      ? Math.round(Math.min(6000, params.modelFreezingHeight))
       : null;
 
-  const soundingIso =
+  const soundingDiag =
     params.soundingLevels && params.soundingLevels.length >= 2
-      ? computeSoundingIsotherm0(params.soundingLevels, temp, alt)
+      ? analyzeSoundingColumn({
+          levels: params.soundingLevels,
+          surfaceTempC: temp,
+          stationAltitudeM: alt,
+          surfaceHumidityPct: humidity,
+          surfacePressureHpa: params.surfacePressureHpa,
+        })
       : null;
+  const soundingIso = soundingDiag?.primaryIso0M ?? null;
+  const ladderIso = computeElevationLadderIso0(params.elevationLadder);
 
-  const validMulti = (params.multiModelIso0s || [])
-    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 5800)
-    .sort((a, b) => a - b);
+  const validMulti = (params.multiModelIso0s || []).filter(
+    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 6000
+  );
 
-  // Compute trimmed median of multi-model upper-air estimates when available
-  let multiMedian: number | null = null;
+  let multiConsensus: number | null = null;
   if (validMulti.length >= 3) {
-    // Drop lowest & highest outlier if >= 4 models, else take middle
-    const core = validMulti.length >= 4 ? validMulti.slice(1, validMulti.length - 1) : validMulti;
-    multiMedian = Math.round(core.reduce((a, b) => a + b, 0) / core.length);
+    multiConsensus = weightedMedianAndStats(
+      validMulti.map((value) => ({ value, weight: 1 }))
+    ).consensus;
   } else if (validMulti.length > 0) {
-    multiMedian = Math.round(validMulti.reduce((a, b) => a + b, 0) / validMulti.length);
+    multiConsensus = Math.round(validMulti.reduce((a, b) => a + b, 0) / validMulti.length);
   }
 
-  // Reference upper-air consensus (sounding + multi-model)
   const upperRef =
-    soundingIso !== null && multiMedian !== null
-      ? Math.round(soundingIso * 0.5 + multiMedian * 0.5)
-      : soundingIso ?? multiMedian;
+    soundingIso !== null && multiConsensus !== null
+      ? Math.round(soundingIso * 0.4 + multiConsensus * 0.6)
+      : multiConsensus ?? soundingIso;
 
   if (upperRef !== null && modelFlh !== null) {
+    if (
+      temp <= -2.0 &&
+      soundingIso !== null &&
+      soundingIso < alt - 200 &&
+      modelFlh > alt - 150 &&
+      !soundingDiag?.hasSurfaceColdPoolInversion &&
+      !soundingDiag?.hasElevatedWarmNose
+    ) {
+      return multiConsensus ?? soundingIso;
+    }
     const diff = upperRef - modelFlh;
-    // Detect coarse-model cold-pool trap (e.g. GFS reporting surface 1090m while AROME/ECMWF/sounding = 2270m)
-    if (diff > 400 && upperRef > alt + 300) {
+    if (diff > 350 && upperRef > alt + 250) {
       return upperRef;
     }
-    // If modelFlh is unreasonably higher than sounding (> 500m), give upper-air sounding higher weight
-    if (diff < -500) {
-      return Math.round(upperRef * 0.7 + modelFlh * 0.3);
+    if (diff < -450) {
+      return Math.round(upperRef * 0.72 + modelFlh * 0.28);
     }
-    // Consistent agreement: smooth blend of model column & radiosonde levels
-    return Math.round(modelFlh * 0.55 + upperRef * 0.45);
+    const base = Math.round(upperRef * 0.62 + modelFlh * 0.38);
+    if (ladderIso !== null && Math.abs(ladderIso - base) <= 350 && !soundingDiag?.hasElevatedWarmNose) {
+      return Math.round(base * 0.8 + ladderIso * 0.2);
+    }
+    return base;
   }
 
   if (upperRef !== null) {
+    if (ladderIso !== null && Math.abs(ladderIso - upperRef) <= 350 && !soundingDiag?.hasElevatedWarmNose) {
+      return Math.round(upperRef * 0.8 + ladderIso * 0.2);
+    }
     return upperRef;
   }
 
+  if (ladderIso !== null) {
+    return ladderIso;
+  }
+
   if (modelFlh !== null) {
-    // Sanity guard against rare single-model surface inversion drop when station is well above 0°C
     if (temp >= 5.0 && modelFlh < alt + 250) {
       const moist = precip > 0.2 || humidity >= 82;
       const lr = moist ? 0.0058 : 0.0065;
-      return Math.round(Math.min(5800, alt + temp / lr));
+      return Math.round(Math.min(6000, alt + temp / lr));
     }
     return modelFlh;
   }
 
-  return calculatePhysicalIsotherm0(params);
+  const lr = computeHumidityCalibratedLapseRate(humidity, precip, temp, params.cloudCoverPct);
+  if (temp <= 0) {
+    const seaTemp = temp + alt * lr;
+    return seaTemp <= 0 ? 0 : Math.round(Math.max(0, Math.min(alt, seaTemp / lr)));
+  }
+  return Math.round(Math.min(6000, Math.max(0, alt + temp / lr)));
 }
 
 /**
@@ -329,10 +1159,10 @@ export function calculatePhysicalIsotherm0(params: IsothermCalculationParams): n
   const humidity = params.relativeHumidity ?? 65;
   const precip = params.precipitationMm ?? 0;
 
-  // 1. If pressure-level radiosounding or model freezing height is supplied, reconcile reliably
   if (
     (params.soundingLevels && params.soundingLevels.length >= 2) ||
     (params.multiModelIso0s && params.multiModelIso0s.length > 0) ||
+    (params.elevationLadder && params.elevationLadder.length >= 2) ||
     (params.modelFreezingHeight !== undefined &&
       params.modelFreezingHeight !== null &&
       Number.isFinite(params.modelFreezingHeight) &&
@@ -341,20 +1171,13 @@ export function calculatePhysicalIsotherm0(params: IsothermCalculationParams): n
     return reconcileReliableIsotherm0(params);
   }
 
-  // 2. Fallback thermodynamic calculation from station temperature: Z0 + (T0 / gradient) * 100
-  const lapseRate = computeHumidityCalibratedLapseRate(humidity, precip, temp);
-
+  const lapseRate = computeHumidityCalibratedLapseRate(humidity, precip, temp, params.cloudCoverPct);
   if (temp <= 0) {
-    // Extrapolate downward with calibrated gradient to find where 0°C lies between sea level and station
     const seaLevelEstimatedTemp = temp + alt * lapseRate;
-    if (seaLevelEstimatedTemp <= 0) {
-      return 0;
-    }
+    if (seaLevelEstimatedTemp <= 0) return 0;
     return Math.round(Math.max(0, Math.min(alt, seaLevelEstimatedTemp / lapseRate)));
   }
-
-  const calculatedHeight = alt + temp / lapseRate;
-  return Math.round(Math.min(5800, Math.max(0, calculatedHeight)));
+  return Math.round(Math.min(6000, Math.max(0, alt + temp / lapseRate)));
 }
 
 export interface IsothermFormulaBreakdown {
@@ -383,11 +1206,7 @@ export interface IsothermFormulaBreakdown {
 }
 
 /**
- * Evaluates the explicit 0°C isotherm formulas side by side:
- * 1) Standard atmosphere: Z0 + (T0 / 0.65) * 100
- * 2) Rapid field rule: Z0 + (T0 * 150)
- * 3) Moisture/cloud calibrated: Z0 + (T0 / gradient_HR) * 100 (0.50 to 1.00 °C/100m)
- * 4) Radiosounding thermal inversion override & Wet-Bulb / LPN / LTN deduction
+ * Evaluates the explicit 0°C isotherm formulas side by side
  */
 export function computeIsothermFormulaBreakdown(params: {
   altitudeMeters: number;
@@ -406,16 +1225,16 @@ export function computeIsothermFormulaBreakdown(params: {
 
   const standardLapse = 0.0065;
   const standardRaw = z0 + (t0 / 0.65) * 100;
-  const standardIso0 = Math.round(Math.max(0, Math.min(5800, standardRaw)));
+  const standardIso0 = Math.round(Math.max(0, Math.min(6000, standardRaw)));
 
   const quickFieldRaw = z0 + t0 * 150;
-  const quickFieldIso0 = Math.round(Math.max(0, Math.min(5800, quickFieldRaw)));
+  const quickFieldIso0 = Math.round(Math.max(0, Math.min(6000, quickFieldRaw)));
   const quickFieldDelta = standardIso0 - quickFieldIso0;
 
   const humidityLrPerM = computeHumidityCalibratedLapseRate(rh, precip, t0, cloud);
   const humidityLapsePer100m = Number((humidityLrPerM * 100).toFixed(2));
   const humidityCalibratedRaw = z0 + (t0 / humidityLapsePer100m) * 100;
-  const humidityCalibratedIso0 = Math.round(Math.max(0, Math.min(5800, humidityCalibratedRaw)));
+  const humidityCalibratedIso0 = Math.round(Math.max(0, Math.min(6000, humidityCalibratedRaw)));
 
   let airRegimeLabel = 'Atmosphère standard (~0,65 °C / 100 m)';
   if (precip > 0.15 || humidityLapsePer100m <= 0.55) {
@@ -430,28 +1249,29 @@ export function computeIsothermFormulaBreakdown(params: {
 
   const observed =
     typeof params.observedFreeAirIso0Meters === 'number' && Number.isFinite(params.observedFreeAirIso0Meters)
-      ? Math.round(Math.max(0, Math.min(5800, params.observedFreeAirIso0Meters)))
+      ? Math.round(Math.max(0, Math.min(6000, params.observedFreeAirIso0Meters)))
       : null;
 
   const hasSubZeroInversion = observed !== null && t0 <= 1.5 && observed > z0 + 350;
   const hasGapInversion = observed !== null && observed - humidityCalibratedIso0 >= 350;
-  const isThermalInversionDetected = Boolean(params.isSurfaceInversionActive || hasSubZeroInversion || hasGapInversion);
+  const isThermalInversionDetected = Boolean(
+    params.isSurfaceInversionActive || hasSubZeroInversion || hasGapInversion
+  );
 
   let inversionReasonText: string | null = null;
   if (isThermalInversionDetected && observed !== null) {
     inversionReasonText =
       t0 <= 1.5
         ? `Inversion thermique détectée : air froid plaqué au sol (${t0.toFixed(1)}°C à ${z0} m) sous une masse d'air plus douce en altitude — le radiosondage situe l'isotherme 0°C libre à ${observed.toLocaleString('fr-FR')} m.`
-        : `Écart significatif entre le calcul théorique de surface (${humidityCalibratedIso0.toLocaleString('fr-FR')} m) et le radiosondage libre (${observed.toLocaleString('fr-FR')} m) : couche d'inversion ou stratification en basse couche.`;
+        : `Écart significatif entre le calcul théorique de surface (${humidityCalibratedIso0.toLocaleString('fr-FR')} m) et le radiosondage libre (${observed.toLocaleString('fr-FR')} m) : couche d'inversion ou nez chaud en moyenne troposphère.`;
   } else if (params.isSurfaceInversionActive) {
     inversionReasonText =
-      "Inversion thermique de basse couche active : la décroissance théorique depuis le sol est perturbée ; privilégiez la mesure directe par ballon-sonde.";
+      "Inversion thermique de basse couche active : la décroissance théorique depuis le sol est perturbée ; privilégiez la mesure par radiosondage multi-modèles.";
   }
 
-  const recommendedIso0 =
-    isThermalInversionDetected && observed !== null ? observed : humidityCalibratedIso0;
+  const recommendedIso0 = observed ?? humidityCalibratedIso0;
 
-  const isValleyEnclosed = z0 > 300 && z0 < 1200;
+  const isValleyEnclosed = z0 > 300 && z0 < 1600;
   const wetBulbZero = calculateWetBulbZero(recommendedIso0, t0, rh, z0);
   const snowRainNominal = calculateSnowRainLimit(recommendedIso0, wetBulbZero, 0, t0, z0, isValleyEnclosed);
   const snowRainActive = calculateSnowRainLimit(recommendedIso0, wetBulbZero, precip, t0, z0, isValleyEnclosed);
@@ -481,14 +1301,12 @@ export function computeIsothermFormulaBreakdown(params: {
     snowRainLimitActiveMeters: snowRainActive,
     isothermieDropMeters: isothermieDrop,
     groundSnowLimitMeters: groundSnow,
-    meltingLayerThicknessMeters: meltingThickness
+    meltingLayerThicknessMeters: meltingThickness,
   };
 }
 
 /**
- * Calculates Wet-Bulb Zero Altitude (Tw = 0°C)
- * Uses exact Stull psychometric wet-bulb depression at T = 0°C rather than crude linear subtraction,
- * so dry air lowers Tw=0°C physically without collapsing to 0 m when surface air is mild.
+ * Calculates Wet-Bulb Zero Altitude (Tw = 0°C) using Stull (2011) psychometric depression.
  */
 export function calculateWetBulbZero(
   isotherm0: number,
@@ -497,15 +1315,12 @@ export function calculateWetBulbZero(
   stationAltitude?: number
 ): number {
   const clampedRh = Math.min(100, Math.max(20, relativeHumidity));
-  // Aloft near the freezing layer, RH is typically slightly more humid than dry afternoon ground air
   const columnRh = Math.min(98, Math.max(30, clampedRh * 0.72 + 24));
   const twAtZero = computeWetBulbTempC(0, columnRh);
   const depressionC = Math.max(0, -twAtZero);
   const depressionMeters = Math.round(depressionC / 0.0062);
   let tw0 = Math.max(0, isotherm0 - depressionMeters);
 
-  // Physical guard: if surface Tw is well above 0°C and no deep inversion separates surface from iso0,
-  // Tw=0°C cannot be lower than the station itself
   if (typeof stationAltitude === 'number' && Number.isFinite(stationAltitude)) {
     const surfaceTw = computeWetBulbTempC(temperature, clampedRh);
     if (surfaceTw > 0.5 && isotherm0 - stationAltitude < 1200) {
@@ -517,8 +1332,6 @@ export function calculateWetBulbZero(
 
 /**
  * Calculates Snow-Rain Limit (LPN - Limite Pluie-Neige)
- * Snowflakes melt gradually below Tw = 0°C (~200–300 m melting layer).
- * Under sustained precipitation, latent heat of fusion cools the column further (isothermie).
  */
 export function calculateSnowRainLimit(
   isotherm0: number,
@@ -528,11 +1341,9 @@ export function calculateSnowRainLimit(
   stationAltitude: number = 200,
   isValleyEnclosed: boolean = false
 ): number {
-  // Base melting layer below Tw = 0°C (~210–260 m)
   const baseMeltingLayer = precipitationMm > 1.5 ? 210 : 260;
   let lpn = Math.max(0, wetBulbZero - baseMeltingLayer);
 
-  // Isothermie de précipitation: latent heat cooling under moderate to heavy precipitation
   let isothermieDrop = 0;
   if (precipitationMm >= 6.0) {
     isothermieDrop = 380;
@@ -544,15 +1355,12 @@ export function calculateSnowRainLimit(
     isothermieDrop = 70;
   }
 
-  // Orographic valley constriction amplification
   if (isValleyEnclosed && isothermieDrop > 0) {
     isothermieDrop = Math.round(isothermieDrop * 1.3);
   }
 
   lpn = Math.max(0, lpn - isothermieDrop);
 
-  // Cold-air surface shortcut ONLY applies when the reference station itself is at/below Tw = 0°C
-  // (never when querying a summit ridge well above Tw = 0°C, which would falsely lift LPN up to peak - 250m)
   const hasDeepWarmAloft = isotherm0 > stationAltitude + 500;
   if (stationAltitude <= wetBulbZero + 100 && temperature <= 1.2 && !hasDeepWarmAloft) {
     const subZeroOffset = temperature <= 0 ? 250 : 120;
@@ -565,8 +1373,6 @@ export function calculateSnowRainLimit(
 
 /**
  * Calculates Ground Snow Limit (LTN - Limite de Tenue au Sol)
- * For snow to accumulate on ground surfaces, ground/air temperature must be <= +0.5°C.
- * The LTN is usually situated ~120m to 180m above the LPN.
  */
 export function calculateGroundSnowLimit(
   snowRainLimit: number,
@@ -585,10 +1391,24 @@ export function getIsothermComprehensiveDiagnostic(
   const temp = params.temperature;
   const humidity = params.relativeHumidity ?? 65;
   const precip = params.precipitationMm ?? 0;
-  const isEnclosed = params.isValleyEnclosed ?? (stationAlt > 300 && stationAlt < 1200);
+  const isEnclosed = params.isValleyEnclosed ?? (stationAlt > 300 && stationAlt < 1600);
 
   const isotherm0 = calculatePhysicalIsotherm0(params);
-  const wetBulbZero = calculateWetBulbZero(isotherm0, temp, humidity, stationAlt);
+  let wetBulbZero = calculateWetBulbZero(isotherm0, temp, humidity, stationAlt);
+  if (params.soundingLevels && params.soundingLevels.length >= 2) {
+    const sDiag = analyzeSoundingColumn({
+      levels: params.soundingLevels,
+      surfaceTempC: temp,
+      stationAltitudeM: stationAlt,
+      surfaceHumidityPct: humidity,
+      surfacePressureHpa: params.surfacePressureHpa,
+    });
+    if (sDiag.wetBulbZeroFromColumnM !== null && sDiag.wetBulbZeroFromColumnM <= isotherm0) {
+      wetBulbZero = Math.round(sDiag.wetBulbZeroFromColumnM * 0.7 + wetBulbZero * 0.3);
+    }
+  }
+  wetBulbZero = Math.max(0, Math.min(isotherm0, wetBulbZero));
+
   const snowRainLimit = calculateSnowRainLimit(isotherm0, wetBulbZero, precip, temp, stationAlt, isEnclosed);
   const groundSnowLimit = calculateGroundSnowLimit(snowRainLimit, isotherm0);
 
@@ -597,40 +1417,37 @@ export function getIsothermComprehensiveDiagnostic(
   const isIsothermieRisk = precip >= 1.5 && deltaStation > 0 && deltaStation < 1600;
   const meltingLayerThickness = Math.max(50, Math.round(isotherm0 - snowRainLimit));
 
-  // Altitude Stage
-  let mountainStage = "Étage de Plaine & Basse Vallée (< 300 m)";
+  let mountainStage = 'Étage de Plaine & Basse Vallée (< 300 m)';
   if (isotherm0 >= 4000) {
-    mountainStage = "Au-dessus des très hauts sommets alpins (> 4 000 m)";
+    mountainStage = 'Au-dessus des très hauts sommets alpins (> 4 000 m)';
   } else if (isotherm0 >= 3000) {
-    mountainStage = "Étage Nival / Hauts Sommets Alpins (3 000 - 4 000 m)";
+    mountainStage = 'Étage Nival / Hauts Sommets Alpins (3 000 - 4 000 m)';
   } else if (isotherm0 >= 2200) {
-    mountainStage = "Étage Alpin / Grands Cols (2 200 - 3 000 m)";
+    mountainStage = 'Étage Alpin / Grands Cols (2 200 - 3 000 m)';
   } else if (isotherm0 >= 1600) {
-    mountainStage = "Étage Subalpin (1 600 - 2 200 m)";
+    mountainStage = 'Étage Subalpin (1 600 - 2 200 m)';
   } else if (isotherm0 >= 1000) {
-    mountainStage = "Moyenne Montagne (1 000 - 1 600 m)";
+    mountainStage = 'Moyenne Montagne (1 000 - 1 600 m)';
   } else if (isotherm0 >= 500) {
-    mountainStage = "Étage Collinéen / Coteaux (500 - 1 000 m)";
+    mountainStage = 'Étage Collinéen / Coteaux (500 - 1 000 m)';
   } else if (isotherm0 > 0) {
-    mountainStage = "Basse Altitude / Vallées (< 500 m)";
+    mountainStage = 'Basse Altitude / Vallées (< 500 m)';
   } else {
-    mountainStage = "Gel généralisé jusqu'au niveau de la mer (0 m)";
+    mountainStage = 'Gel généralisé jusqu’au niveau de la mer (0 m)';
   }
 
-  // Precise French diagnostic status label
   let isothermStatusLabel = `+${deltaStation} m au-dessus de la station`;
   if (deltaStation <= -100) {
-    isothermStatusLabel = `Sous 0°C (${Math.abs(deltaStation)} m sous le seuil de gel)`;
+    isothermStatusLabel = `Sous 0 °C (${Math.abs(deltaStation)} m sous le seuil de gel)`;
   } else if (deltaStation <= 50 && deltaStation >= -100) {
-    isothermStatusLabel = "Au niveau du sol / Affleurant la station";
+    isothermStatusLabel = 'Au niveau du sol / Affleurant la station';
   } else if (deltaStation > 50 && deltaStation <= 300) {
     isothermStatusLabel = `Légèrement au-dessus (+${deltaStation} m sur les coteaux)`;
   } else if (isotherm0 >= 4000) {
     isothermStatusLabel = `Très haute altitude (+${deltaStation} m, sommets alpins)`;
   }
 
-  // Educational synthetic explanation
-  let explanationText = "";
+  let explanationText = '';
   if (temp <= 0 && isotherm0 > stationAlt + 450) {
     explanationText = `Inversion thermique de basse couche : il gèle en surface (${temp}°C à ${stationAlt} m), mais la masse d'air libre reste positive jusqu'à l'isotherme 0°C situé à ${isotherm0} m.`;
   } else if (temp <= 0) {
@@ -654,16 +1471,13 @@ export function getIsothermComprehensiveDiagnostic(
     isothermieDropMeters: isothermieDrop,
     mountainStage,
     explanationText,
-    meltingLayerThicknessMeters: meltingLayerThickness
+    meltingLayerThicknessMeters: meltingLayerThickness,
   };
 }
 
 /**
  * Computes physically coherent local air temperature, relative humidity, dew point, wet-bulb
- * temperature, and 100m local gradient at any target altitude, strictly anchored at:
- * 1) Station observation at `stationAltitudeMeters` (when not inside a deeper inversion),
- * 2) Exact 0.0°C at `isotherm0Meters` in the free atmosphere,
- * 3) Moisture-modulated lapse rate & boundary-layer / LCL humidity evolution per 100 m step.
+ * temperature, and 100m local gradient at any target altitude, anchored at station & iso0.
  */
 export function computeLocalAltitudeState(params: {
   targetAltitudeMeters: number;
@@ -681,27 +1495,29 @@ export function computeLocalAltitudeState(params: {
   const stationTemp = params.stationTempC;
   const stationRh = Math.max(15, Math.min(100, Math.round(params.stationHumidityPct ?? 68)));
   const precipMm = Math.max(0, params.precipitationMm ?? 0);
-  const iso0 = Math.max(0, Math.min(5800, Math.round(params.isotherm0Meters)));
+  const iso0 = Math.max(0, Math.min(6000, Math.round(params.isotherm0Meters)));
   const cloudCover = params.cloudCoverPct;
 
   const freeLapsePerM = computeHumidityCalibratedLapseRate(stationRh, precipMm, stationTemp, cloudCover);
-  const upperMoistLapsePerM = computeHumidityCalibratedLapseRate(Math.max(stationRh, precipMm > 0.1 ? 92 : 70), precipMm, 0, cloudCover);
+  const upperMoistLapsePerM = computeHumidityCalibratedLapseRate(
+    Math.max(stationRh, precipMm > 0.1 ? 92 : 70),
+    precipMm,
+    0,
+    cloudCover
+  );
 
-  // Free-air temperature strictly anchored so T_free(iso0) === 0.0°C
   const freeTempAt = (z: number): number => {
     if (Math.abs(z - iso0) < 0.5) return 0.0;
-    if (z < iso0) {
-      return (iso0 - z) * freeLapsePerM;
-    }
+    if (z < iso0) return (iso0 - z) * freeLapsePerM;
     return -(z - iso0) * upperMoistLapsePerM;
   };
 
   const freeAtStation = freeTempAt(stationAlt);
-  const coldPoolGap = freeAtStation - stationTemp; // Positive => station is colder than free-air column (inversion / cold pool)
-  const hasColdPool = (coldPoolGap > 1.3 && iso0 > stationAlt + 120) || (Boolean(params.isValleyInversionActive) && coldPoolGap > 0.3);
+  const coldPoolGap = freeAtStation - stationTemp;
+  const hasColdPool =
+    (coldPoolGap > 1.3 && iso0 > stationAlt + 120) ||
+    (Boolean(params.isValleyInversionActive) && coldPoolGap > 0.3);
   const hasWarmSurface = coldPoolGap < -1.4 && iso0 > stationAlt + 120;
-
-  // Boundary-layer blending thickness where surface microclimate merges smoothly into free atmosphere
   const inversionTopAlt = Math.min(Math.max(stationAlt + 200, iso0 - 80), stationAlt + 450);
 
   const rawTempAt = (z: number): number => {
@@ -711,31 +1527,24 @@ export function computeLocalAltitudeState(params: {
     const freeT = freeTempAt(z);
 
     if (z < stationAlt) {
-      // Below station (valley floor): if inversion active, valley bottom traps cold air
       if (params.isValleyInversionActive && typeof params.valleyBottomTempC === 'number') {
         const valleySpan = Math.max(100, Math.min(400, stationAlt));
         const frac = Math.min(1, (stationAlt - z) / valleySpan);
         return stationTemp + frac * (params.valleyBottomTempC - stationTemp);
       }
       if (hasColdPool) {
-        // Colder or nearly isothermal down into lower basin
         const dropBelow = Math.min(2.5, (stationAlt - z) * 0.003);
         return stationTemp - dropBelow;
       }
-      // Normal column descending toward sea level, keeping continuity with stationTemp & freeT
       return stationTemp + (stationAlt - z) * freeLapsePerM;
     }
 
-    // Above station
     if (iso0 > stationAlt + 40) {
-      if (z >= iso0) {
-        return freeT; // Strictly anchored to 0°C at iso0 and cooling above
-      }
+      if (z >= iso0) return freeT;
       if (hasColdPool) {
         if (z >= inversionTopAlt) return freeT;
         const span = Math.max(100, inversionTopAlt - stationAlt);
         const blend = Math.min(1, (z - stationAlt) / span);
-        // Smooth S-curve transition out of valley cold pool into free atmosphere
         const smooth = blend * blend * (3 - 2 * blend);
         return stationTemp + smooth * (freeT - stationTemp);
       }
@@ -744,12 +1553,10 @@ export function computeLocalAltitudeState(params: {
         const blend = Math.min(1, (z - stationAlt) / superSpan);
         return stationTemp + blend * (freeT - stationTemp);
       }
-      // Normal well-mixed column: linear/calibrated bridge from exact (stationAlt, stationTemp) to exact (iso0, 0.0°C)
       const frac = (z - stationAlt) / (iso0 - stationAlt);
       return stationTemp * (1 - frac);
     }
 
-    // Freezing level already at or below station altitude
     if (stationTemp <= 0) {
       const span = 250;
       if (z - stationAlt >= span) return freeT;
@@ -759,11 +1566,9 @@ export function computeLocalAltitudeState(params: {
     return Math.min(stationTemp, freeT);
   };
 
-  // Dew point at station & LCL height (m ASL)
   const tdStation = computeDewPointC(stationTemp, stationRh);
   const lclMeters = stationAlt + Math.max(0, Math.round(125 * Math.max(0, stationTemp - tdStation)));
 
-  // Evolve local dew point and RH(z) physically with altitude
   const rawRhAt = (z: number, airT: number): { rh: number; td: number } => {
     if (z === stationAlt) {
       return { rh: stationRh, td: Number(tdStation.toFixed(1)) };
@@ -771,34 +1576,31 @@ export function computeLocalAltitudeState(params: {
     const dzFromStation = z - stationAlt;
     let td: number;
     if (dzFromStation < 0) {
-      // Lower valley: slight moisture pooling, near-constant mixing ratio (Td lapse ~0.0018/m)
       td = tdStation - dzFromStation * 0.0018;
       if (hasColdPool || params.isValleyInversionActive) {
-        // Humid cold air trapped in valley floor
         td = Math.min(airT - 0.3, td + 0.6);
       }
     } else if (hasColdPool && z <= inversionTopAlt) {
-      // Climbing out of moist valley floor into drier mild inversion layer aloft
       const frac = Math.min(1, dzFromStation / Math.max(120, inversionTopAlt - stationAlt));
-      const freeAirTdAtInv = freeTempAt(inversionTopAlt) - Math.max(1.8, (100 - stationRh) * 0.12 + 2.5);
+      const freeAirTdAtInv =
+        freeTempAt(inversionTopAlt) - Math.max(1.8, (100 - stationRh) * 0.12 + 2.5);
       td = tdStation + frac * (freeAirTdAtInv - tdStation);
     } else if (precipMm > 0.15) {
-      // Precipitating column stays near saturation up through cloud/freezing layer
       td = tdStation - dzFromStation * 0.0052;
       td = Math.max(td, airT - 1.4);
     } else if (z <= lclMeters) {
-      // Rising toward LCL: Td decreases ~0.18°C/100m while T decreases ~0.65-0.85°C/100m => RH rises!
       td = tdStation - dzFromStation * 0.0018;
     } else {
-      // Above LCL: inside cloud layer up to ~2600-3000m, then gradual free-tropospheric drying if dry weather
       const cloudTop = precipMm > 0 ? 4500 : stationRh >= 75 ? 2800 : lclMeters + 700;
       const tdAtLcl = tdStation - Math.max(0, lclMeters - stationAlt) * 0.0018;
       if (z <= cloudTop) {
         const spread = stationRh >= 78 ? 1.5 : 3.2;
         td = Math.min(airT - 0.5, Math.max(tdAtLcl - (z - lclMeters) * 0.0058, airT - spread));
       } else {
-        // Above cloud deck in settled/anticyclonic air: air dries aloft
-        const baseAbove = Math.min(freeTempAt(cloudTop) - 2.0, tdAtLcl - Math.max(0, cloudTop - lclMeters) * 0.0058);
+        const baseAbove = Math.min(
+          freeTempAt(cloudTop) - 2.0,
+          tdAtLcl - Math.max(0, cloudTop - lclMeters) * 0.0058
+        );
         td = baseAbove - (z - cloudTop) * 0.0085;
       }
     }
@@ -810,7 +1612,6 @@ export function computeLocalAltitudeState(params: {
   const tRaw = rawTempAt(targetAlt);
   const airTempC = Math.abs(tRaw) < 0.05 ? 0.0 : Number(tRaw.toFixed(1));
 
-  // Local 100m evolution rate centered on [targetAlt - 100, targetAlt] (or [0, 100] at 0 m)
   const lowerAlt = targetAlt >= 100 ? targetAlt - 100 : 0;
   const upperAlt = targetAlt >= 100 ? targetAlt : 100;
   const tLower = rawTempAt(lowerAlt);
@@ -824,7 +1625,7 @@ export function computeLocalAltitudeState(params: {
 
   let localEvolutionNote = `Évolution standard (${localLapse100 > 0 ? '+' : ''}${localLapse100.toFixed(2)}°C / 100m)`;
   if (isAtIsotherm0) {
-    localEvolutionNote = `Niveau isotherme 0°C (${airTempC.toFixed(1)}°C • HR ${humidityPct}%)`;
+    localEvolutionNote = `Niveau isotherme 0°C (${airTempC.toFixed(1)}°C · HR ${humidityPct}%)`;
   } else if (isInversionLayer) {
     localEvolutionNote = `Couche d'inversion (+${localLapse100.toFixed(2)}°C / 100m, air s'asséchant en pente)`;
   } else if (Math.abs(localLapse100) <= 0.59) {
@@ -842,7 +1643,7 @@ export function computeLocalAltitudeState(params: {
     localLapseRateCPer100m: localLapse100,
     isInversionLayer,
     isAtIsotherm0,
-    localEvolutionNote
+    localEvolutionNote,
   };
 }
 
@@ -870,7 +1671,7 @@ export function generate100mAltitudeProfile(params: {
     result.push(
       computeLocalAltitudeState({
         ...params,
-        targetAltitudeMeters: alt
+        targetAltitudeMeters: alt,
       })
     );
   }
@@ -879,8 +1680,6 @@ export function generate100mAltitudeProfile(params: {
 
 /**
  * Interactive Altitude Precipitation Phase Prober
- * Anchors the upper-air profile cleanly on the verified 0°C isotherm, local humidity evolution,
- * and local 100 m lapse rate even during valley inversions.
  */
 export function probeAltitudePrecipitationPhase(
   targetAltitude: number,
@@ -894,12 +1693,14 @@ export function probeAltitudePrecipitationPhase(
   const targetAlt = Math.max(0, Math.min(4500, Math.round(targetAltitude)));
   const stationAlt = Math.max(0, Math.round(stationAltitude));
 
-  const iso0 = isotherm0Meters ?? calculatePhysicalIsotherm0({
-    stationAltitude: stationAlt,
-    temperature: stationTemp,
-    relativeHumidity: stationHumidity,
-    precipitationMm
-  });
+  const iso0 =
+    isotherm0Meters ??
+    calculatePhysicalIsotherm0({
+      stationAltitude: stationAlt,
+      temperature: stationTemp,
+      relativeHumidity: stationHumidity,
+      precipitationMm,
+    });
 
   const localState = computeLocalAltitudeState({
     targetAltitudeMeters: targetAlt,
@@ -907,147 +1708,148 @@ export function probeAltitudePrecipitationPhase(
     stationTempC: stationTemp,
     stationHumidityPct: stationHumidity,
     precipitationMm,
-    isotherm0Meters: iso0
+    isotherm0Meters: iso0,
   });
 
   const airTemp = localState.airTemperatureC;
   const targetHum = localState.humidityPct;
   const wetBulb = localState.wetBulbTemperatureC;
 
-  const lpn = snowRainLimitMeters ?? calculateSnowRainLimit(
-    iso0,
-    calculateWetBulbZero(iso0, stationTemp, stationHumidity, stationAlt),
-    precipitationMm,
-    stationTemp,
-    stationAlt
-  );
+  const lpn =
+    snowRainLimitMeters ??
+    calculateSnowRainLimit(
+      iso0,
+      calculateWetBulbZero(iso0, stationTemp, stationHumidity, stationAlt),
+      precipitationMm,
+      stationTemp,
+      stationAlt
+    );
 
   const deltaToLpn = targetAlt - lpn;
   const deltaToIso0 = targetAlt - iso0;
   const hasPrecip = precipitationMm > 0.05;
 
   let phaseId: AltitudePrecipitationProbeResult['phaseId'] = 'TEMPS_SEC';
-  let phaseLabel = "Temps sec (Pas de précipitation)";
-  let phaseEmoji = "☀️";
-  let phaseBadgeBg = "bg-slate-900";
-  let phaseBadgeText = "text-slate-300";
-  let phaseBadgeBorder = "border-slate-800";
+  let phaseLabel = 'Temps sec (Pas de précipitation)';
+  let phaseEmoji = '☀️';
+  let phaseBadgeBg = 'bg-slate-900';
+  let phaseBadgeText = 'text-slate-300';
+  let phaseBadgeBorder = 'border-slate-800';
   let snowRatio = 1.0;
   let groundRisk: AltitudePrecipitationProbeResult['groundAccumulationRisk'] = 'NUL';
-  let groundLabel = "Pas de neige au sol";
-  let roadDiag = "Chaussée sèche ou simplement humide";
+  let groundLabel = 'Pas de neige au sol';
+  let roadDiag = 'Chaussée sèche ou simplement humide';
 
   if (!hasPrecip) {
     if (airTemp <= -5.0) {
       phaseId = 'TEMPS_SEC';
       phaseLabel = `Temps sec et grand froid (${airTemp}°C)`;
-      phaseEmoji = "🧊";
-      phaseBadgeBg = "bg-indigo-950/80";
-      phaseBadgeText = "text-indigo-200";
-      phaseBadgeBorder = "border-indigo-500/40";
+      phaseEmoji = '🧊';
+      phaseBadgeBg = 'bg-indigo-950/80';
+      phaseBadgeText = 'text-indigo-200';
+      phaseBadgeBorder = 'border-indigo-500/40';
       groundRisk = 'NUL';
-      groundLabel = "Sol sec et gelé";
+      groundLabel = 'Sol sec et gelé';
       roadDiag = "Gelée blanche possible à l'ombre et sur ponts";
     } else if (airTemp <= 0.0) {
       phaseId = 'TEMPS_SEC';
       phaseLabel = `Temps sec sous 0°C (${airTemp}°C)`;
-      phaseEmoji = "❄️";
-      phaseBadgeBg = "bg-blue-950/80";
-      phaseBadgeText = "text-blue-200";
-      phaseBadgeBorder = "border-blue-500/30";
+      phaseEmoji = '❄️';
+      phaseBadgeBg = 'bg-blue-950/80';
+      phaseBadgeText = 'text-blue-200';
+      phaseBadgeBorder = 'border-blue-500/30';
       groundRisk = 'NUL';
-      groundLabel = "Sol froid / gelé";
-      roadDiag = "Risque de verglas résiduel";
+      groundLabel = 'Sol froid / gelé';
+      roadDiag = 'Risque de verglas résiduel';
     } else {
       phaseId = 'TEMPS_SEC';
       phaseLabel = `Temps sec (${airTemp}°C)`;
-      phaseEmoji = "🌤️";
-      phaseBadgeBg = "bg-slate-900/80";
-      phaseBadgeText = "text-slate-300";
-      phaseBadgeBorder = "border-slate-800";
+      phaseEmoji = '🌤️';
+      phaseBadgeBg = 'bg-slate-900/80';
+      phaseBadgeText = 'text-slate-300';
+      phaseBadgeBorder = 'border-slate-800';
       groundRisk = 'NUL';
-      groundLabel = "Sol sec";
-      roadDiag = "Chaussée dégagée et sèche";
+      groundLabel = 'Sol sec';
+      roadDiag = 'Chaussée dégagée et sèche';
     }
   } else {
-    // Precipitation is falling!
     if (airTemp > 3.5 && deltaToLpn < -250) {
       phaseId = 'PLUIE_LIQUIDE';
       phaseLabel = `Pluie liquide tiède (${airTemp}°C)`;
-      phaseEmoji = "🌧️";
-      phaseBadgeBg = "bg-blue-950/80";
-      phaseBadgeText = "text-blue-300";
-      phaseBadgeBorder = "border-blue-500/40";
+      phaseEmoji = '🌧️';
+      phaseBadgeBg = 'bg-blue-950/80';
+      phaseBadgeText = 'text-blue-300';
+      phaseBadgeBorder = 'border-blue-500/40';
       snowRatio = 0;
       groundRisk = 'NUL';
-      groundLabel = "Aucune tenue de neige";
+      groundLabel = 'Aucune tenue de neige';
       roadDiag = "Chaussée détrempée / Risque d'aquaplaning";
     } else if (airTemp > 1.8 && deltaToLpn < 0) {
       phaseId = 'PLUIE_FROIDE';
       phaseLabel = `Pluie froide soutenue (${airTemp}°C)`;
-      phaseEmoji = "🌧️💧";
-      phaseBadgeBg = "bg-sky-950/80";
-      phaseBadgeText = "text-sky-200";
-      phaseBadgeBorder = "border-sky-500/40";
+      phaseEmoji = '🌧️💧';
+      phaseBadgeBg = 'bg-sky-950/80';
+      phaseBadgeText = 'text-sky-200';
+      phaseBadgeBorder = 'border-sky-500/40';
       snowRatio = 0;
       groundRisk = 'NUL';
-      groundLabel = "Sol détrempé très froid";
-      roadDiag = "Chaussée très froide et glissante";
+      groundLabel = 'Sol détrempé très froid';
+      roadDiag = 'Chaussée très froide et glissante';
     } else if (airTemp > 0.8 || (deltaToLpn >= -100 && deltaToLpn <= 100)) {
       phaseId = 'PLUIE_NEIGE_MELEE';
       phaseLabel = `Pluie et neige mêlées / Isothermie active (${airTemp}°C)`;
-      phaseEmoji = "🌨️💧";
-      phaseBadgeBg = "bg-cyan-950/90";
-      phaseBadgeText = "text-cyan-200";
-      phaseBadgeBorder = "border-cyan-400/50";
+      phaseEmoji = '🌨️💧';
+      phaseBadgeBg = 'bg-cyan-950/90';
+      phaseBadgeText = 'text-cyan-200';
+      phaseBadgeBorder = 'border-cyan-400/50';
       snowRatio = 0.5;
       groundRisk = 'FAIBLE_FONTE';
-      groundLabel = "Bouillie neigeuse temporaire / Fonte immédiate";
-      roadDiag = "Pellicule grasse et boueuse, adhérence dégradée";
+      groundLabel = 'Bouillie neigeuse temporaire / Fonte immédiate';
+      roadDiag = 'Pellicule grasse et boueuse, adhérence dégradée';
     } else if (airTemp > 0.0 || (deltaToLpn > 100 && deltaToLpn <= 300)) {
       phaseId = 'NEIGE_LOURDE_HUMIDE';
       phaseLabel = `Neige lourde, humide & collante (${airTemp}°C)`;
-      phaseEmoji = "🌨️❄️";
-      phaseBadgeBg = "bg-teal-950/90";
-      phaseBadgeText = "text-teal-200";
-      phaseBadgeBorder = "border-teal-400/50";
+      phaseEmoji = '🌨️❄️';
+      phaseBadgeBg = 'bg-teal-950/90';
+      phaseBadgeText = 'text-teal-200';
+      phaseBadgeBorder = 'border-teal-400/50';
       snowRatio = 0.9;
       groundRisk = 'TEMPORAIRE';
-      groundLabel = "Tenue progressive sur herbe et bas-côtés";
-      roadDiag = "Neige fondante sur chaussée, pneus hiver vivement recommandés";
+      groundLabel = 'Tenue progressive sur herbe et bas-côtés';
+      roadDiag = 'Neige fondante sur chaussée, pneus hiver vivement recommandés';
     } else if (airTemp >= -3.5) {
       phaseId = 'NEIGE_DENSE';
       phaseLabel = `Chutes de neige dense & tenue au sol (${airTemp}°C)`;
-      phaseEmoji = "❄️⛄";
-      phaseBadgeBg = "bg-blue-900/90";
-      phaseBadgeText = "text-white font-bold";
-      phaseBadgeBorder = "border-blue-400";
+      phaseEmoji = '❄️⛄';
+      phaseBadgeBg = 'bg-blue-900/90';
+      phaseBadgeText = 'text-white font-bold';
+      phaseBadgeBorder = 'border-blue-400';
       snowRatio = 1.1;
       groundRisk = 'TENUE_RAPIDE';
-      groundLabel = "Tenue immédiate sur toutes les surfaces";
-      roadDiag = "Chaussée blanche enneigée, équipements spéciaux obligatoires";
+      groundLabel = 'Tenue immédiate sur toutes les surfaces';
+      roadDiag = 'Chaussée blanche enneigée, équipements spéciaux obligatoires';
     } else if (airTemp < -10.0 && targetAlt >= 2500) {
       phaseId = 'GIVRE_RIME';
       phaseLabel = `Neige poudreuse ultra-froide & givre de crête (${airTemp}°C)`;
-      phaseEmoji = "❄️✨";
-      phaseBadgeBg = "bg-purple-950/90";
-      phaseBadgeText = "text-purple-200 font-bold";
-      phaseBadgeBorder = "border-purple-400/60";
+      phaseEmoji = '❄️✨';
+      phaseBadgeBg = 'bg-purple-950/90';
+      phaseBadgeText = 'text-purple-200 font-bold';
+      phaseBadgeBorder = 'border-purple-400/60';
       snowRatio = 1.4;
       groundRisk = 'FORTE_ACCUMULATION';
-      groundLabel = "Accumulation rapide de poudreuse volatile";
-      roadDiag = "Conditions hivernales extrêmes / Congères et visibilité nulle";
+      groundLabel = 'Accumulation rapide de poudreuse volatile';
+      roadDiag = 'Conditions hivernales extrêmes / Congères et visibilité nulle';
     } else {
       phaseId = 'NEIGE_SECHE_POUDREUSE';
       phaseLabel = `Neige sèche, légère & poudreuse (${airTemp}°C)`;
-      phaseEmoji = "❄️🏔️";
-      phaseBadgeBg = "bg-indigo-950/90";
-      phaseBadgeText = "text-cyan-100 font-bold";
-      phaseBadgeBorder = "border-cyan-400/60";
+      phaseEmoji = '❄️🏔️';
+      phaseBadgeBg = 'bg-indigo-950/90';
+      phaseBadgeText = 'text-cyan-100 font-bold';
+      phaseBadgeBorder = 'border-cyan-400/60';
       snowRatio = 1.3;
       groundRisk = 'FORTE_ACCUMULATION';
-      groundLabel = "Excellente neige poudreuse de qualité supérieure";
-      roadDiag = "Route totalement enneigée, chaînes ou chaussettes requises";
+      groundLabel = 'Excellente neige poudreuse de qualité supérieure';
+      roadDiag = 'Route totalement enneigée, chaînes ou chaussettes requises';
     }
   }
 
@@ -1075,6 +1877,6 @@ export function probeAltitudePrecipitationPhase(
     roadConditionDiagnostic: roadDiag,
     isInsideMeltingLayer: isInsideMelting,
     deltaToLpnMeters: deltaToLpn,
-    deltaToIso0Meters: deltaToIso0
+    deltaToIso0Meters: deltaToIso0,
   };
 }

@@ -4223,6 +4223,42 @@ async function startServer() {
       const detail = await upstream.json();
       const nextEtag = upstream.headers.get('etag') || cached?.etag || null;
 
+      let detailedLists: { slopes: any[]; lifts: any[] } | null = null;
+      if (typeof detail?.details === 'string' && /^json\/[a-z]{2}\/[a-z0-9-]{2,80}\.details\.json$/i.test(detail.details)) {
+        try {
+          const detJson = await fetchJsonWithTimeout(`https://liftradar.eu/${detail.details}`, 5000);
+          if (detJson && (Array.isArray(detJson.slopes) || Array.isArray(detJson.lifts))) {
+            detailedLists = {
+              slopes: Array.isArray(detJson.slopes)
+                ? detJson.slopes.slice(0, 260).map((s: any) => ({
+                    id: String(s.id || s.name || ''),
+                    name: String(s.name || 'Piste'),
+                    difficulty: s.difficulty || null,
+                    colour: s.colour || null,
+                    status: s.status === 'open' ? 'open' : s.status === 'closed' ? 'closed' : 'unknown',
+                    lengthM: typeof s.length_m === 'number' ? Math.round(s.length_m) : typeof s.map_length_m === 'number' ? Math.round(s.map_length_m) : null,
+                    bottomM: typeof s.bottom_m === 'number' ? Math.round(s.bottom_m) : typeof s.map_bottom_m === 'number' ? Math.round(s.map_bottom_m) : null,
+                    topM: typeof s.top_m === 'number' ? Math.round(s.top_m) : typeof s.map_top_m === 'number' ? Math.round(s.map_top_m) : null,
+                  }))
+                : [],
+              lifts: Array.isArray(detJson.lifts)
+                ? detJson.lifts.slice(0, 140).map((l: any) => ({
+                    id: String(l.id || l.name || ''),
+                    name: String(l.name || 'Remontée'),
+                    type: l.type || null,
+                    status: l.status === 'open' ? 'open' : l.status === 'closed' ? 'closed' : 'unknown',
+                    lengthM: typeof l.length_m === 'number' ? Math.round(l.length_m) : typeof l.map_length_m === 'number' ? Math.round(l.map_length_m) : null,
+                    bottomM: typeof l.bottom_m === 'number' ? Math.round(l.bottom_m) : typeof l.map_bottom_m === 'number' ? Math.round(l.map_bottom_m) : null,
+                    topM: typeof l.top_m === 'number' ? Math.round(l.top_m) : typeof l.map_top_m === 'number' ? Math.round(l.map_top_m) : null,
+                  }))
+                : [],
+            };
+          }
+        } catch {
+          // Optional details file — ignore if unavailable
+        }
+      }
+
       const payload = {
         slug,
         name: detail?.name || id,
@@ -4230,12 +4266,16 @@ async function startServer() {
         slopes: detail?.slopes || null,
         slopes_by_difficulty: detail?.slopes_by_difficulty || null,
         lifts: detail?.lifts || null,
-        snow: detail?.snow || null,
+        lifts_by_type: detail?.lifts_by_type || null,
+        season: detail?.season || null,
         avalanche: detail?.avalanche || null,
+        snow: detail?.snow || null,
         linked_area: detail?.linked_area || null,
         checked_at: detail?.checked_at || detail?.fetched_at || new Date(now).toISOString(),
         fetched_at: detail?.fetched_at || null,
         sources: Array.isArray(detail?.sources) ? detail.sources : [],
+        website: Array.isArray(detail?.sources) && typeof detail.sources[0] === 'string' ? detail.sources[0] : null,
+        details: detailedLists,
         credit: 'LiftRadar (liftradar.eu) · CC BY 4.0',
       };
       skiDetailCache.set(slug, { fetchedAt: now, etag: nextEtag, payload });

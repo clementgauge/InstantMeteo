@@ -399,44 +399,91 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/montagne-plages-nature',
     canonicalUrl: `${BASE_SITE_URL}/en/montagne-plages-nature`,
     ogImage: 'og-nature.png',
-    title: 'Mountain, Beaches, Fire & Rivers | Instant Weather',
+    title: 'Mountain, 3D Ski Maps, Beaches, Fire & Rivers | Instant Weather',
     description:
-      'Unified environmental hub: mountain weather & avalanche risk, beaches & SHOM tides, drought & wildfire danger, and French river flood monitoring.',
-    h1: 'Mountain, Snow, Beach, Sea, Drought & Wildfires, Rivers — Unified Observatory',
-    sectionTitle: 'Live Mountain, Coastal, Drought, Wildfire and River Surveillance',
-    breadcrumbName: 'Mountain, Beaches, Fire & Rivers',
+      'Unified outdoor & ski observatory: worldwide ski resort snow reports, 3D piste maps, 8-aspect snowpack, live mountain webcams, SHOM beaches, drought & rivers.',
+    h1: 'Mountain, Ski Resorts, Beach, Sea, Drought & Wildfires, Rivers',
+    sectionTitle: 'Live Ski Resorts, 3D Pistes, Webcams, Coastal, Wildfire and River Observatory',
+    breadcrumbName: 'Mountain, Ski, Beaches & Nature',
     tabId: 'natureTerritories',
     introParagraph:
-      'Explore four specialized observatories inside one unified page: mountain weather and snowpack conditions, beach weather and SHOM tides, drought restrictions and forest fire danger, plus live Vigicrues river water levels.',
+      'Plan your mountain or coastal trip in one hub: worldwide ski resort weather (Alps, Pralognan-la-Vanoise, Pyrenees, Dolomites, Switzerland, North America), 3D piste & lift map, 100 m elevation snowpack, live resort webcams, SHOM tides, drought restrictions and Vigicrues river floods.',
     sections: [
       {
-        heading: 'Mountain weather, snowpack and 0 °C isotherm',
-        body: 'Track elevation-banded temperatures, rain-snow limit, snow depth and avalanche danger across all seven French mountain ranges.',
+        heading: '3D ski piste map, live lift status and winter sports breakdown',
+        body: 'Explore downhill runs (green, blue, red, black), Nordic cross-country trails, freeride zones, snowparks, ski touring routes and sledding areas on 3D terrain with live resort webcams.',
       },
       {
-        heading: 'Coastal weather, sea temperature and SHOM tides',
-        body: 'Check daily high and low tide times, coefficients, swell period, sea surface temperature and swimming conditions.',
+        heading: 'Multi-model snow depth, 8 slope aspects and hourly snow line',
+        body: 'Track snow depth every 100 meters across all 8 aspects (N to NW), 0 °C isotherm, 24h rain-snow limit and official BERA / SLF avalanche bulletins.',
       },
       {
-        heading: 'Drought monitoring, forest fire danger and river levels',
-        body: 'Monitor soil moisture, wildfire weather indices and real-time hydrometric river heights and discharge rates.',
+        heading: 'SHOM beaches, drought monitoring, wildfires and river levels',
+        body: 'Monitor daily tides, sea surface temperature, Forest Weather Fire Index (IFM), water restrictions and real-time river discharge rates.',
       },
     ],
     faq: [
       {
-        question: 'What is included in this unified page?',
+        question: 'Which ski resorts can I check on this page?',
         answer:
-          'It combines Mountain & Snow, Beach & Sea, Drought & Wildfires, and Rivers & Floods into a single selector.',
+          'You can search ski domains worldwide including Pralognan-la-Vanoise, Chamonix, Valloire, Les 3 Vallées, the Pyrenees, Switzerland, Austria, Italy, North America and Japan.',
       },
       {
-        question: 'Can I switch directly between Mountain, Beach, Drought and Rivers?',
+        question: 'Does the 3D map show real ski pistes and lifts?',
         answer:
-          'Yes, use the four selector tabs at the top of the page to view any of the four modules instantaneously.',
+          'Yes, real OpenStreetMap ski pistes, Nordic tracks, ski touring routes and aerialway lifts are draped directly onto the 3D terrain with difficulty colors and opening status.',
       },
       {
-        question: 'Are all indicators updated for the selected location?',
+        question: 'Can I view live webcams and opening rates before booking a ski holiday?',
         answer:
-          'Yes, mountain altitude profiles, coastal tides, wildfire risk and river sensors adapt automatically to your chosen station.',
+          'Yes, each resort dashboard combines base and peak snow depth, piste and lift opening rates, hourly snow line forecasts and live resort webcams.',
+      },
+    ],
+  },
+
+  '/stations-ski': {
+    slug: 'stations-ski',
+    path: '/stations-ski',
+    canonicalUrl: `${BASE_SITE_URL}/en/stations-ski`,
+    ogImage: 'og-nature.png',
+    title: 'World Ski Resorts — 3D Piste Map, Snow Depth, Openings & Webcams | Instant Weather',
+    description:
+      'Live weather and snow reports for ski resorts worldwide (Alps, Pralognan-la-Vanoise, Pyrenees, Dolomites, Rockies): 3D pistes & lifts map, winter activities, snow line & live webcams.',
+    h1: 'World Ski Resorts & Snow Reports — 3D Piste Map and Live Webcams',
+    sectionTitle: 'Ski Holiday Guide: 3D Pistes, Lift Openings, Winter Sports & Webcams',
+    breadcrumbName: 'World Ski Resorts & 3D Pistes',
+    tabId: 'natureTerritories',
+    introParagraph:
+      'Compare snow depth and plan ski holidays across every ski domain worldwide, from Pralognan-la-Vanoise to Chamonix, the Dolomites, Switzerland, North America and Japan. Inspect real 3D pistes and lifts, opening counts, all winter activities, hourly rain-snow limits and live webcams.',
+    sections: [
+      {
+        heading: 'Interactive 3D piste map and complete winter activity breakdown',
+        body: 'Inspect downhill alpine runs, Nordic trails, freeride routes, snowparks, backcountry ski touring and sledding zones directly on 3D mountain terrain.',
+      },
+      {
+        heading: '100m snowpack sounding, 8 aspects and parallel snow models',
+        body: 'Check base, mid-mountain and summit snowpack modeled across 8 slope aspects (N through NW), ridge wind gusts, overnight freeze quality and hourly rain-snow limit changes.',
+      },
+      {
+        heading: 'Live mountain webcams and concise ski weather bulletin',
+        body: 'Verify live summit and village visibility with resort webcams alongside concise mountain weather and official avalanche risk bulletins.',
+      },
+    ],
+    faq: [
+      {
+        question: 'How do I find a specific ski resort like Pralognan-la-Vanoise or abroad?',
+        answer:
+          'Use the global resort search bar at the top of the Ski & Mountain observatory to load any ski area worldwide with instant 3D terrain, pistes, webcams and snow models.',
+      },
+      {
+        question: 'Which winter activities are analyzed?',
+        answer:
+          'Every resort view breaks down Alpine Skiing, Nordic Cross-Country, Freeride & Off-Piste, Snowboard & Snowpark, Ski Touring and Snowshoeing/Sledding.',
+      },
+      {
+        question: 'Are piste maps, openings and webcams sourced from live feeds?',
+        answer:
+          'Yes, piste geometries, lift statuses and resort webcam streams come directly from live resort feeds and open geographic registries.',
       },
     ],
   },
@@ -822,27 +869,27 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/risque-avalanche-alpes',
     canonicalUrl: `${BASE_SITE_URL}/en/risque-avalanche-alpes`,
     ogImage: 'og-nature.png',
-    title: 'Alps Avalanche Risk & BERA Snowpack Profile | Instant Weather',
+    title: 'Alps Avalanche Risk, 3D Piste Maps & Webcams | Instant Weather',
     description:
-      'Avalanche risk monitoring across the French Alps: BERA danger scale 1–5, interactive 8-aspect avalanche rose, 200 m snow profile, 3-day snow line and alpine safety.',
-    h1: 'Alps Avalanche Risk — Aspect Rose, Snowpack Profile & Alpine Safety',
-    sectionTitle: 'Alpine Snow Science, Aspect Exposure and Mountaineering Safety',
-    breadcrumbName: 'Alps Avalanche Risk',
+      'Ski conditions and avalanche risk across the Alps (Pralognan-la-Vanoise, Chamonix, Valloire, Val Thorens): BERA danger 1–5, 3D ski pistes, 100 m snow profile, hourly snow line and live webcams.',
+    h1: 'Alps Avalanche Risk & Ski — 3D Pistes, Snow Profile & Live Webcams',
+    sectionTitle: 'Alpine Snow Science, 3D Piste Map, Aspect Exposure and Webcams',
+    breadcrumbName: 'Alps Avalanche & Ski',
     tabId: 'natureTerritories',
     introParagraph:
-      'Prepare alpine outings in the Northern and Southern Alps with danger index tracking (1–5), interactive 8-aspect danger rose, 200 m elevation band profiles and 3-day 0 °C isotherm and snow line charts.',
+      'Plan ski days and alpine tours across the Northern and Southern Alps with 3D piste & lift overlays, danger index tracking (1–5), 8-aspect snowpack analysis, 100 m elevation band profiles, hourly snow line forecasts and live resort webcams.',
     sections: [
       {
-        heading: 'Interactive 8-aspect avalanche danger rose',
-        body: 'Identify hazardous slope aspects and critical elevation thresholds at a glance.',
+        heading: '3D ski pistes, lift status and 8-aspect snowpack analysis',
+        body: 'Inspect downhill runs and lifts on 3D mountain terrain alongside slope aspects most exposed to wind slabs or solar melt.',
       },
       {
-        heading: '200 m elevation profile and 3-day snow line forecast',
-        body: 'Inspect snow depth, air temperature and ridge wind every 200 meters alongside rain-snow line and freezing level trends.',
+        heading: '100 m elevation profile and hourly snow line forecast',
+        body: 'Monitor snow depth, air temperature and ridge gusts every 100 meters alongside hour-by-hour rain-snow limit and freezing level trends.',
       },
       {
-        heading: 'Mountaineering safety and IGN Géoportail link',
-        body: 'Monitor CAPE lightning risk, summit windchill, recommended turnaround time and open official IGN topographic maps.',
+        heading: 'Avalanche bulletins and live alpine webcams',
+        body: 'Verify live summit conditions on resort webcams and consult official BERA danger levels before heading off-piste.',
       },
     ],
     faq: [
@@ -852,14 +899,14 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
           'No. Always verify the official BERA bulletin and departmental alerts at vigilance.meteofrance.fr before off-piste or backcountry travel.',
       },
       {
-        question: 'How should I read the avalanche aspect rose?',
+        question: 'How should I read the 8-aspect snowpack and danger profile?',
         answer:
-          'Highlighted compass sectors indicate slope orientations most prone to wind slabs or wet-snow instability.',
+          'Each compass sector (N through NW) highlights slope orientations with different snow depth stability, wind loading and solar exposure.',
       },
       {
         question: 'What is the rain-snow limit (LPN)?',
         answer:
-          'It marks the estimated altitude where snowfall transitions into rain based on the 0 °C isotherm and precipitation intensity.',
+          'It marks the estimated altitude where snowfall transitions into rain hour by hour based on the 0 °C isotherm and precipitation intensity.',
       },
     ],
   },
@@ -869,27 +916,27 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/enneigement-pyrenees',
     canonicalUrl: `${BASE_SITE_URL}/en/enneigement-pyrenees`,
     ogImage: 'og-nature.png',
-    title: 'Pyrenees Snow Depth, Powder Alerts & Ski Resorts | Instant Weather',
+    title: 'Pyrenees Snow Depth — 3D Piste Maps, Openings & Webcams | Instant Weather',
     description:
-      'Live snow conditions in the Pyrenees: base and summit snow depth, 24/48/72h fresh snowfall, 7-day trend, Good Ski Day score, webcams and mountain pass conditions.',
-    h1: 'Pyrenees Snow Depth — Ski Resorts, Fresh Snow & Webcams',
-    sectionTitle: 'Pyrenees Snowpack Tracking, Resort Forecasts and Mountain Passes',
-    breadcrumbName: 'Pyrenees Snow Depth',
+      'Live snow conditions in the Pyrenees: base and summit snow depth, 3D ski pistes, alpine/Nordic/touring analysis, hourly snow line, powder alerts and live webcams.',
+    h1: 'Pyrenees Snow Depth — 3D Pistes, Ski Resorts & Live Webcams',
+    sectionTitle: 'Pyrenees Snowpack, 3D Piste Maps, Resort Openings and Webcams',
+    breadcrumbName: 'Pyrenees Snow & Ski',
     tabId: 'natureTerritories',
     introParagraph:
-      'Track live snowpack conditions across Pyrenees resorts: base/mid/summit telemetry, 24h/48h/72h fresh snowfall totals, 7-day trend, powder alerts, webcams and estimated pass access.',
+      'Track live snowpack and ski conditions across Pyrenees resorts: 3D piste and lift maps, base/mid/summit telemetry, 100 m snow profiles, hourly rain-snow limit, powder alerts and live panoramic webcams.',
     sections: [
       {
-        heading: '3-elevation ski resort telemetry and Good Ski Day score',
-        body: 'Evaluate base, mid-mountain and summit weather together with powder alerts and rising rain-snow limit warnings.',
+        heading: '3D ski pistes and 100 m elevation snowpack profiles',
+        body: 'Inspect downhill and Nordic slopes on 3D terrain together with base, mid-mountain and summit weather and aspect snow depth.',
       },
       {
-        heading: '7-day snowfall trend and winter climate baseline',
-        body: 'Follow expected daily snow accumulation and multi-year 0 °C freezing level trends.',
+        heading: 'Hourly rain-snow line and 7-day snowfall forecast',
+        body: 'Follow expected daily snow accumulation, sunshine windows and hourly rain-snow limit variations across the massif.',
       },
       {
-        heading: 'Live mountain webcams and pass status',
-        body: 'Check resort webcams and estimated mountain pass status before traveling with winter equipment.',
+        heading: 'Live resort webcams and winter activity breakdown',
+        body: 'Check resort webcams and tailored guidance for Alpine Skiing, Nordic Trails, Ski Touring and Snowshoeing before traveling.',
       },
     ],
     faq: [
@@ -904,9 +951,9 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
           'Every panel explicitly displays Official, Computed or Estimated provenance tags.',
       },
       {
-        question: 'Are Pyrenees mountain passes open year-round?',
+        question: 'Can I view Pyrenees ski pistes and webcams live?',
         answer:
-          'High mountain passes often close seasonally in winter; always confirm official prefectural road notices.',
+          'Yes, Pyrenees resorts include interactive 3D piste layers, opening statistics and live mountain webcams when available.',
       },
     ],
   },

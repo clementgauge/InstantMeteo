@@ -15,8 +15,11 @@ const braCache = new Map<string, CacheEntry<any>>();
 const dpobsCache = new Map<string, CacheEntry<any>>();
 const slfMeasCache = new Map<string, CacheEntry<any>>();
 const webcamCache = new Map<string, CacheEntry<any>>();
+const pistesCache = new Map<string, CacheEntry<any>>();
+const resortSearchCache = new Map<string, CacheEntry<any>>();
 const tileCache = new Map<string, { fetchedAt: number; contentType: string; buf: Buffer }>();
 
+let liftradarIndexCache: CacheEntry<any[]> | null = null;
 let slfStationsCache: CacheEntry<any[]> | null = null;
 let slfCaamlCache: CacheEntry<any> | null = null;
 let euregioCaamlCache: CacheEntry<any> | null = null;
@@ -284,8 +287,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
         elevSpecs.push({ alt: z, label });
       }
 
-      const soundingVars =
-        'temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa,temperature_500hPa,geopotential_height_500hPa';
+      const soundingVars = [1000, 950, 925, 900, 850, 800, 700, 600, 500]
+        .map((p) => `temperature_${p}hPa,geopotential_height_${p}hPa,relative_humidity_${p}hPa`)
+        .join(',');
 
       const peakParams = new URLSearchParams({
         latitude: String(lat),
@@ -293,7 +297,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
         elevation: String(altPeak),
         current:
           'temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,surface_pressure,pressure_msl',
-        hourly: `freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,cloud_cover,visibility,wind_speed_10m,wind_gusts_10m,wind_direction_10m,${soundingVars}`,
+        hourly: `freezing_level_height,surface_pressure,temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,cloud_cover,visibility,wind_speed_10m,wind_gusts_10m,wind_direction_10m,${soundingVars}`,
         daily:
           'temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunshine_duration,daylight_duration,sunrise,sunset,uv_index_max',
         past_days: '60',
@@ -313,17 +317,16 @@ export function registerMountainProxyRoutes(app: express.Application) {
       const isEuro = lat >= 34 && lat <= 72 && lon >= -15 && lon <= 32;
       const isAromeZone = lat >= 38 && lat <= 54 && lon >= -6 && lon <= 16;
       const mmList = isAromeZone
-        ? 'meteofrance_arome_france_hd,ecmwf_ifs025,icon_seamless,gfs_seamless'
+        ? 'meteofrance_arome_france_hd,meteofrance_seamless,ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
         : isEuro
-        ? 'ecmwf_ifs025,icon_seamless,gfs_seamless'
-        : 'ecmwf_ifs025,gfs_seamless';
+        ? 'ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
+        : 'ecmwf_ifs025,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless';
 
+      // Multi-model upper-air request at NATIVE DEM elevation (do NOT force elevation=altPeak which shifts freezing_level_height!)
       const mmParams = new URLSearchParams({
         latitude: String(lat),
         longitude: String(lon),
-        elevation: String(altPeak),
-        hourly:
-          'temperature_2m,freezing_level_height,snow_depth,snowfall,wind_speed_10m,cloud_cover,visibility,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa',
+        hourly: `surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,snow_depth,snowfall,wind_speed_10m,cloud_cover,visibility,${soundingVars}`,
         models: mmList,
         forecast_days: '2',
         timezone: 'auto',
@@ -972,7 +975,188 @@ export function registerMountainProxyRoutes(app: express.Application) {
     }
   });
 
-  // 7. Mountain Webcams (Windy Webcams API v3 + Official Station Webcam Directory — ZERO fake stock videos)
+  // 7. Mountain Webcams (Windy Webcams API v3 + Real Official Resort Live Camera Discovery — ZERO fake stock)
+  const resolveIframePreviewAndTitle = async (embedUrl: string, fallbackTitle: string) => {
+    try {
+      const res = await fetch(embedUrl, {
+        signal: AbortSignal.timeout(4500),
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      });
+      if (!res.ok) return { previewUrl: null, title: fallbackTitle };
+      const html = (await res.text()).slice(0, 65000);
+      const ogImg =
+        html.match(/<meta[^>]+(?:property|name)=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']og:image["']/i)?.[1] ||
+        null;
+      const ogTitle =
+        html.match(/<meta[^>]+(?:property|name)=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+        html.match(/<title>([^<]{3,90})<\/title>/i)?.[1] ||
+        null;
+
+      let resolvedImg: string | null = null;
+      if (ogImg && !ogImg.includes('logo') && !ogImg.endsWith('.svg')) {
+        try {
+          resolvedImg = new URL(ogImg, embedUrl).href;
+        } catch {
+          resolvedImg = null;
+        }
+      }
+      const cleanTitle = ogTitle
+        ? ogTitle.replace(/\s*[-|–]\s*(Skaping|Roundshot|Webcam-HD|Viewsurf|Panomax).*$/i, '').trim()
+        : fallbackTitle;
+      return { previewUrl: resolvedImg, title: cleanTitle || fallbackTitle };
+    } catch {
+      return { previewUrl: null, title: fallbackTitle };
+    }
+  };
+
+  const discoverOfficialResortWebcams = async (
+    resortName: string,
+    officialWebcamsUrl: string,
+    websiteUrl: string
+  ) => {
+    const candidatePages: string[] = [];
+    if (officialWebcamsUrl && /^https?:\/\//i.test(officialWebcamsUrl)) {
+      candidatePages.push(officialWebcamsUrl);
+    }
+    if (websiteUrl && /^https?:\/\//i.test(websiteUrl)) {
+      try {
+        const u = new URL(websiteUrl);
+        const origin = u.origin;
+        for (const p of [`${origin}/webcams/`, `${origin}/webcams`, `${origin}/fr/webcams/`, `${origin}/en/webcams/`]) {
+          if (!candidatePages.includes(p)) candidatePages.push(p);
+        }
+      } catch {
+        // ignore invalid url
+      }
+    }
+    if (candidatePages.length === 0) return { resolvedPageUrl: null, cams: [] as any[] };
+
+    const camProviderRe = /https?:\/\/[^\s"'<>]+(?:skaping\.com|roundshot\.com|webcam-hd\.com|panomax\.com|viewsurf\.com|feratel\.com|trinum\.com)[^\s"'<>]*/gi;
+    const directImgRe = /https?:\/\/[^\s"'<>]+(?:skaping\.com|roundshot|webcam|livecam|snap|panorama)[^\s"'<>]*\.(?:jpg|jpeg|png)(?:\?[^\s"'<>]*)?/gi;
+
+    let resolvedPageUrl: string | null = candidatePages[0] || null;
+    const foundEmbeds: string[] = [];
+    const foundImages: string[] = [];
+
+    for (const pageUrl of candidatePages.slice(0, 3)) {
+      try {
+        const res = await fetch(pageUrl, {
+          signal: AbortSignal.timeout(5000),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
+        if (!res.ok) continue;
+        const html = (await res.text()).slice(0, 220000);
+        resolvedPageUrl = pageUrl;
+
+        const iframeMatches = [...html.matchAll(/<iframe[^>]+src=["']([^"']+)["']/gi)].map((m) => m[1]);
+        for (const src of iframeMatches) {
+          if (/(?:skaping|roundshot|webcam-hd|panomax|viewsurf|feratel|trinum)/i.test(src)) {
+            foundEmbeds.push(src);
+          }
+        }
+        const urlMatches = html.match(camProviderRe) || [];
+        for (const u of urlMatches) {
+          if (
+            !/(?:\.js|\.css|\.svg|googletagmanager|google-analytics|facebook|youtube|wp-content\/themes|schema\.org)/i.test(u) &&
+            u.replace(/^https?:\/\//i, '').includes('/') &&
+            u.length > 26
+          ) {
+            foundEmbeds.push(u.replace(/&amp;/g, '&'));
+          }
+        }
+        const imgMatches = html.match(directImgRe) || [];
+        for (const img of imgMatches) {
+          if (!/(?:logo|icon|favicon|wp-content\/uploads\/\d+\/\d+\/webcam)/i.test(img)) {
+            foundImages.push(img.replace(/&amp;/g, '&'));
+          }
+        }
+        if (foundEmbeds.length > 0 || foundImages.length > 0) break;
+      } catch {
+        // try next candidate page
+      }
+    }
+
+    const uniqueEmbeds = Array.from(new Set(foundEmbeds)).slice(0, 6);
+    const resolvedEmbeds = await Promise.all(
+      uniqueEmbeds.map(async (embedUrl, idx) => {
+        const provider = /skaping/i.test(embedUrl)
+          ? 'Skaping'
+          : /roundshot/i.test(embedUrl)
+          ? 'Roundshot'
+          : /webcam-hd/i.test(embedUrl)
+          ? 'Webcam HD'
+          : /viewsurf/i.test(embedUrl)
+          ? 'Viewsurf'
+          : /panomax/i.test(embedUrl)
+          ? 'Panomax'
+          : /feratel/i.test(embedUrl)
+          ? 'Feratel'
+          : 'Webcam Station';
+
+        const slugLabel = embedUrl
+          .split('?')[0]
+          .replace(/\/+$/, '')
+          .split('/')
+          .pop()
+          ?.replace(/[-_]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+
+        const fallbackTitle =
+          slugLabel && slugLabel.length > 2 && !/^\d+$/.test(slugLabel)
+            ? `${resortName.split('(')[0].trim()} · ${slugLabel}`
+            : `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`;
+
+        const meta = await resolveIframePreviewAndTitle(embedUrl, fallbackTitle);
+        return {
+          id: `official-embed-${idx}-${Buffer.from(embedUrl).toString('base64url').slice(0, 10)}`,
+          title: meta.title,
+          provider,
+          elevationM: null,
+          direction: null,
+          previewUrl: meta.previewUrl,
+          fullUrl: meta.previewUrl,
+          playerUrl: embedUrl,
+          embedUrl,
+          updatedAt: new Date().toISOString(),
+          ageMinutes: 5,
+          licenseCredit: `${provider} · Station officielle`,
+          nature: 'PANORAMA_EMBED',
+        };
+      })
+    );
+
+    if (resolvedEmbeds.length > 0) {
+      return { resolvedPageUrl, cams: resolvedEmbeds };
+    }
+
+    const uniqueImages = Array.from(new Set(foundImages)).slice(0, 6);
+    return {
+      resolvedPageUrl,
+      cams: uniqueImages.map((imgUrl, idx) => ({
+        id: `official-img-${idx}`,
+        title: `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`,
+        provider: 'Station officielle',
+        elevationM: null,
+        direction: null,
+        previewUrl: imgUrl,
+        fullUrl: imgUrl,
+        playerUrl: resolvedPageUrl,
+        embedUrl: null,
+        updatedAt: new Date().toISOString(),
+        ageMinutes: 5,
+        licenseCredit: 'Office du Tourisme / Domaine skiable',
+        nature: 'WEBCAM_LIVE',
+      })),
+    };
+  };
+
   app.get('/api/mountain/webcams', async (req, res) => {
     try {
     res.setHeader('Cache-Control', 'public, max-age=300');
@@ -980,12 +1164,13 @@ export function registerMountainProxyRoutes(app: express.Application) {
     const lon = Number(req.query.lon);
     const resortName = String(req.query.resortName || 'Station').trim();
     const officialWebcamsUrl = String(req.query.officialWebcamsUrl || '').trim();
+    const websiteUrl = String(req.query.websiteUrl || '').trim();
 
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
       return res.status(400).json({ error: 'Coordonnées invalides' });
     }
 
-    const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}`;
+    const cacheKey = `${lat.toFixed(2)}:${lon.toFixed(2)}:${officialWebcamsUrl || websiteUrl || 'none'}`;
     const now = Date.now();
     const cached = webcamCache.get(cacheKey);
     if (cached && now - cached.fetchedAt < 15 * 60 * 1000) {
@@ -994,52 +1179,67 @@ export function registerMountainProxyRoutes(app: express.Application) {
 
     const windyKey = process.env.WINDY_API_KEY?.trim();
     const webcams: any[] = [];
-    let status = 'UNCONFIGURED';
+    let status = 'UNAVAILABLE';
+    let resolvedOfficialUrl = officialWebcamsUrl || null;
 
     if (!windyKey && !loggedMissingWindyKey) {
       loggedMissingWindyKey = true;
-      console.info('[MountainProxy] WINDY_API_KEY non configurée : webcams directes désactivées, redirection vers liens officiels stations.');
+      console.info('[MountainProxy] WINDY_API_KEY non configurée : activation du mode découverte directe des webcams officielles stations.');
     }
 
-    if (windyKey) {
+    const [windyRes, officialRes] = await Promise.all([
+      windyKey
+        ? fetchJsonSafe(
+            `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat},${lon},25&limit=8&include=images,location,player,urls`,
+            6500,
+            { 'x-windy-api-key': windyKey }
+          )
+        : Promise.resolve(null),
+      officialWebcamsUrl || websiteUrl
+        ? discoverOfficialResortWebcams(resortName, officialWebcamsUrl, websiteUrl)
+        : Promise.resolve({ resolvedPageUrl: null, cams: [] }),
+    ]);
+
+    if (officialRes?.cams?.length > 0) {
+      webcams.push(...officialRes.cams);
       status = 'OK';
-      const wData = await fetchJsonSafe(
-        `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat},${lon},25&limit=8&include=images,location,player,urls`,
-        6500,
-        { 'x-windy-api-key': windyKey }
-      );
-      const list = Array.isArray(wData?.webcams) ? wData.webcams : [];
-      for (const cam of list) {
-        const preview = cam?.images?.current?.preview || cam?.images?.daylight?.preview || null;
-        const full = cam?.images?.current?.thumbnail || preview;
-        const playerUrl = cam?.player?.live || cam?.player?.day || cam?.urls?.detail || null;
-        const updatedIso = cam?.lastUpdatedOn || null;
-        webcams.push({
-          id: `windy-${cam.webcamId}`,
-          title: cam.title || `Webcam ${resortName}`,
-          provider: 'Windy Webcams',
-          elevationM: cam?.location?.elevation ?? null,
-          direction: cam?.location?.city || null,
-          previewUrl: preview,
-          fullUrl: full,
-          playerUrl,
-          embedUrl: playerUrl,
-          updatedAt: updatedIso,
-          ageMinutes: computeAgeMinutes(updatedIso),
-          licenseCredit: 'Webcams by Windy.com',
-          nature: 'WEBCAM_LIVE',
-        });
-      }
     }
+    if (officialRes?.resolvedPageUrl && !resolvedOfficialUrl) {
+      resolvedOfficialUrl = officialRes.resolvedPageUrl;
+    }
+
+    const windyList = Array.isArray(windyRes?.webcams) ? windyRes.webcams : [];
+    for (const cam of windyList) {
+      const preview = cam?.images?.current?.preview || cam?.images?.daylight?.preview || null;
+      const full = cam?.images?.current?.thumbnail || preview;
+      const playerUrl = cam?.player?.live || cam?.player?.day || cam?.urls?.detail || null;
+      const updatedIso = cam?.lastUpdatedOn || null;
+      webcams.push({
+        id: `windy-${cam.webcamId}`,
+        title: cam.title || `Webcam ${resortName}`,
+        provider: 'Windy Webcams',
+        elevationM: cam?.location?.elevation ?? null,
+        direction: cam?.location?.city || null,
+        previewUrl: preview,
+        fullUrl: full,
+        playerUrl,
+        embedUrl: playerUrl,
+        updatedAt: updatedIso,
+        ageMinutes: computeAgeMinutes(updatedIso),
+        licenseCredit: 'Webcams by Windy.com',
+        nature: 'WEBCAM_LIVE',
+      });
+    }
+    if (windyList.length > 0) status = 'OK';
 
     const payload = {
       available: webcams.length > 0,
-      status,
+      status: webcams.length > 0 ? 'OK' : resolvedOfficialUrl ? 'OFFICIAL_LINK_ONLY' : status,
       reason:
-        !windyKey || webcams.length === 0
-          ? 'Webcams officielles accessibles via le site de la station.'
-          : 'Webcams en direct disponibles.',
-      officialWebcamsUrl: officialWebcamsUrl || null,
+        webcams.length > 0
+          ? `${webcams.length} webcam(s) alpine(s) active(s) chargée(s).`
+          : 'Webcams officielles accessibles via le site de la station.',
+      officialWebcamsUrl: resolvedOfficialUrl,
       webcams,
     };
 
@@ -1053,6 +1253,551 @@ export function registerMountainProxyRoutes(app: express.Application) {
         reason: 'Webcams officielles accessibles via le site de la station.',
         officialWebcamsUrl: null,
         webcams: [],
+      });
+    }
+  });
+
+  // 8. Global Ski Resort Search (LiftRadar Index + OpenSkiMap Worldwide + Massif Auto-Mapping)
+  const getLiftRadarIndexCached = async (): Promise<any[]> => {
+    const now = Date.now();
+    if (liftradarIndexCache && now - liftradarIndexCache.fetchedAt < 60 * 60 * 1000) {
+      return liftradarIndexCache.payload;
+    }
+    const raw = await fetchJsonSafe('https://liftradar.eu/json/index.json', 8000);
+    const list = Array.isArray(raw?.resorts) ? raw.resorts : Array.isArray(raw) ? raw : [];
+    if (list.length > 0) {
+      liftradarIndexCache = { fetchedAt: now, payload: list };
+    }
+    return list;
+  };
+
+  const normalizeText = (s: string) =>
+    (s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+  const FRENCH_MASSIF_CENTROIDS: Array<{
+    id: string;
+    name: string;
+    lat: number;
+    lon: number;
+    urlSlug: string;
+    isInternal: boolean;
+  }> = [
+    { id: 'FR-01', name: 'Chablais', lat: 46.22, lon: 6.72, urlSlug: 'alpes-du-nord/chablais', isInternal: false },
+    { id: 'FR-02', name: 'Aravis', lat: 45.92, lon: 6.45, urlSlug: 'alpes-du-nord/aravis', isInternal: false },
+    { id: 'FR-03', name: 'Mont-Blanc', lat: 45.88, lon: 6.84, urlSlug: 'alpes-du-nord/mont-blanc', isInternal: true },
+    { id: 'FR-07', name: 'Beaufortain', lat: 45.72, lon: 6.58, urlSlug: 'alpes-du-nord/beaufortain', isInternal: false },
+    { id: 'FR-08', name: 'Belledonne', lat: 45.22, lon: 6.02, urlSlug: 'alpes-du-nord/belledonne', isInternal: false },
+    { id: 'FR-09', name: 'Haute-Tarentaise', lat: 45.56, lon: 6.92, urlSlug: 'alpes-du-nord/haute-tarentaise', isInternal: true },
+    { id: 'FR-10', name: 'Vanoise', lat: 45.38, lon: 6.66, urlSlug: 'alpes-du-nord/vanoise', isInternal: true },
+    { id: 'FR-11', name: 'Vercors', lat: 45.05, lon: 5.52, urlSlug: 'alpes-du-nord/vercors', isInternal: false },
+    { id: 'FR-12', name: 'Grandes-Rousses', lat: 45.12, lon: 6.12, urlSlug: 'alpes-du-nord/grandes-rousses', isInternal: true },
+    { id: 'FR-13', name: 'Maurienne', lat: 45.24, lon: 6.26, urlSlug: 'alpes-du-nord/maurienne', isInternal: true },
+    { id: 'FR-14', name: 'Thabor', lat: 45.10, lon: 6.56, urlSlug: 'alpes-du-nord/thabor', isInternal: true },
+    { id: 'FR-15', name: 'Oisans', lat: 44.98, lon: 6.18, urlSlug: 'alpes-du-nord/oisans', isInternal: true },
+    { id: 'FR-16', name: 'Pelvoux', lat: 44.92, lon: 6.46, urlSlug: 'alpes-du-sud/pelvoux', isInternal: true },
+    { id: 'FR-18', name: 'Champsaur', lat: 44.70, lon: 6.30, urlSlug: 'alpes-du-sud/champsaur', isInternal: true },
+    { id: 'FR-19', name: 'Parpaillon', lat: 44.58, lon: 6.65, urlSlug: 'alpes-du-sud/parpaillon', isInternal: true },
+    { id: 'FR-20', name: 'Ubaye', lat: 44.40, lon: 6.68, urlSlug: 'alpes-du-sud/ubaye', isInternal: true },
+    { id: 'FR-23', name: 'Mercantour', lat: 44.18, lon: 7.15, urlSlug: 'alpes-du-sud/mercantour', isInternal: true },
+    { id: 'FR-66', name: 'Haute-Bigorre', lat: 42.89, lon: 0.08, urlSlug: 'pyrenees/haute-bigorre', isInternal: false },
+    { id: 'FR-67', name: 'Aure-Louron', lat: 42.80, lon: 0.34, urlSlug: 'pyrenees/aure-louron', isInternal: true },
+    { id: 'FR-68', name: 'Luchonnais', lat: 42.78, lon: 0.56, urlSlug: 'pyrenees/luchonnais', isInternal: false },
+    { id: 'FR-71', name: 'Haute-Ariège', lat: 42.68, lon: 1.78, urlSlug: 'pyrenees/haute-ariege', isInternal: false },
+    { id: 'FR-73', name: 'Capcir-Puymorens', lat: 42.58, lon: 2.02, urlSlug: 'pyrenees/capcir-puymorens', isInternal: true },
+    { id: 'FR-74', name: 'Cerdagne-Canigou', lat: 42.50, lon: 2.08, urlSlug: 'pyrenees/cerdagne-canigou', isInternal: true },
+  ];
+
+  const inferMassifForCoord = (lat: number, lon: number, countryCode: string) => {
+    if (countryCode === 'FR' && ((lat >= 43.8 && lat <= 46.5 && lon >= 5.2 && lon <= 7.7) || (lat >= 42.2 && lat <= 43.2 && lon >= -1.8 && lon <= 3.0))) {
+      let best = FRENCH_MASSIF_CENTROIDS[0];
+      let bestDist = Infinity;
+      for (const m of FRENCH_MASSIF_CENTROIDS) {
+        const d = haversineKm(lat, lon, m.lat, m.lon);
+        if (d < bestDist) {
+          bestDist = d;
+          best = m;
+        }
+      }
+      if (bestDist <= 60) {
+        return {
+          massifBeraId: best.id,
+          massifBeraName: best.name,
+          officialBulletinUrl: `https://meteofrance.com/meteo-montagne/${best.urlSlug}`,
+          isInternalMassif: best.isInternal,
+        };
+      }
+    }
+    if (countryCode === 'CH') {
+      return {
+        massifBeraId: 'CH-4115',
+        massifBeraName: 'Suisse (SLF)',
+        officialBulletinUrl: 'https://www.slf.ch/fr/bulletin-davalanches-et-situation-nivologique/',
+        isInternalMassif: true,
+      };
+    }
+    if (countryCode === 'AT') {
+      return {
+        massifBeraId: 'AT-07',
+        massifBeraName: 'Tyrol (Euregio)',
+        officialBulletinUrl: 'https://avalanche.report/bulletin/latest',
+        isInternalMassif: true,
+      };
+    }
+    return {
+      massifBeraId: undefined,
+      massifBeraName: undefined,
+      officialBulletinUrl: undefined,
+      isInternalMassif: false,
+    };
+  };
+
+  const mapEuroRegion = (countryCode: string, lat: number): string => {
+    if (countryCode === 'FR') {
+      if (lat < 43.4) return 'FRANCE_PYRENEES';
+      if (lat < 44.95) return 'FRANCE_ALPES_SUD';
+      return 'FRANCE_ALPES_NORD';
+    }
+    if (countryCode === 'CH') return 'SUISSE';
+    if (countryCode === 'AT' || countryCode === 'DE') return 'AUTRICHE_ALLEMAGNE';
+    if (countryCode === 'IT') return 'ITALIE';
+    if (countryCode === 'ES' || countryCode === 'AD') return 'ESPAGNE_ANDORRE';
+    if (['NO', 'SE', 'FI', 'SK', 'PL', 'CZ', 'SI', 'BG', 'RO'].includes(countryCode)) {
+      return 'SCANDINAVIE_EUROPE_EST';
+    }
+    return 'MONDE';
+  };
+
+  const computeGeoCentroid = (geometry: any): { lat: number; lon: number } | null => {
+    if (!geometry || !geometry.type || !geometry.coordinates) return null;
+    if (geometry.type === 'Point') {
+      return { lon: Number(geometry.coordinates[0]), lat: Number(geometry.coordinates[1]) };
+    }
+    const pts: Array<[number, number]> = [];
+    const collect = (arr: any) => {
+      if (!Array.isArray(arr) || arr.length === 0) return;
+      if (typeof arr[0] === 'number' && typeof arr[1] === 'number') {
+        pts.push([arr[0], arr[1]]);
+      } else {
+        for (const sub of arr) collect(sub);
+      }
+    };
+    collect(geometry.coordinates);
+    if (pts.length === 0) return null;
+    const sum = pts.reduce((acc, p) => [acc[0] + p[0], acc[1] + p[1]], [0, 0]);
+    return { lon: sum[0] / pts.length, lat: sum[1] / pts.length };
+  };
+
+  app.get('/api/mountain/resorts/search', async (req, res) => {
+    try {
+      res.setHeader('Cache-Control', 'public, max-age=600');
+      const qRaw = String(req.query.q || '').trim();
+      const qNorm = normalizeText(qRaw);
+      if (qNorm.length < 2) {
+        return res.json({ query: qRaw, resorts: [] });
+      }
+
+      const now = Date.now();
+      const cached = resortSearchCache.get(qNorm);
+      if (cached && now - cached.fetchedAt < 15 * 60 * 1000) {
+        return res.json(cached.payload);
+      }
+
+      const [lrIndex, osmHits] = await Promise.all([
+        getLiftRadarIndexCached(),
+        fetchJsonSafe(`https://api.openskimap.org/search?query=${encodeURIComponent(qRaw)}`, 5500),
+      ]);
+
+      const lrMatches = lrIndex.filter((r: any) => {
+        const hay = normalizeText(
+          `${r.name || ''} ${r.id || ''} ${(Array.isArray(r.aliases) ? r.aliases.join(' ') : '')} ${r.region || ''}`
+        );
+        return hay.includes(qNorm) && r.location && typeof r.location.lat === 'number';
+      });
+
+      const osmSkiAreas = Array.isArray(osmHits)
+        ? osmHits.filter((f: any) => f?.properties?.type === 'skiArea')
+        : [];
+
+      const merged: any[] = [];
+      const seenKeys = new Set<string>();
+
+      // Helper: find LiftRadar entry near a coordinate or matching normalized name
+      const matchLiftRadar = (name: string, lat: number, lon: number) => {
+        const nName = normalizeText(name);
+        return lrIndex.find((lr: any) => {
+          if (!lr?.location) return false;
+          const dist = haversineKm(lat, lon, Number(lr.location.lat), Number(lr.location.lon));
+          if (dist < 4.5) return true;
+          const lName = normalizeText(lr.name || lr.id || '');
+          return dist < 15 && (lName.includes(nName) || nName.includes(lName));
+        });
+      };
+
+      // 1) Process OpenSkiMap SkiAreas first (worldwide coverage + exact elevation & activities)
+      for (const f of osmSkiAreas.slice(0, 12)) {
+        const props = f.properties || {};
+        const centroid = computeGeoCentroid(f.geometry);
+        if (!centroid || !Number.isFinite(centroid.lat) || !Number.isFinite(centroid.lon)) continue;
+
+        const places = Array.isArray(props.places) ? props.places : [];
+        const firstPlace = places[0]?.localized?.en || {};
+        const countryCode = String(places[0]?.iso3166_1Alpha2 || 'FR').toUpperCase();
+        const regionName = firstPlace.region || firstPlace.locality || '';
+        const countryName = firstPlace.country || countryCode;
+
+        const statsByAct = props?.statistics?.runs?.byActivity || {};
+        let minElev = Infinity;
+        let maxElev = -Infinity;
+        for (const actObj of Object.values(statsByAct) as any[]) {
+          for (const diffObj of Object.values(actObj?.byDifficulty || {}) as any[]) {
+            if (typeof diffObj?.minElevation === 'number') minElev = Math.min(minElev, diffObj.minElevation);
+            if (typeof diffObj?.maxElevation === 'number') maxElev = Math.max(maxElev, diffObj.maxElevation);
+          }
+        }
+        const altBase = Number.isFinite(minElev) ? Math.round(minElev) : 1200;
+        const altPeak = Number.isFinite(maxElev) ? Math.max(altBase + 250, Math.round(maxElev)) : altBase + 750;
+        const altMid = Math.round((altBase + altPeak) / 2);
+
+        const lrMatch = matchLiftRadar(props.name || '', centroid.lat, centroid.lon);
+        const massif = inferMassifForCoord(centroid.lat, centroid.lon, countryCode);
+        const websites = Array.isArray(props.websites) ? props.websites : [];
+        const idSlug = `osm-${String(props.id).slice(0, 14)}`;
+
+        const dedupKey = `${normalizeText(props.name || '')}:${centroid.lat.toFixed(1)}:${centroid.lon.toFixed(1)}`;
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+
+        merged.push({
+          id: lrMatch ? `${lrMatch.country}-${lrMatch.id}` : idSlug,
+          name: props.name || lrMatch?.name || 'Domaine skiable',
+          aliases: lrMatch?.aliases || [],
+          range: regionName || countryName,
+          euroRegion: mapEuroRegion(countryCode, centroid.lat),
+          country: countryName,
+          countryCode,
+          department: regionName || countryName,
+          altitudeBase: altBase,
+          altitudeMid: altMid,
+          altitudePeak: altPeak,
+          latitude: Number(centroid.lat.toFixed(4)),
+          longitude: Number(centroid.lon.toFixed(4)),
+          massifBeraId: massif.massifBeraId,
+          massifBeraName: massif.massifBeraName,
+          officialBulletinUrl: massif.officialBulletinUrl,
+          officialWebcamsUrl: websites[0] || undefined,
+          websiteUrl: websites[0] || lrMatch?.sources?.[0] || undefined,
+          openskimapId: String(props.id),
+          activities: Array.isArray(props.activities) ? props.activities : [],
+          liftradarCountry: lrMatch?.country ? String(lrMatch.country).toLowerCase() : undefined,
+          liftradarId: lrMatch?.id ? String(lrMatch.id).toLowerCase() : undefined,
+          topographicRegime: `${regionName || countryName} · ${Array.isArray(props.activities) && props.activities.length > 0 ? props.activities.join(', ') : 'Domaine alpin'}`,
+          isInternalMassif: massif.isInternalMassif,
+        });
+      }
+
+      // 2) Add remaining LiftRadar matches not yet present
+      for (const lr of lrMatches.slice(0, 12)) {
+        const lat = Number(lr.location.lat);
+        const lon = Number(lr.location.lon);
+        const dedupKey = `${normalizeText(lr.name || lr.id)}:${lat.toFixed(1)}:${lon.toFixed(1)}`;
+        if (seenKeys.has(dedupKey)) continue;
+        seenKeys.add(dedupKey);
+
+        const countryCode = String(lr.country || 'FR').toUpperCase();
+        const massif = inferMassifForCoord(lat, lon, countryCode);
+        merged.push({
+          id: `${lr.country}-${lr.id}`,
+          name: lr.name || lr.id,
+          aliases: Array.isArray(lr.aliases) ? lr.aliases : [],
+          range: lr.ski_region || lr.region || countryCode,
+          euroRegion: mapEuroRegion(countryCode, lat),
+          country: countryCode,
+          countryCode,
+          department: lr.region || countryCode,
+          altitudeBase: 1300,
+          altitudeMid: 1850,
+          altitudePeak: 2400,
+          latitude: Number(lat.toFixed(4)),
+          longitude: Number(lon.toFixed(4)),
+          massifBeraId: massif.massifBeraId,
+          massifBeraName: massif.massifBeraName,
+          officialBulletinUrl: massif.officialBulletinUrl,
+          websiteUrl: Array.isArray(lr.sources) ? lr.sources[0] : undefined,
+          liftradarCountry: String(lr.country).toLowerCase(),
+          liftradarId: String(lr.id).toLowerCase(),
+          topographicRegime: `${lr.region || 'Domaine skiable'} · Base LiftRadar`,
+          isInternalMassif: massif.isInternalMassif,
+        });
+      }
+
+      const payload = { query: qRaw, resorts: merged.slice(0, 16) };
+      setBoundedCache(resortSearchCache, qNorm, { fetchedAt: now, payload }, 150);
+      return res.json(payload);
+    } catch (err) {
+      console.error('[MountainProxy] Erreur /api/mountain/resorts/search:', err);
+      return res.json({ query: req.query.q || '', resorts: [] });
+    }
+  });
+
+  // 9. Real Ski Pistes & Aerialway Lifts GeoJSON + Multi-Activity Stats (OSM CGImap + OpenSkiMap)
+  const DIFFICULTY_META: Record<string, { label: string; color: string; bucket: 'green' | 'blue' | 'red' | 'black' | 'other' }> = {
+    novice: { label: 'Verte (Débutant)', color: '#22c55e', bucket: 'green' },
+    easy: { label: 'Bleue (Facile)', color: '#2563eb', bucket: 'blue' },
+    intermediate: { label: 'Rouge (Intermédiaire)', color: '#ef4444', bucket: 'red' },
+    advanced: { label: 'Noire (Difficile)', color: '#0f172a', bucket: 'black' },
+    expert: { label: 'Noire (Expert)', color: '#0f172a', bucket: 'black' },
+    freeride: { label: 'Freeride / Hors-piste', color: '#a855f7', bucket: 'black' },
+    extreme: { label: 'Extrême', color: '#0f172a', bucket: 'black' },
+  };
+
+  const ACTIVITY_META: Record<string, { label: string; color: string }> = {
+    downhill: { label: 'Ski alpin & Snowboard', color: '#2563eb' },
+    nordic: { label: 'Ski de fond / Nordique', color: '#06b6d4' },
+    skitour: { label: 'Ski de randonnée', color: '#a855f7' },
+    freeride: { label: 'Freeride / Hors-piste', color: '#ec4899' },
+    snow_park: { label: 'Snowpark / Freestyle', color: '#f97316' },
+    sled: { label: 'Luge', color: '#f59e0b' },
+    hike: { label: 'Raquettes & Piétons', color: '#eab308' },
+  };
+
+  const LIFT_LABELS: Record<string, string> = {
+    gondola: 'Télécabine',
+    cable_car: 'Téléphérique',
+    mixed_lift: 'Télémix',
+    chair_lift: 'Télésiège',
+    drag_lift: 'Téléski',
+    platter: 'Téléski assiette',
+    't-bar': 'Téléski arbalète',
+    magic_carpet: 'Tapis débutant',
+    rope_tow: 'Fil neige',
+    funicular: 'Funiculaire',
+  };
+
+  const wayLengthKm = (coords: Array<[number, number]>) => {
+    let total = 0;
+    for (let i = 1; i < coords.length; i++) {
+      total += haversineKm(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+    }
+    return Number(total.toFixed(2));
+  };
+
+  app.get('/api/mountain/pistes', async (req, res) => {
+    try {
+      res.setHeader('Cache-Control', 'public, max-age=1800');
+      const lat = Number(req.query.lat);
+      const lon = Number(req.query.lon);
+      const nameQuery = String(req.query.name || '').trim();
+      let openskimapId = String(req.query.openskimapId || '').trim();
+
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+        return res.status(400).json({ error: 'Coordonnées invalides' });
+      }
+
+      const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${openskimapId || normalizeText(nameQuery).slice(0, 20)}`;
+      const now = Date.now();
+      const cached = pistesCache.get(cacheKey);
+      if (cached && now - cached.fetchedAt < 6 * 60 * 60 * 1000) {
+        return res.json(cached.payload);
+      }
+
+      // Query 2x2 compact OSM tiles (~7.5 km x 6.6 km) via official CGImap API (no Overpass ban)
+      const dLon = 0.042;
+      const dLat = 0.028;
+      const tileBoxes: Array<[number, number, number, number]> = [
+        [lon - dLon, lat - dLat, lon, lat],
+        [lon, lat - dLat, lon + dLon, lat],
+        [lon - dLon, lat, lon, lat + dLat],
+        [lon, lat, lon + dLon, lat + dLat],
+      ];
+
+      const fetchOsmTile = async (bb: [number, number, number, number]) => {
+        const url = `https://api.openstreetmap.org/api/0.6/map.json?bbox=${bb[0].toFixed(4)},${bb[1].toFixed(4)},${bb[2].toFixed(4)},${bb[3].toFixed(4)}`;
+        return fetchJsonSafe(url, 7500);
+      };
+
+      // Also resolve OpenSkiMap whole-domain statistics in parallel if not already provided
+      const resolveOpenSkiMapFeature = async () => {
+        if (openskimapId) {
+          return fetchJsonSafe(`https://api.openskimap.org/features/${encodeURIComponent(openskimapId)}.geojson`, 5500);
+        }
+        if (nameQuery) {
+          const cleanQ = nameQuery.split('(')[0].split('/')[0].trim();
+          const hits = await fetchJsonSafe(`https://api.openskimap.org/search?query=${encodeURIComponent(cleanQ)}`, 4500);
+          const list = Array.isArray(hits) ? hits : [];
+          const matched = list.find((h: any) => {
+            if (h?.properties?.type !== 'skiArea') return false;
+            const c = computeGeoCentroid(h.geometry);
+            return c && haversineKm(lat, lon, c.lat, c.lon) < 18;
+          });
+          if (matched?.properties?.id) {
+            openskimapId = String(matched.properties.id);
+            return fetchJsonSafe(`https://api.openskimap.org/features/${encodeURIComponent(openskimapId)}.geojson`, 5500);
+          }
+        }
+        return null;
+      };
+
+      const [t0, t1, t2, t3, osmStatsFeature] = await Promise.all([
+        fetchOsmTile(tileBoxes[0]),
+        fetchOsmTile(tileBoxes[1]),
+        fetchOsmTile(tileBoxes[2]),
+        fetchOsmTile(tileBoxes[3]),
+        resolveOpenSkiMapFeature(),
+      ]);
+
+      const nodesMap = new Map<number, [number, number]>();
+      const pisteWays = new Map<number, any>();
+      const liftWays = new Map<number, any>();
+
+      for (const tile of [t0, t1, t2, t3]) {
+        const els = Array.isArray(tile?.elements) ? tile.elements : [];
+        for (const el of els) {
+          if (el.type === 'node' && typeof el.lon === 'number' && typeof el.lat === 'number') {
+            nodesMap.set(el.id, [el.lon, el.lat]);
+          } else if (el.type === 'way' && el.tags) {
+            if (typeof el.tags['piste:type'] === 'string') {
+              pisteWays.set(el.id, el);
+            }
+            if (typeof el.tags.aerialway === 'string' && el.tags.aerialway !== 'station' && el.tags.aerialway !== 'pylon') {
+              liftWays.set(el.id, el);
+            }
+          }
+        }
+      }
+
+      const pisteFeatures: any[] = [];
+      const activityStatsMap = new Map<
+        string,
+        { activity: string; label: string; color: string; count: number; lengthKm: number }
+      >();
+      const difficultyBuckets: Record<'green' | 'blue' | 'red' | 'black' | 'other', { count: number; lengthKm: number }> = {
+        green: { count: 0, lengthKm: 0 },
+        blue: { count: 0, lengthKm: 0 },
+        red: { count: 0, lengthKm: 0 },
+        black: { count: 0, lengthKm: 0 },
+        other: { count: 0, lengthKm: 0 },
+      };
+
+      for (const way of pisteWays.values()) {
+        const coords: Array<[number, number]> = [];
+        for (const nid of way.nodes || []) {
+          const pt = nodesMap.get(nid);
+          if (pt) coords.push(pt);
+        }
+        if (coords.length < 2) continue;
+
+        const tags = way.tags || {};
+        const rawActivity = String(tags['piste:type'] || 'downhill').split(';')[0].trim().toLowerCase();
+        const actMeta = ACTIVITY_META[rawActivity] || { label: rawActivity, color: '#38bdf8' };
+        const rawDiff = String(tags['piste:difficulty'] || '').split(';')[0].trim().toLowerCase();
+        const diffMeta = DIFFICULTY_META[rawDiff] || { label: 'Non classée / Itinéraire', color: '#94a3b8', bucket: 'other' as const };
+        const lineColor = rawActivity === 'downhill' || rawDiff ? diffMeta.color : actMeta.color;
+        const lenKm = wayLengthKm(coords);
+
+        const prevAct = activityStatsMap.get(rawActivity) || {
+          activity: rawActivity,
+          label: actMeta.label,
+          color: actMeta.color,
+          count: 0,
+          lengthKm: 0,
+        };
+        prevAct.count += 1;
+        prevAct.lengthKm = Number((prevAct.lengthKm + lenKm).toFixed(2));
+        activityStatsMap.set(rawActivity, prevAct);
+
+        if (rawActivity === 'downhill' || rawActivity === 'freeride') {
+          difficultyBuckets[diffMeta.bucket].count += 1;
+          difficultyBuckets[diffMeta.bucket].lengthKm = Number(
+            (difficultyBuckets[diffMeta.bucket].lengthKm + lenKm).toFixed(2)
+          );
+        }
+
+        pisteFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: coords },
+          properties: {
+            id: way.id,
+            name: tags['piste:name'] || tags.name || tags.ref || `${actMeta.label}`,
+            activity: rawActivity,
+            activityLabel: actMeta.label,
+            difficulty: rawDiff || 'other',
+            difficultyBucket: diffMeta.bucket,
+            difficultyLabel: diffMeta.label,
+            color: lineColor,
+            lengthKm: lenKm,
+            lit: tags.lit === 'yes' || tags['piste:lit'] === 'yes',
+            grooming: tags['piste:grooming'] || null,
+          },
+        });
+      }
+
+      const liftFeatures: any[] = [];
+      const liftCountsByType: Record<string, number> = {};
+      for (const way of liftWays.values()) {
+        const coords: Array<[number, number]> = [];
+        for (const nid of way.nodes || []) {
+          const pt = nodesMap.get(nid);
+          if (pt) coords.push(pt);
+        }
+        if (coords.length < 2) continue;
+
+        const tags = way.tags || {};
+        const aType = String(tags.aerialway || 'lift').toLowerCase();
+        const typeLabel = LIFT_LABELS[aType] || aType;
+        liftCountsByType[aType] = (liftCountsByType[aType] || 0) + 1;
+
+        liftFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: coords },
+          properties: {
+            id: way.id,
+            name: tags.name || tags.ref || typeLabel,
+            aerialway: aType,
+            typeLabel,
+            lengthKm: wayLengthKm(coords),
+            capacity: tags['aerialway:capacity'] ? Number(tags['aerialway:capacity']) : null,
+          },
+        });
+      }
+
+      const openSkiMapStats = osmStatsFeature?.properties?.statistics || null;
+      const openSkiMapWebsite = Array.isArray(osmStatsFeature?.properties?.websites)
+        ? osmStatsFeature.properties.websites[0] || null
+        : null;
+
+      const payload = {
+        available: pisteFeatures.length > 0 || liftFeatures.length > 0 || Boolean(openSkiMapStats),
+        source: 'OpenStreetMap & OpenSkiMap',
+        attribution: '© Contributeurs OpenStreetMap (ODbL) · OpenSkiMap',
+        openskimapId: openskimapId || null,
+        officialWebsite: openSkiMapWebsite,
+        pistesGeoJson: { type: 'FeatureCollection', features: pisteFeatures },
+        liftsGeoJson: { type: 'FeatureCollection', features: liftFeatures },
+        summary: {
+          pistesCount: pisteFeatures.length,
+          liftsCount: liftFeatures.length,
+          activities: Array.from(activityStatsMap.values()).sort((a, b) => b.lengthKm - a.lengthKm),
+          downhillByDifficulty: difficultyBuckets,
+          liftsByType: liftCountsByType,
+          openSkiMapStats,
+        },
+      };
+
+      setBoundedCache(pistesCache, cacheKey, { fetchedAt: now, payload }, 100);
+      return res.json(payload);
+    } catch (err) {
+      console.error('[MountainProxy] Erreur /api/mountain/pistes:', err);
+      return res.json({
+        available: false,
+        source: 'OpenStreetMap',
+        pistesGeoJson: { type: 'FeatureCollection', features: [] },
+        liftsGeoJson: { type: 'FeatureCollection', features: [] },
+        summary: null,
       });
     }
   });

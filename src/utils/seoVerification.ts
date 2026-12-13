@@ -13,11 +13,13 @@ import {
 } from '../seo/pagesSeoData';
 import { getActiveSiteLocale, getSiteBrandForLocale } from '../i18n/siteTranslations';
 import { LocationPoint } from '../types/weather';
+import { CuratedSkiResort, MountainTelemetrySnapshot } from '../types/mountain';
 
 function syncHeadTagsForPage(
   pageSeo: PageSeoMetadata,
   activeLocale: 'fr' | 'en',
-  robotsDirective: string
+  robotsDirective: string,
+  extraJsonLdEntities: Array<Record<string, unknown>> = []
 ): void {
   const brand = getSiteBrandForLocale(activeLocale);
   const localizedCanonical = buildLocalizedUrl(pageSeo.path, activeLocale);
@@ -117,7 +119,7 @@ function syncHeadTagsForPage(
     jsonLdScript.setAttribute('type', 'application/ld+json');
     document.head.appendChild(jsonLdScript);
   }
-  jsonLdScript.textContent = generatePageJsonLd(pageSeo, activeLocale);
+  jsonLdScript.textContent = generatePageJsonLd(pageSeo, activeLocale, extraJsonLdEntities);
 
   // 8. Robots & cleanup deprecated meta tags
   document
@@ -205,6 +207,142 @@ export function updateDocumentSeoForStation(
     }
   } catch (err) {
     console.error('Erreur mise à jour SEO station DOM:', err);
+  }
+
+  return pageSeo;
+}
+
+/**
+ * Met à jour dynamiquement le SEO (titre, méta-description, OpenGraph & SkiResort JSON-LD)
+ * lorsqu'une station de ski est sélectionnée dans la vue Montagne & Ski.
+ */
+export function updateDocumentSeoForSkiResort(
+  resort: CuratedSkiResort,
+  snapshot?: MountainTelemetrySnapshot
+): PageSeoMetadata {
+  const activeLocale = getActiveSiteLocale();
+  const currentWinPath =
+    typeof window !== 'undefined' ? window.location.pathname : '/stations-ski';
+  const stripped = currentWinPath.replace(/^\/en(?=\/|$)/, '') || '/';
+  const validMountainRoutes = [
+    '/stations-ski',
+    '/montagne-plages-nature',
+    '/risque-avalanche-alpes',
+    '/enneigement-pyrenees',
+  ];
+  const basePath = validMountainRoutes.includes(stripped) ? stripped : '/stations-ski';
+  const baseSeo = getSeoDataForPath(basePath, activeLocale);
+
+  const isEn = activeLocale === 'en';
+  const peakSnow = snapshot?.snowStationPeak?.value ?? snapshot?.physicalEstimatePeakCm?.value ?? null;
+  const baseSnow = snapshot?.snowStationBase?.value ?? snapshot?.physicalEstimateBaseCm?.value ?? null;
+  const openSlopes = snapshot?.domainOperations?.slopesOpen ?? null;
+  const totalSlopes = snapshot?.domainOperations?.slopesTotal ?? null;
+  const pistesKm = snapshot?.pistesData?.summary?.activities?.length
+    ? Number(
+        snapshot.pistesData.summary.activities
+          .reduce((sum, item) => sum + (item.lengthKm || 0), 0)
+          .toFixed(1)
+      )
+    : snapshot?.domainOperations?.totalKm ?? null;
+  const webcamCount = snapshot?.webcams?.length || 0;
+
+  const snowSnippetFr =
+    peakSnow !== null && peakSnow !== undefined
+      ? ` Neige : ${baseSnow ?? '—'}–${peakSnow} cm.`
+      : '';
+  const openSnippetFr =
+    openSlopes !== null && openSlopes !== undefined && totalSlopes
+      ? ` ${openSlopes}/${totalSlopes} pistes ouvertes.`
+      : pistesKm
+      ? ` ${pistesKm} km de pistes tracées en 3D.`
+      : '';
+  const camSnippetFr = webcamCount > 0 ? ` ${webcamCount} webcams en direct.` : '';
+
+  const snowSnippetEn =
+    peakSnow !== null && peakSnow !== undefined
+      ? ` Snow: ${baseSnow ?? '—'}–${peakSnow} cm.`
+      : '';
+  const openSnippetEn =
+    openSlopes !== null && openSlopes !== undefined && totalSlopes
+      ? ` ${openSlopes}/${totalSlopes} runs open.`
+      : pistesKm
+      ? ` ${pistesKm} km of 3D mapped runs.`
+      : '';
+  const camSnippetEn = webcamCount > 0 ? ` ${webcamCount} live webcams.` : '';
+
+  const title = isEn
+    ? `${resort.name} Ski Resort (${resort.altitudeBase}–${resort.altitudePeak} m) — 3D Pistes, Snow & Webcams | Instant Weather`
+    : `Ski ${resort.name} (${resort.altitudeBase}–${resort.altitudePeak} m) — Pistes 3D, Neige, Ouvertures & Webcams | Instant Météo`;
+
+  const description = isEn
+    ? `Live snow report and 3D piste map for ${resort.name} (${resort.range}, ${resort.country}, ${resort.altitudeBase}–${resort.altitudePeak} m).${snowSnippetEn}${openSnippetEn}${camSnippetEn} 100 m elevation profile, aspect snowpack and hourly snow line.`
+    : `Météo ski, plan des pistes 3D et enneigement en direct à ${resort.name} (${resort.range}, ${resort.country}, ${resort.altitudeBase}–${resort.altitudePeak} m).${snowSnippetFr}${openSnippetFr}${camSnippetFr} Profil par palier de 100 m, neige par orientation et limite pluie-neige horaire.`;
+
+  const pageSeo: PageSeoMetadata = {
+    ...baseSeo,
+    title,
+    description,
+    h1: isEn
+      ? `${resort.name} — Live Snow Depth, 3D Piste Map & Mountain Weather`
+      : `${resort.name} — Enneigement, Plan des Pistes 3D & Météo Ski en Direct`,
+    breadcrumbName: resort.name,
+  };
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return pageSeo;
+  }
+
+  const localizedCanonical = buildLocalizedUrl(pageSeo.path, activeLocale);
+  const skiResortEntity: Record<string, unknown> = {
+    '@type': 'SkiResort',
+    '@id': `${localizedCanonical}#skiresort`,
+    name: resort.name,
+    description,
+    url: localizedCanonical,
+    geo: {
+      '@type': 'GeoCoordinates',
+      latitude: resort.latitude,
+      longitude: resort.longitude,
+      elevation: `${resort.altitudeBase} m`,
+    },
+    isAccessibleForFree: true,
+    amenityFeature: [
+      {
+        '@type': 'LocationFeatureSpecification',
+        name: isEn ? 'Summit Elevation' : 'Altitude Sommet',
+        value: `${resort.altitudePeak} m`,
+      },
+      {
+        '@type': 'LocationFeatureSpecification',
+        name: isEn ? 'Base Elevation' : 'Altitude Village / Bas',
+        value: `${resort.altitudeBase} m`,
+      },
+      ...(pistesKm
+        ? [
+            {
+              '@type': 'LocationFeatureSpecification',
+              name: isEn ? '3D Mapped Pistes Length' : 'Linéaire de pistes 3D',
+              value: `${pistesKm} km`,
+            },
+          ]
+        : []),
+      ...(peakSnow !== null && peakSnow !== undefined
+        ? [
+            {
+              '@type': 'LocationFeatureSpecification',
+              name: isEn ? 'Summit Snow Depth' : 'Hauteur de neige au sommet',
+              value: `${peakSnow} cm`,
+            },
+          ]
+        : []),
+    ],
+  };
+
+  try {
+    syncHeadTagsForPage(pageSeo, activeLocale, UNIFIED_ROBOTS_DIRECTIVE, [skiResortEntity]);
+  } catch (err) {
+    console.error('Erreur mise à jour SEO station de ski:', err);
   }
 
   return pageSeo;

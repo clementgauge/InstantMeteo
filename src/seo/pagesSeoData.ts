@@ -375,44 +375,91 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/montagne-plages-nature',
     canonicalUrl: `${BASE_SITE_URL}/montagne-plages-nature`,
     ogImage: 'og-nature.png',
-    title: 'Montagne, Plages, Feux & Cours d’eau | Instant Météo',
+    title: 'Montagne, Ski 3D, Plages, Feux & Cours d’eau | Instant Météo',
     description:
-      'Observatoire environnemental unifié : météo montagne & neige BERA, plages & marées SHOM, vigilance sécheresse VigiEau & feux de forêt, et crues Vigicrues.',
-    h1: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau — Observatoire unifié",
-    sectionTitle: 'Surveillance montagne, littoral, sécheresse, feux et rivières en direct',
-    breadcrumbName: 'Montagne, Plages, Feux & Cours d’eau',
+      'Observatoire environnemental et ski : météo des stations du monde, plan des pistes 3D, hauteurs de neige par orientation, webcams, plages SHOM, VigiEau et Vigicrues.',
+    h1: "Montagne, Stations de Ski, Plage, Mer, Sécheresse & Feux, Cours d'eau",
+    sectionTitle: 'Météo des stations de ski, pistes 3D, webcams, littoral, sécheresse et rivières',
+    breadcrumbName: 'Montagne, Ski, Plages & Nature',
     tabId: 'natureTerritories',
     introParagraph:
-      "Retrouvez dans un même espace la météo de montagne et nivologie BERA, l'état de la mer et les marées SHOM des plages, le suivi de la sécheresse VigiEau et du risque feux de forêt, ainsi que les hauteurs d'eau et débits Vigicrues des rivières françaises.",
+      "Préparez votre séjour au ski ou en plein air : météo de toutes les stations de ski du monde (Alpes, Pralognan-la-Vanoise, Pyrénées, Dolomites, Suisse, Amérique du Nord), carte 3D des pistes et remontées, neige par orientation et palier de 100 m, webcams panoramiques en direct, plages SHOM, sécheresse VigiEau et crues Vigicrues.",
     sections: [
       {
-        heading: 'Montagne, neige, isotherme 0 °C et bulletins BERA',
-        body: "Suivez l'enneigement par tranche d'altitude, la limite pluie-neige, les balises Nivôse et le risque d'avalanche sur les sept grands massifs français.",
+        heading: 'Plan des pistes 3D, ouvertures en direct et activités hivernales',
+        body: "Explorez en relief 3D les pistes alpines (vertes, bleues, rouges, noires), pistes de ski de fond, freeride, snowpark, ski de randonnée et luge, avec détail des remontées mécaniques et webcams en direct.",
       },
       {
-        heading: 'Plages, température de la mer et marées SHOM',
-        body: "Consultez les horaires de pleine mer et basse mer, les coefficients SHOM, la houle, la température de surface de l'eau et les conditions de baignade.",
+        heading: 'Enneigement multi-modèles, orientations et limite pluie-neige heure par heure',
+        body: "Suivez l'épaisseur de neige tous les 100 mètres d'altitude selon les 8 orientations (N à NO), l'isotherme 0 °C, la limite pluie-neige sur 24 h et les bulletins BERA / SLF.",
       },
       {
-        heading: "Sécheresse VigiEau, feux de forêt et niveaux des cours d'eau",
-        body: "Surveillez l'Indice Forêt Météo (IFM), les restrictions d'eau départementales et l'évolution en direct des fleuves et rivières sur le réseau Vigicrues.",
+        heading: "Plages SHOM, sécheresse VigiEau, feux de forêt et niveaux Vigicrues",
+        body: "Consultez également les marées SHOM, la température de la mer, l'Indice Forêt Météo (IFM), les arrêtés sécheresse et les hauteurs d'eau des rivières en direct.",
       },
     ],
     faq: [
       {
-        question: 'Que regroupe cette page unifiée ?',
+        question: 'Quelles stations de ski peut-on consulter sur cette page ?',
         answer:
-          "Elle réunit quatre observatoires spécialisés accessibles par onglets : Montagne & Neige, Plage & Mer, Sécheresse & Feux de forêt, et Cours d'eau.",
+          "Toutes les stations de ski françaises et internationales sont accessibles via la recherche mondiale, y compris Pralognan-la-Vanoise, Chamonix, Valloire, Les 3 Vallées, les Pyrénées, la Suisse, l'Autriche, l'Italie, l'Amérique du Nord et le Japon.",
       },
       {
-        question: 'Les données BERA, SHOM, VigiEau et Vigicrues sont-elles mises à jour en direct ?',
+        question: 'La carte 3D affiche-t-elle les vraies pistes de ski et les remontées ?',
         answer:
-          "Oui, les indicateurs d'altitude, de marées, de danger incendie, de sécheresse et d'hydrométrie sont actualisés en continu selon la localité sélectionnée.",
+          "Oui, les tracés réels OpenStreetMap des pistes de ski alpin, ski nordique, itinéraires de randonnée et remontées mécaniques sont projetés en direct sur le relief 3D avec leur difficulté et leur état d'ouverture.",
       },
       {
-        question: 'Comment basculer entre Montagne, Plage, Sécheresse et Cours d’eau ?',
+        question: 'Où voir les webcams et les conditions neige pour réserver ses vacances ?',
         answer:
-          "Utilisez le sélecteur en haut de la page pour afficher instantanément le module de votre choix.",
+          "Chaque fiche station regroupe les hauteurs de neige pied/sommet, le taux d'ouverture des pistes et remontées, la limite pluie-neige horaire et les webcams en direct du domaine.",
+      },
+    ],
+  },
+
+  '/stations-ski': {
+    slug: 'stations-ski',
+    path: '/stations-ski',
+    canonicalUrl: `${BASE_SITE_URL}/stations-ski`,
+    ogImage: 'og-nature.png',
+    title: 'Stations de Ski Monde — Plan des Pistes 3D, Neige, Ouvertures & Webcams | Instant Météo',
+    description:
+      'Météo et enneigement des stations de ski dans le monde entier (Alpes, Pralognan-la-Vanoise, Pyrénées, Dolomites, Suisse) : plan des pistes 3D, ouvertures pistes/remontées, neige par orientation, limite pluie-neige et webcams en direct.',
+    h1: 'Stations de Ski & Enneigement en Direct — Plan des Pistes 3D et Webcams',
+    sectionTitle: 'Guide neige vacanciers : pistes 3D, ouvertures, activités d’hiver et webcams',
+    breadcrumbName: 'Stations de Ski & Pistes 3D',
+    tabId: 'natureTerritories',
+    introParagraph:
+      "Comparez l'enneigement et préparez vos vacances au ski sur tous les domaines skiables du monde, de Pralognan-la-Vanoise aux grands massifs alpins, pyrénéens, nord-américains et japonais. Visualisez les vraies pistes en 3D, l'ouverture des remontées, les activités d'hiver (alpin, fond, freeride, snowpark, rando, raquettes/luge), la limite pluie-neige horaire et les webcams panoramiques.",
+    sections: [
+      {
+        heading: 'Plan des pistes interactif en 3D et analyse complète par activité hivernale',
+        body: "Visualisez les pistes vertes, bleues, rouges, noires, nordiques et itinéraires hors-piste directement sur le relief 3D, accompagnés d'une analyse complète par discipline (ski alpin, ski de fond, freeride, snowboard/snowpark, ski de randonnée, luge et raquettes).",
+      },
+      {
+        heading: 'Neige par palier de 100 m, 8 orientations et modèles parallèles',
+        body: "Consultez la hauteur de neige pied de piste, mi-domaine et sommet calculée en parallèle selon l'exposition (N, NE, E, SE, S, SO, O, NO), le vent sur les crêtes, le regel nocturne et l'évolution heure par heure de la limite pluie-neige.",
+      },
+      {
+        heading: 'Webcams panoramiques en direct et bulletin montagne synthétique',
+        body: "Vérifiez visuellement la visibilité sur le front de neige et les sommets grâce aux webcams des stations et au bulletin montagne concis incluant le niveau de risque d'avalanche officiel.",
+      },
+    ],
+    faq: [
+      {
+        question: 'Comment trouver ma station habituelle comme Pralognan-la-Vanoise ou un domaine étranger ?',
+        answer:
+          "Utilisez la barre de recherche mondiale en haut du module Montagne & Ski : elle interroge l'index global des domaines skiables (France, Suisse, Italie, Autriche, Espagne, Amérique du Nord, Japon) et charge automatiquement le relief 3D, les pistes et la météo locale.",
+      },
+      {
+        question: 'Quelles activités d’hiver sont analysées sur la fiche station ?',
+        answer:
+          "La page détaille les conditions pour le ski alpin, le ski de fond nordique, le freeride et hors-piste, le snowboard/snowpark, le ski de randonnée ainsi que les espaces luge et raquettes.",
+      },
+      {
+        question: 'Les webcams et ouvertures de pistes proviennent-elles de sources réelles ?',
+        answer:
+          "Oui, les ouvertures de pistes et remontées, les tracés géographiques et les flux webcams sont récupérés en direct auprès des réseaux de stations et sources ouvertes officielles, sans média fictif.",
       },
     ],
   },
@@ -836,27 +883,27 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/risque-avalanche-alpes',
     canonicalUrl: `${BASE_SITE_URL}/risque-avalanche-alpes`,
     ogImage: 'og-nature.png',
-    title: 'Risque Avalanche Alpes & BERA par Massif (Nord & Sud) | Instant Météo',
+    title: 'Risque Avalanche Alpes, Pistes 3D, Neige & Webcams | Instant Météo',
     description:
-      'Suivi du risque d’avalanche dans les Alpes : indice BERA 1 à 5, rose des orientations dangereuses, profil neige par tranche de 200 m, limite pluie-neige et sécurité alpine.',
-    h1: 'Risque Avalanche Alpes — Rose BERA, Enneigement et Altitude',
-    sectionTitle: 'Nivologie alpine, manteau neigeux par orientation et sécurité en montagne',
-    breadcrumbName: 'Risque Avalanche Alpes',
+      'Conditions ski et risque d’avalanche dans les Alpes (Savoie, Vanoise, Mont-Blanc, Isère, Hautes-Alpes) : BERA 1 à 5, carte 3D des pistes, neige par palier de 100 m, LPN et webcams.',
+    h1: 'Risque Avalanche Alpes — Plan des Pistes 3D, Neige, BERA et Webcams',
+    sectionTitle: 'Nivologie alpine, manteau neigeux par orientation, pistes 3D et webcams',
+    breadcrumbName: 'Risque Avalanche & Ski Alpes',
     tabId: 'natureTerritories',
     introParagraph:
-      'Préparez vos sorties dans les Alpes du Nord et du Sud grâce à l’indice avalanche (1 à 5), la rose interactive des 8 orientations (N, NE, E, SE, S, SO, O, NO), l’altitude de risque, le profil de neige par palier de 200 m et le suivi de l’isotherme 0 °C sur 3 jours.',
+      'Préparez vos journées ski et vos sorties dans les Alpes du Nord et du Sud (Pralognan-la-Vanoise, Chamonix, Val Thorens, Valloire, Serre Chevalier) avec le plan des pistes 3D, l’indice BERA (1 à 5), l’enneigement par palier de 100 m et 8 orientations, la limite pluie-neige horaire et les webcams.',
     sections: [
       {
-        heading: 'Rose interactive des orientations et altitudes à risque',
-        body: 'Visualisez d’un coup d’œil les versants exposés aux plaques à vent ou aux avalanches de fonte, ainsi que le seuil altitudinal critique.',
+        heading: 'Plan des pistes 3D, ouvertures et analyse des disciplines hivernales',
+        body: 'Repérez les pistes alpines, nordiques, itinéraires freeride et remontées mécaniques directement sur le relief 3D et consultez l’ouverture par difficulté.',
       },
       {
-        heading: 'Profil nivologique par palier de 200 m et coupe LPN 3 jours',
-        body: 'Analysez la hauteur de neige, la température et la vitesse du vent tous les 200 mètres d’élévation ainsi que l’évolution de la limite pluie-neige et du niveau de gel.',
+        heading: 'Profil nivologique par palier de 100 m, 8 orientations et LPN 24 h',
+        body: 'Analysez la hauteur de neige, la tenue au sol selon les 8 orientations (N à NO), le vent sur les crêtes et la limite pluie-neige heure par heure.',
       },
       {
-        heading: 'Sécurité alpinisme : foudre CAPE, windchill et cartes IGN',
-        body: 'Consultez l’heure de retour conseillée, le risque de corniches et d’orages en altitude ainsi que le lien direct vers la carte topographique IGN Géoportail.',
+        heading: 'Sécurité avalanche, bulletin montagne et webcams en direct',
+        body: 'Vérifiez l’indice BERA, la visibilité sur les webcams des domaines alpins et les recommandations avant toute sortie hors-piste.',
       },
     ],
     faq: [
@@ -866,14 +913,14 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
           'Non : en montagne, consultez systématiquement le Bulletin d’Estimation du Risque d’Avalanche (BERA) officiel et la carte de vigilance sur vigilance.meteofrance.fr avant toute sortie hors-piste.',
       },
       {
-        question: 'Comment lire la rose du danger d’avalanche ?',
+        question: 'Comment lire les 8 orientations d’enneigement et de danger ?',
         answer:
-          'Les secteurs colorés indiquent les orientations de pente où l’instabilité du manteau neigeux est la plus marquée selon le vent et l’ensoleillement.',
+          'Chaque orientation (N, NE, E, SE, S, SO, O, NO) indique l’exposition au soleil, l’accumulation liée au vent et la différence d’épaisseur et d’instabilité du manteau neigeux.',
       },
       {
         question: 'À quoi correspond la limite pluie-neige (LPN) affichée ?',
         answer:
-          'Elle indique l’altitude estimée à laquelle les flocons se transforment en pluie, calculée à partir de l’isotherme 0 °C et de l’intensité des précipitations.',
+          'Elle indique l’altitude estimée à laquelle les flocons se transforment en pluie heure par heure, calculée à partir de l’isotherme 0 °C et de l’intensité des précipitations.',
       },
     ],
   },
@@ -883,44 +930,44 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/enneigement-pyrenees',
     canonicalUrl: `${BASE_SITE_URL}/enneigement-pyrenees`,
     ogImage: 'og-nature.png',
-    title: 'Enneigement Pyrénées — Hauteur de neige, Webcams & Stations | Instant Météo',
+    title: 'Enneigement Pyrénées — Pistes 3D, Neige, Ouvertures & Webcams | Instant Météo',
     description:
-      'Enneigement en direct dans les Pyrénées : hauteur de neige pied/sommet, cumuls 24/48/72h, tendance 7 jours, alertes poudreuse, webcams et état des cols.',
-    h1: 'Enneigement Pyrénées — Stations de Ski, Cumuls de Neige et Webcams',
-    sectionTitle: 'Relevés neigeux pyrénéens, indice bonne journée de ski et conditions de cols',
-    breadcrumbName: 'Enneigement Pyrénées',
+      'Enneigement en direct dans les Pyrénées : hauteur de neige pied/sommet, carte 3D des pistes, ouvertures ski alpin/fond/rando, LPN horaire, alertes poudreuse et webcams.',
+    h1: 'Enneigement Pyrénées — Stations de Ski, Pistes 3D, Neige et Webcams',
+    sectionTitle: 'Relevés neigeux pyrénéens, plan des pistes 3D, activités d’hiver et webcams',
+    breadcrumbName: 'Enneigement & Ski Pyrénées',
     tabId: 'natureTerritories',
     introParagraph:
-      'Suivez l’enneigement et les chutes de neige fraîche dans les Pyrénées : hauteurs mesurées au pied et au sommet, cumuls sur 24 h / 48 h / 72 h, prévisions à 7 jours, météo à trois altitudes, webcams panoramiques et état estimé des cols pyrénéens.',
+      'Suivez l’enneigement et la météo ski dans les Pyrénées : hauteurs mesurées au pied et au sommet, carte 3D des pistes et remontées, cumuls de neige fraîche 24/48/72 h, profil par palier de 100 m, limite pluie-neige sur la journée et webcams panoramiques.',
     sections: [
       {
-        heading: 'Météo des stations à 3 altitudes et indice ski',
-        body: 'Chaque station affiche les conditions pied de piste, mi-pente et sommet, les alertes poudreuse ou remontée de limite pluie-neige et un score de confort de ski calculé.',
+        heading: 'Plan des pistes 3D et météo par tranche de 100 m',
+        body: 'Chaque station affiche les pistes par niveau de difficulté, les conditions pied de piste, mi-pente et sommet ainsi que la neige selon l’orientation des versants.',
       },
       {
-        heading: 'Tendance enneigement sur 7 jours et climatologie hivernale',
-        body: 'Suivez les chutes attendues jour par jour et l’évolution multi-annuelle de l’enneigement et de l’isotherme 0 °C sur le massif.',
+        heading: 'Tendance enneigement sur 7 jours et limite pluie-neige horaire',
+        body: 'Suivez heure par heure la limite pluie-neige, les chutes attendues sur 7 jours et les fenêtres de soleil idéales pour le ski.',
       },
       {
-        heading: 'Accès routiers, cols et webcams en direct',
-        body: 'Vérifiez les webcams des domaines et l’état estimé des principaux cols routiers avant de prendre la route avec équipements hivernaux.',
+        heading: 'Webcams en direct et bulletin montagne synthétique',
+        body: 'Vérifiez l’état du manteau neigeux sur les webcams des stations pyrénéennes et préparez vos sorties ski alpin, fond, raquettes ou luge.',
       },
     ],
     faq: [
       {
         question: 'Comment sont calculées les alertes poudreuse dans les Pyrénées ?',
         answer:
-          'Elles se déclenchent automatiquement dès que la prévision cumulée de neige fraîche dépasse 15 à 20 cm sur les 48 prochaines heures sur le massif sélectionné.',
+          'Elles se déclenchent automatiquement dès que la prévision cumulée de neige fraîche atteint des seuils significatifs sur les 48 prochaines heures sur le massif sélectionné.',
       },
       {
-        question: 'Les hauteurs de neige proviennent-elles de mesures réelles ?',
+        question: 'Les hauteurs de neige et ouvertures proviennent-elles de mesures réelles ?',
         answer:
-          'Les hauteurs et cumuls horaires sont issus des données Open-Meteo/modèles d’altitude et complétés par l’indicateur de provenance Officiel, Calculé ou Estimé.',
+          'Les relevés neigeux, ouvertures de pistes/remontées et profils horaires sont issus de sources météorologiques et stations en direct avec indication claire de leur provenance.',
       },
       {
-        question: 'Les cols routiers pyrénéens sont-ils toujours ouverts en hiver ?',
+        question: 'Puis-je consulter les webcams et pistes des stations des Pyrénées ?',
         answer:
-          'Plusieurs hauts cols ferment saisonnièrement en hiver ; vérifiez toujours les arrêtés préfectoraux et Bison Futé avant votre trajet.',
+          'Oui, chaque domaine pyrénéen dispose d’une carte 3D avec les pistes tracées, de l’analyse par activité d’hiver et des webcams panoramiques disponibles.',
       },
     ],
   },
@@ -1014,8 +1061,11 @@ export const THEMATIC_URL_ALIASES: Record<string, string> = {
   '/14-jours.html': '/14-jours',
   '/tendances-14jours': '/14-jours',
   '/montagne': '/montagne-plages-nature',
-  '/neige': '/montagne-plages-nature',
-  '/ski': '/montagne-plages-nature',
+  '/neige': '/stations-ski',
+  '/ski': '/stations-ski',
+  '/stations-de-ski': '/stations-ski',
+  '/plan-des-pistes': '/stations-ski',
+  '/meteo-ski': '/stations-ski',
   '/meteo-montagne': '/montagne-plages-nature',
   '/plages': '/montagne-plages-nature',
   '/plage': '/montagne-plages-nature',
@@ -1620,7 +1670,7 @@ export function getPathForTabId(tabId: string, currentPath?: string): string {
     baseTarget =
       baseCurrent === '/catastrophes-direct' ? '/catastrophes-direct' : '/monde-catastrophes';
   } else if (tabId === 'natureTerritories') {
-    baseTarget = ['/risque-avalanche-alpes', '/enneigement-pyrenees', '/risque-incendie-secheresse'].includes(baseCurrent)
+    baseTarget = ['/stations-ski', '/risque-avalanche-alpes', '/enneigement-pyrenees', '/risque-incendie-secheresse'].includes(baseCurrent)
       ? baseCurrent
       : '/montagne-plages-nature';
   } else {
@@ -1796,7 +1846,8 @@ export function generateDepartmentSitemapXml(deptCode: string): string | null {
  */
 export function generatePageJsonLd(
   seoData: PageSeoMetadata,
-  lang: string = 'fr'
+  lang: string = 'fr',
+  extraEntities: Array<Record<string, unknown>> = []
 ): string {
   const locale = normalizeSupportedLocale(lang);
   const brand = getSiteBrandForLocale(locale);
@@ -1826,6 +1877,45 @@ export function generatePageJsonLd(
       item: localizedPageUrl,
     });
   }
+
+  const isSkiRoute =
+    seoData.path === '/stations-ski' ||
+    seoData.path === '/risque-avalanche-alpes' ||
+    seoData.path === '/enneigement-pyrenees';
+
+  const hasCustomSkiResort = extraEntities.some(
+    (ent) => ent && (ent['@type'] === 'SkiResort' || ent['@type'] === 'SportsActivityLocation')
+  );
+
+  const defaultSkiEntity: Array<Record<string, unknown>> =
+    isSkiRoute && !hasCustomSkiResort
+      ? [
+          {
+            '@type': 'SkiResort',
+            '@id': `${localizedPageUrl}#skiresort`,
+            name:
+              locale === 'en'
+                ? 'Worldwide Ski Resorts & 3D Piste Maps — Instant Weather'
+                : 'Stations de Ski Monde & Plans des Pistes 3D — Instant Météo',
+            description: seoData.description,
+            url: localizedPageUrl,
+            image: ogImageUrl,
+            isAccessibleForFree: true,
+            amenityFeature:
+              locale === 'en'
+                ? [
+                    { '@type': 'LocationFeatureSpecification', name: 'Interactive 3D Ski Piste & Lift Map', value: true },
+                    { '@type': 'LocationFeatureSpecification', name: '100m Elevation Snow & Weather Sounding', value: true },
+                    { '@type': 'LocationFeatureSpecification', name: 'Live Mountain Webcams & Avalanche Bulletins', value: true },
+                  ]
+                : [
+                    { '@type': 'LocationFeatureSpecification', name: 'Plan des pistes et remontées mécaniques en 3D', value: true },
+                    { '@type': 'LocationFeatureSpecification', name: 'Enneigement par palier de 100 m et 8 orientations', value: true },
+                    { '@type': 'LocationFeatureSpecification', name: 'Webcams en direct et bulletin BERA / avalanche', value: true },
+                  ],
+          },
+        ]
+      : [];
 
   const graph = {
     '@context': 'https://schema.org',
@@ -1868,11 +1958,13 @@ export function generatePageJsonLd(
             ? [
                 'Free real-time weather forecasts across French municipalities',
                 'High-resolution precipitation radar and severe weather tracking',
+                'Worldwide ski resort snow conditions, 3D pistes map and live webcams',
                 'Open data sources (Météo-France, ECMWF, Vigicrues, SHOM, Copernicus)',
               ]
             : [
                 'Prévisions météo 100 % gratuites pour les communes de France',
                 'Radar de pluie haute résolution et suivi en temps réel',
+                'Stations de ski du monde entier, plans des pistes 3D et webcams montagne',
                 'Données ouvertes publiques (Météo-France, ECMWF, Vigicrues, SHOM, Copernicus)',
               ],
         offers: {
@@ -1905,6 +1997,8 @@ export function generatePageJsonLd(
         '@id': `${localizedPageUrl}#breadcrumb`,
         itemListElement: breadcrumbItems,
       },
+      ...defaultSkiEntity,
+      ...extraEntities,
     ],
   };
 

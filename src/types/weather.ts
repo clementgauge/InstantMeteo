@@ -1,4 +1,5 @@
 import { SnowTypeDiagnostic } from '../utils/snowTypeAnalysis';
+import type { IsothermMultiAnalysisReport } from '../utils/isothermCalculations';
 
 export interface LocationPoint {
   id: string;
@@ -104,6 +105,7 @@ export interface MountainAltitudeMetrics {
   freezingLevelHeight?: number;
   snowDepth?: number;
   snowfall?: number;
+  isothermAnalysis?: IsothermMultiAnalysisReport | null;
 }
 
 export interface PastHourObservation {

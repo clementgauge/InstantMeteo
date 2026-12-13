@@ -144,8 +144,10 @@ export const AltitudeMeteorologyCard: React.FC<AltitudeMeteorologyCardProps> = (
               {alt.isotherm0Altitude.toLocaleString('fr-FR')} <span className="text-sm font-normal text-slate-400">m</span>
             </div>
             <p className="text-[11px] text-slate-400 mt-1">
-              {alt.isotherm0Altitude > alt.altitudeMeters 
-                ? `+${alt.isotherm0Altitude - alt.altitudeMeters} m au-dessus de la station (Z₀ + T₀ / ${Math.abs(alt.lapseRate).toFixed(2)} × 100)` 
+              {alt.isothermAnalysis
+                ? `${alt.isothermAnalysis.dominantMethodLabel} · Confiance ${alt.isothermAnalysis.confidencePct}%`
+                : alt.isotherm0Altitude > alt.altitudeMeters
+                ? `+${alt.isotherm0Altitude - alt.altitudeMeters} m au-dessus de la station (Z₀ + T₀ / ${Math.abs(alt.lapseRate).toFixed(2)} × 100)`
                 : `Gel au sol (${alt.altitudeMeters - alt.isotherm0Altitude} m sous le 0°C • sonde libre)`}
             </p>
           </div>

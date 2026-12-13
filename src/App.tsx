@@ -1824,6 +1824,7 @@ function WeatherApp() {
                   { basePath: '/skymap', tabId: 'skymap', labelFr: 'SkyMap 3D', labelEn: 'SkyMap 3D', colorClass: 'text-cyan-400 hover:text-cyan-300', external: true },
                   { basePath: '/climat', tabId: 'eightMonths', labelFr: 'Tendances 8 Mois & Climat', labelEn: '8-Month Climate', colorClass: 'text-indigo-400 hover:text-indigo-300' },
                   { basePath: '/montagne-plages-nature', tabId: 'natureTerritories', labelFr: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", labelEn: 'Mountain, Beaches, Fire & Rivers', colorClass: 'text-sky-300 hover:text-sky-200' },
+                  { basePath: '/stations-ski', tabId: 'natureTerritories', labelFr: 'Stations de Ski & Pistes 3D', labelEn: 'World Ski Resorts & 3D Pistes', colorClass: 'text-cyan-300 hover:text-cyan-200' },
                   { basePath: '/bulletins', tabId: 'bulletin', labelFr: 'Bulletins & 4 Semaines', labelEn: 'Bulletins & 4 Weeks', colorClass: 'text-violet-400 hover:text-violet-300' },
                   { basePath: '/archives', tabId: 'historicalTrends', labelFr: 'Évolution 2000 & Archives', labelEn: 'Archives & Normals', colorClass: 'text-amber-300 hover:text-amber-200' },
                   { basePath: '/monde-catastrophes', tabId: 'worldDisasters', labelFr: 'Catastrophes Monde', labelEn: 'World Disasters', colorClass: 'text-red-400 hover:text-red-300' },

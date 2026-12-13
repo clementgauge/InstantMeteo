@@ -4956,6 +4956,10 @@ async function assessRouteWeather(token){
   }catch(e){if(token!==TR.req)return;TR.weatherReady=false;TR.weatherPoints=[];el.textContent='🌦 Prévisions du parcours indisponibles : itinéraire choisi selon la durée.';}
 }
 /* Map matching avancé : projection sur segment, cohérence de cap, hystérésis et progression monotone */
+function angDiff(a,b){
+  if(!Number.isFinite(a)||!Number.isFinite(b))return 0;
+  return Math.abs(((((a-b)%360)+540)%360)-180);
+}
 const MAP_MATCH=(function(){
   const cache=new WeakMap();
   function bearingDeg(a,b){
@@ -4963,11 +4967,6 @@ const MAP_MATCH=(function(){
     const y=Math.sin(dlon)*Math.cos(lat2);
     const x=Math.cos(lat1)*Math.sin(lat2)-Math.sin(lat1)*Math.cos(lat2)*Math.cos(dlon);
     return (Math.atan2(y,x)*180/Math.PI+360)%360;
-  }
-  function angDiff(a,b){
-    if(!Number.isFinite(a)||!Number.isFinite(b))return 0;
-    const d=Math.abs(((a-b+540)%360)-180);
-    return d;
   }
   function metaFor(route){
     if(!route?.geometry?.coordinates?.length)return null;

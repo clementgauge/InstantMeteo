@@ -1,5 +1,6 @@
 import type { SnowTypeDiagnostic } from '../utils/snowTypeAnalysis';
 import type { SnowDepthReliabilityAnalysis } from '../utils/mountainSnowPhysics';
+import type { IsothermMultiAnalysisReport } from '../utils/isothermCalculations';
 
 export type DataNature =
   | 'MESURE'
@@ -51,6 +52,9 @@ export interface CuratedSkiResort {
   massifBeraName?: string;
   officialBulletinUrl?: string;
   officialWebcamsUrl?: string;
+  websiteUrl?: string;
+  openskimapId?: string;
+  activities?: string[];
   panomaxUrl?: string;
   roundshotUrl?: string;
   meteoFranceStationId?: string;
@@ -324,6 +328,7 @@ export interface MountainTelemetrySnapshot {
   wetBulbZero: MeasuredDatum<number>;
   rainSnowLimit: MeasuredDatum<number>;
   groundSnowLimit: MeasuredDatum<number>;
+  isothermAnalysis?: IsothermMultiAnalysisReport | null;
   tempBase: MeasuredDatum<number>;
   tempMid: MeasuredDatum<number>;
   tempPeak: MeasuredDatum<number>;
@@ -373,7 +378,7 @@ export interface MountainTelemetrySnapshot {
     sunshineHoursToday: number | null;
     uvIndexMax: number | null;
   };
-  // Exploitation pistes (LiftRadar officiel ou N/D si non rapporté)
+  // Exploitation pistes (LiftRadar officiel + détails par difficulté/remontée/activité)
   domainOperations: {
     status: 'open' | 'closed' | 'no_report';
     statusLabel: string;
@@ -389,14 +394,70 @@ export interface MountainTelemetrySnapshot {
     liftsTotal: number | null;
     linkedDomainName: string | null;
     linkedDomainKm: number | null;
-    slopesByDifficulty: {
-      easy: { open: number | null; total: number | null } | null;
-      intermediate: { open: number | null; total: number | null } | null;
-      difficult: { open: number | null; total: number | null } | null;
+    seasonOpens?: string | null;
+    seasonCloses?: string | null;
+    officialWebsite?: string | null;
+    liftsByType?: {
+      gondola?: { open: number | null; total: number | null } | null;
+      chairlift?: { open: number | null; total: number | null } | null;
+      drag_lift?: { open: number | null; total: number | null } | null;
+      carpet?: { open: number | null; total: number | null } | null;
     } | null;
+    slopesByDifficulty: {
+      easy: { open: number | null; total: number | null; open_km?: number | null; total_km?: number | null } | null;
+      intermediate: { open: number | null; total: number | null; open_km?: number | null; total_km?: number | null } | null;
+      difficult: { open: number | null; total: number | null; open_km?: number | null; total_km?: number | null } | null;
+      other?: { open: number | null; total: number | null; open_km?: number | null; total_km?: number | null } | null;
+    } | null;
+    individualSlopes?: Array<{
+      id: string;
+      name: string;
+      difficulty: string | null;
+      colour: string | null;
+      status: 'open' | 'closed' | 'unknown';
+      lengthM: number | null;
+      bottomM: number | null;
+      topM: number | null;
+    }>;
+    individualLifts?: Array<{
+      id: string;
+      name: string;
+      type: string | null;
+      status: 'open' | 'closed' | 'unknown';
+      lengthM: number | null;
+      bottomM: number | null;
+      topM: number | null;
+    }>;
   };
+  // Pistes & Remontées géométriques (OpenStreetMap & OpenSkiMap multi-activités)
+  pistesData?: {
+    available: boolean;
+    source: string;
+    attribution?: string;
+    officialWebsite?: string | null;
+    pistesGeoJson: { type: 'FeatureCollection'; features: any[] };
+    liftsGeoJson: { type: 'FeatureCollection'; features: any[] };
+    summary: {
+      pistesCount: number;
+      liftsCount: number;
+      activities: Array<{
+        activity: string;
+        label: string;
+        color: string;
+        count: number;
+        lengthKm: number;
+      }>;
+      downhillByDifficulty: Record<
+        'green' | 'blue' | 'red' | 'black' | 'other',
+        { count: number; lengthKm: number }
+      >;
+      liftsByType: Record<string, number>;
+      openSkiMapStats?: any;
+    } | null;
+  } | null;
   // Webcams & Sources
   webcams: MountainWebcamItem[];
   webcamsStatus: string;
+  resolvedWebcamsPageUrl?: string | null;
   sources: MountainSourceAge[];
 }

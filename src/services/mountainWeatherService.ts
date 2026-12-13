@@ -2932,11 +2932,19 @@ export async function fetchLiveSkiResortConditions(massif: MountainMassif): Prom
   try {
     const ts = Date.now();
     const spec = SKI_DOMAIN_SPECS_BY_ID[massif.id];
-    const soundingVars = 'temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa,temperature_500hPa,geopotential_height_500hPa';
-    const peakUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&hourly=freezing_level_height,${soundingVars},snowfall,snow_depth,temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&past_days=60&timezone=auto&forecast_days=2&_ts=${ts}`;
+    const soundingVars = [1000, 950, 925, 900, 850, 800, 700, 600, 500]
+      .map((p) => `temperature_${p}hPa,geopotential_height_${p}hPa,relative_humidity_${p}hPa`)
+      .join(',');
+    const isEuroZone = massif.latitude >= 34 && massif.latitude <= 72 && massif.longitude >= -15 && massif.longitude <= 32;
+    const mmModelsList = isEuroZone
+      ? ['meteofrance_seamless', 'ecmwf_ifs025', 'icon_eu', 'icon_seamless', 'gfs_seamless', 'ukmo_seamless', 'gem_seamless']
+      : ['ecmwf_ifs025', 'icon_seamless', 'gfs_seamless', 'ukmo_seamless', 'gem_seamless'];
+
+    const peakUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code,surface_pressure&hourly=freezing_level_height,surface_pressure,${soundingVars},snowfall,snow_depth,temperature_2m&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum&past_days=60&timezone=auto&forecast_days=2&_ts=${ts}`;
     const baseUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudeBase}&current=temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth&timezone=auto&forecast_days=1&_ts=${ts}`;
     const nivoseUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.nivoseElevationM}&current=temperature_2m,snow_depth,snowfall&timezone=auto&forecast_days=1&_ts=${ts}`;
-    const multiModelSnowUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&elevation=${massif.altitudePeak}&hourly=snow_depth,snowfall,freezing_level_height,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa&models=ecmwf_ifs025,icon_seamless,meteofrance_seamless,gfs_seamless&timezone=auto&forecast_days=2&_ts=${ts}`;
+    // Native DEM elevation on multi-model upper-air call to avoid elevation-shift distortion on freezing_level_height
+    const multiModelSnowUrl = `https://api.open-meteo.com/v1/forecast?latitude=${massif.latitude}&longitude=${massif.longitude}&hourly=surface_pressure,snow_depth,snowfall,freezing_level_height,${soundingVars}&models=${mmModelsList.join(',')}&timezone=auto&forecast_days=2&_ts=${ts}`;
 
     const [peakRes, baseRes, nivoseRes, mmSnowRes, liveDetail, liveIndex] = await Promise.all([
       fetch(peakUrl),
@@ -2990,21 +2998,29 @@ export async function fetchLiveSkiResortConditions(massif: MountainMassif): Prom
 
     const modelIsoCandidate = matchedHourIdx >= 0 ? hourlyIso[matchedHourIdx] : undefined;
     const peakSounding = matchedHourIdx >= 0 ? extractOpenMeteoSoundingAt(peakData?.hourly, matchedHourIdx) : [];
+    const peakSurfaceSp = typeof curPeak.surface_pressure === 'number'
+      ? curPeak.surface_pressure
+      : typeof peakData?.hourly?.surface_pressure?.[matchedHourIdx] === 'number'
+      ? peakData.hourly.surface_pressure[matchedHourIdx]
+      : undefined;
 
-    // Reconcile multi-model upper-air freezing levels from ecmwf, icon, meteofrance, gfs
+    // Reconcile multi-model upper-air freezing levels from global/regional models
     const mmHourlyPre = mmSnowData?.hourly || {};
     const mmTimesPre: string[] = mmHourlyPre?.time || [];
     const mmIdxPre = Math.max(0, mmTimesPre.findIndex((t) => t.startsWith(curTimeIso.slice(0, 13))));
     const mmIsoList: number[] = [];
-    for (const mId of ['meteofrance_seamless', 'ecmwf_ifs025', 'icon_seamless', 'gfs_seamless']) {
+    for (const mId of mmModelsList) {
       const mFlh = mmHourlyPre[`freezing_level_height_${mId}`]?.[mmIdxPre];
       const mSound = extractOpenMeteoSoundingAt(mmHourlyPre, mmIdxPre, mId);
+      const mSp = mmHourlyPre[`surface_pressure_${mId}`]?.[mmIdxPre];
+      const effSp = typeof mSp === 'number' && typeof peakSurfaceSp === 'number' ? Math.min(mSp, peakSurfaceSp) : peakSurfaceSp ?? mSp;
       if ((typeof mFlh === 'number' && Number.isFinite(mFlh) && mFlh >= 0) || mSound.length >= 2) {
         const mIso = reconcileReliableIsotherm0({
           stationAltitude: massif.altitudePeak,
           temperature: peakTemp,
           relativeHumidity: curPeak.relative_humidity_2m ?? 70,
           precipitationMm: curPeak.precipitation ?? 0,
+          surfacePressureHpa: effSp,
           modelFreezingHeight: typeof mFlh === 'number' && Number.isFinite(mFlh) ? mFlh : null,
           soundingLevels: mSound
         });
@@ -3019,6 +3035,7 @@ export async function fetchLiveSkiResortConditions(massif: MountainMassif): Prom
       temperature: peakTemp,
       relativeHumidity: curPeak.relative_humidity_2m ?? 70,
       precipitationMm: curPeak.precipitation ?? 0,
+      surfacePressureHpa: peakSurfaceSp,
       modelFreezingHeight: typeof modelIsoCandidate === 'number' && !isNaN(modelIsoCandidate) && modelIsoCandidate >= 0 ? modelIsoCandidate : null,
       soundingLevels: peakSounding,
       multiModelIso0s: mmIsoList

@@ -15,6 +15,8 @@ import {
   CloudRain,
   Clock,
   Sparkles,
+  Route,
+  CableCar,
 } from 'lucide-react';
 import { MountainTelemetrySnapshot } from '../types/mountain';
 import { interpolateProfileAtAltitude } from '../services/mountainStore';
@@ -41,10 +43,25 @@ type ZoneOverlayMode =
   | 'gibs_modis'
   | 'none';
 
+type PisteActivityFilter = 'all' | 'downhill' | 'nordic' | 'skitour_freeride' | 'other';
+
 interface MountainTerrain3DProps {
   snapshot: MountainTelemetrySnapshot;
   isLightMode?: boolean;
   onProbeAltitude?: (altitudeM: number) => void;
+}
+
+interface ClickedTrailInfo {
+  kind: 'piste' | 'lift';
+  name: string;
+  subLabel: string;
+  color: string;
+  lengthKm: number | null;
+  liveStatus: 'open' | 'closed' | 'unknown' | null;
+  bottomM?: number | null;
+  topM?: number | null;
+  capacity?: number | null;
+  lit?: boolean;
 }
 
 interface ProbePoint {
@@ -65,6 +82,7 @@ interface ProbePoint {
   precipTone: 'snow' | 'mixed' | 'rain' | 'dry';
   groundHolding: string;
   zoneLabel: string;
+  clickedTrail?: ClickedTrailInfo | null;
 }
 
 // 10 m altitude lookup tables from 0 m to 5000 m (501 entries)
@@ -814,6 +832,9 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
 
   const [baseLayer, setBaseLayer] = useState<BaseLayerMode>('topo');
   const [zoneMode, setZoneMode] = useState<ZoneOverlayMode>('snow_depth_aspect');
+  const [showPistes, setShowPistes] = useState<boolean>(true);
+  const [showLifts, setShowLifts] = useState<boolean>(true);
+  const [pisteActivityFilter, setPisteActivityFilter] = useState<PisteActivityFilter>('all');
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(-1); // -1 = Actuel
   const [exaggeration, setExaggeration] = useState<number>(1.35);
   const [gibsSensor, setGibsSensor] = useState<'aqua' | 'terra'>('aqua');
@@ -909,6 +930,14 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           maxzoom: 8,
           attribution: 'NASA EOSDIS GIBS MODIS NDSI',
         },
+        'resort-pistes': {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
+        'resort-lifts': {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
       },
       layers: [
         {
@@ -955,6 +984,102 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           layout: { visibility: zoneMode === 'gibs_modis' ? 'visible' : 'none' },
           paint: { 'raster-opacity': 0.78 },
         },
+        {
+          id: 'layer-pistes-casing',
+          type: 'line',
+          source: 'resort-pistes',
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#020617',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 5.2],
+            'line-opacity': 0.72,
+          },
+        },
+        {
+          id: 'layer-pistes-downhill',
+          type: 'line',
+          source: 'resort-pistes',
+          filter: ['in', ['get', 'activity'], ['literal', ['downhill', 'snow_park']]],
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': ['coalesce', ['get', 'color'], '#2563eb'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 14, 3.2],
+            'line-opacity': 0.95,
+          },
+        },
+        {
+          id: 'layer-pistes-nordic',
+          type: 'line',
+          source: 'resort-pistes',
+          filter: ['==', ['get', 'activity'], 'nordic'],
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#06b6d4',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.9],
+            'line-dasharray': [3, 2],
+            'line-opacity': 0.92,
+          },
+        },
+        {
+          id: 'layer-pistes-backcountry',
+          type: 'line',
+          source: 'resort-pistes',
+          filter: ['!', ['in', ['get', 'activity'], ['literal', ['downhill', 'snow_park', 'nordic']]]],
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': ['coalesce', ['get', 'color'], '#a855f7'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 14, 2.7],
+            'line-dasharray': [1.5, 2],
+            'line-opacity': 0.9,
+          },
+        },
+        {
+          id: 'layer-lifts-casing',
+          type: 'line',
+          source: 'resort-lifts',
+          layout: {
+            visibility: showLifts ? 'visible' : 'none',
+            'line-cap': 'butt',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#0f172a',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2],
+            'line-opacity': 0.75,
+          },
+        },
+        {
+          id: 'layer-lifts-line',
+          type: 'line',
+          source: 'resort-lifts',
+          layout: {
+            visibility: showLifts ? 'visible' : 'none',
+            'line-cap': 'butt',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#f59e0b',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.4],
+            'line-dasharray': [5, 2.5],
+            'line-opacity': 0.96,
+          },
+        },
       ],
       terrain: {
         source: 'mountain-dem',
@@ -997,12 +1122,85 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       setStyleReady(true);
     });
 
+    const interactiveTrailLayers = [
+      'layer-pistes-downhill',
+      'layer-pistes-nordic',
+      'layer-pistes-backcountry',
+      'layer-lifts-line',
+    ];
+    for (const lid of interactiveTrailLayers) {
+      map.on('mouseenter', lid, () => {
+        map.getCanvas().style.cursor = 'pointer';
+      });
+      map.on('mouseleave', lid, () => {
+        map.getCanvas().style.cursor = '';
+      });
+    }
+
+    const normTrailName = (s: string) =>
+      (s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
+
     map.on('click', (e: maplibregl.MapMouseEvent) => {
       try {
+        const snap = snapshotRef.current;
+
+        let clickedTrail: ClickedTrailInfo | null = null;
+        try {
+          const hitFeatures = map.queryRenderedFeatures(e.point, {
+            layers: interactiveTrailLayers.filter((lid) => map.getLayer(lid)),
+          });
+          if (hitFeatures && hitFeatures.length > 0) {
+            const top = hitFeatures[0];
+            const props = (top.properties || {}) as Record<string, any>;
+            const isLift = top.layer?.id === 'layer-lifts-line';
+            const fName = String(props.name || (isLift ? 'Remontée mécanique' : 'Piste'));
+            const nf = normTrailName(fName);
+            if (isLift) {
+              const matchedLift = (snap.domainOperations.individualLifts || []).find((l) => {
+                const nl = normTrailName(l.name);
+                return nl && nf && (nl.includes(nf) || nf.includes(nl));
+              });
+              clickedTrail = {
+                kind: 'lift',
+                name: fName,
+                subLabel: String(props.typeLabel || props.aerialway || 'Remontée'),
+                color: '#f59e0b',
+                lengthKm: typeof props.lengthKm === 'number' ? props.lengthKm : null,
+                liveStatus: matchedLift?.status ?? null,
+                bottomM: matchedLift?.bottomM ?? null,
+                topM: matchedLift?.topM ?? null,
+                capacity: typeof props.capacity === 'number' ? props.capacity : null,
+              };
+            } else {
+              const matchedSlope = (snap.domainOperations.individualSlopes || []).find((s) => {
+                const ns = normTrailName(s.name);
+                return ns && nf && (ns.includes(nf) || nf.includes(ns));
+              });
+              clickedTrail = {
+                kind: 'piste',
+                name: fName,
+                subLabel: `${props.activityLabel || 'Ski'} · ${props.difficultyLabel || ''}`.replace(/\s*·\s*$/, ''),
+                color: String(props.color || '#2563eb'),
+                lengthKm: typeof props.lengthKm === 'number' ? props.lengthKm : null,
+                liveStatus: matchedSlope?.status ?? null,
+                bottomM: matchedSlope?.bottomM ?? null,
+                topM: matchedSlope?.topM ?? null,
+                lit: props.lit === true || props.lit === 'true',
+              };
+            }
+          }
+        } catch {
+          // Ignore trail hit-test error
+        }
+
         const elev = map.queryTerrainElevation(e.lngLat);
         if (elev === null || elev === undefined || !Number.isFinite(elev)) return;
         const altM = Math.max(0, Math.round(elev));
-        const snap = snapshotRef.current;
 
         // Probe 4 neighboring DEM points (~35 m offset) for local slope angle & aspect
         const dLat = 0.00032;
@@ -1124,6 +1322,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           precipTone,
           groundHolding: holding.label,
           zoneLabel,
+          clickedTrail,
         });
         onProbeAltitude?.(altM);
       } catch {
@@ -1176,7 +1375,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     }
   }, [resort.id, resort.longitude, resort.latitude, resort.name, resort.altitudeBase, resort.altitudePeak]);
 
-  // Toggle base & zoning layers cleanly
+  // Toggle base, zoning, pistes & lifts layers cleanly
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady || !map.isStyleLoaded()) return;
@@ -1189,7 +1388,38 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     map.setLayoutProperty('layer-sat', 'visibility', baseLayer === 'satellite' ? 'visible' : 'none');
     map.setLayoutProperty('layer-snow-model', 'visibility', isCustomZone ? 'visible' : 'none');
     map.setLayoutProperty('layer-gibs-snow', 'visibility', zoneMode === 'gibs_modis' ? 'visible' : 'none');
-  }, [baseLayer, zoneMode, styleReady]);
+    for (const pid of ['layer-pistes-casing', 'layer-pistes-downhill', 'layer-pistes-nordic', 'layer-pistes-backcountry']) {
+      if (map.getLayer(pid)) map.setLayoutProperty(pid, 'visibility', showPistes ? 'visible' : 'none');
+    }
+    for (const lid of ['layer-lifts-casing', 'layer-lifts-line']) {
+      if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', showLifts ? 'visible' : 'none');
+    }
+  }, [baseLayer, zoneMode, showPistes, showLifts, styleReady]);
+
+  // Push OSM GeoJSON pistes & lifts whenever resort pistes data or activity filter updates
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    const pistesSrc = map.getSource('resort-pistes') as maplibregl.GeoJSONSource | undefined;
+    const liftsSrc = map.getSource('resort-lifts') as maplibregl.GeoJSONSource | undefined;
+    const rawPistes = snapshot.pistesData?.pistesGeoJson?.features || [];
+    const filteredFeatures =
+      pisteActivityFilter === 'all'
+        ? rawPistes
+        : rawPistes.filter((f: any) => {
+            const act = f?.properties?.activity || 'downhill';
+            if (pisteActivityFilter === 'downhill') return act === 'downhill' || act === 'snow_park';
+            if (pisteActivityFilter === 'nordic') return act === 'nordic';
+            if (pisteActivityFilter === 'skitour_freeride') return act === 'skitour' || act === 'freeride';
+            return !['downhill', 'snow_park', 'nordic', 'skitour', 'freeride'].includes(act);
+          });
+    if (pistesSrc) {
+      pistesSrc.setData({ type: 'FeatureCollection', features: filteredFeatures });
+    }
+    if (liftsSrc) {
+      liftsSrc.setData(snapshot.pistesData?.liftsGeoJson || { type: 'FeatureCollection', features: [] });
+    }
+  }, [snapshot.pistesData, pisteActivityFilter, styleReady]);
 
   // Reload zoning raster tiles whenever mode, time slot, LPN, Iso0, resort, or wind updates
   useEffect(() => {
@@ -1399,6 +1629,65 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             </button>
           )}
 
+          {/* Pistes & Remontées 3D overlay toggles */}
+          <div className={`inline-flex items-center rounded-lg border ${borderCls} overflow-hidden`}>
+            <button
+              type="button"
+              onClick={() => setShowPistes((v) => !v)}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                showPistes
+                  ? 'bg-emerald-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Route className="h-3.5 w-3.5" />
+              <span>
+                Pistes
+                {snapshot.pistesData?.summary?.pistesCount
+                  ? ` (${snapshot.pistesData.summary.pistesCount})`
+                  : ''}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowLifts((v) => !v)}
+              className={`px-2.5 py-1.5 font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                showLifts
+                  ? 'bg-amber-600 text-white'
+                  : isLightMode
+                  ? 'hover:bg-slate-100 text-slate-700'
+                  : 'hover:bg-slate-800 text-slate-300'
+              }`}
+            >
+              <CableCar className="h-3.5 w-3.5" />
+              <span>
+                Remontées
+                {snapshot.pistesData?.summary?.liftsCount
+                  ? ` (${snapshot.pistesData.summary.liftsCount})`
+                  : ''}
+              </span>
+            </button>
+          </div>
+
+          {showPistes && (
+            <select
+              value={pisteActivityFilter}
+              onChange={(e) => setPisteActivityFilter(e.target.value as PisteActivityFilter)}
+              aria-label="Filtrer les pistes par activité hivernale"
+              className={`px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs font-medium cursor-pointer ${
+                isLightMode ? 'bg-white text-slate-800' : 'bg-slate-900 text-slate-100'
+              }`}
+            >
+              <option value="all">Toutes activités</option>
+              <option value="downhill">Ski alpin &amp; Snowpark</option>
+              <option value="nordic">Ski de fond / Nordique</option>
+              <option value="skitour_freeride">Rando &amp; Freeride</option>
+              <option value="other">Luge &amp; Raquettes</option>
+            </select>
+          )}
+
           {/* Exaggeration */}
           <label className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${borderCls} text-xs tabular-nums`}>
             <Layers className="h-3.5 w-3.5 text-sky-400" />
@@ -1553,6 +1842,41 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                 Fermer
               </button>
             </div>
+
+            {probePoint.clickedTrail && (
+              <div className="rounded-lg bg-slate-900/90 border border-emerald-500/45 px-2.5 py-1.5 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-bold text-white text-xs">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: probePoint.clickedTrail.color }}
+                    />
+                    <span>{probePoint.clickedTrail.name}</span>
+                  </span>
+                  {probePoint.clickedTrail.liveStatus && probePoint.clickedTrail.liveStatus !== 'unknown' && (
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        probePoint.clickedTrail.liveStatus === 'open' ? 'text-emerald-400' : 'text-rose-400'
+                      }`}
+                    >
+                      {probePoint.clickedTrail.liveStatus === 'open' ? 'Ouverte' : 'Fermée'}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 tabular-nums">
+                  <span>{probePoint.clickedTrail.subLabel}</span>
+                  {probePoint.clickedTrail.lengthKm !== null && (
+                    <span>{probePoint.clickedTrail.lengthKm} km</span>
+                  )}
+                  {probePoint.clickedTrail.bottomM && probePoint.clickedTrail.topM && (
+                    <span>
+                      {probePoint.clickedTrail.bottomM}–{probePoint.clickedTrail.topM} m
+                    </span>
+                  )}
+                  {probePoint.clickedTrail.lit && <span className="text-amber-300">Éclairée</span>}
+                </div>
+              </div>
+            )}
 
             {probePoint.snowDepthCm !== null && (
               <div className="rounded-lg bg-slate-900/75 border border-sky-500/40 px-2.5 py-1.5 flex items-center justify-between gap-3 tabular-nums">
@@ -1723,6 +2047,25 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             </>
           ) : (
             <span>Relief Terrarium Mapterhorn · Altitudes en mètres</span>
+          )}
+          {(showPistes || showLifts) && (
+            <span className="flex flex-wrap items-center gap-2 border-l border-slate-700 pl-3 text-[11px] text-slate-200">
+              {showPistes && (
+                <>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-green-500" /> Verte</span>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-blue-600" /> Bleue</span>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-red-500" /> Rouge</span>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-slate-950 border border-slate-500" /> Noire</span>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-cyan-400" /> Fond</span>
+                  <span className="flex items-center gap-1"><span className="inline-block h-1 w-3 bg-purple-400" /> Rando</span>
+                </>
+              )}
+              {showLifts && (
+                <span className="flex items-center gap-1 text-amber-300">
+                  <span className="inline-block h-1 w-3 border-b-2 border-dashed border-amber-400" /> Remontées
+                </span>
+              )}
+            </span>
           )}
         </div>
       </div>
