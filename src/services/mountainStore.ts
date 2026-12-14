@@ -18,6 +18,7 @@ import {
   Timeline24hSlot,
   VerticalElevationSample,
 } from '../types/mountain';
+import { CURATED_SKI_RESORTS } from '../data/curatedSkiResorts';
 import {
   analyzeIsotherm0MultiMethod,
   calculateGroundSnowLimit,
@@ -27,7 +28,9 @@ import {
   computeWetBulbTempC,
   extractOpenMeteoSoundingAt,
   IsothermMultiAnalysisReport,
+  NeighborValleyIsotherm,
   reconcileReliableIsotherm0,
+  reconcileSingleModelIso0,
 } from '../utils/isothermCalculations';
 import {
   DailyPastWeatherPoint,
@@ -226,7 +229,11 @@ const MODEL_CATALOG: Array<{
   weight: number;
 }> = [
   { id: 'meteofrance_arome_france_hd', name: 'Météo-France AROME HD', resolution: '1,3 km · France/Alpes', weight: 1.3 },
+  { id: 'icon_d2', name: 'DWD ICON-D2', resolution: '2 km · Alpes/Europe centrale', weight: 1.3 },
   { id: 'meteofrance_seamless', name: 'Météo-France (AROME / ARPEGE)', resolution: '1,3–5 km · Europe', weight: 1.25 },
+  { id: 'metno_seamless', name: 'MET Norway Nordic', resolution: '2,5 km · Nordique', weight: 1.25 },
+  { id: 'ncep_hrrr_conus', name: 'NOAA HRRR', resolution: '3 km · Amérique du Nord', weight: 1.25 },
+  { id: 'jma_seamless', name: 'JMA MSM / GSM', resolution: '5 km · Japon / Asie', weight: 1.2 },
   { id: 'ecmwf_ifs025', name: 'ECMWF IFS HRES', resolution: '9–25 km · Mondial', weight: 1.25 },
   { id: 'icon_eu', name: 'DWD ICON-EU', resolution: '7 km · Europe', weight: 1.15 },
   { id: 'icon_seamless', name: 'DWD ICON Seamless', resolution: '2–13 km · Global', weight: 1.1 },
@@ -234,6 +241,16 @@ const MODEL_CATALOG: Array<{
   { id: 'ukmo_seamless', name: 'UK Met Office', resolution: '10–17 km · Mondial', weight: 1.05 },
   { id: 'gem_seamless', name: 'CMC GEM Global', resolution: '15–25 km · Mondial', weight: 1.0 },
 ];
+
+function computeDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toRad;
+  const dLon = (lon2 - lon1) * toRad;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 async function safeFetchJson<T>(url: string, timeoutMs = 10000, forceRefresh = false): Promise<T | null> {
   try {
@@ -255,9 +272,21 @@ export async function fetchMountainTelemetrySnapshot(
   const fetchedAt = new Date().toISOString();
   const forceSuffix = forceRefresh ? '&force=1' : '';
 
+  const nearbyCurated = CURATED_SKI_RESORTS.filter((r) => r.id !== resort.id)
+    .map((r) => ({ r, distKm: computeDistanceKm(resort.latitude, resort.longitude, r.latitude, r.longitude) }))
+    .filter((entry) => entry.distKm <= 65)
+    .sort((a, b) => a.distKm - b.distKm)
+    .slice(0, 4)
+    .map(
+      ({ r }) =>
+        `${r.id}|${r.name.replace(/[|;]/g, ' ')}|${r.latitude.toFixed(4)}|${r.longitude.toFixed(4)}|${r.altitudeMid}`
+    )
+    .join(';');
+  const neighborsSuffix = nearbyCurated ? `&neighbors=${encodeURIComponent(nearbyCurated)}` : '';
+
   const modelUrl = `/api/mountain/model?lat=${resort.latitude.toFixed(4)}&lon=${resort.longitude.toFixed(
     4
-  )}&altitudeBase=${resort.altitudeBase}&altitudePeak=${resort.altitudePeak}${forceSuffix}`;
+  )}&altitudeBase=${resort.altitudeBase}&altitudePeak=${resort.altitudePeak}${neighborsSuffix}${forceSuffix}`;
 
   const braParams = new URLSearchParams({
     massifId: resort.massifBeraId || '',
@@ -443,6 +472,8 @@ export async function fetchMountainTelemetrySnapshot(
     resolutionLabel?: string;
     weight?: number;
     surfaceTempC?: number | null;
+    rawGridTempC?: number | null;
+    nativeGridElevationM?: number | null;
     surfacePressureHpa?: number | null;
     nativeFlhM?: number | null;
     soundingLevels?: ReturnType<typeof extractOpenMeteoSoundingAt>;
@@ -485,7 +516,13 @@ export async function fetchMountainTelemetrySnapshot(
           ? Math.min(mSpVal, rawPeakQfe)
           : rawPeakQfe ?? mSpVal ?? undefined;
 
-      const reconciledFlh =
+      const isHyperLocalSurfaceModel =
+        m.id === 'meteofrance_arome_france_hd' ||
+        m.id === 'ncep_hrrr_conus' ||
+        m.id === 'metno_seamless' ||
+        m.id === 'jma_seamless';
+
+      let reconciledFlh =
         rawFlhVal !== null || mSounding.length >= 2
           ? reconcileReliableIsotherm0({
               stationAltitude: resort.altitudePeak,
@@ -499,13 +536,19 @@ export async function fetchMountainTelemetrySnapshot(
             })
           : null;
 
-      if (rawFlhVal !== null || mSounding.length >= 2) {
+      if (reconciledFlh === null && isHyperLocalSurfaceModel && rawMmTemp !== null) {
+        reconciledFlh = Math.max(0, Math.min(6000, Math.round(mmGridElevM + rawMmTemp / 0.0062)));
+      }
+
+      if (rawFlhVal !== null || mSounding.length >= 2 || (isHyperLocalSurfaceModel && rawMmTemp !== null)) {
         modelCandidatesForIso.push({
           modelId: m.id,
           modelName: m.name,
           resolutionLabel: m.resolution,
           weight: m.weight,
           surfaceTempC: tAdjustedPeak ?? rawPeakTempC,
+          rawGridTempC: rawMmTemp,
+          nativeGridElevationM: mmGridElevM,
           surfacePressureHpa: effSurfaceSp ?? null,
           nativeFlhM: rawFlhVal,
           soundingLevels: mSounding,
@@ -538,7 +581,7 @@ export async function fetchMountainTelemetrySnapshot(
         availableVars: {
           snowDepth: hasNonNullSeries(sdArr),
           snowfall: hasNonNullSeries(sfArr),
-          freezingLevel: rawFlhVal !== null || mSounding.length >= 2,
+          freezingLevel: rawFlhVal !== null || mSounding.length >= 2 || reconciledFlh !== null,
           cloudCover: hasNonNullSeries(ccArr),
           visibility: hasNonNullSeries(visArr),
         },
@@ -594,6 +637,47 @@ export async function fetchMountainTelemetrySnapshot(
       ? obsMs >= sunriseMs && obsMs <= sunsetMs
       : true;
 
+  const neighborValleys: NeighborValleyIsotherm[] = (
+    Array.isArray(modelPayload?.neighborValleyRaw) ? modelPayload.neighborValleyRaw : []
+  )
+    .map((nv: any) => {
+      const sLevels = Array.isArray(nv.soundingLevels) ? nv.soundingLevels : [];
+      const nvAlt = Math.round(nv.altitudeM ?? 1500);
+      const nvSurfTemp = typeof nv.surfaceTempC === 'number' ? nv.surfaceTempC : rawPeakTempC ?? 0;
+      const { iso0M } = reconcileSingleModelIso0({
+        stationAltitude: nvAlt,
+        surfaceTempC: nvSurfTemp,
+        surfacePressureHpa: nv.surfacePressureHpa ?? undefined,
+        nativeFlhM: typeof nv.nativeFlhM === 'number' ? nv.nativeFlhM : null,
+        soundingLevels: sLevels,
+      });
+      const resolvedIso0 =
+        typeof iso0M === 'number' && Number.isFinite(iso0M)
+          ? Math.max(0, Math.min(6000, Math.round(iso0M)))
+          : typeof nv.nativeFlhM === 'number'
+          ? Math.max(0, Math.min(6000, Math.round(nv.nativeFlhM)))
+          : null;
+      if (resolvedIso0 === null) return null;
+      const nvRh = typeof nv.humidityPct === 'number' ? nv.humidityPct : 70;
+      const nvPrecip = typeof nv.precipMm === 'number' ? nv.precipMm : 0;
+      const nvTw0 = calculateWetBulbZero(resolvedIso0, nvSurfTemp, nvRh, nvAlt);
+      const nvLpn = calculateSnowRainLimit(resolvedIso0, nvTw0, nvPrecip, nvSurfTemp, nvAlt, true);
+      return {
+        id: String(nv.id),
+        name: String(nv.name),
+        roleLabel: String(nv.roleLabel || 'Vallée voisine'),
+        distanceKm: Number(nv.distanceKm || 0),
+        altitudeM: nvAlt,
+        iso0M: resolvedIso0,
+        lpnM: nvLpn,
+        deltaVsHereM: 0,
+        temp850C: typeof nv.temp850C === 'number' ? nv.temp850C : null,
+        surfaceTempC: typeof nv.surfaceTempC === 'number' ? nv.surfaceTempC : null,
+        sourceLabel: sLevels.length >= 2 ? 'NWP sondage + gel' : 'NWP direct',
+      } as NeighborValleyIsotherm;
+    })
+    .filter((x: NeighborValleyIsotherm | null): x is NeighborValleyIsotherm => Boolean(x));
+
   if (rawPeakTempC !== null) {
     isoAnalysis = analyzeIsotherm0MultiMethod({
       stationAltitude: resort.altitudePeak,
@@ -610,7 +694,9 @@ export async function fetchMountainTelemetrySnapshot(
       windDirectionDeg: rawPeakWindDir,
       latitude: resort.latitude,
       isDay: isDayNow,
+      worldZoneLabel: typeof modelPayload?.worldZoneLabel === 'string' ? modelPayload.worldZoneLabel : undefined,
       spatialZones: Array.isArray(modelPayload?.spatialZoneProbes) ? modelPayload.spatialZoneProbes : [],
+      neighborValleys,
       modelCandidates: modelCandidatesForIso,
     });
     iso0Val = isoAnalysis.finalIso0M;
@@ -2072,10 +2158,21 @@ export async function fetchMountainTelemetrySnapshot(
   const afternoonPeriod = periods.find((p) => p.id === 'afternoon');
   const eveningPeriod = periods.find((p) => p.id === 'evening');
 
+  const neighborContrastList = isoAnalysis?.neighborValleys || [];
+  let neighborSummaryNote = '';
+  if (neighborContrastList.length >= 2) {
+    const sortedNv = [...neighborContrastList].sort((a, b) => a.iso0M - b.iso0M);
+    const coldestNv = sortedNv[0];
+    const warmestNv = sortedNv[sortedNv.length - 1];
+    if (warmestNv.iso0M - coldestNv.iso0M >= 80) {
+      neighborSummaryNote = ` Comparatif NWP inter-vallées : de ${coldestNv.iso0M} m vers ${coldestNv.name} à ${warmestNv.iso0M} m vers ${warmestNv.name}.`;
+    }
+  }
+
   const valleyVariationNote =
-    isoAnalysis && isoAnalysis.zoneSpreadMaxM - isoAnalysis.zoneSpreadMinM >= 80
+    (isoAnalysis && isoAnalysis.zoneSpreadMaxM - isoAnalysis.zoneSpreadMinM >= 80
       ? ` Selon les vallées et versants, le 0 °C local s’étage actuellement de ${isoAnalysis.zoneSpreadMinM} m (vallées encaissées / ubacs) à ${isoAnalysis.zoneSpreadMaxM} m (adrets / secteurs sous le vent).`
-      : '';
+      : '') + neighborSummaryNote;
 
   const isothermEvolutionSummary =
     minIso24 !== null && maxIso24 !== null

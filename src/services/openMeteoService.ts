@@ -42,9 +42,11 @@ import {
   getIsothermComprehensiveDiagnostic,
   extractOpenMeteoSoundingAt,
   reconcileReliableIsotherm0,
+  reconcileSingleModelIso0,
   computeHumidityCalibratedLapseRate,
   analyzeIsotherm0MultiMethod,
-  IsothermMultiAnalysisReport
+  IsothermMultiAnalysisReport,
+  NeighborValleyIsotherm
 } from '../utils/isothermCalculations';
 import {
   saveWeatherToIndexedDB,
@@ -1472,30 +1474,72 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       lon
     );
 
+    const inArome = lat >= 38 && lat <= 53.5 && lon >= -5.5 && lon <= 10.5;
+    const inIconD2 = lat >= 43.2 && lat <= 55.5 && lon >= 1.5 && lon <= 17.5;
     const isEuroZone = lat >= 34 && lat <= 72 && lon >= -15 && lon <= 32;
-    const isFranceZone = lat >= 38 && lat <= 54 && lon >= -6 && lon <= 16;
-    const mmSurfaceModels = isFranceZone
+    const inNordic = lat >= 54 && lat <= 72 && lon >= 3 && lon <= 32;
+    const inHrrrConus = lat >= 24 && lat <= 51 && lon >= -130 && lon <= -60;
+    const inJapanAsia = lat >= 24 && lat <= 47 && lon >= 122 && lon <= 149;
+
+    let worldZoneLabel = 'Modèles globaux (ECMWF · ICON · GFS · UKMO · GEM)';
+    const regionalUpperList: string[] = [];
+    if (inArome && inIconD2) {
+      regionalUpperList.push('meteofrance_arome_france_hd', 'icon_d2', 'meteofrance_seamless');
+      worldZoneLabel = 'Alpes / France (AROME HD 1,3 km · ICON-D2 2 km · ECMWF · ICON-EU)';
+    } else if (inArome) {
+      regionalUpperList.push('meteofrance_arome_france_hd', 'meteofrance_seamless');
+      worldZoneLabel = 'France / Pyrénées / Ibérie (AROME HD 1,3 km · ARPEGE · ECMWF)';
+    } else if (inIconD2) {
+      regionalUpperList.push('icon_d2');
+      worldZoneLabel = 'Alpes centrales / Europe (ICON-D2 2 km · ICON-EU · ECMWF)';
+    } else if (inNordic) {
+      regionalUpperList.push('metno_seamless');
+      worldZoneLabel = 'Scandinavie / Nordique (MET Nordic 2,5 km · ICON-EU · ECMWF)';
+    } else if (inHrrrConus) {
+      regionalUpperList.push('ncep_hrrr_conus');
+      worldZoneLabel = 'Amérique du Nord (NOAA HRRR 3 km · GEM · GFS · ECMWF)';
+    } else if (inJapanAsia) {
+      regionalUpperList.push('jma_seamless');
+      worldZoneLabel = 'Japon / Asie-Pacifique (JMA 5 km · ECMWF · ICON · GFS)';
+    } else if (isEuroZone) {
+      worldZoneLabel = 'Europe (ICON-EU 7 km · ECMWF · GFS · UKMO)';
+    }
+
+    regionalUpperList.push('ecmwf_ifs025');
+    if (isEuroZone) regionalUpperList.push('icon_eu');
+    regionalUpperList.push('icon_seamless', 'gfs_seamless', 'ukmo_seamless', 'gem_seamless');
+
+    const mmSurfaceModels = inArome
       ? 'meteofrance_seamless,meteofrance_arome_france,ecmwf_ifs025,icon_seamless,icon_eu,gfs_seamless,ukmo_seamless'
       : isEuroZone
       ? 'ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
       : 'ecmwf_ifs025,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless';
-    const mmUpperModels = isEuroZone
-      ? 'meteofrance_seamless,ecmwf_ifs025,icon_eu,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless'
-      : 'ecmwf_ifs025,icon_seamless,gfs_seamless,ukmo_seamless,gem_seamless';
+    const mmUpperModels = Array.from(new Set(regionalUpperList)).join(',');
     const fullSoundingQuery = [1000, 950, 925, 900, 850, 800, 700, 600, 500]
       .map((p) => `temperature_${p}hPa,geopotential_height_${p}hPa,relative_humidity_${p}hPa`)
       .join(',');
 
+    const clampLatN = (v: number) => Math.max(-89.9, Math.min(89.9, v));
+    const wrapLonN = (v: number) => ((((v + 180) % 360) + 360) % 360) - 180;
+    const neighborSpecs = [
+      { id: 'reg-north', name: 'Secteur Nord (~20 km)', roleLabel: 'Secteur régional Nord', lat: clampLatN(lat + 0.18), lon: wrapLonN(lon), distanceKm: 20 },
+      { id: 'reg-south', name: 'Secteur Sud (~20 km)', roleLabel: 'Secteur régional Sud', lat: clampLatN(lat - 0.18), lon: wrapLonN(lon), distanceKm: 20 },
+      { id: 'reg-west', name: 'Secteur Ouest (~20 km)', roleLabel: 'Secteur régional Ouest', lat: clampLatN(lat), lon: wrapLonN(lon - 0.25), distanceKm: 20 },
+      { id: 'reg-east', name: 'Secteur Est (~20 km)', roleLabel: 'Secteur régional Est', lat: clampLatN(lat), lon: wrapLonN(lon + 0.25), distanceKm: 20 },
+    ];
+
     const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
     const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m&models=${mmSurfaceModels}&forecast_days=1&timezone=auto`;
     const multiModelUpperUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,${fullSoundingQuery}&models=${mmUpperModels}&forecast_days=1&timezone=auto`;
+    const neighborValleysUrl = `https://api.open-meteo.com/v1/forecast?latitude=${neighborSpecs.map((n) => n.lat.toFixed(4)).join(',')}&longitude=${neighborSpecs.map((n) => n.lon.toFixed(4)).join(',')}&hourly=freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa&forecast_days=1&timezone=auto`;
 
-    const [weatherData, aqiRes, multiModelLiveRes, multiModelUpperRes, multiConsensus] = await Promise.all([
+    const [weatherData, aqiRes, multiModelLiveRes, multiModelUpperRes, multiConsensus, neighborValleysRes] = await Promise.all([
       fetchPrimaryOpenMeteoWeather(lat, lon, alt),
       fetch(aqiUrl).catch(() => null),
       fetch(multiModelLiveUrl).catch(() => null),
       fetch(multiModelUpperUrl).catch(() => null),
-      fetchMultiModelConsensusForStation({ ...station, altitude: alt }).catch(() => null)
+      fetchMultiModelConsensusForStation({ ...station, altitude: alt }).catch(() => null),
+      fetch(neighborValleysUrl).catch(() => null),
     ]);
     
     // Parse Air Quality & CAMS Pollen
@@ -1974,13 +2018,20 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       resolutionLabel?: string;
       weight?: number;
       surfaceTempC?: number | null;
+      rawGridTempC?: number | null;
+      nativeGridElevationM?: number | null;
       surfacePressureHpa?: number | null;
       nativeFlhM?: number | null;
       soundingLevels?: ReturnType<typeof extractOpenMeteoSoundingAt>;
     }> = [];
 
     const UPPER_MODEL_META: Array<{ id: string; name: string; res: string; weight: number }> = [
+      { id: 'meteofrance_arome_france_hd', name: 'Météo-France AROME HD', res: '1,3 km · France/Alpes', weight: 1.3 },
+      { id: 'icon_d2', name: 'DWD ICON-D2', res: '2 km · Alpes/Europe centrale', weight: 1.3 },
       { id: 'meteofrance_seamless', name: 'Météo-France (AROME / ARPEGE)', res: '1,3–5 km', weight: 1.25 },
+      { id: 'metno_seamless', name: 'MET Norway Nordic', res: '2,5 km · Nordique', weight: 1.25 },
+      { id: 'ncep_hrrr_conus', name: 'NOAA HRRR', res: '3 km · Amérique du Nord', weight: 1.25 },
+      { id: 'jma_seamless', name: 'JMA MSM / GSM', res: '5 km · Japon / Asie', weight: 1.2 },
       { id: 'ecmwf_ifs025', name: 'ECMWF IFS HRES', res: '9–25 km', weight: 1.25 },
       { id: 'icon_eu', name: 'DWD ICON-EU', res: '7 km · Europe', weight: 1.15 },
       { id: 'icon_seamless', name: 'DWD ICON Seamless', res: '2–13 km', weight: 1.1 },
@@ -1992,6 +2043,9 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     if (multiModelUpperRes && multiModelUpperRes.ok) {
       try {
         const upperData = await multiModelUpperRes.json();
+        const upperGridElev = typeof upperData?.elevation === 'number' && Number.isFinite(upperData.elevation)
+          ? Math.round(upperData.elevation)
+          : alt;
         const uHourly = upperData?.hourly;
         if (uHourly && Array.isArray(uHourly.time)) {
           let uIdx = uHourly.time.findIndex((t: string) => t.startsWith(curHourPrefix));
@@ -2002,9 +2056,16 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               const mSounding = extractOpenMeteoSoundingAt(uHourly, uIdx, mMeta.id);
               const mTemp = uHourly[`temperature_2m_${mMeta.id}`]?.[uIdx];
               const mSp = uHourly[`surface_pressure_${mMeta.id}`]?.[uIdx];
+              const isHyperLocal =
+                mMeta.id === 'meteofrance_arome_france_hd' ||
+                mMeta.id === 'ncep_hrrr_conus' ||
+                mMeta.id === 'metno_seamless' ||
+                mMeta.id === 'jma_seamless';
+              const hasSurfaceOnlyTemp = isHyperLocal && typeof mTemp === 'number' && Number.isFinite(mTemp);
               const hasData =
                 (typeof mFlh === 'number' && Number.isFinite(mFlh) && mFlh >= 0) ||
-                mSounding.length >= 2;
+                mSounding.length >= 2 ||
+                hasSurfaceOnlyTemp;
               if (!hasData) continue;
 
               modelCandidatesList.push({
@@ -2013,22 +2074,26 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
                 resolutionLabel: mMeta.res,
                 weight: mMeta.weight,
                 surfaceTempC: typeof mTemp === 'number' && Number.isFinite(mTemp) ? mTemp : null,
+                rawGridTempC: typeof mTemp === 'number' && Number.isFinite(mTemp) ? mTemp : null,
+                nativeGridElevationM: upperGridElev,
                 surfacePressureHpa: typeof mSp === 'number' && Number.isFinite(mSp) ? mSp : qfe,
                 nativeFlhM: typeof mFlh === 'number' && Number.isFinite(mFlh) && mFlh >= 0 ? mFlh : null,
                 soundingLevels: mSounding,
               });
 
-              const mIso = reconcileReliableIsotherm0({
-                stationAltitude: alt,
-                temperature: typeof mTemp === 'number' && Number.isFinite(mTemp) ? mTemp : cur.temperature_2m,
-                relativeHumidity: currentHum,
-                precipitationMm: currentPrecip,
-                surfacePressureHpa: typeof mSp === 'number' && Number.isFinite(mSp) ? mSp : qfe,
-                modelFreezingHeight: typeof mFlh === 'number' && Number.isFinite(mFlh) ? mFlh : null,
-                soundingLevels: mSounding
-              });
-              if (Number.isFinite(mIso) && mIso >= 0) {
-                multiModelIso0s.push(mIso);
+              if ((typeof mFlh === 'number' && Number.isFinite(mFlh)) || mSounding.length >= 2) {
+                const mIso = reconcileReliableIsotherm0({
+                  stationAltitude: alt,
+                  temperature: typeof mTemp === 'number' && Number.isFinite(mTemp) ? mTemp : cur.temperature_2m,
+                  relativeHumidity: currentHum,
+                  precipitationMm: currentPrecip,
+                  surfacePressureHpa: typeof mSp === 'number' && Number.isFinite(mSp) ? mSp : qfe,
+                  modelFreezingHeight: typeof mFlh === 'number' && Number.isFinite(mFlh) ? mFlh : null,
+                  soundingLevels: mSounding
+                });
+                if (Number.isFinite(mIso) && mIso >= 0) {
+                  multiModelIso0s.push(mIso);
+                }
               }
             }
           }
@@ -2117,6 +2182,74 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       finalCurTemp = weightedConsensus;
     }
 
+    const neighborValleys: NeighborValleyIsotherm[] = [];
+    if (neighborValleysRes && neighborValleysRes.ok) {
+      try {
+        const nvRaw = await neighborValleysRes.json();
+        const nvList = Array.isArray(nvRaw) ? nvRaw : nvRaw && nvRaw.hourly ? [nvRaw] : [];
+        neighborSpecs.forEach((spec, idx) => {
+          const item = nvList[idx];
+          const h = item?.hourly;
+          const times: string[] = Array.isArray(h?.time) ? h.time : [];
+          if (!h || times.length === 0) return;
+          let hIdx = times.findIndex((t) => t.startsWith(curHourPrefix));
+          if (hIdx === -1) hIdx = Math.min(12, times.length - 1);
+          if (hIdx < 0) return;
+
+          const nvAlt = Math.round(item.elevation ?? alt);
+          const nvSurfTemp = typeof h.temperature_2m?.[hIdx] === 'number' ? Number(h.temperature_2m[hIdx].toFixed(1)) : finalCurTemp;
+          const nvRh = typeof h.relative_humidity_2m?.[hIdx] === 'number' ? Math.round(h.relative_humidity_2m[hIdx]) : currentHum;
+          const nvPrecip = typeof h.precipitation?.[hIdx] === 'number' ? Number(h.precipitation[hIdx].toFixed(1)) : 0;
+          const nvSp = typeof h.surface_pressure?.[hIdx] === 'number' ? Math.round(h.surface_pressure[hIdx]) : undefined;
+          const nvFlh = typeof h.freezing_level_height?.[hIdx] === 'number' ? Math.round(h.freezing_level_height[hIdx]) : null;
+          const sLevels = [925, 850, 700, 600]
+            .map((p) => ({
+              pressureHpa: p,
+              geopotentialMeters: h[`geopotential_height_${p}hPa`]?.[hIdx],
+              tempC: h[`temperature_${p}hPa`]?.[hIdx],
+            }))
+            .filter(
+              (pt): pt is { pressureHpa: number; geopotentialMeters: number; tempC: number } =>
+                typeof pt.geopotentialMeters === 'number' &&
+                Number.isFinite(pt.geopotentialMeters) &&
+                typeof pt.tempC === 'number' &&
+                Number.isFinite(pt.tempC)
+            );
+          const { iso0M } = reconcileSingleModelIso0({
+            stationAltitude: nvAlt,
+            surfaceTempC: nvSurfTemp,
+            surfacePressureHpa: nvSp,
+            nativeFlhM: nvFlh,
+            soundingLevels: sLevels,
+          });
+          const resolvedIso0 =
+            typeof iso0M === 'number' && Number.isFinite(iso0M)
+              ? Math.max(0, Math.min(6000, Math.round(iso0M)))
+              : nvFlh !== null
+              ? Math.max(0, Math.min(6000, nvFlh))
+              : null;
+          if (resolvedIso0 === null) return;
+          const nvTw0 = calculateWetBulbZero(resolvedIso0, nvSurfTemp, nvRh, nvAlt);
+          const nvLpn = calculateSnowRainLimit(resolvedIso0, nvTw0, nvPrecip, nvSurfTemp, nvAlt, nvAlt > 350);
+          neighborValleys.push({
+            id: spec.id,
+            name: spec.name,
+            roleLabel: spec.roleLabel,
+            distanceKm: spec.distanceKm,
+            altitudeM: nvAlt,
+            iso0M: resolvedIso0,
+            lpnM: nvLpn,
+            deltaVsHereM: 0,
+            temp850C: typeof h.temperature_850hPa?.[hIdx] === 'number' ? Number(h.temperature_850hPa[hIdx].toFixed(1)) : null,
+            surfaceTempC: nvSurfTemp,
+            sourceLabel: sLevels.length >= 2 ? 'NWP sondage + gel' : 'NWP direct',
+          });
+        });
+      } catch (e) {
+        console.warn('Regional neighbor valleys parsing skipped:', e);
+      }
+    }
+
     // Re-reconcile 0°C Isotherm using full 9-level pressure sounding + 5-7 global/regional NWP models + thermodynamic diagnostics
     const isoAnalysis: IsothermMultiAnalysisReport = analyzeIsotherm0MultiMethod({
       stationAltitude: alt,
@@ -2131,6 +2264,8 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       windDirectionDeg: typeof cur.wind_direction_10m === 'number' ? cur.wind_direction_10m : null,
       latitude: station.latitude,
       isDay: Boolean(cur.is_day),
+      worldZoneLabel,
+      neighborValleys,
       modelCandidates: modelCandidatesList,
     });
 

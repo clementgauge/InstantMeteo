@@ -122,6 +122,12 @@ export const IsothermMultiAnalysisPanel: React.FC<IsothermMultiAnalysisPanelProp
                 {report.stdDevM !== null ? ` (±${report.stdDevM} m)` : ''}
               </>
             )}
+            {report.worldZoneLabel && (
+              <>
+                {' · '}
+                <span className="font-medium">{report.worldZoneLabel}</span>
+              </>
+            )}
           </p>
         </div>
 
@@ -266,6 +272,84 @@ export const IsothermMultiAnalysisPanel: React.FC<IsothermMultiAnalysisPanelProp
                     </div>
 
                     <p className={`text-[11px] leading-snug ${mutedCls}`}>{z.mechanismSummary}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Real Live NWP Comparison Across Neighboring Valleys / Resorts */}
+        {report.neighborValleys && report.neighborValleys.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold">
+                <Compass className="h-3.5 w-3.5 text-cyan-400" />
+                <span>Comparatif NWP des vallées &amp; massifs voisins (données modèles en direct)</span>
+              </div>
+              <span className={`text-[11px] font-mono tabular-nums ${mutedCls}`}>
+                {report.neighborValleys.length} points sondés
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {report.neighborValleys.map((nv) => {
+                const deltaSign = nv.deltaVsHereM > 0 ? '+' : '';
+                const deltaLabel =
+                  Math.abs(nv.deltaVsHereM) < 25 ? 'Identique' : `${deltaSign}${nv.deltaVsHereM} m`;
+                const nvBadgeCls =
+                  nv.deltaVsHereM <= -60
+                    ? isLightMode
+                      ? 'bg-sky-50 text-sky-700 border-sky-200'
+                      : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                    : nv.deltaVsHereM >= 60
+                    ? isLightMode
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : isLightMode
+                    ? 'bg-slate-100 text-slate-700 border-slate-300'
+                    : 'bg-slate-800 text-slate-300 border-slate-700';
+
+                const nvValueCls =
+                  nv.deltaVsHereM <= -60
+                    ? 'text-sky-400'
+                    : nv.deltaVsHereM >= 60
+                    ? 'text-amber-400'
+                    : isLightMode
+                    ? 'text-slate-900'
+                    : 'text-slate-100';
+
+                return (
+                  <div key={nv.id} className={`rounded-lg border ${subCls} p-3 space-y-1.5`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold leading-snug truncate">{nv.name}</div>
+                        <div className={`text-[10px] ${mutedCls}`}>
+                          {nv.roleLabel} · {nv.distanceKm} km · sol {nv.altitudeM.toLocaleString('fr-FR')} m
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-mono tabular-nums font-semibold ${nvBadgeCls}`}
+                      >
+                        {deltaLabel}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-2 pt-0.5 tabular-nums">
+                      <div className={`text-lg font-bold font-mono ${nvValueCls}`}>
+                        {nv.iso0M.toLocaleString('fr-FR')} m
+                      </div>
+                      <div className={`text-[11px] font-mono ${mutedCls}`}>
+                        LPN ~{nv.lpnM.toLocaleString('fr-FR')} m
+                      </div>
+                    </div>
+
+                    <div className={`text-[11px] font-mono tabular-nums ${mutedCls}`}>
+                      {nv.temp850C !== null ? `850 hPa : ${nv.temp850C > 0 ? '+' : ''}${nv.temp850C} °C` : '850 hPa : N/D'}
+                      {nv.surfaceTempC !== null
+                        ? ` · Grille sol : ${nv.surfaceTempC > 0 ? '+' : ''}${nv.surfaceTempC} °C`
+                        : ''}
+                    </div>
                   </div>
                 );
               })}
