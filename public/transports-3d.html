@@ -2607,9 +2607,12 @@
       var hemiLight = new THREE.HemisphereLight('#93c5fd', '#0f172a', 0.95);
       var dirLight = new THREE.DirectionalLight('#fffbeb', 1.75);
       dirLight.position.set(140, 260, 120);
+      var rimLight = new THREE.DirectionalLight('#bae6fd', 0.68);
+      rimLight.position.set(-130, 145, -120);
       scene.add(ambLight);
       scene.add(hemiLight);
       scene.add(dirLight);
+      scene.add(rimLight);
 
       function mergeParts(parts) {
         var geos = [];
@@ -2721,41 +2724,113 @@
       var ringGeo = new THREE.RingGeometry(4.5, 6.2, 28);
       ringGeo.rotateX(-Math.PI / 2);
 
-      // 3D Stop geometries (Pole / Abribus / Rail Platform + Canopy)
+      // 3D Stop geometries (Pole / Enlarged Architectural Abribus / Rail Platform + Canopy)
+      // Bus Shelter orientation convention: long axis along Z, back wall at -X, open front facing +X (toward road)
       var stopPolePostGeo = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.14, 0.16, 4.2, 8), y: 2.1 },
-        { geo: new THREE.CylinderGeometry(1.1, 1.1, 0.18, 12), y: 0.09 }
+        { geo: new THREE.CylinderGeometry(0.16, 0.2, 4.6, 10), y: 2.3 },
+        { geo: new THREE.CylinderGeometry(1.25, 1.3, 0.22, 14), y: 0.11 },
+        { geo: new THREE.BoxGeometry(0.28, 1.35, 0.18), x: 0.28, y: 2.35 }
       ]);
       var stopPoleSignGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(1.2, 0.95, 0.24), y: 3.9 }
+        { geo: new THREE.BoxGeometry(1.45, 1.1, 0.28), y: 4.35 },
+        { geo: new THREE.BoxGeometry(0.18, 0.9, 0.56), x: 0.34, y: 2.35 }
       ]);
 
       var stopShelterFrameGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(4.8, 0.18, 2.2), y: 0.09 },
-        { geo: new THREE.BoxGeometry(4.6, 2.4, 0.14), y: 1.4, z: -0.9 },
-        { geo: new THREE.BoxGeometry(0.18, 2.6, 0.18), x: -2.2, y: 1.4, z: 0.8 },
-        { geo: new THREE.BoxGeometry(0.18, 2.6, 0.18), x: 2.2, y: 1.4, z: 0.8 },
-        { geo: new THREE.BoxGeometry(2.8, 0.25, 0.65), y: 0.6, z: -0.45 }
+        // Raised granite/concrete shelter platform deck (7.8m x 3.2m)
+        { geo: new THREE.BoxGeometry(3.2, 0.22, 7.8), x: 0.0, y: 0.11 },
+        // Structural anodized pillars (rear + cantilevered roof arms)
+        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: -2.95 },
+        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: 2.95 },
+        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: -2.95 },
+        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: 0.0 },
+        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: 2.95 },
+        // Advertising lightbox cabinet frame at +Z end
+        { geo: new THREE.BoxGeometry(1.72, 2.78, 0.26), x: -0.32, y: 1.56, z: 3.1 },
+        // Bench metal frame legs
+        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: -1.65 },
+        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: 1.65 },
+        // Totem pylon post in front corner
+        { geo: new THREE.BoxGeometry(0.24, 3.7, 0.22), x: 1.18, y: 1.85, z: 3.55 }
       ]);
       var stopShelterRoofGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(5.1, 0.24, 2.5), y: 2.85 }
+        // Main swept architectural roof canopy
+        { geo: new THREE.BoxGeometry(2.85, 0.24, 7.35), x: -0.02, y: 3.34 },
+        // Front fascia trim
+        { geo: new THREE.BoxGeometry(0.12, 0.34, 7.42), x: 1.38, y: 3.32 },
+        // Tactile yellow curb edge strip facing road (+X)
+        { geo: new THREE.BoxGeometry(0.28, 0.08, 7.8), x: 1.48, y: 0.24 },
+        // Warm wood/accent slatted bench seat & backrest
+        { geo: new THREE.BoxGeometry(0.58, 0.1, 3.8), x: -0.62, y: 0.68, z: -0.05 },
+        { geo: new THREE.BoxGeometry(0.09, 0.42, 3.8), x: -0.88, y: 0.96, z: -0.05 },
+        // Illuminated top bus badge on totem
+        { geo: new THREE.BoxGeometry(0.32, 0.56, 0.72), x: 1.18, y: 3.65, z: 3.55 }
+      ]);
+      var stopShelterGlassGeo = mergeParts([
+        // Back tempered glass windbreaks
+        { geo: new THREE.BoxGeometry(0.08, 2.55, 5.75), x: -1.16, y: 1.65, z: 0.0 },
+        // Side windbreak glass at -Z
+        { geo: new THREE.BoxGeometry(1.75, 2.55, 0.08), x: -0.32, y: 1.65, z: -2.94 }
+      ]);
+      var stopShelterTotemGeo = mergeParts([
+        // Glowing digital timetable display + ad poster + under-roof LED strip
+        { geo: new THREE.BoxGeometry(0.26, 1.32, 0.48), x: 1.18, y: 2.15, z: 3.55 },
+        { geo: new THREE.BoxGeometry(1.38, 2.1, 0.3), x: -0.32, y: 1.56, z: 3.1 },
+        { geo: new THREE.BoxGeometry(0.24, 0.08, 6.4), x: 0.1, y: 3.19, z: 0.0 }
       ]);
 
+      // Upgraded 28m Rail / Metro Side Platform (+ safety strip + ribbed canopy + info display)
       var stopGareBaseGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(16.0, 0.95, 5.2), y: 0.48 },
-        { geo: new THREE.BoxGeometry(0.32, 3.8, 0.32), x: -5.5, y: 2.4 },
-        { geo: new THREE.BoxGeometry(0.32, 3.8, 0.32), x: 0, y: 2.4 },
-        { geo: new THREE.BoxGeometry(0.32, 3.8, 0.32), x: 5.5, y: 2.4 }
+        // Main station platform deck
+        { geo: new THREE.BoxGeometry(5.0, 0.92, 28.0), x: 0, y: 0.46 },
+        // Steel canopy columns along platform spine
+        { geo: new THREE.BoxGeometry(0.36, 4.2, 0.36), x: -0.45, y: 2.95, z: -9.0 },
+        { geo: new THREE.BoxGeometry(0.36, 4.2, 0.36), x: -0.45, y: 2.95, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.36, 4.2, 0.36), x: -0.45, y: 2.95, z: 9.0 },
+        // Roof cross ribs
+        { geo: new THREE.BoxGeometry(4.6, 0.26, 0.32), x: 0.25, y: 5.05, z: -9.0 },
+        { geo: new THREE.BoxGeometry(4.6, 0.26, 0.32), x: 0.25, y: 5.05, z: 0.0 },
+        { geo: new THREE.BoxGeometry(4.6, 0.26, 0.32), x: 0.25, y: 5.05, z: 9.0 },
+        // Two platform waiting benches
+        { geo: new THREE.BoxGeometry(0.7, 0.56, 3.6), x: -0.5, y: 1.18, z: -4.5 },
+        { geo: new THREE.BoxGeometry(0.7, 0.56, 3.6), x: -0.5, y: 1.18, z: 4.5 }
       ]);
       var stopGareCanopyGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(15.2, 0.34, 4.8), y: 4.35 },
-        { geo: new THREE.BoxGeometry(2.2, 1.0, 0.4), x: -6.8, y: 3.2, z: 2.1 }
+        // Sweeping canopy roof
+        { geo: new THREE.BoxGeometry(4.9, 0.3, 25.5), x: 0.25, y: 5.25 },
+        // Tactile yellow safety edge facing tracks (+X)
+        { geo: new THREE.BoxGeometry(0.34, 0.08, 28.0), x: 2.28, y: 0.94 },
+        // Overhead station sign housing
+        { geo: new THREE.BoxGeometry(0.35, 1.05, 4.2), x: 1.2, y: 4.35, z: 0 }
+      ]);
+      var stopGareDisplayGeo = mergeParts([
+        // Backlit departure LED board
+        { geo: new THREE.BoxGeometry(0.42, 0.78, 3.8), x: 1.2, y: 4.3, z: 0 },
+        // Platform LED light strip
+        { geo: new THREE.BoxGeometry(0.28, 0.08, 22.0), x: 0.5, y: 5.06, z: 0 }
       ]);
 
       var liveryMat = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.24, metalness: 0.16, clearcoat: 0.78 });
       var trimMat = new THREE.MeshStandardMaterial({ color: '#101d35', roughness: 0.32, metalness: 0.45 });
-      var metalMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.38, metalness: 0.65 });
-      var stopAccentMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.28, metalness: 0.2 });
+      var metalMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.36, metalness: 0.68 });
+      var stopAccentMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.28, metalness: 0.22 });
+      var stopGlassMat = new THREE.MeshPhysicalMaterial({
+        color: '#bae6fd',
+        roughness: 0.12,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false
+      });
+      var stopGlowMat = new THREE.MeshStandardMaterial({
+        color: '#e0f2fe',
+        emissive: '#38bdf8',
+        emissiveIntensity: 0.92,
+        roughness: 0.2,
+        metalness: 0.1
+      });
       var ringMat = new THREE.MeshBasicMaterial({ color: '#22d3ee', side: THREE.DoubleSide, transparent: true, opacity: 0.92 });
 
       var MAX_VEH_INSTANCES = 160;
@@ -2786,9 +2861,22 @@
       var stopPoleSignInst = new THREE.InstancedMesh(stopPoleSignGeo, stopAccentMat, MAX_STOP_INSTANCES);
       var stopShelterFrameInst = new THREE.InstancedMesh(stopShelterFrameGeo, metalMat, MAX_STOP_INSTANCES);
       var stopShelterRoofInst = new THREE.InstancedMesh(stopShelterRoofGeo, stopAccentMat, MAX_STOP_INSTANCES);
+      var stopShelterGlassInst = new THREE.InstancedMesh(stopShelterGlassGeo, stopGlassMat, MAX_STOP_INSTANCES);
+      var stopShelterTotemInst = new THREE.InstancedMesh(stopShelterTotemGeo, stopGlowMat, MAX_STOP_INSTANCES);
       var stopGareBaseInst = new THREE.InstancedMesh(stopGareBaseGeo, metalMat, MAX_STOP_INSTANCES);
       var stopGareCanopyInst = new THREE.InstancedMesh(stopGareCanopyGeo, stopAccentMat, MAX_STOP_INSTANCES);
-      [stopPolePostInst, stopPoleSignInst, stopShelterFrameInst, stopShelterRoofInst, stopGareBaseInst, stopGareCanopyInst].forEach(function (im) {
+      var stopGareDisplayInst = new THREE.InstancedMesh(stopGareDisplayGeo, stopGlowMat, MAX_STOP_INSTANCES);
+      [
+        stopPolePostInst,
+        stopPoleSignInst,
+        stopShelterFrameInst,
+        stopShelterRoofInst,
+        stopShelterGlassInst,
+        stopShelterTotemInst,
+        stopGareBaseInst,
+        stopGareCanopyInst,
+        stopGareDisplayInst
+      ].forEach(function (im) {
         im.count = 0;
         im.frustumCulled = false;
         worldGroup.add(im);
@@ -2815,6 +2903,690 @@
       gpsGrp.add(gpsPin);
       gpsGrp.visible = false;
       worldGroup.add(gpsGrp);
+
+      // -----------------------------------------------------------------------
+      // HYPER-DETAILED 3D ARTICULATED PASSENGERS & BOARDING/DESPAWN LIFECYCLE
+      // -----------------------------------------------------------------------
+      function makeCapsule(r, len, capSeg, radSeg) {
+        if (typeof THREE.CapsuleGeometry === 'function') {
+          return new THREE.CapsuleGeometry(r, len, capSeg || 5, radSeg || 10);
+        }
+        return new THREE.CylinderGeometry(r, r, len + r * 2, radSeg || 10);
+      }
+
+      var pGeos = {
+        head: new THREE.SphereGeometry(0.125, 14, 12),
+        neck: new THREE.CylinderGeometry(0.052, 0.058, 0.085, 10),
+        eye: new THREE.SphereGeometry(0.017, 8, 8),
+        nose: new THREE.BoxGeometry(0.022, 0.036, 0.032),
+        hairShort: new THREE.SphereGeometry(0.132, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        hairBun: new THREE.SphereGeometry(0.058, 10, 8),
+        beanie: new THREE.SphereGeometry(0.133, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        beanieCuff: new THREE.TorusGeometry(0.123, 0.024, 8, 16),
+        capDome: new THREE.SphereGeometry(0.131, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        capBrim: new THREE.CylinderGeometry(0.135, 0.145, 0.02, 12, 1, false, -0.75, 1.5),
+        torso: makeCapsule(0.145, 0.31, 6, 12),
+        coatSkirt: new THREE.CylinderGeometry(0.165, 0.195, 0.24, 12),
+        scarf: new THREE.TorusGeometry(0.088, 0.028, 8, 14),
+        pelvis: new THREE.CylinderGeometry(0.145, 0.135, 0.14, 12),
+        belt: new THREE.CylinderGeometry(0.15, 0.15, 0.038, 12),
+        zipper: new THREE.BoxGeometry(0.024, 0.35, 0.025),
+        upperArm: makeCapsule(0.051, 0.17, 5, 10),
+        foreArm: makeCapsule(0.043, 0.16, 5, 10),
+        hand: new THREE.SphereGeometry(0.042, 8, 8),
+        thigh: makeCapsule(0.071, 0.24, 5, 10),
+        calf: new THREE.CylinderGeometry(0.06, 0.048, 0.34, 10),
+        shoeUpper: makeCapsule(0.05, 0.105, 5, 10),
+        shoeSole: new THREE.BoxGeometry(0.102, 0.032, 0.21),
+        backpack: makeCapsule(0.112, 0.19, 6, 10),
+        backpackPocket: new THREE.BoxGeometry(0.165, 0.13, 0.055),
+        strap: new THREE.BoxGeometry(0.035, 0.33, 0.03),
+        briefcase: new THREE.BoxGeometry(0.085, 0.25, 0.34),
+        phone: new THREE.BoxGeometry(0.052, 0.098, 0.014),
+        coffeeCup: new THREE.CylinderGeometry(0.036, 0.026, 0.105, 10)
+      };
+
+      var pMats = {
+        skins: [
+          new THREE.MeshStandardMaterial({ color: '#f5cbb7', roughness: 0.65, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#e6b094', roughness: 0.66, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#cc8c69', roughness: 0.67, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#9f6443', roughness: 0.68, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#693d26', roughness: 0.68, metalness: 0.02 })
+        ],
+        jackets: [
+          new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.82, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#881337', roughness: 0.82, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#3f6212', roughness: 0.84, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.78, metalness: 0.06 }),
+          new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.84, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#0f766e', roughness: 0.82, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#ca8a04', roughness: 0.8, metalness: 0.04 }),
+          new THREE.MeshStandardMaterial({ color: '#6d28d9', roughness: 0.82, metalness: 0.05 }),
+          new THREE.MeshStandardMaterial({ color: '#be123c', roughness: 0.8, metalness: 0.05 }),
+          new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.82, metalness: 0.03 })
+        ],
+        pants: [
+          new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.86, metalness: 0.03 }),
+          new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.86, metalness: 0.03 }),
+          new THREE.MeshStandardMaterial({ color: '#57534e', roughness: 0.85, metalness: 0.03 }),
+          new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.85, metalness: 0.03 })
+        ],
+        hairs: [
+          new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.72, metalness: 0.06 }),
+          new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.74, metalness: 0.05 }),
+          new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.72, metalness: 0.05 }),
+          new THREE.MeshStandardMaterial({ color: '#d97706', roughness: 0.7, metalness: 0.05 })
+        ],
+        beanies: [
+          new THREE.MeshStandardMaterial({ color: '#e11d48', roughness: 0.88, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.88, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.88, metalness: 0.02 }),
+          new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.88, metalness: 0.02 })
+        ],
+        shoeUpperDark: new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.44, metalness: 0.14 }),
+        shoeUpperLight: new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.48, metalness: 0.06 }),
+        shoeSole: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.58, metalness: 0.04 }),
+        beltLeather: new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.42, metalness: 0.25 }),
+        bagFabric: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78, metalness: 0.08 }),
+        bagAccent: new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.55, metalness: 0.15 }),
+        briefcaseMat: new THREE.MeshStandardMaterial({ color: '#451a03', roughness: 0.4, metalness: 0.16 }),
+        eyeMat: new THREE.MeshStandardMaterial({ color: '#090d16', roughness: 0.2, metalness: 0.1 }),
+        phoneGlow: new THREE.MeshStandardMaterial({ color: '#e0f2fe', emissive: '#38bdf8', emissiveIntensity: 1.05, roughness: 0.2 }),
+        cupWhite: new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.55, metalness: 0.04 })
+      };
+
+      function hashSeedInt(str) {
+        var h = 2166136261;
+        for (var i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+
+      function createPassengerRig(seed) {
+        var skinMat = pMats.skins[seed % pMats.skins.length];
+        var jacketMat = pMats.jackets[(seed >>> 3) % pMats.jackets.length];
+        var pantMat = pMats.pants[(seed >>> 7) % pMats.pants.length];
+        var hairMat = pMats.hairs[(seed >>> 10) % pMats.hairs.length];
+        var beanieMat = pMats.beanies[(seed >>> 12) % pMats.beanies.length];
+        var shoeMat = (seed % 3 === 0) ? pMats.shoeUpperLight : pMats.shoeUpperDark;
+        var styleKind = (seed >>> 14) % 4; // 0: backpack+phone, 1: coat+scarf+briefcase, 2: hoodie+beanie, 3: jacket+cap+coffee
+        var hairVariant = (seed >>> 16) % 4;
+
+        var group = new THREE.Group();
+        group.visible = false;
+        group.frustumCulled = false;
+
+        var bodyBob = new THREE.Group();
+        group.add(bodyBob);
+
+        // Pelvis & Belt at hip height (y = 0.86)
+        var pelvis = new THREE.Mesh(pGeos.pelvis, pantMat);
+        pelvis.position.y = 0.84;
+        pelvis.scale.set(1.08, 1, 0.74);
+        bodyBob.add(pelvis);
+
+        var belt = new THREE.Mesh(pGeos.belt, pMats.beltLeather);
+        belt.position.y = 0.90;
+        belt.scale.set(1.09, 1, 0.76);
+        bodyBob.add(belt);
+
+        function buildLeg(sideSign) {
+          var legPivot = new THREE.Group();
+          legPivot.position.set(sideSign * 0.105, 0.84, 0);
+
+          var thigh = new THREE.Mesh(pGeos.thigh, pantMat);
+          thigh.position.y = -0.19;
+          legPivot.add(thigh);
+
+          var calf = new THREE.Mesh(pGeos.calf, pantMat);
+          calf.position.y = -0.52;
+          legPivot.add(calf);
+
+          var shoeUpper = new THREE.Mesh(pGeos.shoeUpper, shoeMat);
+          shoeUpper.rotation.x = Math.PI / 2;
+          shoeUpper.position.set(0, -0.77, 0.042);
+          legPivot.add(shoeUpper);
+
+          var shoeSole = new THREE.Mesh(pGeos.shoeSole, pMats.shoeSole);
+          shoeSole.position.set(0, -0.824, 0.045);
+          legPivot.add(shoeSole);
+
+          return legPivot;
+        }
+
+        var leftLegPivot = buildLeg(-1);
+        var rightLegPivot = buildLeg(1);
+        bodyBob.add(leftLegPivot);
+        bodyBob.add(rightLegPivot);
+
+        // Torso pivot (y = 0.90)
+        var torsoPivot = new THREE.Group();
+        torsoPivot.position.y = 0.90;
+        bodyBob.add(torsoPivot);
+
+        var torso = new THREE.Mesh(pGeos.torso, jacketMat);
+        torso.position.y = 0.27;
+        torso.scale.set(1.12, 1.0, 0.72);
+        torsoPivot.add(torso);
+
+        var zipper = new THREE.Mesh(pGeos.zipper, pMats.beltLeather);
+        zipper.position.set(0, 0.26, 0.105);
+        torsoPivot.add(zipper);
+
+        if (styleKind === 1) {
+          var skirt = new THREE.Mesh(pGeos.coatSkirt, jacketMat);
+          skirt.position.y = 0.04;
+          skirt.scale.set(1.06, 1.0, 0.74);
+          torsoPivot.add(skirt);
+
+          var scarf = new THREE.Mesh(pGeos.scarf, beanieMat);
+          scarf.rotation.x = Math.PI / 2;
+          scarf.position.y = 0.51;
+          torsoPivot.add(scarf);
+        }
+
+        if (styleKind === 0 || styleKind === 2) {
+          var pack = new THREE.Mesh(pGeos.backpack, pMats.bagFabric);
+          pack.position.set(0, 0.28, -0.145);
+          pack.scale.set(1.08, 1.0, 0.65);
+          torsoPivot.add(pack);
+
+          var pocket = new THREE.Mesh(pGeos.backpackPocket, pMats.bagAccent);
+          pocket.position.set(0, 0.23, -0.215);
+          torsoPivot.add(pocket);
+
+          var sL = new THREE.Mesh(pGeos.strap, pMats.bagFabric);
+          sL.position.set(-0.1, 0.29, 0.03);
+          torsoPivot.add(sL);
+          var sR = new THREE.Mesh(pGeos.strap, pMats.bagFabric);
+          sR.position.set(0.1, 0.29, 0.03);
+          torsoPivot.add(sR);
+        }
+
+        function buildArm(sideSign) {
+          var armPivot = new THREE.Group();
+          armPivot.position.set(sideSign * 0.215, 0.47, 0);
+
+          var upper = new THREE.Mesh(pGeos.upperArm, jacketMat);
+          upper.position.y = -0.11;
+          armPivot.add(upper);
+
+          var fore = new THREE.Mesh(pGeos.foreArm, jacketMat);
+          fore.position.y = -0.32;
+          armPivot.add(fore);
+
+          var hand = new THREE.Mesh(pGeos.hand, skinMat);
+          hand.position.y = -0.45;
+          armPivot.add(hand);
+
+          return armPivot;
+        }
+
+        var leftArmPivot = buildArm(-1);
+        var rightArmPivot = buildArm(1);
+        torsoPivot.add(leftArmPivot);
+        torsoPivot.add(rightArmPivot);
+
+        var hasPhone = false;
+        var phoneMesh = null;
+        if (styleKind === 0) {
+          hasPhone = true;
+          phoneMesh = new THREE.Mesh(pGeos.phone, pMats.phoneGlow);
+          phoneMesh.position.set(-0.02, -0.44, 0.065);
+          phoneMesh.rotation.x = -0.55;
+          rightArmPivot.add(phoneMesh);
+        } else if (styleKind === 1) {
+          var brief = new THREE.Mesh(pGeos.briefcase, pMats.briefcaseMat);
+          brief.position.set(0.06, -0.54, 0.02);
+          rightArmPivot.add(brief);
+        } else if (styleKind === 3) {
+          var cup = new THREE.Mesh(pGeos.coffeeCup, pMats.cupWhite);
+          cup.position.set(0, -0.44, 0.06);
+          rightArmPivot.add(cup);
+        }
+
+        // Head pivot (y = 0.54 relative to torso)
+        var headPivot = new THREE.Group();
+        headPivot.position.y = 0.54;
+        torsoPivot.add(headPivot);
+
+        var neck = new THREE.Mesh(pGeos.neck, skinMat);
+        neck.position.y = 0.03;
+        headPivot.add(neck);
+
+        var head = new THREE.Mesh(pGeos.head, skinMat);
+        head.position.y = 0.165;
+        head.scale.set(0.92, 1.08, 0.96);
+        headPivot.add(head);
+
+        var eyeL = new THREE.Mesh(pGeos.eye, pMats.eyeMat);
+        eyeL.position.set(-0.042, 0.178, 0.106);
+        headPivot.add(eyeL);
+        var eyeR = new THREE.Mesh(pGeos.eye, pMats.eyeMat);
+        eyeR.position.set(0.042, 0.178, 0.106);
+        headPivot.add(eyeR);
+
+        var nose = new THREE.Mesh(pGeos.nose, skinMat);
+        nose.position.set(0, 0.158, 0.118);
+        headPivot.add(nose);
+
+        if (hairVariant === 0) {
+          var hair = new THREE.Mesh(pGeos.hairShort, hairMat);
+          hair.position.set(0, 0.178, -0.008);
+          hair.rotation.x = -0.18;
+          headPivot.add(hair);
+        } else if (hairVariant === 1) {
+          var hairB = new THREE.Mesh(pGeos.hairShort, hairMat);
+          hairB.position.set(0, 0.178, -0.008);
+          hairB.rotation.x = -0.18;
+          headPivot.add(hairB);
+          var bun = new THREE.Mesh(pGeos.hairBun, hairMat);
+          bun.position.set(0, 0.16, -0.135);
+          headPivot.add(bun);
+        } else if (hairVariant === 2) {
+          var bDome = new THREE.Mesh(pGeos.beanie, beanieMat);
+          bDome.position.set(0, 0.185, -0.005);
+          headPivot.add(bDome);
+          var bCuff = new THREE.Mesh(pGeos.beanieCuff, beanieMat);
+          bCuff.rotation.x = Math.PI / 2;
+          bCuff.position.set(0, 0.195, -0.005);
+          headPivot.add(bCuff);
+        } else {
+          var cap = new THREE.Mesh(pGeos.capDome, jacketMat);
+          cap.position.set(0, 0.186, -0.005);
+          headPivot.add(cap);
+          var brim = new THREE.Mesh(pGeos.capBrim, jacketMat);
+          brim.position.set(0, 0.20, 0.045);
+          brim.rotation.x = 0.08;
+          headPivot.add(brim);
+        }
+
+        group.traverse(function (o) {
+          if (o.isMesh) o.frustumCulled = false;
+        });
+
+        return {
+          seed: seed,
+          group: group,
+          bodyBob: bodyBob,
+          torsoPivot: torsoPivot,
+          headPivot: headPivot,
+          leftLegPivot: leftLegPivot,
+          rightLegPivot: rightLegPivot,
+          leftArmPivot: leftArmPivot,
+          rightArmPivot: rightArmPivot,
+          hasPhone: hasPhone,
+          phoneMesh: phoneMesh,
+          inUse: false
+        };
+      }
+
+      var MAX_PASSENGERS = 48;
+      var passengerPool = [];
+      for (var pi0 = 0; pi0 < MAX_PASSENGERS; pi0++) {
+        var rig0 = createPassengerRig(pi0 * 7919 + 131);
+        worldGroup.add(rig0.group);
+        passengerPool.push(rig0);
+      }
+
+      var stopPassengerMap = new Map();
+      var lastPassFrameSec = performance.now() * 0.001;
+
+      function acquirePassengerRig(slotSeed) {
+        var prefIdx = slotSeed % passengerPool.length;
+        for (var k = 0; k < passengerPool.length; k++) {
+          var idx = (prefIdx + k) % passengerPool.length;
+          if (!passengerPool[idx].inUse) {
+            passengerPool[idx].inUse = true;
+            return passengerPool[idx];
+          }
+        }
+        return null;
+      }
+
+      function releaseStopPassengerSlots(stState) {
+        if (!stState || !stState.slots) return;
+        for (var i = 0; i < stState.slots.length; i++) {
+          var sl = stState.slots[i];
+          if (sl.rig) {
+            sl.rig.group.visible = false;
+            sl.rig.inUse = false;
+            sl.rig = null;
+          }
+        }
+      }
+
+      function posePassengerWaiting(rig, tSec, phaseOffset, animScale) {
+        var breath = Math.sin(tSec * 2.1 + phaseOffset) * 0.022;
+        var sway = Math.sin(tSec * 0.85 + phaseOffset * 1.7) * 0.032;
+        var lookCycle = Math.sin(tSec * 0.65 + phaseOffset * 2.3);
+        rig.bodyBob.position.y = Math.max(0, Math.sin(tSec * 1.4 + phaseOffset)) * 0.01;
+        rig.torsoPivot.rotation.set(0.02 + breath, sway, 0);
+        rig.headPivot.rotation.set(rig.hasPhone ? 0.24 : 0.03, lookCycle * 0.42, 0);
+        rig.leftLegPivot.rotation.set(0, 0, 0);
+        rig.rightLegPivot.rotation.set(0, 0, 0);
+        if (rig.hasPhone) {
+          rig.rightArmPivot.rotation.set(-0.78 + breath * 1.4, -0.15, -0.08);
+          rig.leftArmPivot.rotation.set(0.05, 0, 0.06);
+        } else {
+          rig.leftArmPivot.rotation.set(sway * 1.4, 0, 0.05);
+          rig.rightArmPivot.rotation.set(-sway * 1.4, 0, -0.05);
+        }
+        rig.group.scale.setScalar(animScale);
+      }
+
+      function posePassengerWalking(rig, walkPhase, animScale) {
+        var legAmp = 0.62;
+        var armAmp = 0.48;
+        var s = Math.sin(walkPhase);
+        rig.bodyBob.position.y = Math.abs(s) * 0.055;
+        rig.torsoPivot.rotation.set(0.09, Math.cos(walkPhase) * 0.05, 0);
+        rig.headPivot.rotation.set(-0.04, 0, 0);
+        rig.leftLegPivot.rotation.set(s * legAmp, 0, 0);
+        rig.rightLegPivot.rotation.set(-s * legAmp, 0, 0);
+        rig.leftArmPivot.rotation.set(-s * armAmp, 0, 0.05);
+        rig.rightArmPivot.rotation.set(s * armAmp, 0, -0.05);
+        rig.group.scale.setScalar(animScale);
+      }
+
+      function updateAndRenderPassengers(dtSec, tSec, zoom, scaleFactor, stopScale, show3D, stopsList, visibleVehs, hasRegiolisGlb) {
+        // Hide all passengers if zoomed far out or 3D disabled
+        if (!show3D || zoom < 13.5 || !stopsList || !stopsList.length) {
+          stopPassengerMap.forEach(function (stState) {
+            if (stState.slots) {
+              for (var i = 0; i < stState.slots.length; i++) {
+                if (stState.slots[i].rig) stState.slots[i].rig.group.visible = false;
+              }
+            }
+          });
+          return;
+        }
+
+        var maxStops = state.lightMode ? 6 : 14;
+        var activeStopKeys = {};
+        var charScale = stopScale * 1.18;
+
+        for (var si = 0; si < stopsList.length && si < maxStops; si++) {
+          var st = stopsList[si];
+          if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
+          var stKey = String(st.id || st.name || (si + '_' + st.lat.toFixed(4)));
+          activeStopKeys[stKey] = true;
+
+          var sp = lngLatToLocalXZ(st.lon, st.lat);
+          var stKind = String(st.kind || 'bus').toLowerCase();
+          var isRailStop = (stKind === 'rail' || stKind === 'metro');
+          var bRad = Number.isFinite(st._cachedBearingRad) ? st._cachedBearingRad : 0;
+
+          // Road/track vectors: fwd = (sin b, -cos b), curbside right = (cos b, sin b)
+          var fwdX = Math.sin(bRad);
+          var fwdZ = -Math.cos(bRad);
+          var sideX = Math.cos(bRad);
+          var sideZ = Math.sin(bRad);
+          var waitFaceYaw = -Math.PI / 2 - bRad;
+          var shelterLatOffset = (isRailStop ? 4.1 : 3.3) * stopScale;
+          var waitLatOffset = (isRailStop ? 2.45 : 2.15) * stopScale;
+
+          var stState = stopPassengerMap.get(stKey);
+          if (!stState) {
+            var baseSeed = hashSeedInt(stKey);
+            var desiredCount = isRailStop ? (3 + (baseSeed % 2)) : (st.principal ? 3 : (2 + (baseSeed % 2)));
+            if (state.lightMode) desiredCount = Math.min(desiredCount, 2);
+            var slots = [];
+            for (var k = 0; k < desiredCount; k++) {
+              var slotSeed = hashSeedInt(stKey + '#' + k);
+              var fwdOffset = (k - (desiredCount - 1) * 0.5) * (isRailStop ? 2.3 : 1.45) + (((slotSeed % 100) / 100) - 0.5) * 0.4;
+              var latJitter = (((slotSeed >>> 8) % 100) / 100 - 0.5) * 0.45;
+              slots.push({
+                idx: k,
+                seed: slotSeed,
+                fwdOff: fwdOffset,
+                latJitter: latJitter,
+                phase: ((slotSeed % 628) / 100),
+                state: 'waiting',
+                x: sp.x + sideX * (waitLatOffset + latJitter * stopScale) + fwdX * (fwdOffset * stopScale),
+                z: sp.z + sideZ * (waitLatOffset + latJitter * stopScale) + fwdZ * (fwdOffset * stopScale),
+                yaw: waitFaceYaw,
+                walkPhase: (slotSeed % 628) / 100,
+                boardDelay: k * 0.36,
+                boardingElapsed: 0,
+                enterTimer: 0,
+                respawnTimer: 0,
+                scaleMult: 1.0,
+                targetDoorX: 0,
+                targetDoorZ: 0,
+                rig: null
+              });
+            }
+            stState = {
+              key: stKey,
+              slots: slots,
+              arrivedVehId: null,
+              cooldownUntilSec: 0
+            };
+            stopPassengerMap.set(stKey, stState);
+          }
+
+          // Detect an arrived / stopped bus, tram, metro, or train at this stop/platform
+          var matchedVeh = null;
+          var bestVehDistSq = Infinity;
+          var stNorm = typeof normalizeStopName === 'function' ? normalizeStopName(st.name) : String(st.name || '').toLowerCase();
+
+          for (var vi = 0; vi < visibleVehs.length; vi++) {
+            var v = visibleVehs[vi];
+            var vIsRail = (v.mode === 'RAIL' || v.mode === 'METRO');
+            if (isRailStop !== vIsRail) continue;
+
+            // Measure horizontal distance from vehicle visual center (trainset midpoint for RAIL/METRO) to stop
+            var vx = 0, vz = 0;
+            if ((v.mode === 'RAIL' || v.mode === 'METRO') && Array.isArray(v.coords) && v.coords.length >= 2) {
+              var totalTrainKm = Math.max(0.25, v.totalLengthKm || 1.0);
+              var midBackM = v.mode === 'METRO' ? 28 : (hasRegiolisGlb ? 34 : 37);
+              var dMid = Math.max(0, Math.min(totalTrainKm, v.distAlongKm - v.dir * ((midBackM * scaleFactor) / 1000)));
+              var ptMid = sampleLineAtKm(v.coords, v.cumDistKm, dMid, v.dir);
+              var mPos = lngLatToLocalXZ(ptMid.lon, ptMid.lat);
+              vx = mPos.x; vz = mPos.z;
+            } else {
+              var vPos = lngLatToLocalXZ(v.lon, v.lat);
+              vx = vPos.x; vz = vPos.z;
+            }
+            var dxV = vx - sp.x;
+            var dzV = vz - sp.z;
+            var distSq = dxV * dxV + dzV * dzV;
+
+            var maxAtStopDist = isRailStop ? Math.max(76, 60 * scaleFactor) : Math.max(32, 26 * scaleFactor);
+            var isDwellingHere = (v.atStop || v.dwellSec > 0) && distSq <= maxAtStopDist * maxAtStopDist;
+
+            // Also match if vehicle is gliding into the exact named stop (< 16m bus, < 42m rail)
+            var isImmediateArrival = false;
+            if (!isDwellingHere && stNorm && stNorm.length >= 3) {
+              var closeThresh = isRailStop ? Math.max(42, 34 * scaleFactor) : Math.max(18, 14 * scaleFactor);
+              if (distSq <= closeThresh * closeThresh) {
+                var nxtNorm = typeof normalizeStopName === 'function' ? normalizeStopName(v.nextStopName) : '';
+                var dwlNorm = typeof normalizeStopName === 'function' ? normalizeStopName(v.lastDwelledStopName) : '';
+                if ((nxtNorm && nxtNorm === stNorm) || (dwlNorm && dwlNorm === stNorm)) {
+                  isImmediateArrival = true;
+                }
+              }
+            }
+
+            if ((isDwellingHere || isImmediateArrival) && distSq < bestVehDistSq) {
+              bestVehDistSq = distSq;
+              matchedVeh = { veh: v, vx: vx, vz: vz };
+            }
+          }
+
+          if (matchedVeh) {
+            stState.arrivedVehId = matchedVeh.veh.id;
+          } else if (stState.arrivedVehId) {
+            // Check if previously arrived vehicle actually left the stop area
+            var stillNear = false;
+            for (var vi2 = 0; vi2 < visibleVehs.length; vi2++) {
+              if (visibleVehs[vi2].id === stState.arrivedVehId) {
+                var vp2 = lngLatToLocalXZ(visibleVehs[vi2].lon, visibleVehs[vi2].lat);
+                var d2 = (vp2.x - sp.x) * (vp2.x - sp.x) + (vp2.z - sp.z) * (vp2.z - sp.z);
+                var depThresh = isRailStop ? Math.max(105, 85 * scaleFactor) : Math.max(48, 38 * scaleFactor);
+                if (d2 <= depThresh * depThresh) stillNear = true;
+                break;
+              }
+            }
+            if (!stillNear) {
+              stState.arrivedVehId = null;
+              stState.cooldownUntilSec = tSec + 4.5;
+            }
+          }
+
+          // Update every passenger slot at this stop
+          for (var sli = 0; sli < stState.slots.length; sli++) {
+            var sl = stState.slots[sli];
+            if (!sl.rig) {
+              sl.rig = acquirePassengerRig(sl.seed);
+              if (!sl.rig) continue;
+            }
+
+            var waitX = sp.x + sideX * (waitLatOffset + sl.latJitter * stopScale) + fwdX * (sl.fwdOff * stopScale);
+            var waitZ = sp.z + sideZ * (waitLatOffset + sl.latJitter * stopScale) + fwdZ * (sl.fwdOff * stopScale);
+            // Keep shelter center hint available in case wait spot drifts far after zoom
+            var _ = shelterLatOffset;
+
+            if (sl.state === 'waiting') {
+              // Follow zoom/stop position gently while waiting
+              sl.x = waitX;
+              sl.z = waitZ;
+              sl.yaw = lerpAngleRad(sl.yaw, waitFaceYaw, Math.min(1, dtSec * 6));
+              sl.scaleMult = 1.0;
+
+              if (matchedVeh && matchedVeh.veh.id === stState.arrivedVehId && !state.reducedMotion) {
+                sl.state = 'boarding';
+                sl.boardingElapsed = 0;
+                sl.boardDelay = sl.idx * 0.38;
+              }
+              sl.rig.group.position.set(sl.x, 0, sl.z);
+              sl.rig.group.rotation.set(0, sl.yaw, 0);
+              sl.rig.group.visible = true;
+              posePassengerWaiting(sl.rig, tSec, sl.phase, charScale);
+
+            } else if (sl.state === 'boarding') {
+              sl.boardingElapsed += dtSec;
+
+              // Update live door coordinate on the arrived vehicle
+              if (matchedVeh) {
+                var mv = matchedVeh.veh;
+                var vb = mv.bearingRad || bRad;
+                var vFwdX = Math.sin(vb);
+                var vFwdZ = -Math.cos(vb);
+                var vRightX = Math.cos(vb);
+                var vRightZ = Math.sin(vb);
+                var toWaitDot = (sl.x - matchedVeh.vx) * vRightX + (sl.z - matchedVeh.vz) * vRightZ;
+                var sideSign = toWaitDot >= 0 ? 1 : -1;
+                var alongProj = (sl.x - matchedVeh.vx) * vFwdX + (sl.z - matchedVeh.vz) * vFwdZ;
+                var doorAlong = 0;
+                if (isRailStop) {
+                  var railDoors = [-24 * scaleFactor, -8 * scaleFactor, 8 * scaleFactor, 24 * scaleFactor];
+                  var bestD = Infinity;
+                  for (var rdi = 0; rdi < railDoors.length; rdi++) {
+                    var diffR = Math.abs(alongProj - railDoors[rdi]);
+                    if (diffR < bestD) { bestD = diffR; doorAlong = railDoors[rdi]; }
+                  }
+                } else {
+                  var dFront = 3.2 * scaleFactor;
+                  var dMid = -0.8 * scaleFactor;
+                  doorAlong = (Math.abs(alongProj - dFront) <= Math.abs(alongProj - dMid)) ? dFront : dMid;
+                }
+                var doorSide = sideSign * (isRailStop ? 1.35 : 1.15) * scaleFactor;
+                sl.targetDoorX = matchedVeh.vx + vFwdX * doorAlong + vRightX * doorSide;
+                sl.targetDoorZ = matchedVeh.vz + vFwdZ * doorAlong + vRightZ * doorSide;
+              } else if (sl.boardingElapsed > 3.2) {
+                // Vehicle left while walking -> smoothly finish boarding/despawn or return
+                sl.state = 'entering';
+                sl.enterTimer = 0;
+              }
+
+              if (sl.boardingElapsed < sl.boardDelay) {
+                // Waiting turn in queue, turning head toward approaching door
+                var lookYaw = Math.atan2(sl.targetDoorX - sl.x, sl.targetDoorZ - sl.z);
+                sl.yaw = lerpAngleRad(sl.yaw, lookYaw, Math.min(1, dtSec * 5));
+                sl.rig.group.position.set(sl.x, 0, sl.z);
+                sl.rig.group.rotation.set(0, sl.yaw, 0);
+                sl.rig.group.visible = true;
+                posePassengerWaiting(sl.rig, tSec, sl.phase, charScale);
+              } else {
+                var toDoorX = sl.targetDoorX - sl.x;
+                var toDoorZ = sl.targetDoorZ - sl.z;
+                var distToDoor = Math.sqrt(toDoorX * toDoorX + toDoorZ * toDoorZ);
+                var walkSpeed = (isRailStop ? 3.2 : 2.6) * stopScale;
+                var reachDist = Math.max(0.85, 0.9 * scaleFactor);
+
+                if (distToDoor <= reachDist || sl.boardingElapsed > 5.0) {
+                  sl.state = 'entering';
+                  sl.enterTimer = 0;
+                } else {
+                  var step = Math.min(distToDoor, walkSpeed * dtSec);
+                  sl.x += (toDoorX / distToDoor) * step;
+                  sl.z += (toDoorZ / distToDoor) * step;
+                  var walkYaw = Math.atan2(toDoorX, toDoorZ);
+                  sl.yaw = lerpAngleRad(sl.yaw, walkYaw, Math.min(1, dtSec * 12));
+                  sl.walkPhase += step * (5.2 / Math.max(0.5, charScale));
+                  sl.rig.group.position.set(sl.x, 0, sl.z);
+                  sl.rig.group.rotation.set(0, sl.yaw, 0);
+                  sl.rig.group.visible = true;
+                  posePassengerWalking(sl.rig, sl.walkPhase, charScale);
+                }
+              }
+
+            } else if (sl.state === 'entering') {
+              // Step onto vehicle threshold and smoothly disappear (despawn inside bus/train)
+              sl.enterTimer += dtSec;
+              var prog = Math.min(1, sl.enterTimer / 0.28);
+              sl.scaleMult = Math.max(0.02, 1.0 - prog);
+              sl.rig.group.position.set(sl.x, prog * 0.35 * charScale, sl.z);
+              sl.rig.group.rotation.set(0, sl.yaw, 0);
+              sl.rig.group.visible = prog < 0.98;
+              posePassengerWalking(sl.rig, sl.walkPhase + prog * 2.2, charScale * sl.scaleMult);
+              if (prog >= 1) {
+                sl.state = 'boarded';
+                sl.rig.group.visible = false;
+              }
+
+            } else if (sl.state === 'boarded') {
+              // Despawned inside the vehicle; wait until vehicle departs + cooldown before new arrivals queue up
+              sl.rig.group.visible = false;
+              if (!matchedVeh && !stState.arrivedVehId && tSec >= stState.cooldownUntilSec + sl.idx * 0.85) {
+                sl.state = 'respawning';
+                sl.respawnTimer = 0;
+                sl.x = waitX;
+                sl.z = waitZ;
+                sl.yaw = waitFaceYaw;
+              }
+
+            } else if (sl.state === 'respawning') {
+              sl.respawnTimer += dtSec;
+              var rProg = Math.min(1, sl.respawnTimer / 0.55);
+              var ease = 1 - Math.pow(1 - rProg, 3);
+              sl.x = waitX;
+              sl.z = waitZ;
+              sl.yaw = waitFaceYaw;
+              sl.rig.group.position.set(sl.x, 0, sl.z);
+              sl.rig.group.rotation.set(0, sl.yaw, 0);
+              sl.rig.group.visible = true;
+              posePassengerWaiting(sl.rig, tSec, sl.phase, charScale * Math.max(0.05, ease));
+              if (rProg >= 1) {
+                sl.state = 'waiting';
+              }
+            }
+          }
+        }
+
+        // Release slots for stops no longer in the top visible set
+        stopPassengerMap.forEach(function (stState, k) {
+          if (!activeStopKeys[k]) {
+            releaseStopPassengerSlots(stState);
+            stopPassengerMap.delete(k);
+          }
+        });
+      }
 
       // External 3D GLB Models (centralized GitHub/CDN/local resolver) with instant procedural fallback
       var modelUrl = function (file) {
@@ -2925,6 +3697,52 @@
         return wrapper;
       }
 
+      function enrichAbribusTemplate(wrapper) {
+        if (!wrapper) return wrapper;
+        var b = computeVisibleBox(wrapper);
+        var sz = new THREE.Vector3();
+        b.getSize(sz);
+        var lenZ = Math.max(7.6, sz.z);
+        var depX = Math.max(2.6, sz.x);
+
+        var plinthMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, metalness: 0.08 });
+        var curbMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.42, metalness: 0.12 });
+        var postMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.35, metalness: 0.72 });
+        var signMat = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.32, roughness: 0.3 });
+
+        // Sidewalk platform pad under shelter + yellow tactile curb strip on road edge (+X)
+        var pad = new THREE.Mesh(new THREE.BoxGeometry(depX + 0.9, 0.16, lenZ + 0.9), plinthMat);
+        pad.position.set(0.15, 0.08, 0);
+        wrapper.add(pad);
+
+        var curb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.19, lenZ + 0.9), curbMat);
+        curb.position.set(depX * 0.5 + 0.48, 0.095, 0);
+        wrapper.add(curb);
+
+        // Illuminated Bus Stop Totem / Digital Timetable Pylon at front end
+        var totemPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, 0.22), postMat);
+        totemPost.position.set(depX * 0.42, 1.825, lenZ * 0.5 + 0.22);
+        wrapper.add(totemPost);
+
+        var totemScreen = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.25, 0.48), stopGlowMat);
+        totemScreen.position.set(depX * 0.42, 2.08, lenZ * 0.5 + 0.22);
+        wrapper.add(totemScreen);
+
+        var totemFlag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.72), signMat);
+        totemFlag.position.set(depX * 0.42, 3.6, lenZ * 0.5 + 0.22);
+        wrapper.add(totemFlag);
+
+        // Warm architectural LED under-canopy strip
+        var ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, lenZ * 0.74), stopGlowMat);
+        ledStrip.position.set(0.12, Math.max(2.5, sz.y - 0.35), 0);
+        wrapper.add(ledStrip);
+
+        wrapper.traverse(function (o) {
+          if (o.isMesh) o.frustumCulled = false;
+        });
+        return wrapper;
+      }
+
       if (THREE.GLTFLoader) {
         var gltfLoader = new THREE.GLTFLoader();
         var loadTransitGlb = function (file, overrideUrl, onDone, errLabel) {
@@ -2949,10 +3767,11 @@
         }, 'Régiolis GLB load error:');
         loadTransitGlb('abribus_bus_stop_bus_station.glb', ov.abribus || '', function (gltf) {
           if (!gltf || !gltf.scene) return;
-          abribusTemplate = normalizeGlbModel(gltf.scene, {
+          abribusTemplate = enrichAbribusTemplate(normalizeGlbModel(gltf.scene, {
             alignLongestToZ: true,
-            scaleMultiplier: 1.15
-          });
+            targetLengthZ: 8.6,
+            hideShadowPlanes: true
+          }));
           if (map && state.mapReady) map.triggerRepaint();
         }, 'Abribus GLB load error:');
         loadTransitGlb('city_bus_-_rigged__-5236.glb', ov.bus || '', function (gltf) {
@@ -2984,15 +3803,25 @@
         return pool[idx];
       }
 
-      function computeStopBearingRad(st, preferLine) {
+      function computeStopBearingRad(st, preferLine, kindHint) {
         var candidates = [];
         if (preferLine && Array.isArray(preferLine.coords) && preferLine.coords.length >= 2) {
           candidates.push(preferLine);
         } else {
+          var wantRail = (kindHint === 'rail' || kindHint === 'metro' || kindHint === 'tram');
           for (var li = 0; li < state.lines.length; li++) {
             var ln = state.lines[li];
-            if (ln.mode === 'BUS' && Array.isArray(ln.coords) && ln.coords.length >= 2) {
+            if (!Array.isArray(ln.coords) || ln.coords.length < 2) continue;
+            var lnIsRail = (ln.mode === 'RAIL' || ln.mode === 'METRO' || ln.mode === 'TRAM');
+            if (wantRail ? lnIsRail : (ln.mode === 'BUS')) {
               candidates.push(ln);
+            }
+          }
+          if (!candidates.length) {
+            for (var lj = 0; lj < state.lines.length; lj++) {
+              if (Array.isArray(state.lines[lj].coords) && state.lines[lj].coords.length >= 2) {
+                candidates.push(state.lines[lj]);
+              }
             }
           }
         }
@@ -3014,7 +3843,7 @@
             }
           }
         }
-        return bestDist <= 0.35 ? bestBearing : 0;
+        return bestDist <= 0.45 ? bestBearing : 0;
       }
 
       var dummyObj = new THREE.Object3D();
@@ -3030,11 +3859,13 @@
       }
 
       function applyLightingTheme() {
-        ambLight.intensity = state.isDay ? 0.95 : 0.65;
+        ambLight.intensity = state.isDay ? 0.95 : 0.68;
         hemiLight.color.set(state.isDay ? '#e0f2fe' : '#93c5fd');
         hemiLight.groundColor.set(state.isDay ? '#64748b' : '#0f172a');
-        hemiLight.intensity = state.isDay ? 1.15 : 0.9;
-        dirLight.intensity = state.lightMode ? 1.1 : (state.isDay ? 2.0 : 1.75);
+        hemiLight.intensity = state.isDay ? 1.15 : 0.92;
+        dirLight.intensity = state.lightMode ? 1.15 : (state.isDay ? 2.05 : 1.78);
+        rimLight.intensity = state.lightMode ? 0.35 : (state.isDay ? 0.55 : 0.72);
+        stopGlowMat.emissiveIntensity = state.isDay ? 0.55 : 1.05;
       }
 
       var visibleVehicleBuffer = [];
@@ -3226,37 +4057,50 @@
             selectRingMesh.visible = false;
           }
 
-          // 3D Stops (Abribus GLB on selected line + nearby neighborhood bus stops, plus rail/metro canopies)
+          // 3D Stops (Enlarged Abribus GLB + Upgraded Procedural Shelters & Rail Platforms + 3D Passengers)
           stopPolePostInst.count = 0;
           stopPoleSignInst.count = 0;
           stopShelterFrameInst.count = 0;
           stopShelterRoofInst.count = 0;
+          stopShelterGlassInst.count = 0;
+          stopShelterTotemInst.count = 0;
           stopGareBaseInst.count = 0;
           stopGareCanopyInst.count = 0;
+          stopGareDisplayInst.count = 0;
+
+          var dtPassSec = Math.min(0.1, Math.max(0.001, tSec - lastPassFrameSec));
+          lastPassFrameSec = tSec;
+
+          var selLineObj = state.selectedLineId ? state.lines.find(function (l) { return l.id === state.selectedLineId; }) : null;
+          var stopsList = [];
+          var stopScale = zoom >= 15.6 ? 1.24 : Math.max(1.22, scaleFactor * 0.95);
 
           if (show3D) {
-            var selLineObj = state.selectedLineId ? state.lines.find(function (l) { return l.id === state.selectedLineId; }) : null;
-            var stopsList = [];
             if (selLineObj) {
               stopsList = (state.selectedLineStops && state.selectedLineStops.length)
                 ? state.selectedLineStops
                 : projectStationsOntoLine(selLineObj, selLineObj.cumDistKm || [], state.stations);
             } else if (zoom >= 13.0 && Array.isArray(state.stations)) {
               var mCenter = map.getCenter();
-              var cLat = mCenter.lat, cLon = mCenter.lng;
+              var mcLat = mCenter.lat, mcLon = mCenter.lng;
               stopsList = state.stations.filter(function (st) {
-                return String(st.kind || 'bus').toLowerCase() === 'bus' &&
-                  Number.isFinite(st.lat) && Number.isFinite(st.lon) &&
-                  st.lat >= minLat && st.lat <= maxLat && st.lon >= minLon && st.lon <= maxLon;
+                if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) return false;
+                if (st.lat < minLat || st.lat > maxLat || st.lon < minLon || st.lon > maxLon) return false;
+                var knd = String(st.kind || 'bus').toLowerCase();
+                if (state.activeMode === 'ALL') return knd === 'bus' || knd === 'rail' || knd === 'metro' || knd === 'tram';
+                if (state.activeMode === 'BUS') return knd === 'bus';
+                if (state.activeMode === 'METRO') return knd === 'metro';
+                if (state.activeMode === 'TRAM') return knd === 'tram';
+                if (state.activeMode === 'RAIL') return knd === 'rail' || knd === 'tram';
+                return true;
               }).sort(function (a, b) {
-                var da = (a.lat - cLat) * (a.lat - cLat) + (a.lon - cLon) * (a.lon - cLon);
-                var db = (b.lat - cLat) * (b.lat - cLat) + (b.lon - cLon) * (b.lon - cLon);
+                var da = (a.lat - mcLat) * (a.lat - mcLat) + (a.lon - mcLon) * (a.lon - mcLon);
+                var db = (b.lat - mcLat) * (b.lat - mcLat) + (b.lon - mcLon) * (b.lon - mcLon);
                 return da - db;
               });
             }
 
             var stopColor = tmpColor.set((selLineObj && selLineObj.color) || '#facc15');
-            var stopScale = zoom >= 15.5 ? 1.0 : Math.max(1.0, scaleFactor * 0.78);
             var abribusUsed = 0;
 
             for (var si = 0; si < stopsList.length; si++) {
@@ -3268,9 +4112,18 @@
                 ? 'bus'
                 : String(st.kind || (selLineObj && selLineObj.mode === 'RAIL' ? 'rail' : 'bus')).toLowerCase();
 
+              if (st._cachedBearingRad === undefined || (selLineObj && st._cachedBearingLineId !== selLineObj.id)) {
+                st._cachedBearingRad = computeStopBearingRad(st, selLineObj, stKind);
+                st._cachedBearingLineId = selLineObj ? selLineObj.id : '';
+              }
+              var bRad = st._cachedBearingRad;
+              var sideOffX = Math.cos(bRad);
+              var sideOffZ = Math.sin(bRad);
+
               if (stKind === 'rail' || stKind === 'metro') {
-                dummyObj.position.set(sp.x, 0, sp.z);
-                dummyObj.rotation.set(0, 0, 0);
+                var railPlatLatOff = 4.1 * stopScale;
+                dummyObj.position.set(sp.x + sideOffX * railPlatLatOff, 0, sp.z + sideOffZ * railPlatLatOff);
+                dummyObj.rotation.set(0, Math.PI - bRad, 0);
                 dummyObj.scale.setScalar(stopScale);
                 dummyObj.updateMatrix();
                 if (stopGareBaseInst.count < MAX_STOP_INSTANCES) {
@@ -3279,28 +4132,33 @@
                   stopGareCanopyInst.setMatrixAt(gi, dummyObj.matrix);
                   stopGareCanopyInst.setColorAt(gi, stopColor);
                   stopGareCanopyInst.count++;
+                  stopGareDisplayInst.setMatrixAt(gi, dummyObj.matrix);
+                  stopGareDisplayInst.count++;
                 }
               } else if (abribusTemplate && abribusUsed < MAX_ABRIBUS_GLB) {
-                if (st._cachedBearingRad === undefined) {
-                  st._cachedBearingRad = computeStopBearingRad(st, selLineObj);
-                }
+                var busPadLatOff = 3.35 * stopScale;
                 var shelter = acquireGlbPoolItem(abribusGlbPool, abribusUsed++, abribusTemplate);
-                shelter.position.set(sp.x, 0, sp.z);
-                shelter.rotation.set(0, Math.PI - st._cachedBearingRad, 0);
+                shelter.position.set(sp.x + sideOffX * busPadLatOff, 0, sp.z + sideOffZ * busPadLatOff);
+                shelter.rotation.set(0, Math.PI - bRad, 0);
                 shelter.scale.setScalar(stopScale);
                 shelter.visible = true;
-              } else if (selLineObj) {
-                dummyObj.position.set(sp.x, 0, sp.z);
-                dummyObj.rotation.set(0, 0, 0);
+              } else {
+                var procBusLatOff = 3.2 * stopScale;
+                dummyObj.position.set(sp.x + sideOffX * procBusLatOff, 0, sp.z + sideOffZ * procBusLatOff);
+                dummyObj.rotation.set(0, Math.PI - bRad, 0);
                 dummyObj.scale.setScalar(stopScale);
                 dummyObj.updateMatrix();
-                if (st.principal || si === 0 || si === stopsList.length - 1 || si % 3 === 0) {
+                if (st.principal || si === 0 || si === stopsList.length - 1 || si % 2 === 0) {
                   if (stopShelterFrameInst.count < MAX_STOP_INSTANCES) {
                     var shi = stopShelterFrameInst.count++;
                     stopShelterFrameInst.setMatrixAt(shi, dummyObj.matrix);
                     stopShelterRoofInst.setMatrixAt(shi, dummyObj.matrix);
                     stopShelterRoofInst.setColorAt(shi, stopColor);
                     stopShelterRoofInst.count++;
+                    stopShelterGlassInst.setMatrixAt(shi, dummyObj.matrix);
+                    stopShelterGlassInst.count++;
+                    stopShelterTotemInst.setMatrixAt(shi, dummyObj.matrix);
+                    stopShelterTotemInst.count++;
                   }
                 } else if (stopPolePostInst.count < MAX_STOP_INSTANCES) {
                   var pi = stopPolePostInst.count++;
@@ -3313,10 +4171,23 @@
             }
           }
 
-          [stopPolePostInst, stopPoleSignInst, stopShelterFrameInst, stopShelterRoofInst, stopGareBaseInst, stopGareCanopyInst].forEach(function (im) {
+          [
+            stopPolePostInst,
+            stopPoleSignInst,
+            stopShelterFrameInst,
+            stopShelterRoofInst,
+            stopShelterGlassInst,
+            stopShelterTotemInst,
+            stopGareBaseInst,
+            stopGareCanopyInst,
+            stopGareDisplayInst
+          ].forEach(function (im) {
             im.instanceMatrix.needsUpdate = true;
             if (im.instanceColor) im.instanceColor.needsUpdate = true;
           });
+
+          // Animate & place hyper-detailed 3D waiting / boarding / despawning passengers
+          updateAndRenderPassengers(dtPassSec, tSec, zoom, scaleFactor, stopScale, show3D, stopsList, visibleVehicleBuffer, Boolean(regiolisTemplate));
 
           if (state.userGps) {
             gpsGrp.visible = true;
