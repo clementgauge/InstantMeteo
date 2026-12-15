@@ -131,6 +131,14 @@ function formatHumanNature(nature: DataNature): string {
   }
 }
 
+function appendCacheBuster(url: string | null | undefined, tick: number): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed || undefined;
+  const sep = trimmed.includes('?') ? '&' : '?';
+  return `${trimmed}${sep}_cb=${tick}`;
+}
+
 function getDangerBadgeStyle(level: number | null): string {
   switch (level) {
     case 1:
@@ -207,6 +215,9 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   const [aspectDepthBand, setAspectDepthBand] = useState<'peak' | 'mid' | 'base'>('peak');
   const [sourcesOpen, setSourcesOpen] = useState<boolean>(false);
   const [zoomedWebcam, setZoomedWebcam] = useState<MountainWebcamItem | null>(null);
+  const [zoomedWebcamMode, setZoomedWebcamMode] = useState<'image' | 'embed'>('image');
+  const [webcamLiveTick, setWebcamLiveTick] = useState<number>(() => Date.now());
+  const [brokenWebcamIds, setBrokenWebcamIds] = useState<Record<string, boolean>>({});
   const requestSeqRef = useRef<number>(0);
 
   const toggleFavorite = (resortId: string) => {
@@ -237,7 +248,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   const loadResortSnapshot = async (resort: CuratedSkiResort, force = false) => {
     const existing = snapshotsById[resort.id];
-    if (!force && existing && Date.now() - Date.parse(existing.fetchedAt) < 90 * 1000) {
+    if (!force && existing && Date.now() - Date.parse(existing.fetchedAt) < 60 * 1000) {
       setLoadError(null);
       setIsLoading(false);
       return;
@@ -249,6 +260,8 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
       const snap = await fetchMountainTelemetrySnapshot(resort, force);
       if (seq !== requestSeqRef.current) return;
       setSnapshotsById((prev) => ({ ...prev, [resort.id]: snap }));
+      setBrokenWebcamIds({});
+      setWebcamLiveTick(Date.now());
       if (snap.isotherm0.nature === 'N/D' && snap.verticalProfile.length === 0) {
         setLoadError('Les données météo en altitude sont momentanément indisponibles pour ce domaine.');
       }
@@ -264,16 +277,40 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   useEffect(() => {
     setProbedAltitudeM(null);
+    setBrokenWebcamIds({});
     loadResortSnapshot(selectedResort, false);
   }, [selectedResort.id]);
 
-  // Actualisation automatique toutes les 2 minutes des ouvertures pistes/remontées & télémétrie
+  // Actualisation automatique toutes les 90 s des ouvertures pistes/remontées, webcams & télémétrie
   useEffect(() => {
     const timer = window.setInterval(() => {
       loadResortSnapshot(selectedResort, true);
-    }, 2 * 60 * 1000);
+    }, 90 * 1000);
     return () => window.clearInterval(timer);
   }, [selectedResort.id]);
+
+  // Rafraîchissement des vignettes webcams toutes les 45 s et au retour sur l'onglet
+  useEffect(() => {
+    const camTimer = window.setInterval(() => {
+      setWebcamLiveTick(Date.now());
+    }, 45 * 1000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return;
+      setWebcamLiveTick(Date.now());
+      const existing = snapshotsById[selectedResort.id];
+      const ageMs = existing ? Date.now() - Date.parse(existing.fetchedAt) : Infinity;
+      if (!Number.isFinite(ageMs) || ageMs > 45 * 1000) {
+        loadResortSnapshot(selectedResort, true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(camTimer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [selectedResort.id, snapshotsById]);
 
   // Recherche mondiale complémentaire (OpenSkiMap + 994 stations LiftRadar)
   useEffect(() => {
@@ -1094,9 +1131,9 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                 ? ` · ${formatAgeLabel(snapshot.domainOperations.ageMinutes)}`
                 : ''}
             </span>
-            {selectedResort.officialWebcamsUrl && (
+            {(snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl || snapshot.domainOperations.officialWebsite) && (
               <a
-                href={selectedResort.officialWebcamsUrl}
+                href={(snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl || snapshot.domainOperations.officialWebsite)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sky-400 hover:underline inline-flex items-center gap-1 font-medium"
@@ -1726,13 +1763,13 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
       )}
 
       {/* 10. Webcams station */}
-      {(snapshot.webcams.length > 0 || selectedResort.officialWebcamsUrl) && (
+      {(snapshot.webcams.length > 0 || snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl) && (
         <section className={`rounded-xl border ${cardCls} p-5 space-y-3.5`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
                 <Camera className="h-4 w-4" />
-                <span>Webcams d’altitude</span>
+                <span>Webcams d’altitude · flux actualisés en continu</span>
               </div>
               <h3 className="text-base sm:text-lg font-bold mt-0.5">
                 {snapshot.webcams.length > 0
@@ -1741,49 +1778,77 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               </h3>
             </div>
 
-            {selectedResort.officialWebcamsUrl && (
-              <a
-                href={selectedResort.officialWebcamsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`px-3 py-1.5 rounded-lg border ${borderCls} hover:border-sky-500 text-xs font-semibold inline-flex items-center gap-1.5`}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBrokenWebcamIds({});
+                  setWebcamLiveTick(Date.now());
+                  loadResortSnapshot(selectedResort, true);
+                }}
+                disabled={isLoading}
+                className={`px-3 py-1.5 rounded-lg border ${borderCls} hover:border-sky-500 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50`}
+                title="Recharger les dernières images webcams"
               >
-                <span>Webcams officielles de la station</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </a>
-            )}
+                <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                <span>Actualiser</span>
+              </button>
+
+              {(snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl) && (
+                <a
+                  href={(snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl)!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`px-3 py-1.5 rounded-lg border ${borderCls} hover:border-sky-500 text-xs font-semibold inline-flex items-center gap-1.5`}
+                >
+                  <span>Webcams officielles de la station</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
           </div>
 
           {snapshot.webcams.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {snapshot.webcams.map((cam) => (
-                <button
-                  key={cam.id}
-                  type="button"
-                  onClick={() => setZoomedWebcam(cam)}
-                  className={`rounded-xl border ${subCardCls} overflow-hidden text-left hover:border-sky-500 transition cursor-pointer`}
-                >
-                  {cam.previewUrl ? (
-                    <img
-                      src={cam.previewUrl}
-                      alt={cam.title}
-                      className="h-36 w-full object-cover bg-slate-950"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="h-36 w-full flex items-center justify-center bg-slate-950 text-xs text-slate-500">
-                      Aperçu non disponible
+              {snapshot.webcams.map((cam) => {
+                const imgBroken = Boolean(brokenWebcamIds[cam.id]);
+                const previewSrc = !imgBroken ? appendCacheBuster(cam.previewUrl, webcamLiveTick) : undefined;
+                return (
+                  <button
+                    key={cam.id}
+                    type="button"
+                    onClick={() => {
+                      setZoomedWebcam(cam);
+                      setZoomedWebcamMode(cam.fullUrl || cam.previewUrl ? 'image' : cam.embedUrl ? 'embed' : 'image');
+                    }}
+                    className={`rounded-xl border ${subCardCls} overflow-hidden text-left hover:border-sky-500 transition cursor-pointer`}
+                  >
+                    {previewSrc ? (
+                      <img
+                        src={previewSrc}
+                        alt={cam.title}
+                        className="h-36 w-full object-cover bg-slate-950"
+                        loading="lazy"
+                        onError={() =>
+                          setBrokenWebcamIds((prev) => ({ ...prev, [cam.id]: true }))
+                        }
+                      />
+                    ) : (
+                      <div className="h-36 w-full flex flex-col items-center justify-center gap-1 bg-slate-950 text-xs text-slate-400 px-3 text-center">
+                        <Camera className="h-4 w-4 text-sky-400" />
+                        <span>{cam.embedUrl || cam.playerUrl ? 'Ouvrir le panorama en direct' : 'Aperçu non disponible'}</span>
+                      </div>
+                    )}
+                    <div className="p-3 space-y-0.5">
+                      <div className="text-xs font-bold truncate">{cam.title}</div>
+                      <div className={`text-[11px] tabular-nums ${mutedCls}`}>
+                        {cam.elevationM ? `${cam.elevationM} m · ` : ''}
+                        {formatAgeLabel(cam.ageMinutes, 'En direct')} · {cam.licenseCredit}
+                      </div>
                     </div>
-                  )}
-                  <div className="p-3 space-y-0.5">
-                    <div className="text-xs font-bold truncate">{cam.title}</div>
-                    <div className={`text-[11px] tabular-nums ${mutedCls}`}>
-                      {cam.elevationM ? `${cam.elevationM} m · ` : ''}
-                      {formatAgeLabel(cam.ageMinutes, 'Récent')} · {cam.licenseCredit}
-                    </div>
-                  </div>
-                </button>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           )}
         </section>
@@ -1808,40 +1873,87 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           aria-modal="true"
         >
           <div className={`w-full max-w-4xl rounded-xl border ${cardCls} overflow-hidden shadow-2xl`}>
-            <div className={`px-4 py-3 border-b ${borderCls} flex items-center justify-between`}>
+            <div className={`px-4 py-3 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2`}>
               <div>
                 <div className="text-sm font-bold">{zoomedWebcam.title}</div>
                 <div className={`text-xs ${mutedCls}`}>
-                  {zoomedWebcam.provider} · {formatAgeLabel(zoomedWebcam.ageMinutes)} · {zoomedWebcam.licenseCredit}
+                  {zoomedWebcam.provider} · {formatAgeLabel(zoomedWebcam.ageMinutes, 'En direct')} · {zoomedWebcam.licenseCredit}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setZoomedWebcam(null)}
-                className={`rounded-lg border ${borderCls} p-1.5 hover:border-sky-500 cursor-pointer`}
-                aria-label="Fermer la webcam"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {zoomedWebcam.embedUrl && /^https:\/\//i.test(zoomedWebcam.embedUrl) && (zoomedWebcam.fullUrl || zoomedWebcam.previewUrl) && (
+                  <div className={`inline-flex rounded-lg border ${borderCls} p-0.5 text-xs`}>
+                    <button
+                      type="button"
+                      onClick={() => setZoomedWebcamMode('image')}
+                      className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
+                        zoomedWebcamMode === 'image' ? 'bg-sky-500 text-white' : ''
+                      }`}
+                    >
+                      Image HD
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setZoomedWebcamMode('embed')}
+                      className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
+                        zoomedWebcamMode === 'embed' ? 'bg-sky-500 text-white' : ''
+                      }`}
+                    >
+                      Lecteur direct
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setWebcamLiveTick(Date.now())}
+                  className={`rounded-lg border ${borderCls} p-1.5 hover:border-sky-500 cursor-pointer`}
+                  title="Rafraîchir l’image"
+                  aria-label="Rafraîchir la webcam"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomedWebcam(null)}
+                  className={`rounded-lg border ${borderCls} p-1.5 hover:border-sky-500 cursor-pointer`}
+                  aria-label="Fermer la webcam"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
             <div className="bg-slate-950 flex items-center justify-center">
-              {zoomedWebcam.fullUrl || zoomedWebcam.previewUrl ? (
+              {zoomedWebcamMode === 'embed' && zoomedWebcam.embedUrl && /^https:\/\//i.test(zoomedWebcam.embedUrl) ? (
+                <iframe
+                  src={zoomedWebcam.embedUrl}
+                  title={zoomedWebcam.title}
+                  className="h-[68vh] w-full border-0 bg-slate-950"
+                  allowFullScreen
+                />
+              ) : zoomedWebcam.fullUrl || zoomedWebcam.previewUrl ? (
                 <img
-                  src={zoomedWebcam.fullUrl || zoomedWebcam.previewUrl!}
+                  src={appendCacheBuster(zoomedWebcam.fullUrl || zoomedWebcam.previewUrl, webcamLiveTick)}
                   alt={zoomedWebcam.title}
                   className="max-h-[75vh] w-full object-contain"
                 />
+              ) : zoomedWebcam.embedUrl && /^https:\/\//i.test(zoomedWebcam.embedUrl) ? (
+                <iframe
+                  src={zoomedWebcam.embedUrl}
+                  title={zoomedWebcam.title}
+                  className="h-[68vh] w-full border-0 bg-slate-950"
+                  allowFullScreen
+                />
               ) : null}
             </div>
-            {zoomedWebcam.playerUrl && (
+            {(zoomedWebcam.playerUrl || zoomedWebcam.embedUrl) && (
               <div className={`px-4 py-2.5 border-t ${borderCls} flex justify-end`}>
                 <a
-                  href={zoomedWebcam.playerUrl}
+                  href={(zoomedWebcam.playerUrl || zoomedWebcam.embedUrl)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-xs text-sky-400 hover:underline inline-flex items-center gap-1 font-medium"
                 >
-                  <span>Ouvrir le flux interactif Windy</span>
+                  <span>Ouvrir le flux en direct · {zoomedWebcam.provider}</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               </div>

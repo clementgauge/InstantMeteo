@@ -18,6 +18,7 @@ import {
   UNIFIED_ROBOTS_DIRECTIVE,
 } from '../../src/seo/pagesSeoData';
 import { handleTransitRoutes } from './transit';
+import { handleMountainRoutes } from './mountain';
 
 export interface Env {
   DB: D1Database;
@@ -28,6 +29,12 @@ export interface Env {
   SESSION_SECRET?: string;
   PRIM_API_KEY?: string;
   AI_STUDIO_ORIGIN?: string;
+  OPEN_METEO_API_KEY?: string;
+  WINDY_API_KEY?: string;
+  METEOFRANCE_TOKEN?: string;
+  METEOFRANCE_CLIENT_ID?: string;
+  METEOFRANCE_CLIENT_SECRET?: string;
+  TERRAIN_BASE_URL?: string;
 }
 
 const ALLOWED_BADGE_IDS = new Set([
@@ -115,6 +122,12 @@ const workerApiCounts = new Map<string, { count: number; resetTime: number }>();
 const workerStrictCounts = new Map<string, { count: number; resetTime: number }>();
 
 function checkWorkerRateLimit(request: Request, path: string): boolean {
+  if (
+    request.method === 'GET' &&
+    (path.startsWith('/api/mountain/terrain/') || path.startsWith('/api/mountain/gibs/'))
+  ) {
+    return true;
+  }
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   const now = Date.now();
 
@@ -1091,14 +1104,24 @@ export default {
       }
 
       // =========================================================================
-      // 7. PROXY TRANSLUCIDE VERS BACKEND AI STUDIO (Photos de ville, Webcams, etc.)
+      // 7. MONTAGNE, MNT 3D, PISTES, WEBCAMS & OUVERTURES STATIONS (NATIF EDGE)
+      // =========================================================================
+      if (
+        path.startsWith('/api/mountain/') ||
+        path === '/api/ski-status' ||
+        path === '/api/ski-status/detail'
+      ) {
+        const mountainRes = await handleMountainRoutes(request, url, env, buildCorsHeaders);
+        if (mountainRes) return mountainRes;
+      }
+
+      // =========================================================================
+      // 7b. PROXY TRANSLUCIDE VERS BACKEND AI STUDIO (Photos de ville, Webcams villes, etc.)
       // =========================================================================
       if (
         path === '/api/city-photo' ||
         path === '/api/webcams' ||
         path === '/api/vigilance-meteofrance' ||
-        path === '/api/ski-status' ||
-        path === '/api/ski-status/detail' ||
         path === '/api/disasters/live' ||
         path === '/api/hazards/france-status' ||
         path === '/api/world-altitudes' ||

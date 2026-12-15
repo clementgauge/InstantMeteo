@@ -1437,16 +1437,24 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Toggle base, zoning, pistes & lifts layers cleanly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    if (!map || !styleReady) return;
     const isCustomZone =
       zoneMode === 'snow_depth_aspect' ||
       zoneMode === 'lpn_zones' ||
       zoneMode === 'wind_zones' ||
       zoneMode === 'solar_zones';
-    map.setLayoutProperty('layer-topo', 'visibility', baseLayer === 'topo' ? 'visible' : 'none');
-    map.setLayoutProperty('layer-sat', 'visibility', baseLayer === 'satellite' ? 'visible' : 'none');
-    map.setLayoutProperty('layer-snow-model', 'visibility', isCustomZone ? 'visible' : 'none');
-    map.setLayoutProperty('layer-gibs-snow', 'visibility', zoneMode === 'gibs_modis' ? 'visible' : 'none');
+    if (map.getLayer('layer-topo')) {
+      map.setLayoutProperty('layer-topo', 'visibility', baseLayer === 'topo' ? 'visible' : 'none');
+    }
+    if (map.getLayer('layer-sat')) {
+      map.setLayoutProperty('layer-sat', 'visibility', baseLayer === 'satellite' ? 'visible' : 'none');
+    }
+    if (map.getLayer('layer-snow-model')) {
+      map.setLayoutProperty('layer-snow-model', 'visibility', isCustomZone ? 'visible' : 'none');
+    }
+    if (map.getLayer('layer-gibs-snow')) {
+      map.setLayoutProperty('layer-gibs-snow', 'visibility', zoneMode === 'gibs_modis' ? 'visible' : 'none');
+    }
     for (const pid of ['layer-pistes-casing', 'layer-pistes-downhill', 'layer-pistes-nordic', 'layer-pistes-backcountry']) {
       if (map.getLayer(pid)) map.setLayoutProperty(pid, 'visibility', showPistes ? 'visible' : 'none');
     }
@@ -1458,7 +1466,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Push OSM GeoJSON pistes & lifts enriched with live open/closed status from domainOperations
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    if (!map || !styleReady) return;
     const pistesSrc = map.getSource('resort-pistes') as maplibregl.GeoJSONSource | undefined;
     const liftsSrc = map.getSource('resort-lifts') as maplibregl.GeoJSONSource | undefined;
 
@@ -1529,7 +1537,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Reload zoning raster tiles whenever mode, time slot, LPN, Iso0, resort, or wind updates
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    if (!map || !styleReady) return;
     const src = map.getSource('snow-model-overlay') as maplibregl.RasterTileSource | undefined;
     if (src && typeof src.setTiles === 'function') {
       const tag = `${resort.id}-${zoneMode}-s${activeSlotIdx}-${activeLpn}-${activeIso0}-${terrainZoneState.windFromDeg}-${terrainZoneState.isPrecipitating ? 1 : 0}`;
@@ -1549,7 +1557,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Update NASA GIBS sensor cleanly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady || !map.isStyleLoaded()) return;
+    if (!map || !styleReady) return;
     const src = map.getSource('gibs-snow') as maplibregl.RasterTileSource | undefined;
     if (src && typeof src.setTiles === 'function') {
       src.setTiles([`/api/mountain/gibs/{z}/{x}/{y}?sensor=${gibsSensor}&daysAgo=2`]);
@@ -1559,8 +1567,10 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Update 3D relief exaggeration cleanly
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady || !map.isStyleLoaded()) return;
-    map.setTerrain({ source: 'mountain-dem', exaggeration });
+    if (!map || !styleReady) return;
+    if (map.getSource('mountain-dem')) {
+      map.setTerrain({ source: 'mountain-dem', exaggeration });
+    }
   }, [exaggeration, styleReady]);
 
   const handleResetView = () => {

@@ -270,7 +270,7 @@ export async function fetchMountainTelemetrySnapshot(
   forceRefresh = false
 ): Promise<MountainTelemetrySnapshot> {
   const fetchedAt = new Date().toISOString();
-  const forceSuffix = forceRefresh ? '&force=1' : '';
+  const forceSuffix = forceRefresh ? `&force=1&_t=${Date.now()}` : '';
 
   const nearbyCurated = CURATED_SKI_RESORTS.filter((r) => r.id !== resort.id)
     .map((r) => ({ r, distKm: computeDistanceKm(resort.latitude, resort.longitude, r.latitude, r.longitude) }))
@@ -297,7 +297,10 @@ export async function fetchMountainTelemetrySnapshot(
     braParams.set('liftradarCountry', resort.liftradarCountry);
     braParams.set('liftradarId', resort.liftradarId);
   }
-  if (forceRefresh) braParams.set('force', '1');
+  if (forceRefresh) {
+    braParams.set('force', '1');
+    braParams.set('_t', String(Date.now()));
+  }
 
   const dpObsPromise = resort.meteoFranceStationId
     ? safeFetchJson<DpObsObservation>(
@@ -317,7 +320,7 @@ export async function fetchMountainTelemetrySnapshot(
         windSpeedKmh: null,
         windGustKmh: null,
         pressureHpa: null,
-      unavailableReason: 'Pas de station de mesure à proximité : on affiche le modèle.',
+        unavailableReason: 'Pas de station de mesure à proximité : on affiche le modèle.',
       });
 
   const slfPromise =
@@ -332,16 +335,24 @@ export async function fetchMountainTelemetrySnapshot(
         )
       : Promise.resolve(null);
 
-  const skiDetailPromise =
-    resort.liftradarCountry && resort.liftradarId
-      ? safeFetchJson<any>(
-          `/api/ski-status/detail?country=${encodeURIComponent(resort.liftradarCountry)}&id=${encodeURIComponent(
-            resort.liftradarId
-          )}${forceSuffix}`,
-          10000,
-          forceRefresh
-        )
-      : Promise.resolve(null);
+  const skiDetailParams = new URLSearchParams({
+    lat: resort.latitude.toFixed(4),
+    lon: resort.longitude.toFixed(4),
+    name: resort.name,
+  });
+  if (resort.liftradarCountry && resort.liftradarId) {
+    skiDetailParams.set('country', resort.liftradarCountry);
+    skiDetailParams.set('id', resort.liftradarId);
+  }
+  if (forceRefresh) {
+    skiDetailParams.set('force', '1');
+    skiDetailParams.set('_t', String(Date.now()));
+  }
+  const skiDetailPromise = safeFetchJson<any>(
+    `/api/ski-status/detail?${skiDetailParams.toString()}`,
+    10000,
+    forceRefresh
+  );
 
   const webcamParams = new URLSearchParams({
     lat: resort.latitude.toFixed(4),
@@ -354,7 +365,10 @@ export async function fetchMountainTelemetrySnapshot(
   if (resort.websiteUrl) {
     webcamParams.set('websiteUrl', resort.websiteUrl);
   }
-  if (forceRefresh) webcamParams.set('force', '1');
+  if (forceRefresh) {
+    webcamParams.set('force', '1');
+    webcamParams.set('_t', String(Date.now()));
+  }
 
   const pistesParams = new URLSearchParams({
     lat: resort.latitude.toFixed(4),
@@ -1518,7 +1532,7 @@ export async function fetchMountainTelemetrySnapshot(
   const domainOperations: MountainTelemetrySnapshot['domainOperations'] = {
     status: opsStatus,
     statusLabel: opsLabel,
-    source: skiDetail ? 'LiftRadar (liftradar.eu)' : 'Non raccordé',
+    source: skiDetail ? (skiDetail.credit || 'LiftRadar (liftradar.eu)') : 'Non raccordé',
     nature: skiDetail ? 'BULLETIN_OFFICIEL' : 'N/D',
     observedAt: liftCheckedAt,
     ageMinutes: computeAgeMinutes(liftCheckedAt),
@@ -1611,7 +1625,7 @@ export async function fetchMountainTelemetrySnapshot(
     {
       id: 'liftradar',
       label: 'Ouverture domaine & mesures station',
-      provider: 'LiftRadar (liftradar.eu)',
+      provider: skiDetail?.credit || 'LiftRadar (liftradar.eu)',
       license: 'CC BY 4.0 LiftRadar (vérifier les conditions de chaque domaine)',
       status: skiDetail ? 'OK' : 'UNAVAILABLE',
       updatedAt: liftCheckedAt,
