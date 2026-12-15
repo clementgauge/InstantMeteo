@@ -505,13 +505,20 @@ export function registerMountainProxyRoutes(app: express.Application) {
         timezone: 'auto',
       });
 
-      const [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
+      let [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
         fetchJsonSafe(buildOpenMeteoUrl(peakParams), 11000),
         fetchJsonSafe(buildOpenMeteoUrl(baseDailyParams), 8500),
         fetchJsonSafe(buildOpenMeteoUrl(mmParams), 9500),
         fetchJsonSafe(buildOpenMeteoUrl(batchParams), 11000),
         neighborSpecs.length > 0 ? fetchJsonSafe(buildOpenMeteoUrl(neighborParams), 9500) : Promise.resolve(null),
       ]);
+
+      if (!peakData) {
+        const litePeakParams = new URLSearchParams(peakParams);
+        litePeakParams.set('past_days', '3');
+        litePeakParams.set('forecast_days', '7');
+        peakData = await fetchJsonSafe(buildOpenMeteoUrl(litePeakParams), 10000);
+      }
 
       if (!peakData) {
         if (cached) return res.json({ ...cached.payload, stale: true });

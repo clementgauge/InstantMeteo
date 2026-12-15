@@ -265,6 +265,294 @@ async function safeFetchJson<T>(url: string, timeoutMs = 10000, forceRefresh = f
   }
 }
 
+async function fetchDirectOpenMeteoModelFallback(
+  resort: CuratedSkiResort,
+  nearbyNeighbors: Array<{ resort: CuratedSkiResort; distKm: number }>,
+  forceRefresh = false
+): Promise<any | null> {
+  const lat = resort.latitude;
+  const lon = resort.longitude;
+  const altBase = Math.max(100, Math.min(4500, Math.round(resort.altitudeBase || 1200)));
+  const altPeak = Math.max(altBase + 200, Math.min(4800, Math.round(resort.altitudePeak || 2500)));
+  const altMid = Math.round((altBase + altPeak) / 2);
+
+  const start100 = Math.max(200, Math.floor(altBase / 100) * 100 - 100);
+  const end100 = Math.min(4800, Math.ceil(altPeak / 100) * 100 + 200);
+  const totalBands = Math.floor((end100 - start100) / 100) + 1;
+  const stepM = totalBands <= 22 ? 100 : 200;
+  const elevSpecs: Array<{ alt: number; label: string }> = [];
+  for (let z = start100; z <= end100; z += stepM) {
+    let label = `Palier ${z} m`;
+    if (z < altBase) label = 'Vallée / approche';
+    else if (Math.abs(z - altBase) <= 60) label = 'Bas de station';
+    else if (Math.abs(z - altPeak) <= 60) label = 'Sommet du domaine';
+    else if (z > altPeak) label = 'Crêtes au-dessus';
+    else label = `Domaine · ${z} m`;
+    elevSpecs.push({ alt: z, label });
+  }
+
+  const soundingVars = [1000, 950, 925, 900, 850, 800, 700, 600, 500]
+    .map((p) => `temperature_${p}hPa,geopotential_height_${p}hPa,relative_humidity_${p}hPa`)
+    .join(',');
+
+  const peakParams = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    elevation: String(altPeak),
+    current:
+      'temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,surface_pressure,pressure_msl',
+    hourly: `freezing_level_height,surface_pressure,temperature_2m,relative_humidity_2m,precipitation,snowfall,snow_depth,cloud_cover,visibility,wind_speed_10m,wind_gusts_10m,wind_direction_10m,${soundingVars}`,
+    daily:
+      'temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunshine_duration,daylight_duration,sunrise,sunset,uv_index_max',
+    past_days: '60',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+
+  const baseDailyParams = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    elevation: String(altBase),
+    daily: 'temperature_2m_max,temperature_2m_min',
+    forecast_days: '7',
+    timezone: 'auto',
+  });
+
+  const inArome = lat >= 38 && lat <= 53.5 && lon >= -5.5 && lon <= 10.5;
+  const inIconD2 = lat >= 43.2 && lat <= 55.5 && lon >= 1.5 && lon <= 17.5;
+  const inEuro = lat >= 34 && lat <= 72 && lon >= -15 && lon <= 32;
+  const inNordic = lat >= 54 && lat <= 72 && lon >= 3 && lon <= 32;
+  const inHrrrConus = lat >= 24 && lat <= 51 && lon >= -130 && lon <= -60;
+  const inJapanAsia = lat >= 24 && lat <= 47 && lon >= 122 && lon <= 149;
+
+  const regionalModels: string[] = [];
+  let worldZoneLabel = 'Modèles globaux (ECMWF · ICON · GFS · UKMO · GEM)';
+  if (inArome && inIconD2) {
+    regionalModels.push('meteofrance_arome_france_hd', 'icon_d2', 'meteofrance_seamless');
+    worldZoneLabel = 'Alpes / France (AROME HD 1,3 km · ICON-D2 2 km · ECMWF · ICON-EU)';
+  } else if (inArome) {
+    regionalModels.push('meteofrance_arome_france_hd', 'meteofrance_seamless');
+    worldZoneLabel = 'France / Pyrénées / Ibérie (AROME HD 1,3 km · ARPEGE · ECMWF)';
+  } else if (inIconD2) {
+    regionalModels.push('icon_d2');
+    worldZoneLabel = 'Alpes centrales / Europe (ICON-D2 2 km · ICON-EU · ECMWF)';
+  } else if (inNordic) {
+    regionalModels.push('metno_seamless');
+    worldZoneLabel = 'Scandinavie / Nordique (MET Nordic 2,5 km · ICON-EU · ECMWF)';
+  } else if (inHrrrConus) {
+    regionalModels.push('ncep_hrrr_conus');
+    worldZoneLabel = 'Amérique du Nord (NOAA HRRR 3 km · GEM · GFS · ECMWF)';
+  } else if (inJapanAsia) {
+    regionalModels.push('jma_seamless');
+    worldZoneLabel = 'Japon / Asie-Pacifique (JMA 5 km · ECMWF · ICON · GFS)';
+  } else if (inEuro) {
+    worldZoneLabel = 'Europe (ICON-EU 7 km · ECMWF · GFS · UKMO)';
+  }
+  regionalModels.push('ecmwf_ifs025');
+  if (inEuro) regionalModels.push('icon_eu');
+  regionalModels.push('icon_seamless', 'gfs_seamless', 'ukmo_seamless', 'gem_seamless');
+
+  const mmParams = new URLSearchParams({
+    latitude: String(lat),
+    longitude: String(lon),
+    hourly: `surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,snow_depth,snowfall,wind_speed_10m,cloud_cover,visibility,${soundingVars}`,
+    models: Array.from(new Set(regionalModels)).join(','),
+    forecast_days: '2',
+    timezone: 'auto',
+  });
+
+  const clampLat = (v: number) => Math.max(-89.9, Math.min(89.9, v));
+  const wrapLon = (v: number) => ((((v + 180) % 360) + 360) % 360) - 180;
+  const spatialZoneSpecs = [
+    { id: 'valley_floor', label: 'Fond de vallée / approche', role: 'valley_floor' as const, lat: clampLat(lat - 0.035), lon: wrapLon(lon), alt: Math.max(150, altBase - 250) },
+    { id: 'sector_north', label: 'Secteur Nord / Ubac (~6 km)', role: 'sector_north' as const, lat: clampLat(lat + 0.055), lon: wrapLon(lon), alt: altMid },
+    { id: 'sector_south', label: 'Secteur Sud / Adret (~6 km)', role: 'sector_south' as const, lat: clampLat(lat - 0.055), lon: wrapLon(lon), alt: altMid },
+    { id: 'sector_west', label: 'Secteur Ouest (~6 km)', role: 'sector_west' as const, lat: clampLat(lat), lon: wrapLon(lon - 0.075), alt: altMid },
+    { id: 'sector_east', label: 'Secteur Est (~6 km)', role: 'sector_east' as const, lat: clampLat(lat), lon: wrapLon(lon + 0.075), alt: altMid },
+  ];
+
+  const allBatchPoints = [
+    ...elevSpecs.map((s) => ({ lat, lon, alt: s.alt })),
+    ...spatialZoneSpecs.map((s) => ({ lat: s.lat, lon: s.lon, alt: s.alt })),
+  ];
+  const batchParams = new URLSearchParams({
+    latitude: allBatchPoints.map((p) => p.lat.toFixed(4)).join(','),
+    longitude: allBatchPoints.map((p) => p.lon.toFixed(4)).join(','),
+    elevation: allBatchPoints.map((p) => String(p.alt)).join(','),
+    current:
+      'temperature_2m,relative_humidity_2m,dew_point_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,visibility,surface_pressure,pressure_msl',
+    forecast_days: '1',
+    timezone: 'auto',
+  });
+
+  const neighborSpecs = nearbyNeighbors.slice(0, 4).map(({ resort: r, distKm }) => ({
+    id: r.id,
+    name: r.name.replace(/[|;]/g, ' '),
+    roleLabel: 'Vallée / station voisine',
+    lat: clampLat(r.latitude),
+    lon: wrapLon(r.longitude),
+    altRef: Math.round(r.altitudeMid),
+    distanceKm: Math.round(distKm),
+  }));
+  const neighborParams = new URLSearchParams({
+    latitude: neighborSpecs.map((n) => n.lat.toFixed(4)).join(','),
+    longitude: neighborSpecs.map((n) => n.lon.toFixed(4)).join(','),
+    hourly:
+      'freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa',
+    forecast_days: '1',
+    timezone: 'auto',
+  });
+
+  let [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
+    safeFetchJson<any>(`https://api.open-meteo.com/v1/forecast?${peakParams.toString()}`, 12000, forceRefresh),
+    safeFetchJson<any>(`https://api.open-meteo.com/v1/forecast?${baseDailyParams.toString()}`, 9000, forceRefresh),
+    safeFetchJson<any>(`https://api.open-meteo.com/v1/forecast?${mmParams.toString()}`, 10000, forceRefresh),
+    safeFetchJson<any>(`https://api.open-meteo.com/v1/forecast?${batchParams.toString()}`, 12000, forceRefresh),
+    neighborSpecs.length > 0
+      ? safeFetchJson<any>(`https://api.open-meteo.com/v1/forecast?${neighborParams.toString()}`, 10000, forceRefresh)
+      : Promise.resolve(null),
+  ]);
+
+  if (!peakData) {
+    const liteParams = new URLSearchParams(peakParams);
+    liteParams.set('past_days', '3');
+    peakData = await safeFetchJson<any>(
+      `https://api.open-meteo.com/v1/forecast?${liteParams.toString()}`,
+      10000,
+      forceRefresh
+    );
+  }
+  if (!peakData) return null;
+
+  const batchList = Array.isArray(batchElevRaw)
+    ? batchElevRaw
+    : batchElevRaw && batchElevRaw.current
+    ? [batchElevRaw]
+    : [];
+
+  let elevationProfiles = elevSpecs
+    .map((spec, idx) => {
+      const item = batchList[idx];
+      if (!item || !item.current) return null;
+      return {
+        requestedElevationM: spec.alt,
+        reportedElevationM: item.elevation ?? spec.alt,
+        stageLabel: spec.label,
+        current: item.current,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  if (elevationProfiles.length === 0 && peakData.current) {
+    elevationProfiles = [
+      {
+        requestedElevationM: altPeak,
+        reportedElevationM: peakData.elevation ?? altPeak,
+        stageLabel: 'Sommet du domaine',
+        current: peakData.current,
+      },
+    ];
+  }
+
+  const spatialZoneProbes = spatialZoneSpecs
+    .map((spec, idx) => {
+      const item = batchList[elevSpecs.length + idx];
+      if (!item || !item.current) return null;
+      const c = item.current;
+      return {
+        id: spec.id,
+        label: spec.label,
+        role: spec.role,
+        latitude: Number(spec.lat.toFixed(4)),
+        longitude: Number(spec.lon.toFixed(4)),
+        altitudeM: Math.round(item.elevation ?? spec.alt),
+        tempC: typeof c.temperature_2m === 'number' ? Number(c.temperature_2m.toFixed(1)) : null,
+        humidityPct: typeof c.relative_humidity_2m === 'number' ? Math.round(c.relative_humidity_2m) : null,
+        precipMm: typeof c.precipitation === 'number' ? Number(c.precipitation.toFixed(1)) : null,
+        windSpeedKmh: typeof c.wind_speed_10m === 'number' ? Math.round(c.wind_speed_10m) : null,
+        windDirectionDeg: typeof c.wind_direction_10m === 'number' ? Math.round(c.wind_direction_10m) : null,
+        cloudCoverPct: typeof c.cloud_cover === 'number' ? Math.round(c.cloud_cover) : null,
+        pressureQfeHpa: typeof c.surface_pressure === 'number' ? Math.round(c.surface_pressure) : null,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const neighborList = Array.isArray(neighborRaw)
+    ? neighborRaw
+    : neighborRaw && neighborRaw.hourly
+    ? [neighborRaw]
+    : [];
+  const curTimePrefix = String(peakData?.current?.time || '').slice(0, 13);
+
+  const neighborValleyRaw = neighborSpecs
+    .map((spec, idx) => {
+      const item = neighborList[idx];
+      const h = item?.hourly;
+      const times: string[] = Array.isArray(h?.time) ? h.time : [];
+      if (!h || times.length === 0) return null;
+      let hIdx = curTimePrefix ? times.findIndex((t) => t.startsWith(curTimePrefix)) : -1;
+      if (hIdx < 0) hIdx = 0;
+      const sounding = [925, 850, 700, 600]
+        .map((p) => ({
+          pressureHpa: p,
+          geopotentialMeters: h[`geopotential_height_${p}hPa`]?.[hIdx],
+          tempC: h[`temperature_${p}hPa`]?.[hIdx],
+        }))
+        .filter(
+          (pt) =>
+            typeof pt.geopotentialMeters === 'number' &&
+            Number.isFinite(pt.geopotentialMeters) &&
+            typeof pt.tempC === 'number' &&
+            Number.isFinite(pt.tempC)
+        );
+      return {
+        id: spec.id,
+        name: spec.name,
+        roleLabel: spec.roleLabel,
+        distanceKm: spec.distanceKm,
+        altitudeM: Math.round(item.elevation ?? spec.altRef),
+        nativeFlhM:
+          typeof h.freezing_level_height?.[hIdx] === 'number'
+            ? Math.round(h.freezing_level_height[hIdx])
+            : null,
+        surfaceTempC:
+          typeof h.temperature_2m?.[hIdx] === 'number'
+            ? Number(h.temperature_2m[hIdx].toFixed(1))
+            : null,
+        humidityPct:
+          typeof h.relative_humidity_2m?.[hIdx] === 'number'
+            ? Math.round(h.relative_humidity_2m[hIdx])
+            : null,
+        precipMm:
+          typeof h.precipitation?.[hIdx] === 'number'
+            ? Number(h.precipitation[hIdx].toFixed(1))
+            : 0,
+        surfacePressureHpa:
+          typeof h.surface_pressure?.[hIdx] === 'number'
+            ? Math.round(h.surface_pressure[hIdx])
+            : null,
+        temp850C:
+          typeof h.temperature_850hPa?.[hIdx] === 'number'
+            ? Number(h.temperature_850hPa[hIdx].toFixed(1))
+            : null,
+        soundingLevels: sounding,
+      };
+    })
+    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  return {
+    fetchedAt: new Date().toISOString(),
+    provider: 'Open-Meteo (Direct)',
+    worldZoneLabel,
+    peakData,
+    baseDailyData,
+    multiModelData: mmData,
+    elevationProfiles,
+    spatialZoneProbes,
+    neighborValleyRaw,
+  };
+}
+
 export async function fetchMountainTelemetrySnapshot(
   resort: CuratedSkiResort,
   forceRefresh = false
@@ -272,13 +560,14 @@ export async function fetchMountainTelemetrySnapshot(
   const fetchedAt = new Date().toISOString();
   const forceSuffix = forceRefresh ? `&force=1&_t=${Date.now()}` : '';
 
-  const nearbyCurated = CURATED_SKI_RESORTS.filter((r) => r.id !== resort.id)
-    .map((r) => ({ r, distKm: computeDistanceKm(resort.latitude, resort.longitude, r.latitude, r.longitude) }))
+  const nearbyNeighbors = CURATED_SKI_RESORTS.filter((r) => r.id !== resort.id)
+    .map((r) => ({ resort: r, distKm: computeDistanceKm(resort.latitude, resort.longitude, r.latitude, r.longitude) }))
     .filter((entry) => entry.distKm <= 65)
     .sort((a, b) => a.distKm - b.distKm)
-    .slice(0, 4)
+    .slice(0, 4);
+  const nearbyCurated = nearbyNeighbors
     .map(
-      ({ r }) =>
+      ({ resort: r }) =>
         `${r.id}|${r.name.replace(/[|;]/g, ' ')}|${r.latitude.toFixed(4)}|${r.longitude.toFixed(4)}|${r.altitudeMid}`
     )
     .join(';');
@@ -380,7 +669,7 @@ export async function fetchMountainTelemetrySnapshot(
   }
   if (forceRefresh) pistesParams.set('force', '1');
 
-  const [modelPayload, braPayload, dpObsPayload, slfPayload, skiDetail, webcamPayload, pistesPayload] =
+  const [rawModelPayload, braPayload, dpObsPayload, slfPayload, skiDetail, webcamPayload, pistesPayload] =
     await Promise.all([
       safeFetchJson<any>(modelUrl, 16000, forceRefresh),
       safeFetchJson<OfficialAvalancheBulletin>(`/api/mountain/bra?${braParams.toString()}`, 9000, forceRefresh),
@@ -390,6 +679,11 @@ export async function fetchMountainTelemetrySnapshot(
       safeFetchJson<any>(`/api/mountain/webcams?${webcamParams.toString()}`, 10000, forceRefresh),
       safeFetchJson<any>(`/api/mountain/pistes?${pistesParams.toString()}`, 12000, forceRefresh),
     ]);
+
+  const modelPayload =
+    rawModelPayload?.peakData
+      ? rawModelPayload
+      : (await fetchDirectOpenMeteoModelFallback(resort, nearbyNeighbors, forceRefresh)) || rawModelPayload;
 
   const peakData = modelPayload?.peakData || null;
   const mmData = modelPayload?.multiModelData || null;

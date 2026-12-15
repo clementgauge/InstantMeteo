@@ -1445,13 +1445,20 @@ export async function handleMountainRoutes(
         timezone: 'auto',
       });
 
-      const [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
+      let [peakData, baseDailyData, mmData, batchElevRaw, neighborRaw] = await Promise.all([
         fetchJsonSafe(buildOpenMeteoUrl(peakParams, env), 11000),
         fetchJsonSafe(buildOpenMeteoUrl(baseDailyParams, env), 8500),
         fetchJsonSafe(buildOpenMeteoUrl(mmParams, env), 9500),
         fetchJsonSafe(buildOpenMeteoUrl(batchParams, env), 11000),
         neighborSpecs.length > 0 ? fetchJsonSafe(buildOpenMeteoUrl(neighborParams, env), 9500) : Promise.resolve(null),
       ]);
+
+      if (!peakData) {
+        const litePeakParams = new URLSearchParams(peakParams);
+        litePeakParams.set('past_days', '3');
+        litePeakParams.set('forecast_days', '7');
+        peakData = await fetchJsonSafe(buildOpenMeteoUrl(litePeakParams, env), 10000);
+      }
 
       if (!peakData) {
         if (cached) {
