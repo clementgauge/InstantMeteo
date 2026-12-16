@@ -28,6 +28,7 @@ interface MountainPistesAnalysisCardProps {
   isLightMode?: boolean;
   onRefreshOperations?: () => void;
   isRefreshing?: boolean;
+  onSelectTrail?: (name: string, kind: 'piste' | 'lift') => void;
 }
 
 type DirectoryActivityFilter = 'all' | 'downhill' | 'nordic' | 'freeride_skitour' | 'snow_park' | 'sled_hike';
@@ -67,6 +68,7 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
   isLightMode = false,
   onRefreshOperations,
   isRefreshing = false,
+  onSelectTrail,
 }) => {
   const { resort, domainOperations: ops, pistesData } = snapshot;
   const [activeActivity, setActiveActivity] = useState<WinterActivityId>('alpine');
@@ -976,41 +978,58 @@ export const MountainPistesAnalysisCard: React.FC<MountainPistesAnalysisCardProp
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs tabular-nums">
-              {visibleRows.map((row) => (
-                <div
-                  key={row.id}
-                  className={`rounded-lg border px-3 py-2 flex items-center justify-between gap-2 ${subBoxCls}`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-semibold truncate">
-                      <span
-                        className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
-                        style={{ backgroundColor: row.dotColor }}
-                      />
-                      <span className="truncate">{row.name}</span>
+              {visibleRows.map((row) => {
+                const interactive = Boolean(onSelectTrail);
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    disabled={!interactive}
+                    onClick={() =>
+                      onSelectTrail?.(row.name, directoryTab === 'slopes' ? 'piste' : 'lift')
+                    }
+                    className={`w-full text-left rounded-lg border px-3 py-2 flex items-center justify-between gap-2 transition ${subBoxCls} ${
+                      interactive
+                        ? 'cursor-pointer hover:border-sky-500/70'
+                        : 'cursor-default'
+                    }`}
+                    title={
+                      interactive
+                        ? `Localiser et inspecter « ${row.name} » sur la carte 3D`
+                        : undefined
+                    }
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 font-semibold truncate">
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
+                          style={{ backgroundColor: row.dotColor }}
+                        />
+                        <span className="truncate">{row.name}</span>
+                      </div>
+                      <div className={`text-[11px] truncate ${mutedCls}`}>
+                        {row.tag} · {row.lengthLabel}
+                        {row.elevLabel !== 'OSM' && row.elevLabel !== '—' ? ` · ${row.elevLabel}` : ''}
+                        {row.metaNote ? ` · ${row.metaNote}` : ''}
+                      </div>
                     </div>
-                    <div className={`text-[11px] truncate ${mutedCls}`}>
-                      {row.tag} · {row.lengthLabel}
-                      {row.elevLabel !== 'OSM' && row.elevLabel !== '—' ? ` · ${row.elevLabel}` : ''}
-                      {row.metaNote ? ` · ${row.metaNote}` : ''}
-                    </div>
-                  </div>
 
-                  {row.status !== 'unknown' ? (
-                    <span
-                      className={`shrink-0 text-[11px] font-bold ${
-                        row.status === 'open' ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {row.status === 'open' ? 'Ouverte' : 'Fermée'}
-                    </span>
-                  ) : (
-                    <span className={`shrink-0 text-[10px] ${mutedCls}`}>
-                      Carto OSM
-                    </span>
-                  )}
-                </div>
-              ))}
+                    {row.status !== 'unknown' ? (
+                      <span
+                        className={`shrink-0 text-[11px] font-bold ${
+                          row.status === 'open' ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {row.status === 'open' ? 'Ouverte' : 'Fermée'}
+                      </span>
+                    ) : (
+                      <span className={`shrink-0 text-[10px] ${mutedCls}`}>
+                        Carto OSM
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {directoryAllRows.length > 12 && (

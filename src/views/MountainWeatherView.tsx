@@ -45,7 +45,7 @@ import {
   fetchMountainTelemetrySnapshot,
   formatAgeLabel,
 } from '../services/mountainStore';
-import { MountainTerrain3D } from '../components/MountainTerrain3D';
+import { MountainTerrain3D, type FocusedTrailRequest } from '../components/MountainTerrain3D';
 import { MountainFlashDiagnostics } from '../components/MountainFlashDiagnostics';
 import { MountainVerticalCrossSection } from '../components/MountainVerticalCrossSection';
 import { MountainSourcesModal } from '../components/MountainSourcesModal';
@@ -221,6 +221,8 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   const [zoomedWebcamMode, setZoomedWebcamMode] = useState<'image' | 'embed'>('image');
   const [webcamLiveTick, setWebcamLiveTick] = useState<number>(() => Date.now());
   const [brokenWebcamIds, setBrokenWebcamIds] = useState<Record<string, boolean>>({});
+  const [focusedTrailRequest, setFocusedTrailRequest] = useState<FocusedTrailRequest | null>(null);
+  const terrainSectionRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef<number>(0);
 
   const toggleFavorite = (resortId: string) => {
@@ -1212,11 +1214,14 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
       )}
 
       {/* 5. Relief 3D Réel MapLibre + Zonages Physiques + NASA MODIS */}
-      <MountainTerrain3D
-        snapshot={snapshot}
-        isLightMode={isLightMode}
-        onProbeAltitude={setProbedAltitudeM}
-      />
+      <div ref={terrainSectionRef}>
+        <MountainTerrain3D
+          snapshot={snapshot}
+          isLightMode={isLightMode}
+          onProbeAltitude={setProbedAltitudeM}
+          focusedTrailRequest={focusedTrailRequest}
+        />
+      </div>
 
       {/* 5b. Pistes en direct, activités d'hiver & répertoire des pistes/remontées */}
       <MountainPistesAnalysisCard
@@ -1224,6 +1229,10 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         isLightMode={isLightMode}
         onRefreshOperations={() => loadResortSnapshot(selectedResort, true)}
         isRefreshing={isLoading}
+        onSelectTrail={(name, kind) => {
+          setFocusedTrailRequest({ name, kind, nonce: Date.now() });
+          terrainSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
       />
 
       {/* 6. Analyses parallèles : Synthèse fiabilisée + 8 orientations + Comparatif 3 sources */}

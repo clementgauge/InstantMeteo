@@ -2115,7 +2115,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
         return res.status(400).json({ error: 'Coordonnées invalides' });
       }
 
-      const cacheKey = `v2:${lat.toFixed(3)}:${lon.toFixed(3)}:${openskimapId || normalizeText(nameQuery).slice(0, 20)}`;
+      const cacheKey = `v3:${lat.toFixed(3)}:${lon.toFixed(3)}:${openskimapId || normalizeText(nameQuery).slice(0, 20)}`;
       const now = Date.now();
       const cached = pistesCache.get(cacheKey);
       if (!force && cached && now - cached.fetchedAt < 3 * 60 * 60 * 1000) {
@@ -2182,7 +2182,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
       const allWaysMap = new Map<number, any>();
       const pisteWays = new Map<number, any>();
       const liftWays = new Map<number, any>();
-      const wayToRelationTags = new Map<number, any>();
+      const wayToRelationTags = new Map<number, { relId: number; tags: any }>();
 
       for (const tile of [...t0, ...t1, ...t2, ...t3]) {
         const els = Array.isArray(tile?.elements) ? tile.elements : [];
@@ -2202,14 +2202,14 @@ export function registerMountainProxyRoutes(app: express.Application) {
           } else if (
             el.type === 'relation' &&
             el.tags &&
-            (el.tags.route === 'piste' || typeof el.tags['piste:type'] === 'string')
+            (el.tags.route === 'piste' || el.tags.route === 'ski' || typeof el.tags['piste:type'] === 'string')
           ) {
             for (const m of el.members || []) {
               if (m?.type === 'way' && typeof m.ref === 'number') {
                 const prev = wayToRelationTags.get(m.ref);
                 // Prefer named piste relation over unnamed helper relation
-                if (!prev || (!prev.name && !prev['piste:name'] && (el.tags.name || el.tags['piste:name']))) {
-                  wayToRelationTags.set(m.ref, el.tags);
+                if (!prev || (!prev.tags.name && !prev.tags['piste:name'] && (el.tags.name || el.tags['piste:name']))) {
+                  wayToRelationTags.set(m.ref, { relId: el.id, tags: el.tags });
                 }
               }
             }
@@ -2217,8 +2217,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
         }
       }
 
-      // Attach relation-only piste member ways that carry route=piste metadata without direct way tags
-      for (const [wid, relTags] of wayToRelationTags.entries()) {
+      // Attach relation-only piste member ways that carry route=piste/ski metadata without direct way tags
+      for (const [wid] of wayToRelationTags.entries()) {
         if (!pisteWays.has(wid)) {
           const w = allWaysMap.get(wid);
           if (w && Array.isArray(w.nodes) && w.nodes.length >= 2) {
@@ -2256,6 +2256,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
       let snowmakingKm = 0;
       let litCount = 0;
 
+      // Index endpoint/vertex nodes of confirmed named pistes to resolve unnamed connecting sub-segments of the same run
+      const nodeToNamedPistes = new Map<number, Array<{ name: string; ref: string | null; relationId: number | null; activity: string; difficulty: string }>>();
+
       for (const way of pisteWays.values()) {
         const coords: Array<[number, number]> = [];
         for (const nid of way.nodes || []) {
@@ -2264,7 +2267,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
         }
         if (coords.length < 2) continue;
 
-        const relTags = wayToRelationTags.get(way.id) || {};
+        const relInfo = wayToRelationTags.get(way.id);
+        const relTags = relInfo?.tags || {};
         const wayTags = way.tags || {};
         const tags = { ...relTags, ...wayTags };
 
@@ -2307,6 +2311,10 @@ export function registerMountainProxyRoutes(app: express.Application) {
             : null);
         const isLit = tags.lit === 'yes' || tags['piste:lit'] === 'yes';
         const hasSnowmaking = tags['piste:snowmaking'] === 'yes';
+        const isOneway = tags.oneway === 'yes' || tags['piste:oneway'] === 'yes';
+        const rawWidthStr = String(tags['piste:width'] || tags.width || '').replace(',', '.').replace(/[^\d.]/g, '');
+        const widthNum = rawWidthStr ? Number(rawWidthStr) : NaN;
+        const widthM = Number.isFinite(widthNum) && widthNum > 0 && widthNum <= 500 ? Math.round(widthNum) : null;
 
         const prevAct = activityStatsMap.get(rawActivity) || {
           activity: rawActivity,
@@ -2350,15 +2358,47 @@ export function registerMountainProxyRoutes(app: express.Application) {
         const explicitName = tags['piste:name'] || tags.name || relTags['piste:name'] || relTags.name || null;
         const explicitRef = tags['piste:ref'] || tags.ref || relTags['piste:ref'] || relTags.ref || null;
         const isNamed = Boolean(explicitName || explicitRef);
+        const relationId = relInfo?.relId ?? null;
+        const relationName = relTags['piste:name'] || relTags.name || null;
+
+        const firstNode = way.nodes?.[0];
+        const lastNode = way.nodes?.[way.nodes.length - 1];
+        const isClosedRing = coords.length >= 4 && firstNode !== undefined && firstNode === lastNode;
+        const isArea = isClosedRing && (tags.area === 'yes' || tags['piste:area'] === 'yes');
+
+        if (isNamed && (explicitName || explicitRef) && Array.isArray(way.nodes)) {
+          const labelName = String(explicitName || explicitRef);
+          const entry = {
+            name: labelName,
+            ref: explicitRef ? String(explicitRef) : null,
+            relationId,
+            activity: rawActivity,
+            difficulty: rawDiff || 'other',
+          };
+          for (const nid of way.nodes) {
+            const arr = nodeToNamedPistes.get(nid);
+            if (arr) {
+              if (!arr.some((x) => x.name === entry.name && x.activity === entry.activity)) arr.push(entry);
+            } else {
+              nodeToNamedPistes.set(nid, [entry]);
+            }
+          }
+        }
 
         pisteFeatures.push({
           type: 'Feature',
-          geometry: { type: 'LineString', coordinates: coords },
+          geometry: isArea
+            ? { type: 'Polygon', coordinates: [coords] }
+            : { type: 'LineString', coordinates: coords },
           properties: {
             id: way.id,
+            nodeIds: !isNamed ? [firstNode, lastNode].filter((n) => typeof n === 'number') : undefined,
             name: explicitName || explicitRef || `${actMeta.label}`,
             ref: explicitRef ? String(explicitRef) : null,
             isNamed,
+            relationId,
+            relationName: relationName ? String(relationName) : null,
+            isArea,
             activity: rawActivity,
             activityLabel: actMeta.label,
             difficulty: rawDiff || 'other',
@@ -2368,10 +2408,38 @@ export function registerMountainProxyRoutes(app: express.Application) {
             lengthKm: lenKm,
             lit: isLit,
             snowmaking: hasSnowmaking,
+            oneway: isOneway,
+            widthM,
+            surface: tags.surface ? String(tags.surface) : null,
+            operator: tags.operator ? String(tags.operator) : null,
+            description: tags['piste:description'] || tags.description || null,
             grooming: rawGrooming || null,
             groomingLabel,
           },
         });
+      }
+
+      // Propagate confirmed piste identity to unnamed sub-segments touching a single unambiguous named piste of same activity+difficulty
+      for (const feat of pisteFeatures) {
+        const p = feat.properties;
+        if (!p.isNamed && Array.isArray(p.nodeIds) && p.nodeIds.length > 0) {
+          const candidates = new Map<string, { name: string; ref: string | null; relationId: number | null }>();
+          for (const nid of p.nodeIds) {
+            for (const c of nodeToNamedPistes.get(nid) || []) {
+              if (c.activity === p.activity && (c.difficulty === p.difficulty || p.difficulty === 'other')) {
+                candidates.set(`${c.name}::${c.activity}`, c);
+              }
+            }
+          }
+          if (candidates.size === 1) {
+            const match = Array.from(candidates.values())[0];
+            p.name = match.name;
+            if (!p.ref && match.ref) p.ref = match.ref;
+            if (!p.relationId && match.relationId) p.relationId = match.relationId;
+            p.isNamed = true;
+          }
+        }
+        delete p.nodeIds;
       }
 
       const liftFeatures: any[] = [];

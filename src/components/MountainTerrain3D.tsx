@@ -17,6 +17,11 @@ import {
   Sparkles,
   Route,
   CableCar,
+  Crosshair,
+  ArrowDownRight,
+  Compass,
+  Maximize2,
+  X,
 } from 'lucide-react';
 import { MountainTelemetrySnapshot } from '../types/mountain';
 import { interpolateProfileAtAltitude } from '../services/mountainStore';
@@ -30,6 +35,12 @@ import {
   formatCardinalFr,
 } from '../utils/mountainSolarWind';
 import { resolveOsmTrailStatus } from '../utils/trailStatusMatcher';
+import {
+  buildConsolidatedTrailAnalysis,
+  ConsolidatedTrailAnalysis,
+  distanceToFeatureMeters,
+  extractFeatureCoordRings,
+} from '../utils/pisteInspector';
 
 if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function') {
   maplibregl.setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
@@ -47,23 +58,17 @@ type ZoneOverlayMode =
 type PisteActivityFilter = 'all' | 'downhill' | 'nordic' | 'skitour_freeride' | 'other';
 type PisteStatusFilter = 'all' | 'open' | 'closed';
 
+export interface FocusedTrailRequest {
+  name: string;
+  kind: 'piste' | 'lift';
+  nonce: number;
+}
+
 interface MountainTerrain3DProps {
   snapshot: MountainTelemetrySnapshot;
   isLightMode?: boolean;
   onProbeAltitude?: (altitudeM: number) => void;
-}
-
-interface ClickedTrailInfo {
-  kind: 'piste' | 'lift';
-  name: string;
-  subLabel: string;
-  color: string;
-  lengthKm: number | null;
-  liveStatus: 'open' | 'closed' | 'unknown' | null;
-  bottomM?: number | null;
-  topM?: number | null;
-  capacity?: number | null;
-  lit?: boolean;
+  focusedTrailRequest?: FocusedTrailRequest | null;
 }
 
 interface ProbePoint {
@@ -84,7 +89,7 @@ interface ProbePoint {
   precipTone: 'snow' | 'mixed' | 'rain' | 'dry';
   groundHolding: string;
   zoneLabel: string;
-  clickedTrail?: ClickedTrailInfo | null;
+  trailAnalysis?: ConsolidatedTrailAnalysis | null;
 }
 
 // 10 m altitude lookup tables from 0 m to 5000 m (501 entries)
@@ -828,6 +833,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   snapshot,
   isLightMode = false,
   onProbeAltitude,
+  focusedTrailRequest = null,
 }) => {
   const { resort } = snapshot;
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -946,6 +952,10 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] },
         },
+        'selected-trail-highlight': {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
       },
       layers: [
         {
@@ -998,6 +1008,39 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           source: 'gibs-snow',
           layout: { visibility: zoneMode === 'gibs_modis' ? 'visible' : 'none' },
           paint: { 'raster-opacity': 0.78 },
+        },
+        {
+          id: 'layer-pistes-areas',
+          type: 'fill',
+          source: 'resort-pistes',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+          },
+          paint: {
+            'fill-color': ['coalesce', ['get', 'color'], '#2563eb'],
+            'fill-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.14,
+              0.24,
+            ],
+          },
+        },
+        {
+          id: 'layer-pistes-hit',
+          type: 'line',
+          source: 'resort-pistes',
+          layout: {
+            visibility: showPistes ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 24],
+            'line-opacity': 0.01,
+          },
         },
         {
           id: 'layer-pistes-casing',
@@ -1118,6 +1161,21 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           },
         },
         {
+          id: 'layer-lifts-hit',
+          type: 'line',
+          source: 'resort-lifts',
+          layout: {
+            visibility: showLifts ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 22],
+            'line-opacity': 0.01,
+          },
+        },
+        {
           id: 'layer-lifts-line',
           type: 'line',
           source: 'resort-lifts',
@@ -1141,6 +1199,44 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
               0.42,
               0.96,
             ],
+          },
+        },
+        {
+          id: 'layer-selected-trail-area',
+          type: 'fill',
+          source: 'selected-trail-highlight',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: {
+            'fill-color': '#22d3ee',
+            'fill-opacity': 0.34,
+          },
+        },
+        {
+          id: 'layer-selected-trail-glow',
+          type: 'line',
+          source: 'selected-trail-highlight',
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#22d3ee',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 7, 14, 12],
+            'line-opacity': 0.65,
+          },
+        },
+        {
+          id: 'layer-selected-trail-core',
+          type: 'line',
+          source: 'selected-trail-highlight',
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2],
+            'line-opacity': 0.98,
           },
         },
       ],
@@ -1186,9 +1282,12 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     });
 
     const interactiveTrailLayers = [
+      'layer-pistes-areas',
+      'layer-pistes-hit',
       'layer-pistes-downhill',
       'layer-pistes-nordic',
       'layer-pistes-backcountry',
+      'layer-lifts-hit',
       'layer-lifts-line',
     ];
     for (const lid of interactiveTrailLayers) {
@@ -1200,74 +1299,89 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       });
     }
 
-    map.on('click', (e: maplibregl.MapMouseEvent) => {
+    const inspectPointAndTrail = (
+      lngLat: { lng: number; lat: number },
+      explicitTrailHit?: { feature: any; kind: 'piste' | 'lift' } | null,
+      screenPoint?: maplibregl.Point
+    ) => {
       try {
         const snap = snapshotRef.current;
 
-        let clickedTrail: ClickedTrailInfo | null = null;
-        try {
-          const hitFeatures = map.queryRenderedFeatures(e.point, {
-            layers: interactiveTrailLayers.filter((lid) => map.getLayer(lid)),
-          });
-          if (hitFeatures && hitFeatures.length > 0) {
-            const top = hitFeatures[0];
-            const props = (top.properties || {}) as Record<string, any>;
-            const isLift = top.layer?.id === 'layer-lifts-line';
-            const fName = String(props.name || (isLift ? 'Remontée mécanique' : 'Piste'));
-            const resolved = resolveOsmTrailStatus(
-              fName,
-              isLift ? 'lift' : 'piste',
-              snap.domainOperations,
-              props.activity ? String(props.activity) : undefined,
-              props.ref ? String(props.ref) : null
-            );
-            const fallbackLengthKm =
-              typeof props.lengthKm === 'number'
-                ? props.lengthKm
-                : resolved.lengthM
-                ? Number((resolved.lengthM / 1000).toFixed(2))
-                : null;
-            if (isLift) {
-              clickedTrail = {
-                kind: 'lift',
-                name: fName,
-                subLabel: String(props.typeLabel || props.aerialway || 'Remontée'),
-                color: resolved.status === 'closed' ? '#94a3b8' : '#f59e0b',
-                lengthKm: fallbackLengthKm,
-                liveStatus: resolved.status,
-                bottomM: resolved.bottomM ?? null,
-                topM: resolved.topM ?? null,
-                capacity: typeof props.capacity === 'number' ? props.capacity : null,
-              };
-            } else {
-              clickedTrail = {
-                kind: 'piste',
-                name: fName,
-                subLabel: `${props.activityLabel || 'Ski'} · ${props.difficultyLabel || ''}`.replace(/\s*·\s*$/, ''),
-                color: String(props.color || '#2563eb'),
-                lengthKm: fallbackLengthKm,
-                liveStatus: resolved.status,
-                bottomM: resolved.bottomM ?? null,
-                topM: resolved.topM ?? null,
-                lit: props.lit === true || props.lit === 'true',
-              };
-            }
-          }
-        } catch {
-          // Ignore trail hit-test error
-        }
-
-        const elev = map.queryTerrainElevation(e.lngLat);
+        const elev = map.queryTerrainElevation(lngLat);
         if (elev === null || elev === undefined || !Number.isFinite(elev)) return;
         const altM = Math.max(0, Math.round(elev));
+
+        let selectedTrailHit = explicitTrailHit ?? null;
+        if (!selectedTrailHit && screenPoint) {
+          try {
+            const bbox: [maplibregl.PointLike, maplibregl.PointLike] = [
+              [screenPoint.x - 14, screenPoint.y - 14],
+              [screenPoint.x + 14, screenPoint.y + 14],
+            ];
+            const hitFeatures = map.queryRenderedFeatures(bbox, {
+              layers: interactiveTrailLayers.filter((lid) => map.getLayer(lid)),
+            });
+            if (hitFeatures && hitFeatures.length > 0) {
+              const allPistes = snap.pistesData?.pistesGeoJson?.features || [];
+              const allLifts = snap.pistesData?.liftsGeoJson?.features || [];
+              const scored = hitFeatures
+                .map((feat) => {
+                  const isLift =
+                    feat.layer?.id === 'layer-lifts-line' || feat.layer?.id === 'layer-lifts-hit';
+                  const fId = feat.properties?.id;
+                  const fullFeat =
+                    (isLift ? allLifts : allPistes).find((rf: any) => String(rf?.properties?.id) === String(fId)) ||
+                    feat;
+                  const distM = distanceToFeatureMeters(fullFeat, lngLat.lng, lngLat.lat);
+                  const isNamed = feat.properties?.isNamed !== false;
+                  // Prioritize exact/closest feature, breaking near-ties in favor of confirmed named pistes
+                  const rankScore = distM - (isNamed ? 14 : 0) - (!isLift ? 4 : 0);
+                  return { feat: fullFeat, isLift, distM, rankScore };
+                })
+                .sort((a, b) => a.rankScore - b.rankScore);
+
+              if (scored[0] && scored[0].distM <= 160) {
+                selectedTrailHit = {
+                  feature: scored[0].feat,
+                  kind: scored[0].isLift ? 'lift' : 'piste',
+                };
+              }
+            }
+          } catch {
+            // Ignore trail hit-test error
+          }
+        }
+
+        const trailAnalysis = selectedTrailHit
+          ? buildConsolidatedTrailAnalysis({
+              clickedFeature: selectedTrailHit.feature,
+              kind: selectedTrailHit.kind,
+              clickedElevationM: altM,
+              clickedLngLat: { lng: lngLat.lng, lat: lngLat.lat },
+              snapshot: snap,
+              samplers: {
+                queryElevation: (qLng, qLat) => {
+                  const z = map.queryTerrainElevation({ lng: qLng, lat: qLat });
+                  return typeof z === 'number' && Number.isFinite(z) ? z : null;
+                },
+                sampleTempC: (zM) => sampleTable10m(terrainZoneState.tempBy10m, zM),
+                sampleTwC: (zM) => sampleTable10m(terrainZoneState.twBy10m, zM),
+                sampleSnowDepthCm: (zM, aDeg, sDeg) =>
+                  computeLocalPixelSnowDepth(zM, aDeg, sDeg).depthCm,
+                lpnM: terrainZoneState.lpnM,
+                iso0M: terrainZoneState.iso0M,
+                windSpeedKmh: snap.windPeakSpeed.value,
+              },
+            })
+          : null;
 
         // Probe 4 neighboring DEM points (~35 m offset) for local slope angle & aspect
         const dLat = 0.00032;
         const dLon = 0.00045;
-        const hN = map.queryTerrainElevation({ lng: e.lngLat.lng, lat: e.lngLat.lat + dLat });
-        const hS = map.queryTerrainElevation({ lng: e.lngLat.lng, lat: e.lngLat.lat - dLat });
-        const hE = map.queryTerrainElevation({ lng: e.lngLat.lng + dLon, lat: e.lngLat.lat });
-        const hW = map.queryTerrainElevation({ lng: e.lngLat.lng - dLon, lat: e.lngLat.lat });
+        const hN = map.queryTerrainElevation({ lng: lngLat.lng, lat: lngLat.lat + dLat });
+        const hS = map.queryTerrainElevation({ lng: lngLat.lng, lat: lngLat.lat - dLat });
+        const hE = map.queryTerrainElevation({ lng: lngLat.lng + dLon, lat: lngLat.lat });
+        const hW = map.queryTerrainElevation({ lng: lngLat.lng - dLon, lat: lngLat.lat });
 
         let slopeDeg: number | null = null;
         let aspectDeg: number | null = null;
@@ -1280,7 +1394,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           typeof hE === 'number' && Number.isFinite(hE) &&
           typeof hW === 'number' && Number.isFinite(hW)
         ) {
-          const dxM = 2 * dLon * 111320 * Math.cos((e.lngLat.lat * Math.PI) / 180);
+          const dxM = 2 * dLon * 111320 * Math.cos((lngLat.lat * Math.PI) / 180);
           const dyM = 2 * dLat * 111320;
           const dzdx = (hE - hW) / dxM;
           const dzdyNorthUp = (hN - hS) / dyM;
@@ -1288,8 +1402,8 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           aspectDeg = Math.round(((Math.atan2(-dzdx, -dzdyNorthUp) * 180) / Math.PI + 360) % 360);
           aspectDir = azimuthToAspectDir(aspectDeg);
           const solar = computeSlopeSolarHours(
-            e.lngLat.lat,
-            e.lngLat.lng,
+            lngLat.lat,
+            lngLat.lng,
             new Date(),
             aspectDeg,
             Math.max(10, slopeDeg),
@@ -1351,16 +1465,16 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
         }
 
         if (probeMarkerRef.current) {
-          probeMarkerRef.current.setLngLat(e.lngLat);
+          probeMarkerRef.current.setLngLat(lngLat);
         } else {
           const pin = document.createElement('div');
           pin.className = 'h-3.5 w-3.5 rounded-full border-2 border-white bg-amber-500 shadow-md';
-          probeMarkerRef.current = new maplibregl.Marker({ element: pin }).setLngLat(e.lngLat).addTo(map);
+          probeMarkerRef.current = new maplibregl.Marker({ element: pin }).setLngLat(lngLat).addTo(map);
         }
 
         setProbePoint({
-          lng: e.lngLat.lng,
-          lat: e.lngLat.lat,
+          lng: lngLat.lng,
+          lat: lngLat.lat,
           elevationM: altM,
           slopeDeg,
           aspectDeg,
@@ -1381,12 +1495,18 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           precipTone,
           groundHolding: holding.label,
           zoneLabel,
-          clickedTrail,
+          trailAnalysis,
         });
         onProbeAltitude?.(altM);
       } catch {
         // Ignore transient DEM query failure while tiles decode
       }
+    };
+
+    (map as any).__inspectPointAndTrail = inspectPointAndTrail;
+
+    map.on('click', (e: maplibregl.MapMouseEvent) => {
+      inspectPointAndTrail(e.lngLat, null, e.point);
     });
 
     map.on('webglcontextlost', () => {
@@ -1455,10 +1575,17 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     if (map.getLayer('layer-gibs-snow')) {
       map.setLayoutProperty('layer-gibs-snow', 'visibility', zoneMode === 'gibs_modis' ? 'visible' : 'none');
     }
-    for (const pid of ['layer-pistes-casing', 'layer-pistes-downhill', 'layer-pistes-nordic', 'layer-pistes-backcountry']) {
+    for (const pid of [
+      'layer-pistes-areas',
+      'layer-pistes-hit',
+      'layer-pistes-casing',
+      'layer-pistes-downhill',
+      'layer-pistes-nordic',
+      'layer-pistes-backcountry',
+    ]) {
       if (map.getLayer(pid)) map.setLayoutProperty(pid, 'visibility', showPistes ? 'visible' : 'none');
     }
-    for (const lid of ['layer-lifts-casing', 'layer-lifts-line']) {
+    for (const lid of ['layer-lifts-hit', 'layer-lifts-casing', 'layer-lifts-line']) {
       if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', showLifts ? 'visible' : 'none');
     }
   }, [baseLayer, zoneMode, showPistes, showLifts, styleReady]);
@@ -1573,6 +1700,56 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     }
   }, [exaggeration, styleReady]);
 
+  // Keep highlighted GeoJSON features synchronized with the currently inspected piste/lift
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady) return;
+    const src = map.getSource('selected-trail-highlight') as maplibregl.GeoJSONSource | undefined;
+    if (!src) return;
+    const feats = probePoint?.trailAnalysis?.highlightedFeatures || [];
+    src.setData({ type: 'FeatureCollection', features: feats });
+  }, [probePoint?.trailAnalysis?.canonicalKey, styleReady]);
+
+  // Allow jumping to & inspecting a piste when requested from the directory list
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!focusedTrailRequest || !map || !styleReady) return;
+    const features =
+      focusedTrailRequest.kind === 'lift'
+        ? snapshot.pistesData?.liftsGeoJson?.features || []
+        : snapshot.pistesData?.pistesGeoJson?.features || [];
+    const targetNorm = focusedTrailRequest.name.trim().toLowerCase();
+    const matched =
+      features.find((f: any) => String(f?.properties?.name || '').trim().toLowerCase() === targetNorm) ||
+      features.find((f: any) => {
+        const fn = String(f?.properties?.name || '').trim().toLowerCase();
+        return fn && (fn.includes(targetNorm) || targetNorm.includes(fn));
+      });
+    if (!matched) return;
+
+    const rings = extractFeatureCoordRings(matched);
+    const ring = rings[0] || [];
+    if (ring.length === 0) return;
+    const midPt = ring[Math.floor(ring.length / 2)];
+
+    if (focusedTrailRequest.kind === 'piste' && !showPistes) setShowPistes(true);
+    if (focusedTrailRequest.kind === 'lift' && !showLifts) setShowLifts(true);
+
+    map.flyTo({
+      center: [midPt[0], midPt[1]],
+      zoom: 13.4,
+      pitch: 58,
+      duration: 750,
+    });
+    const timer = window.setTimeout(() => {
+      const inspectFn = (map as any).__inspectPointAndTrail;
+      if (typeof inspectFn === 'function') {
+        inspectFn({ lng: midPt[0], lat: midPt[1] }, { feature: matched, kind: focusedTrailRequest.kind });
+      }
+    }, 820);
+    return () => window.clearTimeout(timer);
+  }, [focusedTrailRequest?.nonce, styleReady]);
+
   const handleResetView = () => {
     mapRef.current?.flyTo({
       center: [resort.longitude, resort.latitude],
@@ -1580,6 +1757,16 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       pitch: 62,
       bearing: -24,
       duration: 650,
+    });
+  };
+
+  const handleFitTrailBounds = (bounds: [[number, number], [number, number]] | null | undefined) => {
+    if (!bounds || !mapRef.current) return;
+    mapRef.current.fitBounds(bounds, {
+      padding: { top: 64, bottom: 64, left: 64, right: 64 },
+      pitch: 56,
+      maxZoom: 14.5,
+      duration: 700,
     });
   };
 
@@ -1966,16 +2153,16 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           </>
         )}
 
-        {/* Click elevation, snow-depth & slope probe card */}
+        {/* Click elevation, snow-depth & slope probe card (compact on-map HUD) */}
         {probePoint && (
-          <div className="radar-hud-panel absolute top-3 left-3 z-10 max-w-sm rounded-xl border border-amber-400/60 px-3.5 py-2.5 text-xs text-slate-100 backdrop-blur shadow-lg space-y-1.5">
+          <div className="radar-hud-panel absolute top-3 left-3 z-10 max-w-xs sm:max-w-sm rounded-xl border border-amber-400/60 px-3.5 py-2.5 text-xs text-slate-100 backdrop-blur shadow-lg space-y-1.5">
             <div className="flex items-center justify-between gap-2 font-bold text-amber-300 tabular-nums">
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-1.5 min-w-0">
                 <MapPin className="h-3.5 w-3.5 shrink-0" />
-                <span>
+                <span className="truncate">
                   {probePoint.elevationM} m
                   {probePoint.aspectDir
-                    ? ` · Face ${probePoint.aspectDir} (${probePoint.aspectDeg}°)`
+                    ? ` · ${probePoint.aspectDir} (${probePoint.aspectDeg}°)`
                     : ''}
                   {probePoint.slopeDeg !== null ? ` · Pente ${probePoint.slopeDeg}°` : ''}
                 </span>
@@ -1987,51 +2174,60 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                   probeMarkerRef.current?.remove();
                   probeMarkerRef.current = null;
                 }}
-                className="text-slate-400 hover:text-white text-[11px] font-medium cursor-pointer"
+                className="text-slate-400 hover:text-white text-[11px] font-medium cursor-pointer shrink-0"
               >
                 Fermer
               </button>
             </div>
 
-            {probePoint.clickedTrail && (
-              <div className="rounded-lg bg-slate-900/90 border border-emerald-500/45 px-2.5 py-1.5 space-y-1">
+            {probePoint.trailAnalysis && (
+              <div className="rounded-lg bg-slate-900/90 border border-cyan-400/50 px-2.5 py-1.5 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 font-bold text-white text-xs">
+                  <span className="flex items-center gap-1.5 font-bold text-white text-xs min-w-0">
                     <span
-                      className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: probePoint.clickedTrail.color }}
+                      className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
+                      style={{ backgroundColor: probePoint.trailAnalysis.color }}
                     />
-                    <span>{probePoint.clickedTrail.name}</span>
+                    <span className="truncate">
+                      {probePoint.trailAnalysis.ref ? `${probePoint.trailAnalysis.ref} · ` : ''}
+                      {probePoint.trailAnalysis.name}
+                    </span>
                   </span>
-                  {probePoint.clickedTrail.liveStatus && (
-                    <span
-                      className={`text-[11px] font-semibold ${
-                        probePoint.clickedTrail.liveStatus === 'open'
-                          ? 'text-emerald-400'
-                          : probePoint.clickedTrail.liveStatus === 'closed'
-                          ? 'text-rose-400'
-                          : 'text-slate-400'
-                      }`}
-                    >
-                      {probePoint.clickedTrail.liveStatus === 'open'
-                        ? 'Ouverte'
-                        : probePoint.clickedTrail.liveStatus === 'closed'
-                        ? 'Fermée'
-                        : 'Statut non publié'}
-                    </span>
-                  )}
+                  <span
+                    className={`text-[11px] font-semibold shrink-0 ${
+                      probePoint.trailAnalysis.liveStatus === 'open'
+                        ? 'text-emerald-400'
+                        : probePoint.trailAnalysis.liveStatus === 'closed'
+                        ? 'text-rose-400'
+                        : 'text-slate-400'
+                    }`}
+                  >
+                    {probePoint.trailAnalysis.liveStatus === 'open'
+                      ? 'Ouverte'
+                      : probePoint.trailAnalysis.liveStatus === 'closed'
+                      ? 'Fermée'
+                      : 'Statut N/P'}
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-2.5 tabular-nums">
-                  <span>{probePoint.clickedTrail.subLabel}</span>
-                  {probePoint.clickedTrail.lengthKm !== null && (
-                    <span>{probePoint.clickedTrail.lengthKm} km</span>
+                <div className="text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-x-2 tabular-nums">
+                  <span>
+                    {probePoint.trailAnalysis.subLabel}
+                    {probePoint.trailAnalysis.totalLengthKm > 0
+                      ? ` · ${probePoint.trailAnalysis.totalLengthKm} km`
+                      : ''}
+                    {probePoint.trailAnalysis.verticalDropM !== null
+                      ? ` · ${probePoint.trailAnalysis.verticalDropM} m D-`
+                      : ''}
+                  </span>
+                  {probePoint.trailAnalysis.bounds && (
+                    <button
+                      type="button"
+                      onClick={() => handleFitTrailBounds(probePoint.trailAnalysis?.bounds)}
+                      className="text-cyan-300 hover:text-cyan-200 font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Voir toute la piste
+                    </button>
                   )}
-                  {probePoint.clickedTrail.bottomM && probePoint.clickedTrail.topM && (
-                    <span>
-                      {probePoint.clickedTrail.bottomM}–{probePoint.clickedTrail.topM} m
-                    </span>
-                  )}
-                  {probePoint.clickedTrail.lit && <span className="text-amber-300">Éclairée</span>}
                 </div>
               </div>
             )}
@@ -2039,7 +2235,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             {probePoint.snowDepthCm !== null && (
               <div className="rounded-lg bg-slate-900/75 border border-sky-500/40 px-2.5 py-1.5 flex items-center justify-between gap-3 tabular-nums">
                 <div>
-                  <div className="text-[10px] text-sky-300 font-medium">Hauteur neige estimée ici</div>
+                  <div className="text-[10px] text-sky-300 font-medium">Hauteur neige sur cette zone</div>
                   <div className="text-[10px] text-slate-400">{probePoint.snowDepthSource}</div>
                 </div>
                 <div className="text-base font-extrabold text-white shrink-0">
@@ -2091,9 +2287,13 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             >
               {probePoint.precipStatusLabel}
             </div>
-            <div className="text-xs text-slate-300">{probePoint.zoneLabel}</div>
-            <div className="text-xs text-slate-300">{probePoint.windRelationLabel}</div>
-            <div className="text-xs text-emerald-300">{probePoint.groundHolding}</div>
+            {!probePoint.trailAnalysis && (
+              <>
+                <div className="text-xs text-slate-300">{probePoint.zoneLabel}</div>
+                <div className="text-xs text-slate-300">{probePoint.windRelationLabel}</div>
+                <div className="text-xs text-emerald-300">{probePoint.groundHolding}</div>
+              </>
+            )}
           </div>
         )}
 
@@ -2230,6 +2430,280 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           )}
         </div>
       </div>
+
+      {/* Full Consolidated Confirmed Piste / Lift Telemetry Panel */}
+      {probePoint?.trailAnalysis && (() => {
+        const trail = probePoint.trailAnalysis;
+        const subSurfaceCls = isLightMode ? 'bg-slate-50 border-slate-200' : 'bg-slate-900/75 border-slate-800';
+        const statusText =
+          trail.liveStatus === 'open'
+            ? '● Ouverte'
+            : trail.liveStatus === 'closed'
+            ? '● Fermée'
+            : 'Statut exploitant non publié';
+        const statusCls =
+          trail.liveStatus === 'open'
+            ? 'text-emerald-500'
+            : trail.liveStatus === 'closed'
+            ? 'text-rose-500'
+            : mutedCls;
+
+        const equipmentParts: string[] = [];
+        if (trail.groomingLabel) equipmentParts.push(`Préparation : ${trail.groomingLabel}`);
+        if (trail.snowmaking) equipmentParts.push('Neige de culture (canons)');
+        if (trail.lit) equipmentParts.push('Piste éclairée');
+        if (trail.oneway) equipmentParts.push('Sens unique (descente)');
+        if (trail.widthM) equipmentParts.push(`Largeur ~${trail.widthM} m`);
+        if (trail.surface) equipmentParts.push(`Surface : ${trail.surface}`);
+        if (trail.capacity) equipmentParts.push(`Débit : ${trail.capacity} pers/h`);
+        if (trail.operator) equipmentParts.push(`Exploitant : ${trail.operator}`);
+
+        return (
+          <div className={`border-t ${borderCls} px-5 py-4 space-y-4`}>
+            {/* Top header row: Identity, status, consolidated coverage & actions */}
+            <div className="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-cyan-500">
+                    <Crosshair className="h-3.5 w-3.5" />
+                    <span>{trail.kind === 'lift' ? 'Remontée sélectionnée' : 'Piste avérée · Analyse complète'}</span>
+                  </span>
+                  <span aria-hidden="true" className={mutedCls}>·</span>
+                  <span className={`font-semibold ${statusCls}`}>{statusText}</span>
+                  <span aria-hidden="true" className={mutedCls}>·</span>
+                  <span className={mutedCls}>{trail.statusSource}</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    className="inline-block h-3.5 w-3.5 rounded-sm shrink-0 border border-white/20"
+                    style={{ backgroundColor: trail.color }}
+                  />
+                  <h4 className="text-base md:text-lg font-bold tracking-tight">
+                    {trail.ref ? `${trail.ref} — ` : ''}
+                    {trail.name}
+                  </h4>
+                  <span className={`text-xs font-medium ${mutedCls}`}>
+                    {trail.subLabel}
+                    {trail.segmentCount > 1 ? ` · ${trail.segmentCount} tronçons reliés` : ''}
+                    {trail.isAreaZone ? ' · Zone large' : ''}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 text-xs shrink-0">
+                {trail.bounds && (
+                  <button
+                    type="button"
+                    onClick={() => handleFitTrailBounds(trail.bounds)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition cursor-pointer whitespace-nowrap ${
+                      isLightMode
+                        ? 'border-cyan-300 bg-cyan-50 text-cyan-800 hover:bg-cyan-100'
+                        : 'border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20'
+                    }`}
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    <span>Centrer sur la piste</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProbePoint(null);
+                    probeMarkerRef.current?.remove();
+                    probeMarkerRef.current = null;
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-medium transition cursor-pointer ${borderCls} ${
+                    isLightMode ? 'hover:bg-slate-100 text-slate-700' : 'hover:bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Fermer</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 4 Primary Consolidated Telemetry Metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono tabular-nums">
+              <div className={`rounded-lg border p-3 ${subSurfaceCls}`}>
+                <div className={`text-[11px] font-sans font-medium ${mutedCls}`}>Longueur totale tracée</div>
+                <div className="text-lg font-bold mt-0.5">
+                  {trail.totalLengthKm > 0 ? `${trail.totalLengthKm.toFixed(2)} km` : 'N/D'}
+                </div>
+                <div className={`text-[11px] font-sans ${mutedCls}`}>
+                  {trail.segmentCount > 1 && trail.clickedSegmentLengthKm
+                    ? `Tronçon cliqué : ${trail.clickedSegmentLengthKm} km`
+                    : 'Tracé complet consolidé'}
+                </div>
+              </div>
+
+              <div className={`rounded-lg border p-3 ${subSurfaceCls}`}>
+                <div className={`text-[11px] font-sans font-medium ${mutedCls}`}>Dénivelé &amp; altitudes</div>
+                <div className="text-lg font-bold mt-0.5">
+                  {trail.verticalDropM !== null ? `${trail.verticalDropM} m` : 'N/D'}
+                </div>
+                <div className={`text-[11px] font-sans ${mutedCls}`}>
+                  {trail.topM !== null && trail.bottomM !== null
+                    ? `${trail.topM} m → ${trail.bottomM} m`
+                    : `Zone cliquée : ${probePoint.elevationM} m`}
+                </div>
+              </div>
+
+              <div className={`rounded-lg border p-3 ${subSurfaceCls}`}>
+                <div className={`text-[11px] font-sans font-medium ${mutedCls}`}>Pente moyenne / max</div>
+                <div className="text-lg font-bold mt-0.5">
+                  {trail.avgSlopePct !== null ? `${trail.avgSlopePct}%` : probePoint.slopeDeg !== null ? `${probePoint.slopeDeg}° ici` : 'N/D'}
+                  {trail.avgSlopeDeg !== null && (
+                    <span className={`text-xs font-normal ml-1 ${mutedCls}`}>({trail.avgSlopeDeg}°)</span>
+                  )}
+                </div>
+                <div className={`text-[11px] font-sans ${mutedCls}`}>
+                  {trail.maxSlopePct !== null
+                    ? `Passage raide max ~${trail.maxSlopePct}% (${trail.maxSlopeDeg}°)`
+                    : 'Calculée sur le relief MNT'}
+                </div>
+              </div>
+
+              <div className={`rounded-lg border p-3 ${subSurfaceCls}`}>
+                <div className={`text-[11px] font-sans font-medium ${mutedCls}`}>Versant &amp; zone cliquée</div>
+                <div className="text-base font-bold mt-0.5 truncate">
+                  {trail.dominantAspectDir || (probePoint.aspectDir ? `Face ${probePoint.aspectDir}` : 'Mixte')}
+                </div>
+                <div className={`text-[11px] font-sans truncate ${mutedCls}`}>
+                  {trail.clickedZonePositionLabel || `Altitude ${probePoint.elevationM} m`}
+                  {trail.clickedZoneProgressPct !== null && trail.kind === 'piste'
+                    ? ` (${trail.clickedZoneProgressPct}% descente)`
+                    : ''}
+                </div>
+              </div>
+            </div>
+
+            {/* 3-Zone Elevation Profile: Top -> Clicked Zone -> Bottom */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs tabular-nums">
+              {trail.topMetrics && (
+                <div className={`rounded-lg border p-3 space-y-1.5 ${subSurfaceCls}`}>
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>{trail.topMetrics.label}</span>
+                    <span className="font-mono">{trail.topMetrics.altitudeM} m</span>
+                  </div>
+                  <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 ${mutedCls}`}>
+                    <span>
+                      Neige : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{trail.topMetrics.snowDepthCm} cm</strong>
+                    </span>
+                    <span>
+                      T° : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{trail.topMetrics.tempC > 0 ? `+${trail.topMetrics.tempC}` : trail.topMetrics.tempC}°C</strong>
+                    </span>
+                    <span>Tw : {trail.topMetrics.wetBulbC > 0 ? `+${trail.topMetrics.wetBulbC}` : trail.topMetrics.wetBulbC}°C</span>
+                  </div>
+                </div>
+              )}
+
+              <div className={`rounded-lg border p-3 space-y-1.5 ${isLightMode ? 'bg-amber-50/70 border-amber-300' : 'bg-amber-950/20 border-amber-500/45'}`}>
+                <div className="flex items-center justify-between gap-2 font-semibold text-amber-500">
+                  <span>Zone cliquée (direct)</span>
+                  <span className="font-mono">{probePoint.elevationM} m</span>
+                </div>
+                <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 ${mutedCls}`}>
+                  {probePoint.snowDepthCm !== null && (
+                    <span>
+                      Neige : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{probePoint.snowDepthCm} cm</strong>
+                    </span>
+                  )}
+                  {probePoint.tempC !== null && (
+                    <span>
+                      T° : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{probePoint.tempC > 0 ? `+${probePoint.tempC}` : probePoint.tempC}°C</strong>
+                    </span>
+                  )}
+                  {probePoint.slopeDeg !== null && <span>Pente : {probePoint.slopeDeg}°</span>}
+                  {probePoint.sunHours !== null && <span>Soleil : {probePoint.sunHours} h/j</span>}
+                </div>
+                <div className="text-[11px] font-medium text-emerald-500">{probePoint.groundHolding}</div>
+              </div>
+
+              {trail.bottomMetrics && (
+                <div className={`rounded-lg border p-3 space-y-1.5 ${subSurfaceCls}`}>
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>{trail.bottomMetrics.label}</span>
+                    <span className="font-mono">{trail.bottomMetrics.altitudeM} m</span>
+                  </div>
+                  <div className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 ${mutedCls}`}>
+                    <span>
+                      Neige : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{trail.bottomMetrics.snowDepthCm} cm</strong>
+                    </span>
+                    <span>
+                      T° : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{trail.bottomMetrics.tempC > 0 ? `+${trail.bottomMetrics.tempC}` : trail.bottomMetrics.tempC}°C</strong>
+                    </span>
+                    <span>Tw : {trail.bottomMetrics.wetBulbC > 0 ? `+${trail.bottomMetrics.wetBulbC}` : trail.bottomMetrics.wetBulbC}°C</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Snow / LPN diagnostic + Technical equipment + Serving Lifts */}
+            <div className={`pt-3 border-t ${borderCls} grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs`}>
+              <div className="space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <Compass className="h-3.5 w-3.5 text-sky-400 shrink-0" />
+                  <span>Conditions &amp; technique de la piste</span>
+                </div>
+                <p className={`leading-relaxed ${mutedCls}`}>{trail.lpnDiagnostic}</p>
+                <p className={`leading-relaxed ${mutedCls}`}>{probePoint.windRelationLabel}</p>
+                {equipmentParts.length > 0 && (
+                  <p className="font-medium leading-relaxed">{equipmentParts.join(' · ')}</p>
+                )}
+                {trail.description && (
+                  <p className={`italic ${mutedCls}`}>{trail.description}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <ArrowDownRight className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    {trail.kind === 'piste'
+                      ? 'Remontées mécaniques desservant cette piste'
+                      : 'Appareil & desserte du secteur'}
+                  </span>
+                </div>
+                {trail.servingLifts.length > 0 ? (
+                  <div className="space-y-1 tabular-nums">
+                    {trail.servingLifts.map((sl) => (
+                      <div
+                        key={sl.name}
+                        className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${subSurfaceCls}`}
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold">{sl.name}</span>
+                          <span className={`ml-1.5 ${mutedCls}`}>
+                            · {sl.typeLabel} · {sl.role}
+                          </span>
+                        </div>
+                        <span
+                          className={`shrink-0 font-semibold ${
+                            sl.status === 'open'
+                              ? 'text-emerald-500'
+                              : sl.status === 'closed'
+                              ? 'text-rose-500'
+                              : mutedCls
+                          }`}
+                        >
+                          {sl.status === 'open' ? 'Ouverte' : sl.status === 'closed' ? 'Fermée' : 'Statut N/P'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className={mutedCls}>
+                    {trail.kind === 'lift'
+                      ? `Appareil reliant le secteur ${trail.bottomM ?? 'bas'} m → ${trail.topM ?? 'haut'} m. Cliquez sur les tracés adjacents pour analyser chaque piste.`
+                      : 'Aucune remontée nommée cartographiée à moins de 420 m du tracé. Cliquez sur une autre zone de la piste pour mettre à jour ce sondage.'}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 };
