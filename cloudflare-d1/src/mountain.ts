@@ -113,9 +113,10 @@ async function fetchWithTimeout(
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const { cache: _ignoredCache, ...safeInit } = init as RequestInit & { cache?: unknown };
   try {
     return await fetch(url, {
-      ...init,
+      ...safeInit,
       signal: controller.signal,
     });
   } finally {
@@ -131,7 +132,6 @@ async function fetchJsonSafe(
 ): Promise<any | null> {
   try {
     const res = await fetchWithTimeout(url, timeoutMs, {
-      cache: noStore ? 'no-store' : 'default',
       headers: {
         Accept: 'application/json',
         'User-Agent': 'InstantMeteo/2.6',
@@ -512,7 +512,6 @@ async function fetchLumiplanBulletinDetails(
   }
   try {
     const res = await fetchWithTimeout(sourceUrl, 12000, {
-      cache: 'no-store',
       headers: { 'User-Agent': 'InstantMeteo/2.6', Accept: 'text/html' },
     });
     if (!res.ok) return null;
@@ -1091,7 +1090,6 @@ function extractLinksFromHtmlForWebcams(rawHtml: string, baseUrl: string) {
 async function resolveIframePreviewAndTitle(targetUrl: string, fallbackTitle: string) {
   try {
     const res = await fetchWithTimeout(targetUrl, 4500, {
-      cache: 'no-store',
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
         Accept: 'text/html,application/xhtml+xml',
@@ -1161,7 +1159,6 @@ async function discoverOfficialResortWebcams(
   for (const pageUrl of candidatePages.slice(0, 4)) {
     try {
       const res = await fetchWithTimeout(pageUrl, 4500, {
-        cache: 'no-store',
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
           Accept: 'text/html,application/xhtml+xml',
@@ -1186,7 +1183,6 @@ async function discoverOfficialResortWebcams(
     for (const subUrl of uniqueSub) {
       try {
         const res = await fetchWithTimeout(subUrl, 4500, {
-          cache: 'no-store',
           headers: {
             'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
             Accept: 'text/html,application/xhtml+xml',
@@ -1211,7 +1207,6 @@ async function discoverOfficialResortWebcams(
     const srStationUrl = `https://skiradar.fr/stations/${skiradarSlug}`;
     try {
       const res = await fetchWithTimeout(srStationUrl, 5000, {
-        cache: 'no-store',
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
           Accept: 'text/html,application/xhtml+xml',
@@ -1592,7 +1587,6 @@ export async function handleMountainRoutes(
 
       const [upstream, skiradarMap] = await Promise.all([
         fetchWithTimeout(`https://liftradar.eu/json/${country}/${id}.json`, 6500, {
-          cache: 'no-store',
           headers: reqHeaders,
         }),
         country === 'fr'

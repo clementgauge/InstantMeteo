@@ -1,14 +1,26 @@
 {
-  "version": "2.5.6",
-  "buildId": "build-20261203-256",
-  "updatedAt": "2026-12-03T18:40:00.000Z",
-  "title": "Téléchargement APK Android & Installation Tous Appareils",
-  "changelog": "Ajout du téléchargement direct de l'APK Android (Samsung, Xiaomi, Pixel…) et guide complet d'installation sur tous appareils : PC, téléphone, iPhone, iPad, Samsung, Xiaomi.",
+  "version": "2.5.7",
+  "buildId": "build-20261216-257",
+  "updatedAt": "2026-12-16T11:00:00.000Z",
+  "title": "Montagne 3D, Pistes & Webcams en Direct, Transports 3D & Sync Cloudflare",
+  "changelog": "Correction complète des API Montagne sur Cloudflare Workers (modèles NWP, pistes OSM, webcams et ouvertures temps réel), inspecteur complet de piste au clic sur la carte 3D, cohérence des températures Direct et améliorations Transports 3D.",
   "changes": [
-    "📦 Téléchargement direct de l'APK Android signé v1/v2/v3 (Instant-Meteo.apk) pour Samsung, Xiaomi, Pixel et Android",
-    "📱 Installation PWA & guides dédiés tous appareils : PC (Windows/Mac/Linux), iPhone & iPad (Safari), Samsung, Xiaomi"
+    "⛰️ Montagne Cloudflare & Direct : modèles altitude, pistes/remontées OSM, ouvertures et webcams live fonctionnels",
+    "🗺️ Carte 3D Montagne : clic sur toute zone d'une piste avérée avec surbrillance et fiche complète",
+    "🚌 Transports 3D & PWA : abribus/quais orientés avec voyageurs et invalidation propre du cache"
   ],
   "history": [
+    {
+      "version": "2.5.6",
+      "buildId": "build-20261203-256",
+      "updatedAt": "2026-12-03T18:40:00.000Z",
+      "title": "Téléchargement APK Android & Installation Tous Appareils",
+      "changelog": "Ajout du téléchargement direct de l'APK Android (Samsung, Xiaomi, Pixel…) et guide complet d'installation sur tous appareils : PC, téléphone, iPhone, iPad, Samsung, Xiaomi.",
+      "changes": [
+        "📦 Téléchargement direct de l'APK Android signé v1/v2/v3 (Instant-Meteo.apk) pour Samsung, Xiaomi, Pixel et Android",
+        "📱 Installation PWA & guides dédiés tous appareils : PC (Windows/Mac/Linux), iPhone & iPad (Safari), Samsung, Xiaomi"
+      ]
+    },
     {
       "version": "2.5.4",
       "buildId": "build-20261007-254",
