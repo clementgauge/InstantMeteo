@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { CloudRain, RefreshCw, TrendingUp, TrendingDown, Droplets, CheckCircle2 } from 'lucide-react';
-import { LocationPoint, CurrentWeather, HourlyForecast } from '../types/weather';
+import { LocationPoint, CurrentWeather, DailyForecast, HourlyForecast } from '../types/weather';
 
 interface MeteoFrancePluieEtNormalesWidgetProps {
   station: LocationPoint;
   weather: CurrentWeather;
   hourly?: HourlyForecast[];
+  daily?: DailyForecast[];
   tempUnit?: 'C' | 'F';
   onRefresh?: () => void;
 }
@@ -14,6 +15,7 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
   station,
   weather,
   hourly = [],
+  daily,
   tempUnit = 'C',
   onRefresh
 }) => {
@@ -112,26 +114,45 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
     const normalMin = franceNormalsMin[month] + (isSouth ? 2 : 0) - altCorrection;
     const normalMax = franceNormalsMax[month] + (isSouth ? 3 : 0) - altCorrection;
 
-    // Today's actual or forecast min & max
-    const todayTemp = Math.round(weather.temperature);
-    const hourlyTemps = hourly.slice(0, 24).map(h => h.temperature);
-    const actualMin = hourlyTemps.length > 0 ? Math.round(Math.min(...hourlyTemps)) : Math.round(todayTemp - 3);
-    const actualMax = hourlyTemps.length > 0 ? Math.round(Math.max(...hourlyTemps)) : Math.round(todayTemp + 3);
+    // Today's exact harmonized min & max matching Hero & 7-day forecast (never mix tomorrow's hours)
+    const todayHoursTemps = (daily?.[0]?.hourlyList && daily[0].hourlyList.length > 0)
+      ? daily[0].hourlyList.map(h => h.temperature)
+      : [];
+    const actualMinC = Number(
+      (
+        daily?.[0]?.tempMin ??
+        weather.tempMin ??
+        (todayHoursTemps.length > 0 ? Math.min(...todayHoursTemps, weather.temperature) : weather.temperature - 3)
+      ).toFixed(1)
+    );
+    const actualMaxC = Number(
+      (
+        daily?.[0]?.tempMax ??
+        weather.tempMax ??
+        (todayHoursTemps.length > 0 ? Math.max(...todayHoursTemps, weather.temperature) : weather.temperature + 3)
+      ).toFixed(1)
+    );
 
-    const diffMin = actualMin - normalMin;
-    const diffMax = actualMax - normalMax;
+    const convertVal = (c: number) => tempUnit === 'F' ? Number((c * 9 / 5 + 32).toFixed(1)) : c;
+    const actualMin = convertVal(actualMinC);
+    const actualMax = convertVal(actualMaxC);
+
+    const diffMin = Number((actualMinC - normalMin).toFixed(1));
+    const diffMax = Number((actualMaxC - normalMax).toFixed(1));
 
     return {
       normalMin,
       normalMax,
       actualMin,
       actualMax,
+      actualMinStr: `${actualMin > 0 ? '+' : ''}${actualMin}°`,
+      actualMaxStr: `${actualMax > 0 ? '+' : ''}${actualMax}°`,
       diffMin,
       diffMax,
       diffMinStr: diffMin > 0 ? `+${diffMin}°` : diffMin === 0 ? `0°` : `${diffMin}°`,
       diffMaxStr: diffMax > 0 ? `+${diffMax}°` : diffMax === 0 ? `0°` : `${diffMax}°`
     };
-  }, [station.latitude, station.altitude, weather.temperature, hourly]);
+  }, [station.latitude, station.altitude, weather.temperature, weather.tempMin, weather.tempMax, daily, tempUnit]);
 
   const cityName = station.name || 'Versailles';
 
@@ -237,7 +258,7 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">du jour</div>
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-sky-600 dark:text-sky-400 tracking-tight">
-                  {climateComparison.actualMin}°
+                  {climateComparison.actualMinStr}
                 </div>
               </div>
 
@@ -264,7 +285,7 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">du jour</div>
                 </div>
                 <div className="text-2xl sm:text-3xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
-                  {climateComparison.actualMax}°
+                  {climateComparison.actualMaxStr}
                 </div>
               </div>
 

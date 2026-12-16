@@ -17,6 +17,7 @@ import {
   Check
 } from 'lucide-react';
 import { detectBrowserAndDevice, triggerPwaInstallPrompt } from '../hooks/usePWAInstall';
+import { markAndroidApkDownloaded } from '../utils/apkDetection';
 
 const APK_METADATA = {
   fileName: 'Instant-Meteo.apk',
@@ -82,6 +83,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   };
 
   const handleApkDownloadClick = () => {
+    markAndroidApkDownloaded();
     setApkDownloaded(true);
     setTimeout(() => setApkDownloaded(false), 4000);
   };

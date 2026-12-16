@@ -13,6 +13,7 @@ import {
   FileText,
   Info,
   Layers,
+  Maximize2,
   Mountain,
   RefreshCw,
   Search,
@@ -214,6 +215,8 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   const [selectedAspect, setSelectedAspect] = useState<AspectDirection>('N');
   const [aspectDepthBand, setAspectDepthBand] = useState<'peak' | 'mid' | 'base'>('peak');
   const [sourcesOpen, setSourcesOpen] = useState<boolean>(false);
+  const [selectedWebcamId, setSelectedWebcamId] = useState<string | null>(null);
+  const [inlineWebcamMode, setInlineWebcamMode] = useState<'image' | 'embed'>('image');
   const [zoomedWebcam, setZoomedWebcam] = useState<MountainWebcamItem | null>(null);
   const [zoomedWebcamMode, setZoomedWebcamMode] = useState<'image' | 'embed'>('image');
   const [webcamLiveTick, setWebcamLiveTick] = useState<number>(() => Date.now());
@@ -277,6 +280,8 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
 
   useEffect(() => {
     setProbedAltitudeM(null);
+    setSelectedWebcamId(null);
+    setInlineWebcamMode('image');
     setBrokenWebcamIds({});
     loadResortSnapshot(selectedResort, false);
   }, [selectedResort.id]);
@@ -346,6 +351,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
     () => snapshotsById[selectedResort.id] || buildInitialSnapshot(selectedResort),
     [snapshotsById, selectedResort]
   );
+
+  const activeWebcam: MountainWebcamItem | null = useMemo(() => {
+    const list = snapshot.webcams || [];
+    if (list.length === 0) return null;
+    return list.find((c) => c.id === selectedWebcamId) || list[0];
+  }, [snapshot.webcams, selectedWebcamId]);
 
   // Mise à jour dynamique SEO (<title>, meta description, OpenGraph & SkiResort JSON-LD)
   useEffect(() => {
@@ -1762,18 +1773,18 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         </section>
       )}
 
-      {/* 10. Webcams station */}
+      {/* 10. Webcams station en direct (affichage direct & légal avec attribution officielle) */}
       {(snapshot.webcams.length > 0 || snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl) && (
-        <section className={`rounded-xl border ${cardCls} p-5 space-y-3.5`}>
+        <section className={`rounded-xl border ${cardCls} p-5 space-y-4`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
                 <Camera className="h-4 w-4" />
-                <span>Webcams d’altitude · flux actualisés en continu</span>
+                <span>Webcams en direct · flux publics officiels et légaux</span>
               </div>
               <h3 className="text-base sm:text-lg font-bold mt-0.5">
                 {snapshot.webcams.length > 0
-                  ? `Caméras panoramiques · ${selectedResort.name}`
+                  ? `Caméras panoramiques en direct · ${selectedResort.name}`
                   : `Webcams officielles de la station · ${selectedResort.name}`}
               </h3>
             </div>
@@ -1801,16 +1812,136 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                   rel="noopener noreferrer"
                   className={`px-3 py-1.5 rounded-lg border ${borderCls} hover:border-sky-500 text-xs font-semibold inline-flex items-center gap-1.5`}
                 >
-                  <span>Webcams officielles de la station</span>
+                  <span>Portail webcams station</span>
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               )}
             </div>
           </div>
 
-          {snapshot.webcams.length > 0 && (
+          {activeWebcam && (() => {
+            const hasHttpsEmbed = Boolean(activeWebcam.embedUrl && /^https:\/\//i.test(activeWebcam.embedUrl));
+            const activeImageBroken = Boolean(brokenWebcamIds[activeWebcam.id]);
+            const activeImgSrc = !activeImageBroken
+              ? appendCacheBuster(activeWebcam.fullUrl || activeWebcam.previewUrl, webcamLiveTick)
+              : undefined;
+            const showEmbedPlayer =
+              hasHttpsEmbed && (inlineWebcamMode === 'embed' || !activeImgSrc);
+
+            return (
+              <div className={`rounded-xl border ${subCardCls} overflow-hidden`}>
+                {/* Barre de contrôle du lecteur direct */}
+                <div className={`px-4 py-2.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2`}>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate">{activeWebcam.title}</div>
+                    <div className={`text-[11px] tabular-nums ${mutedCls} truncate`}>
+                      {activeWebcam.elevationM ? `${activeWebcam.elevationM} m · ` : ''}
+                      {formatAgeLabel(activeWebcam.ageMinutes, 'En direct')} · {activeWebcam.provider}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {hasHttpsEmbed && activeImgSrc && (
+                      <div className={`inline-flex rounded-lg border ${borderCls} p-0.5 text-xs`}>
+                        <button
+                          type="button"
+                          onClick={() => setInlineWebcamMode('image')}
+                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition ${
+                            !showEmbedPlayer ? 'bg-sky-600 text-white' : mutedCls
+                          }`}
+                        >
+                          Image HD
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInlineWebcamMode('embed')}
+                          className={`px-2.5 py-1 rounded-md font-medium cursor-pointer transition ${
+                            showEmbedPlayer ? 'bg-sky-600 text-white' : mutedCls
+                          }`}
+                        >
+                          Lecteur direct
+                        </button>
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setZoomedWebcam(activeWebcam);
+                        setZoomedWebcamMode(showEmbedPlayer ? 'embed' : 'image');
+                      }}
+                      className={`px-2.5 py-1 rounded-lg border ${borderCls} hover:border-sky-500 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer`}
+                      title="Afficher la webcam en plein écran"
+                    >
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Plein écran</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Flux vidéo / image panoramique en direct directement intégré sur la page */}
+                <div className="relative bg-slate-950 h-[260px] sm:h-[400px] w-full flex items-center justify-center">
+                  {showEmbedPlayer ? (
+                    <iframe
+                      key={`${activeWebcam.id}-embed`}
+                      src={activeWebcam.embedUrl!}
+                      title={`Webcam en direct : ${activeWebcam.title}`}
+                      className="h-full w-full border-0 bg-slate-950"
+                      loading="lazy"
+                      allowFullScreen
+                    />
+                  ) : activeImgSrc ? (
+                    <img
+                      src={activeImgSrc}
+                      alt={activeWebcam.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover sm:object-contain bg-slate-950"
+                      onError={() =>
+                        setBrokenWebcamIds((prev) => ({ ...prev, [activeWebcam.id]: true }))
+                      }
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-2 text-xs text-slate-400 px-4 text-center">
+                      <Camera className="h-5 w-5 text-sky-400" />
+                      <span>Flux image momentanément indisponible pour cette caméra.</span>
+                      {(activeWebcam.playerUrl || activeWebcam.embedUrl) && (
+                        <a
+                          href={(activeWebcam.playerUrl || activeWebcam.embedUrl)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-sky-400 hover:underline font-medium inline-flex items-center gap-1"
+                        >
+                          <span>Consulter le flux sur {activeWebcam.provider}</span>
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Bandeau légal clair & lien vers la source officielle */}
+                <div className={`px-4 py-2 border-t ${borderCls} flex flex-wrap items-center justify-between gap-2 text-[11px] ${mutedCls}`}>
+                  <span>
+                    Source légale : <strong className={isLightMode ? 'text-slate-800' : 'text-slate-200'}>{activeWebcam.licenseCredit}</strong> · Flux public officiel diffusé avec attribution opérateur
+                  </span>
+                  {(activeWebcam.playerUrl || activeWebcam.embedUrl) && (
+                    <a
+                      href={(activeWebcam.playerUrl || activeWebcam.embedUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sky-400 hover:underline inline-flex items-center gap-1 font-medium shrink-0"
+                    >
+                      <span>Source {activeWebcam.provider}</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {snapshot.webcams.length > 1 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               {snapshot.webcams.map((cam) => {
+                const isSelected = activeWebcam?.id === cam.id;
                 const imgBroken = Boolean(brokenWebcamIds[cam.id]);
                 const previewSrc = !imgBroken ? appendCacheBuster(cam.previewUrl, webcamLiveTick) : undefined;
                 return (
@@ -1818,32 +1949,37 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                     key={cam.id}
                     type="button"
                     onClick={() => {
-                      setZoomedWebcam(cam);
-                      setZoomedWebcamMode(cam.fullUrl || cam.previewUrl ? 'image' : cam.embedUrl ? 'embed' : 'image');
+                      setSelectedWebcamId(cam.id);
+                      setInlineWebcamMode(cam.fullUrl || cam.previewUrl ? 'image' : cam.embedUrl ? 'embed' : 'image');
                     }}
-                    className={`rounded-xl border ${subCardCls} overflow-hidden text-left hover:border-sky-500 transition cursor-pointer`}
+                    className={`rounded-xl border overflow-hidden text-left transition cursor-pointer ${
+                      isSelected
+                        ? 'border-sky-500 ring-1 ring-sky-500/40 ' + subCardCls
+                        : `${subCardCls} hover:border-sky-500/70`
+                    }`}
                   >
                     {previewSrc ? (
                       <img
                         src={previewSrc}
                         alt={cam.title}
-                        className="h-36 w-full object-cover bg-slate-950"
+                        referrerPolicy="no-referrer"
+                        className="h-28 w-full object-cover bg-slate-950"
                         loading="lazy"
                         onError={() =>
                           setBrokenWebcamIds((prev) => ({ ...prev, [cam.id]: true }))
                         }
                       />
                     ) : (
-                      <div className="h-36 w-full flex flex-col items-center justify-center gap-1 bg-slate-950 text-xs text-slate-400 px-3 text-center">
+                      <div className="h-28 w-full flex flex-col items-center justify-center gap-1 bg-slate-950 text-xs text-slate-400 px-3 text-center">
                         <Camera className="h-4 w-4 text-sky-400" />
-                        <span>{cam.embedUrl || cam.playerUrl ? 'Ouvrir le panorama en direct' : 'Aperçu non disponible'}</span>
+                        <span>{cam.embedUrl || cam.playerUrl ? 'Lecteur panoramique direct' : 'Aperçu non disponible'}</span>
                       </div>
                     )}
-                    <div className="p-3 space-y-0.5">
+                    <div className="p-2.5 space-y-0.5">
                       <div className="text-xs font-bold truncate">{cam.title}</div>
-                      <div className={`text-[11px] tabular-nums ${mutedCls}`}>
+                      <div className={`text-[11px] tabular-nums ${mutedCls} truncate`}>
                         {cam.elevationM ? `${cam.elevationM} m · ` : ''}
-                        {formatAgeLabel(cam.ageMinutes, 'En direct')} · {cam.licenseCredit}
+                        {formatAgeLabel(cam.ageMinutes, 'En direct')} · {cam.provider}
                       </div>
                     </div>
                   </button>
@@ -1934,6 +2070,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                 <img
                   src={appendCacheBuster(zoomedWebcam.fullUrl || zoomedWebcam.previewUrl, webcamLiveTick)}
                   alt={zoomedWebcam.title}
+                  referrerPolicy="no-referrer"
                   className="max-h-[75vh] w-full object-contain"
                 />
               ) : zoomedWebcam.embedUrl && /^https:\/\//i.test(zoomedWebcam.embedUrl) ? (
@@ -1946,12 +2083,13 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               ) : null}
             </div>
             {(zoomedWebcam.playerUrl || zoomedWebcam.embedUrl) && (
-              <div className={`px-4 py-2.5 border-t ${borderCls} flex justify-end`}>
+              <div className={`px-4 py-2.5 border-t ${borderCls} flex flex-wrap items-center justify-between gap-2 text-xs ${mutedCls}`}>
+                <span>Source légale : {zoomedWebcam.licenseCredit}</span>
                 <a
                   href={(zoomedWebcam.playerUrl || zoomedWebcam.embedUrl)!}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-xs text-sky-400 hover:underline inline-flex items-center gap-1 font-medium"
+                  className="text-sky-400 hover:underline inline-flex items-center gap-1 font-medium"
                 >
                   <span>Ouvrir le flux en direct · {zoomedWebcam.provider}</span>
                   <ExternalLink className="h-3.5 w-3.5" />

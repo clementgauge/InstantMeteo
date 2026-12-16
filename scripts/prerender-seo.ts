@@ -10,6 +10,7 @@ import {
   getAvailableSitemapDepartmentCodes,
   buildLocalizedPath,
   localizeSkyMapHtml,
+  localizeTransportsHtml,
 } from '../src/seo/pagesSeoData';
 import { SupportedLocaleCode } from '../src/i18n/siteTranslations';
 
@@ -55,6 +56,30 @@ function prerenderAllRoutes() {
         );
       }
       console.log('[Prerender SEO] SkyMap autonome généré -> dist/skymap.html & dist/en/skymap.html');
+      renderedCount += 2;
+      continue;
+    }
+
+    if (baseRoute === '/transports-3d') {
+      const staleDir = path.join(distDir, 'transports-3d');
+      if (fs.existsSync(staleDir)) fs.rmSync(staleDir, { recursive: true, force: true });
+      const standalonePath = path.join(publicDir, 'transports-3d.html');
+      if (fs.existsSync(standalonePath)) {
+        const transportsRaw = fs.readFileSync(standalonePath, 'utf-8');
+        fs.writeFileSync(
+          path.join(distDir, 'transports-3d.html'),
+          localizeTransportsHtml(transportsRaw, 'fr'),
+          'utf-8'
+        );
+        const enDir = path.join(distDir, 'en');
+        fs.mkdirSync(enDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(enDir, 'transports-3d.html'),
+          localizeTransportsHtml(transportsRaw, 'en'),
+          'utf-8'
+        );
+      }
+      console.log('[Prerender SEO] Transports 3D autonome généré -> dist/transports-3d.html & dist/en/transports-3d.html');
       renderedCount += 2;
       continue;
     }

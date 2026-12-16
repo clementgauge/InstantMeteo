@@ -362,9 +362,12 @@ async function fetchSkiradarLookup(force = false): Promise<Record<string, any>> 
         geo: s.geo || null,
         altitudes: s.altitudes || null,
         pistes: s.pistes || null,
-        siteOfficiel: s.siteOfficiel || null,
+        neige: s.neige || null,
         neigeObservee: s.neigeObservee || null,
-        updatedAt: s.updatedAt || null,
+        webcams: s.webcams || null,
+        domaine: s.domaine || null,
+        siteOfficiel: s.siteOfficiel || null,
+        updatedAt: s.updatedAt || s.neige?.releveLe || null,
       };
     }
   }
@@ -406,6 +409,20 @@ function matchLiftRadarInIndex(lrIndex: any[], name: string, lat?: number, lon?:
   return null;
 }
 
+const SKIRADAR_SLUG_ALIASES: Record<string, string[]> = {
+  'grand-tourmalet': ['domaine-du-tourmalet', 'tourmalet'],
+  'orcieres-merlette': ['orcieres-merlette-1850', 'orcieres'],
+  'les-deux-alpes': ['les-2-alpes'],
+  'saint-lary-soulan': ['saint-lary', 'st-lary-soulan'],
+  'super-besse': ['besse-super-besse', 'super-besse'],
+  'val-frejus': ['valfrejus'],
+  'la-norma': ['la-norma'],
+  pyragudes: ['peyragudes'],
+  'courchevel-1850': ['courchevel'],
+  'tignes-le-lac': ['tignes'],
+  'val-d-isere': ['val-disere', 'val-d-isere'],
+};
+
 function matchSkiradarEntry(
   skiradarMap: Record<string, any>,
   id: string,
@@ -414,8 +431,23 @@ function matchSkiradarEntry(
   lon?: number
 ) {
   if (id && skiradarMap[id]) return skiradarMap[id];
+  if (id && SKIRADAR_SLUG_ALIASES[id]) {
+    for (const alias of SKIRADAR_SLUG_ALIASES[id]) {
+      if (skiradarMap[alias]) return skiradarMap[alias];
+    }
+  }
   const stripped = id ? id.replace(/-1850$|-2000$|-la-vanoise$/, '') : '';
   if (stripped && skiradarMap[stripped]) return skiradarMap[stripped];
+  if (id && skiradarMap[`${id}-1850`]) return skiradarMap[`${id}-1850`];
+  if (id && skiradarMap[`${id}-2000`]) return skiradarMap[`${id}-2000`];
+
+  const nName = normalizeText(name || id);
+  if (nName.length >= 3) {
+    for (const entry of Object.values(skiradarMap)) {
+      const sNom = normalizeText(entry?.nom || entry?.slug || '');
+      if (sNom && sNom === nName) return entry;
+    }
+  }
 
   if (Number.isFinite(lat) && Number.isFinite(lon)) {
     let best: any = null;
@@ -425,7 +457,7 @@ function matchSkiradarEntry(
       const gLon = Number(entry?.geo?.lng ?? entry?.geo?.lon);
       if (Number.isFinite(gLat) && Number.isFinite(gLon)) {
         const d = haversineKm(lat!, lon!, gLat, gLon);
-        if (d < 6 && d < bestDist) {
+        if (d < 8 && d < bestDist) {
           best = entry;
           bestDist = d;
         }
@@ -434,16 +466,379 @@ function matchSkiradarEntry(
     if (best) return best;
   }
 
-  const nName = normalizeText(name || id);
   if (nName.length >= 3) {
     for (const entry of Object.values(skiradarMap)) {
       const sNom = normalizeText(entry?.nom || entry?.slug || '');
-      if (sNom && (sNom === nName || sNom.includes(nName) || nName.includes(sNom))) {
+      if (sNom && (sNom.includes(nName) || nName.includes(sNom))) {
         return entry;
       }
     }
   }
   return null;
+}
+
+function decodeHtmlEntitiesBasic(input: string): string {
+  return (input || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&rsquo;|&#39;|&apos;|&#039;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&eacute;/g, 'é')
+    .replace(/&egrave;/g, 'è')
+    .replace(/&ecirc;/g, 'ê')
+    .replace(/&agrave;/g, 'à')
+    .replace(/&acirc;/g, 'â')
+    .replace(/&ocirc;/g, 'ô')
+    .replace(/&ucirc;/g, 'û')
+    .replace(/&ccedil;/g, 'ç')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const lumiplanDetailCache = new Map<string, CacheEntry<{ slopes: any[]; lifts: any[] }>>();
+
+async function fetchLumiplanBulletinDetails(
+  sourceUrl: string | null | undefined,
+  force = false
+): Promise<{ slopes: any[]; lifts: any[] } | null> {
+  if (!sourceUrl || !/^https?:\/\/bulletinv3\.lumiplan\.pro\/bulletin\.php/i.test(sourceUrl)) {
+    return null;
+  }
+  const now = Date.now();
+  const cached = lumiplanDetailCache.get(sourceUrl);
+  if (!force && cached && now - cached.fetchedAt < 5 * 60 * 1000) {
+    return cached.payload;
+  }
+  try {
+    const res = await fetchWithTimeout(sourceUrl, 12000, {
+      cache: 'no-store',
+      headers: { 'User-Agent': 'InstantMeteo/2.6', Accept: 'text/html' },
+    });
+    if (!res.ok) return null;
+    const html = (await res.text()).slice(0, 400000);
+    const chunks = html.split('<div class="POI_info"').slice(1);
+    const slopes: any[] = [];
+    const lifts: any[] = [];
+
+    const mapSlopeType = (t: string): { difficulty: string; colour: string } | null => {
+      switch (t) {
+        case 'DOWNHILL_SKIING_GREEN':
+          return { difficulty: 'novice', colour: 'green' };
+        case 'DOWNHILL_SKIING_BLUE':
+          return { difficulty: 'easy', colour: 'blue' };
+        case 'DOWNHILL_SKIING_RED':
+          return { difficulty: 'intermediate', colour: 'red' };
+        case 'DOWNHILL_SKIING_BLACK':
+          return { difficulty: 'advanced', colour: 'black' };
+        case 'SNOWPARK_LINE_YELLOW':
+          return { difficulty: 'snow_park', colour: 'yellow' };
+        case 'FUN_ZONE_GREEN':
+          return { difficulty: 'novice', colour: 'green' };
+        default:
+          return null;
+      }
+    };
+
+    const mapLiftType = (t: string): string | null => {
+      switch (t) {
+        case 'TRAM':
+          return 'cable_car';
+        case 'GONDOLA':
+          return 'gondola';
+        case 'DETACHABLE_CHAIRLIFT':
+        case 'CHAIRLIFT':
+          return 'chair_lift';
+        case 'SURFACE_LIFT':
+          return 'drag_lift';
+        case 'MAGIC_CARPET':
+          return 'magic_carpet';
+        case 'FUNICULAR':
+          return 'funicular';
+        default:
+          return null;
+      }
+    };
+
+    for (const rawChunk of chunks) {
+      const chunk = rawChunk.slice(0, 1200);
+      const typeCode = chunk.match(/image\/type\/([A-Z0-9_-]+)\.svg/i)?.[1]?.toUpperCase() || '';
+      const nameRaw = chunk.match(/<span[^>]*class=["']nom["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || '';
+      const name = decodeHtmlEntitiesBasic(nameRaw);
+      const etatCode = chunk.match(/image\/etats\/([a-z0-9_-]+)\.svg/i)?.[1]?.toLowerCase() || '';
+      if (!name || !etatCode) continue;
+
+      const status: 'open' | 'closed' | 'unknown' =
+        etatCode === 'lp_runway_trail_opened'
+          ? 'open'
+          : /closed|out_period|on_hold|delayed/.test(etatCode)
+          ? 'closed'
+          : 'unknown';
+
+      const slopeMeta = mapSlopeType(typeCode);
+      if (slopeMeta) {
+        slopes.push({
+          id: `lp-s-${slopes.length + 1}`,
+          name,
+          difficulty: slopeMeta.difficulty,
+          colour: slopeMeta.colour,
+          status,
+          lengthM: null,
+          bottomM: null,
+          topM: null,
+        });
+        continue;
+      }
+      const liftType = mapLiftType(typeCode);
+      if (liftType) {
+        lifts.push({
+          id: `lp-l-${lifts.length + 1}`,
+          name,
+          type: liftType,
+          status,
+          lengthM: null,
+          bottomM: null,
+          topM: null,
+        });
+      }
+    }
+
+    if (slopes.length === 0 && lifts.length === 0) return null;
+    const result = { slopes: slopes.slice(0, 600), lifts: lifts.slice(0, 300) };
+    setBoundedCache(lumiplanDetailCache, sourceUrl, { fetchedAt: now, payload: result });
+    return result;
+  } catch {
+    return null;
+  }
+}
+
+function extractSkiradarBulletinFields(srEntry: any) {
+  const neige = srEntry?.neige || null;
+  if (!neige && !srEntry?.pistes) return null;
+
+  const sStatut = String(neige?.statut || '').toLowerCase();
+  const slopesOpen = typeof neige?.pistesOuvertes === 'number' ? neige.pistesOuvertes : null;
+  const slopesTotal = typeof neige?.pistesTotal === 'number' ? neige.pistesTotal : null;
+  const liftsOpen = typeof neige?.remonteesOuvertes === 'number' ? neige.remonteesOuvertes : null;
+  const liftsTotal = typeof neige?.remonteesTotal === 'number' ? neige.remonteesTotal : null;
+
+  let status: 'open' | 'closed' | 'no_report' = 'no_report';
+  if ((slopesOpen !== null && slopesOpen > 0) || (liftsOpen !== null && liftsOpen > 0)) {
+    status = 'open';
+  } else if (/ouvert|partiel|open/.test(sStatut)) {
+    status = 'open';
+  } else if (/ferm|closed/.test(sStatut)) {
+    status = 'closed';
+  }
+
+  const parNiveau = neige?.pistesParNiveau || null;
+  let slopesByDifficulty: any = null;
+  if (parNiveau && (parNiveau.vertes || parNiveau.bleues || parNiveau.rouges || parNiveau.noires)) {
+    const vOpen = typeof parNiveau.vertes?.ouvertes === 'number' ? parNiveau.vertes.ouvertes : 0;
+    const vTot = typeof parNiveau.vertes?.total === 'number' ? parNiveau.vertes.total : 0;
+    const bOpen = typeof parNiveau.bleues?.ouvertes === 'number' ? parNiveau.bleues.ouvertes : 0;
+    const bTot = typeof parNiveau.bleues?.total === 'number' ? parNiveau.bleues.total : 0;
+    const rOpen = typeof parNiveau.rouges?.ouvertes === 'number' ? parNiveau.rouges.ouvertes : null;
+    const rTot = typeof parNiveau.rouges?.total === 'number' ? parNiveau.rouges.total : null;
+    const nOpen = typeof parNiveau.noires?.ouvertes === 'number' ? parNiveau.noires.ouvertes : null;
+    const nTot = typeof parNiveau.noires?.total === 'number' ? parNiveau.noires.total : null;
+
+    const hasEasy = parNiveau.vertes || parNiveau.bleues;
+    slopesByDifficulty = {
+      easy: hasEasy ? { open: vOpen + bOpen, total: vTot + bTot, open_km: null, total_km: null } : null,
+      intermediate:
+        rOpen !== null || rTot !== null
+          ? { open: rOpen ?? 0, total: rTot ?? 0, open_km: null, total_km: null }
+          : null,
+      difficult:
+        nOpen !== null || nTot !== null
+          ? { open: nOpen ?? 0, total: nTot ?? 0, open_km: null, total_km: null }
+          : null,
+      other: null,
+    };
+  }
+
+  const totalKm = typeof srEntry?.pistes?.km === 'number' ? srEntry.pistes.km : null;
+  const slopes =
+    slopesOpen !== null || slopesTotal !== null || totalKm !== null
+      ? { open: slopesOpen, total: slopesTotal, open_km: null, total_km: totalKm }
+      : null;
+  const lifts =
+    liftsOpen !== null || liftsTotal !== null ? { open: liftsOpen, total: liftsTotal } : null;
+
+  const snow =
+    typeof neige?.basCm === 'number' || typeof neige?.hautCm === 'number'
+      ? {
+          base_cm: typeof neige?.basCm === 'number' ? Math.round(neige.basCm) : null,
+          summit_cm: typeof neige?.hautCm === 'number' ? Math.round(neige.hautCm) : null,
+          last_snowfall_date: neige?.derniereChute || null,
+        }
+      : null;
+
+  return {
+    status,
+    slopes,
+    lifts,
+    slopes_by_difficulty: slopesByDifficulty,
+    snow,
+    checked_at: neige?.releveLe || srEntry?.updatedAt || null,
+    website: neige?.sourceUrl || srEntry?.siteOfficiel || null,
+    sourceLabel: neige?.declarant || neige?.editeur || 'ANMSM / Domaines skiables',
+  };
+}
+
+function reconcileSkiStatusWithSkiradar(
+  base: {
+    status: string;
+    slopes: any;
+    slopes_by_difficulty?: any;
+    lifts: any;
+    snow: any;
+    details?: { slopes: any[]; lifts: any[] } | null;
+    checked_at?: string | null;
+    website?: string | null;
+    credit?: string;
+  },
+  srEntry: any,
+  lumiplanDetails: { slopes: any[]; lifts: any[] } | null = null
+) {
+  const sr = extractSkiradarBulletinFields(srEntry);
+  const hasDetails = Boolean(base.details && (base.details.slopes?.length > 0 || base.details.lifts?.length > 0));
+  const effectiveDetails = hasDetails ? base.details! : lumiplanDetails;
+
+  const lpSlopesOpen = lumiplanDetails ? lumiplanDetails.slopes.filter((s) => s.status === 'open').length : null;
+  const lpSlopesTot = lumiplanDetails && lumiplanDetails.slopes.length > 0 ? lumiplanDetails.slopes.length : null;
+  const lpLiftsOpen = lumiplanDetails ? lumiplanDetails.lifts.filter((l) => l.status === 'open').length : null;
+  const lpLiftsTot = lumiplanDetails && lumiplanDetails.lifts.length > 0 ? lumiplanDetails.lifts.length : null;
+
+  const baseHasOpenCounts =
+    typeof base.slopes?.open === 'number' || typeof base.lifts?.open === 'number';
+  const srReportsOpen =
+    sr?.status === 'open' ||
+    (typeof sr?.slopes?.open === 'number' && sr.slopes.open > 0) ||
+    (typeof sr?.lifts?.open === 'number' && sr.lifts.open > 0);
+  const lpReportsOpen = (lpSlopesOpen ?? 0) > 0 || (lpLiftsOpen ?? 0) > 0;
+
+  const shouldOverrideWithSr =
+    Boolean(sr) &&
+    (base.status === 'no_report' ||
+      !baseHasOpenCounts ||
+      (base.status === 'closed' && srReportsOpen));
+
+  let nextStatus = base.status;
+  if (shouldOverrideWithSr && sr && sr.status !== 'no_report') {
+    nextStatus = sr.status;
+  } else if ((nextStatus === 'no_report' || nextStatus === 'closed') && lpReportsOpen) {
+    nextStatus = 'open';
+  }
+
+  const baseSlopesZeroWhileLiveOpen =
+    (base.slopes?.open ?? 0) === 0 && ((sr?.slopes?.open ?? 0) > 0 || (lpSlopesOpen ?? 0) > 0);
+  const baseLiftsZeroWhileLiveOpen =
+    (base.lifts?.open ?? 0) === 0 && ((sr?.lifts?.open ?? 0) > 0 || (lpLiftsOpen ?? 0) > 0);
+
+  const mergeSlopes = () => {
+    if (
+      base.slopes &&
+      typeof base.slopes.open === 'number' &&
+      !(base.status === 'closed' && srReportsOpen) &&
+      !baseSlopesZeroWhileLiveOpen
+    ) {
+      return {
+        ...base.slopes,
+        total_km: base.slopes.total_km ?? sr?.slopes?.total_km ?? null,
+      };
+    }
+    if (
+      sr?.slopes &&
+      ((sr.slopes.open ?? 0) > 0 ||
+        (typeof sr.slopes.open === 'number' && (lpSlopesOpen ?? 0) === 0) ||
+        typeof sr.slopes.total === 'number')
+    ) {
+      const useLpSlopesOpen = (sr.slopes.open ?? 0) === 0 && (lpSlopesOpen ?? 0) > 0;
+      return {
+        open: useLpSlopesOpen ? lpSlopesOpen : sr.slopes.open ?? lpSlopesOpen,
+        total: sr.slopes.total ?? base.slopes?.total ?? lpSlopesTot,
+        open_km: base.slopes?.open_km ?? null,
+        total_km: base.slopes?.total_km ?? sr.slopes.total_km ?? null,
+      };
+    }
+    if (lpSlopesTot !== null) {
+      return {
+        open: lpSlopesOpen,
+        total: base.slopes?.total ?? lpSlopesTot,
+        open_km: null,
+        total_km: base.slopes?.total_km ?? null,
+      };
+    }
+    return base.slopes || null;
+  };
+
+  const mergeLifts = () => {
+    if (
+      base.lifts &&
+      typeof base.lifts.open === 'number' &&
+      !(base.status === 'closed' && srReportsOpen) &&
+      !baseLiftsZeroWhileLiveOpen
+    ) {
+      return base.lifts;
+    }
+    if (
+      sr?.lifts &&
+      ((sr.lifts.open ?? 0) > 0 ||
+        (typeof sr.lifts.open === 'number' && (lpLiftsOpen ?? 0) === 0) ||
+        typeof sr.lifts.total === 'number')
+    ) {
+      const useLpLiftsOpen = (sr.lifts.open ?? 0) === 0 && (lpLiftsOpen ?? 0) > 0;
+      return {
+        open: useLpLiftsOpen ? lpLiftsOpen : sr.lifts.open ?? lpLiftsOpen,
+        total: sr.lifts.total ?? base.lifts?.total ?? lpLiftsTot,
+      };
+    }
+    if (lpLiftsTot !== null) {
+      return {
+        open: lpLiftsOpen,
+        total: base.lifts?.total ?? lpLiftsTot,
+      };
+    }
+    return base.lifts || null;
+  };
+
+  const baseHasSnow =
+    typeof base.snow?.valley_cm === 'number' ||
+    typeof base.snow?.base_cm === 'number' ||
+    typeof base.snow?.mountain_cm === 'number' ||
+    typeof base.snow?.summit_cm === 'number';
+  const nextSnow = baseHasSnow ? base.snow : sr?.snow || base.snow || null;
+
+  const nextDiff = base.slopes_by_difficulty || sr?.slopes_by_difficulty || null;
+  const usedSr =
+    shouldOverrideWithSr ||
+    baseSlopesZeroWhileLiveOpen ||
+    baseLiftsZeroWhileLiveOpen ||
+    (!baseHasSnow && Boolean(sr?.snow)) ||
+    (!base.slopes_by_difficulty && Boolean(sr?.slopes_by_difficulty));
+  let credit = base.credit || 'LiftRadar (liftradar.eu) · CC BY 4.0';
+  if (usedSr && !credit.includes('SkiRadar')) {
+    credit = credit.includes('LiftRadar')
+      ? `LiftRadar + SkiRadar (${sr?.sourceLabel || 'ANMSM'})`
+      : `SkiRadar (${sr?.sourceLabel || 'ANMSM / Domaines skiables'})`;
+  }
+  if (!hasDetails && lumiplanDetails) {
+    credit = `${credit} · Lumiplan`;
+  }
+
+  return {
+    status: nextStatus === 'open' || nextStatus === 'closed' ? nextStatus : 'no_report',
+    slopes: mergeSlopes(),
+    slopes_by_difficulty: nextDiff,
+    lifts: mergeLifts(),
+    snow: nextSnow,
+    details: effectiveDetails || null,
+    checked_at: (usedSr && sr?.checked_at) || base.checked_at || sr?.checked_at || new Date().toISOString(),
+    website: base.website || sr?.website || null,
+    credit,
+  };
 }
 
 function extractImageMetaFromTimestampedUrl(imgUrl: string | null): { updatedAt: string; ageMinutes: number } {
@@ -603,6 +998,29 @@ function computeGeoCentroid(geometry: any): { lat: number; lon: number } | null 
   return { lon: sum[0] / pts.length, lat: sum[1] / pts.length };
 }
 
+function canonicalizeWebcamCandidate(rawUrl: string) {
+  const cleaned = rawUrl.replace(/#.*$/, '');
+  if (/skaping\.com/i.test(cleaned)) {
+    const noEmbed = cleaned.replace(/\/embed\/?(?=$|\?)/i, '').replace(/\/+$/, '');
+    let segs = 0;
+    try {
+      segs = new URL(noEmbed).pathname.split('/').filter(Boolean).length;
+    } catch {
+      segs = 0;
+    }
+    return {
+      canonicalUrl: noEmbed,
+      embedUrl: `${noEmbed.split('?')[0].replace(/\/+$/, '')}/embed`,
+      isSkapingStationRoot: segs < 2,
+    };
+  }
+  return {
+    canonicalUrl: cleaned,
+    embedUrl: cleaned,
+    isSkapingStationRoot: false,
+  };
+}
+
 function extractLinksFromHtmlForWebcams(rawHtml: string, baseUrl: string) {
   // Normalize escaped JSON URLs like https:\/\/www.skaping.com\/...
   const html = rawHtml.replace(/\\\//g, '/').replace(/&amp;/g, '&');
@@ -628,9 +1046,10 @@ function extractLinksFromHtmlForWebcams(rawHtml: string, baseUrl: string) {
     const pathPart = clean.replace(/^https?:\/\/[^/]+/i, '');
     const isSubdomainCam = /^https?:\/\/(?!www\.)[a-z0-9-]+\.(?:roundshot|skaping|panomax|viewsurf)\./i.test(clean);
     if (
-      !/(?:\.js|\.css|\.svg|googletagmanager|google-analytics|facebook|youtube|wp-content\/themes|schema\.org)/i.test(
+      !/(?:\.js|\.css|\.svg|\.woff|googletagmanager|google-analytics|facebook|youtube|wp-content\/themes|schema\.org)/i.test(
         clean
       ) &&
+      !/(?:roundshot\.com\/cams\/|skaping\.(?:s3|com\/.+\.(?:jpg|jpeg|png|webp)))/i.test(clean) &&
       ((pathPart.length > 2 && pathPart !== '/') || isSubdomainCam) &&
       clean.length > 22
     ) {
@@ -646,7 +1065,7 @@ function extractLinksFromHtmlForWebcams(rawHtml: string, baseUrl: string) {
     }
   }
 
-  // Sub-page webcam links on official resort domain (e.g., /webcams-valloire/, /domaine-skiable/webcams)
+  // Sub-page webcam links on official resort domain
   try {
     const baseHost = new URL(baseUrl).hostname.replace(/^www\./i, '');
     const hrefMatches = [...html.matchAll(/href=["']([^"']+)["']/gi)].map((m) => m[1]);
@@ -669,9 +1088,9 @@ function extractLinksFromHtmlForWebcams(rawHtml: string, baseUrl: string) {
   return { embeds, images, subPages };
 }
 
-async function resolveIframePreviewAndTitle(embedUrl: string, fallbackTitle: string) {
+async function resolveIframePreviewAndTitle(targetUrl: string, fallbackTitle: string) {
   try {
-    const res = await fetchWithTimeout(embedUrl, 4500, {
+    const res = await fetchWithTimeout(targetUrl, 4500, {
       cache: 'no-store',
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
@@ -693,7 +1112,7 @@ async function resolveIframePreviewAndTitle(embedUrl: string, fallbackTitle: str
     let resolvedImg: string | null = null;
     if (ogImg && !ogImg.includes('logo') && !ogImg.endsWith('.svg')) {
       try {
-        resolvedImg = new URL(ogImg, embedUrl).href;
+        resolvedImg = new URL(ogImg, targetUrl).href;
       } catch {
         resolvedImg = null;
       }
@@ -710,7 +1129,8 @@ async function resolveIframePreviewAndTitle(embedUrl: string, fallbackTitle: str
 async function discoverOfficialResortWebcams(
   resortName: string,
   officialWebcamsUrl: string,
-  websiteUrl: string
+  websiteUrl: string,
+  skiradarSlug: string | null = null
 ) {
   const candidatePages: string[] = [];
   if (officialWebcamsUrl && /^https?:\/\//i.test(officialWebcamsUrl)) {
@@ -732,16 +1152,15 @@ async function discoverOfficialResortWebcams(
       // ignore
     }
   }
-  if (candidatePages.length === 0) return { resolvedPageUrl: null, cams: [] as any[] };
 
-  let resolvedPageUrl: string | null = candidatePages[0] || null;
+  let resolvedPageUrl: string | null = officialWebcamsUrl || websiteUrl || null;
   const foundEmbeds: string[] = [];
   const foundImages: string[] = [];
   const discoveredSubPages: string[] = [];
 
   for (const pageUrl of candidatePages.slice(0, 4)) {
     try {
-      const res = await fetchWithTimeout(pageUrl, 5000, {
+      const res = await fetchWithTimeout(pageUrl, 4500, {
         cache: 'no-store',
         headers: {
           'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
@@ -751,7 +1170,7 @@ async function discoverOfficialResortWebcams(
       if (!res.ok) continue;
       const finalUrl = res.url || pageUrl;
       const html = (await res.text()).slice(0, 320000);
-      resolvedPageUrl = finalUrl;
+      if (!resolvedPageUrl) resolvedPageUrl = finalUrl;
       const parsed = extractLinksFromHtmlForWebcams(html, finalUrl);
       foundEmbeds.push(...parsed.embeds);
       foundImages.push(...parsed.images);
@@ -762,7 +1181,6 @@ async function discoverOfficialResortWebcams(
     }
   }
 
-  // Follow secondary webcam sub-pages on official site if main page only linked to them
   if (foundEmbeds.length === 0 && foundImages.length === 0 && discoveredSubPages.length > 0) {
     const uniqueSub = Array.from(new Set(discoveredSubPages)).slice(0, 3);
     for (const subUrl of uniqueSub) {
@@ -776,8 +1194,9 @@ async function discoverOfficialResortWebcams(
         });
         if (!res.ok) continue;
         const html = (await res.text()).slice(0, 320000);
-        resolvedPageUrl = res.url || subUrl;
-        const parsed = extractLinksFromHtmlForWebcams(html, resolvedPageUrl);
+        const subFinalUrl = res.url || subUrl;
+        if (!officialWebcamsUrl) resolvedPageUrl = subFinalUrl;
+        const parsed = extractLinksFromHtmlForWebcams(html, subFinalUrl);
         foundEmbeds.push(...parsed.embeds);
         foundImages.push(...parsed.images);
         if (foundEmbeds.length > 0 || foundImages.length > 0) break;
@@ -787,26 +1206,64 @@ async function discoverOfficialResortWebcams(
     }
   }
 
-  const uniqueEmbeds = Array.from(new Set(foundEmbeds)).slice(0, 8);
+  // Fallback fiable pour les stations françaises : annuaire SkiRadar indexant directement Skaping / Roundshot / Panomax / Viewsurf
+  if (foundEmbeds.length < 2 && skiradarSlug) {
+    const srStationUrl = `https://skiradar.fr/stations/${skiradarSlug}`;
+    try {
+      const res = await fetchWithTimeout(srStationUrl, 5000, {
+        cache: 'no-store',
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
+          Accept: 'text/html,application/xhtml+xml',
+        },
+      });
+      if (res.ok) {
+        const html = (await res.text()).slice(0, 360000);
+        const parsed = extractLinksFromHtmlForWebcams(html, srStationUrl);
+        foundEmbeds.push(...parsed.embeds);
+        foundImages.push(...parsed.images);
+        if (!resolvedPageUrl) resolvedPageUrl = srStationUrl;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (foundEmbeds.length === 0 && foundImages.length === 0) {
+    return { resolvedPageUrl, cams: [] as any[] };
+  }
+
+  const dedupMap = new Map<string, { canonicalUrl: string; embedUrl: string; isSkapingStationRoot: boolean }>();
+  for (const rawEmbed of foundEmbeds) {
+    const cand = canonicalizeWebcamCandidate(rawEmbed);
+    if (!dedupMap.has(cand.canonicalUrl)) {
+      dedupMap.set(cand.canonicalUrl, cand);
+    }
+  }
+  const allCands = Array.from(dedupMap.values());
+  const specificCands = allCands.filter((c) => !c.isSkapingStationRoot);
+  const chosenCands = (specificCands.length > 0 ? specificCands : allCands).slice(0, 8);
+
   const resolvedEmbeds = await Promise.all(
-    uniqueEmbeds.map(async (embedUrl, idx) => {
-      const provider = /skaping/i.test(embedUrl)
+    chosenCands.map(async (cand, idx) => {
+      const { canonicalUrl, embedUrl } = cand;
+      const provider = /skaping/i.test(canonicalUrl)
         ? 'Skaping'
-        : /roundshot/i.test(embedUrl)
+        : /roundshot/i.test(canonicalUrl)
         ? 'Roundshot'
-        : /webcam-hd/i.test(embedUrl)
+        : /webcam-hd/i.test(canonicalUrl)
         ? 'Webcam HD'
-        : /viewsurf/i.test(embedUrl)
+        : /viewsurf/i.test(canonicalUrl)
         ? 'Viewsurf'
-        : /panomax/i.test(embedUrl)
+        : /panomax/i.test(canonicalUrl)
         ? 'Panomax'
-        : /feratel/i.test(embedUrl)
+        : /feratel/i.test(canonicalUrl)
         ? 'Feratel'
-        : /vision-environnement/i.test(embedUrl)
+        : /vision-environnement/i.test(canonicalUrl)
         ? 'Vision-Environnement'
         : 'Webcam Station';
 
-      const slugLabel = embedUrl
+      const slugLabel = canonicalUrl
         .split('?')[0]
         .replace(/\/+$/, '')
         .split('/')
@@ -819,41 +1276,38 @@ async function discoverOfficialResortWebcams(
           ? `${resortName.split('(')[0].trim()} · ${slugLabel}`
           : `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`;
 
-      const meta = await resolveIframePreviewAndTitle(embedUrl, fallbackTitle);
+      const meta = await resolveIframePreviewAndTitle(canonicalUrl, fallbackTitle);
       const timing = extractImageMetaFromTimestampedUrl(meta.previewUrl);
       const elev = extractElevationFromTitle(meta.title);
 
       return {
-        id: `official-embed-${idx}-${toBase64UrlAscii(embedUrl).slice(0, 12)}`,
+        id: `official-embed-${idx}-${toBase64UrlAscii(canonicalUrl).slice(0, 12)}`,
         title: meta.title,
         provider,
         elevationM: elev,
         direction: null,
         previewUrl: meta.previewUrl,
         fullUrl: meta.previewUrl,
-        playerUrl: embedUrl,
+        playerUrl: canonicalUrl,
         embedUrl,
         updatedAt: timing.updatedAt,
         ageMinutes: timing.ageMinutes,
-        licenseCredit: `${provider} · Station officielle`,
+        licenseCredit: `${provider} · Diffusion officielle station`,
         nature: 'PANORAMA_EMBED',
       };
     })
   );
 
   const validEmbeds = resolvedEmbeds.filter((c) => Boolean(c.previewUrl) || Boolean(c.embedUrl));
-  if (validEmbeds.length > 0) {
-    return { resolvedPageUrl, cams: validEmbeds };
-  }
-
-  const uniqueImages = Array.from(new Set(foundImages)).slice(0, 8);
-  return {
-    resolvedPageUrl,
-    cams: uniqueImages.map((imgUrl, idx) => {
+  const seenPreviewUrls = new Set(validEmbeds.map((c) => c.previewUrl).filter(Boolean));
+  const extraImages = Array.from(new Set(foundImages))
+    .filter((imgUrl) => !seenPreviewUrls.has(imgUrl))
+    .slice(0, Math.max(0, 8 - validEmbeds.length))
+    .map((imgUrl, idx) => {
       const timing = extractImageMetaFromTimestampedUrl(imgUrl);
       return {
         id: `official-img-${idx}-${toBase64UrlAscii(imgUrl).slice(0, 10)}`,
-        title: `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`,
+        title: `Webcam ${resortName.split('(')[0].trim()} #${validEmbeds.length + idx + 1}`,
         provider: 'Station officielle',
         elevationM: null,
         direction: null,
@@ -866,8 +1320,9 @@ async function discoverOfficialResortWebcams(
         licenseCredit: 'Office du Tourisme / Domaine skiable',
         nature: 'WEBCAM_LIVE',
       };
-    }),
-  };
+    });
+
+  return { resolvedPageUrl, cams: [...validEmbeds, ...extraImages] };
 }
 
 const DIFFICULTY_META: Record<
@@ -974,7 +1429,7 @@ export async function handleMountainRoutes(
         const id = String(r.id).toLowerCase();
         if (!ALLOWED_LIFTRADAR_COUNTRIES.has(country) || !LIFTRADAR_SLUG_REGEX.test(id)) continue;
         const slug = `${country}/${id}`;
-        liftradarBySlug[slug] = {
+        let baseEntry: any = {
           slug,
           name: r.name || id,
           status: r.status === 'open' || r.status === 'closed' ? r.status : 'no_report',
@@ -985,6 +1440,27 @@ export async function handleMountainRoutes(
           linked_area: r.linked_area || null,
           checked_at: r.checked_at || r.fetched_at || lrRaw?.generated_at || new Date(now).toISOString(),
         };
+        if (country === 'fr') {
+          const srMatch = matchSkiradarEntry(
+            skiradarBySlug,
+            id,
+            String(r.name || id),
+            Number(r.location?.lat),
+            Number(r.location?.lon)
+          );
+          if (srMatch) {
+            const rec = reconcileSkiStatusWithSkiradar(baseEntry, srMatch, null);
+            baseEntry = {
+              ...baseEntry,
+              status: rec.status,
+              slopes: rec.slopes,
+              lifts: rec.lifts,
+              snow: rec.snow,
+              checked_at: rec.checked_at,
+            };
+          }
+        }
+        liftradarBySlug[slug] = baseEntry;
       }
 
       const payload = {
@@ -1024,15 +1500,58 @@ export async function handleMountainRoutes(
 
     if ((!country || !id) && (Number.isFinite(lat) || nameQuery)) {
       const lrIndex = await getLiftRadarIndexCached(force);
-      const matched = matchLiftRadarInIndex(lrIndex, nameQuery, Number.isFinite(lat) ? lat : undefined, Number.isFinite(lon) ? lon : undefined);
+      const matched = matchLiftRadarInIndex(
+        lrIndex,
+        nameQuery,
+        Number.isFinite(lat) ? lat : undefined,
+        Number.isFinite(lon) ? lon : undefined
+      );
       if (matched?.country && matched?.id) {
         country = String(matched.country).toLowerCase();
         id = String(matched.id).toLowerCase();
       }
     }
 
+    const buildSkiradarOnlyPayload = async (srEntry: any, fallbackSlug?: string) => {
+      const lumiplanDetails = await fetchLumiplanBulletinDetails(srEntry?.neige?.sourceUrl, force);
+      const reconciled = reconcileSkiStatusWithSkiradar(
+        {
+          status: 'no_report',
+          slopes: null,
+          slopes_by_difficulty: null,
+          lifts: null,
+          snow: null,
+          details: null,
+          checked_at: srEntry.updatedAt || new Date().toISOString(),
+          website: srEntry.siteOfficiel || null,
+          credit: 'SkiRadar (skiradar.fr)',
+        },
+        srEntry,
+        lumiplanDetails
+      );
+      return {
+        slug: fallbackSlug || `fr/${srEntry.slug}`,
+        name: srEntry.nom || nameQuery || srEntry.slug,
+        status: reconciled.status,
+        slopes: reconciled.slopes,
+        slopes_by_difficulty: reconciled.slopes_by_difficulty,
+        lifts: reconciled.lifts,
+        lifts_by_type: null,
+        season: null,
+        avalanche: null,
+        snow: reconciled.snow,
+        linked_area: null,
+        skiradar: srEntry,
+        checked_at: reconciled.checked_at,
+        fetched_at: srEntry.updatedAt || null,
+        sources: srEntry.siteOfficiel ? [srEntry.siteOfficiel] : [],
+        website: reconciled.website,
+        details: reconciled.details,
+        credit: reconciled.credit,
+      };
+    };
+
     if (!ALLOWED_LIFTRADAR_COUNTRIES.has(country) || !LIFTRADAR_SLUG_REGEX.test(id)) {
-      // Fallback: check SkiRadar France even without LiftRadar slug
       if (country === 'fr' || !country) {
         const srMap = await fetchSkiradarLookup(force).catch(() => ({} as Record<string, any>));
         const srEntry = matchSkiradarEntry(
@@ -1043,32 +1562,9 @@ export async function handleMountainRoutes(
           Number.isFinite(lon) ? lon : undefined
         );
         if (srEntry) {
-          return workerJson(
-            request,
-            buildCorsHeaders,
-            {
-              slug: `fr/${srEntry.slug}`,
-              name: srEntry.nom || nameQuery || srEntry.slug,
-              status: 'no_report',
-              slopes: null,
-              slopes_by_difficulty: null,
-              lifts: null,
-              lifts_by_type: null,
-              season: null,
-              avalanche: null,
-              snow: null,
-              linked_area: null,
-              skiradar: srEntry,
-              checked_at: srEntry.updatedAt || new Date().toISOString(),
-              fetched_at: srEntry.updatedAt || null,
-              sources: srEntry.siteOfficiel ? [srEntry.siteOfficiel] : [],
-              website: srEntry.siteOfficiel || null,
-              details: null,
-              credit: 'SkiRadar (skiradar.fr)',
-            },
-            200,
-            { 'Cache-Control': 'no-store, max-age=0' }
-          );
+          return workerJson(request, buildCorsHeaders, await buildSkiradarOnlyPayload(srEntry), 200, {
+            'Cache-Control': 'no-store, max-age=0',
+          });
         }
       }
       return workerJson(request, buildCorsHeaders, { error: 'Paramètres station invalides' }, 400);
@@ -1083,6 +1579,7 @@ export async function handleMountainRoutes(
       });
     }
 
+    let prefetchedSkiradar: any = null;
     try {
       const reqHeaders: Record<string, string> = {
         Accept: 'application/json',
@@ -1113,9 +1610,23 @@ export async function handleMountainRoutes(
               Number.isFinite(lon) ? lon : undefined
             )
           : null;
+      prefetchedSkiradar = skiradarEntry;
 
       if (upstream.status === 304 && cached) {
-        const refreshed = { ...cached.payload, skiradar: skiradarEntry ?? cached.payload.skiradar ?? null };
+        const lumiplanDetails =
+          !cached.payload?.details?.slopes?.length && skiradarEntry?.neige?.sourceUrl
+            ? await fetchLumiplanBulletinDetails(skiradarEntry.neige.sourceUrl, force)
+            : null;
+        const reconciled304 = skiradarEntry
+          ? reconcileSkiStatusWithSkiradar(cached.payload, skiradarEntry, lumiplanDetails)
+          : null;
+        const refreshed = reconciled304
+          ? {
+              ...cached.payload,
+              ...reconciled304,
+              skiradar: skiradarEntry ?? cached.payload.skiradar ?? null,
+            }
+          : { ...cached.payload, skiradar: skiradarEntry ?? cached.payload.skiradar ?? null };
         skiDetailCache.set(slug, { fetchedAt: now, etag: cached.etag, payload: refreshed });
         return workerJson(request, buildCorsHeaders, refreshed, 200, {
           'Cache-Control': 'no-store, max-age=0',
@@ -1195,35 +1706,66 @@ export async function handleMountainRoutes(
         }
       }
 
+      const lumiplanDetails =
+        (!detailedLists || (detailedLists.slopes.length === 0 && detailedLists.lifts.length === 0)) &&
+        skiradarEntry?.neige?.sourceUrl
+          ? await fetchLumiplanBulletinDetails(skiradarEntry.neige.sourceUrl, force)
+          : null;
+
+      const baseWebsite =
+        (Array.isArray(detail?.sources) && typeof detail.sources[0] === 'string' && detail.sources[0]) ||
+        detail?.website ||
+        skiradarEntry?.siteOfficiel ||
+        null;
+
+      const reconciled = reconcileSkiStatusWithSkiradar(
+        {
+          status: detail?.status === 'open' || detail?.status === 'closed' ? detail.status : 'no_report',
+          slopes: detail?.slopes || null,
+          slopes_by_difficulty: detail?.slopes_by_difficulty || null,
+          lifts: detail?.lifts || null,
+          snow: detail?.snow || null,
+          details: detailedLists,
+          checked_at: detail?.checked_at || detail?.fetched_at || null,
+          website: baseWebsite,
+          credit: 'LiftRadar (liftradar.eu) · CC BY 4.0',
+        },
+        skiradarEntry,
+        lumiplanDetails
+      );
+
       const payload = {
         slug,
         name: detail?.name || id,
-        status: detail?.status === 'open' || detail?.status === 'closed' ? detail.status : 'no_report',
-        slopes: detail?.slopes || null,
-        slopes_by_difficulty: detail?.slopes_by_difficulty || null,
-        lifts: detail?.lifts || null,
+        status: reconciled.status,
+        slopes: reconciled.slopes,
+        slopes_by_difficulty: reconciled.slopes_by_difficulty,
+        lifts: reconciled.lifts,
         lifts_by_type: detail?.lifts_by_type || null,
         season: detail?.season || null,
         avalanche: detail?.avalanche || null,
-        snow: detail?.snow || null,
+        snow: reconciled.snow,
         linked_area: detail?.linked_area || null,
         skiradar: skiradarEntry,
-        checked_at: detail?.checked_at || detail?.fetched_at || new Date(now).toISOString(),
+        checked_at: reconciled.checked_at,
         fetched_at: detail?.fetched_at || null,
         sources: Array.isArray(detail?.sources) ? detail.sources : [],
-        website:
-          (Array.isArray(detail?.sources) && typeof detail.sources[0] === 'string' && detail.sources[0]) ||
-          detail?.website ||
-          skiradarEntry?.siteOfficiel ||
-          null,
-        details: detailedLists,
-        credit: 'LiftRadar (liftradar.eu) · CC BY 4.0',
+        website: reconciled.website,
+        details: reconciled.details,
+        credit: reconciled.credit,
       };
       skiDetailCache.set(slug, { fetchedAt: now, etag: nextEtag, payload });
       return workerJson(request, buildCorsHeaders, payload, 200, {
         'Cache-Control': 'no-store, max-age=0',
       });
     } catch {
+      if (prefetchedSkiradar) {
+        const srOnly = await buildSkiradarOnlyPayload(prefetchedSkiradar, slug);
+        skiDetailCache.set(slug, { fetchedAt: now, etag: cached?.etag || null, payload: srOnly });
+        return workerJson(request, buildCorsHeaders, srOnly, 200, {
+          'Cache-Control': 'no-store, max-age=0',
+        });
+      }
       if (cached) {
         return workerJson(request, buildCorsHeaders, { ...cached.payload, stale: true }, 200, {
           'Cache-Control': 'no-store, max-age=0',
@@ -2241,9 +2783,9 @@ export async function handleMountainRoutes(
       const force = url.searchParams.get('force') === '1' || url.searchParams.get('force') === 'true';
       const lat = Number(url.searchParams.get('lat'));
       const lon = Number(url.searchParams.get('lon'));
-      const resortName = (url.searchParams.get('resortName') || 'Station').trim();
-      let officialWebcamsUrl = (url.searchParams.get('officialWebcamsUrl') || '').trim();
-      let websiteUrl = (url.searchParams.get('websiteUrl') || '').trim();
+      const resortName = (url.searchParams.get('resortName') || url.searchParams.get('name') || 'Station').trim();
+      const officialWebcamsUrl = (url.searchParams.get('officialWebcamsUrl') || '').trim();
+      let websiteUrl = (url.searchParams.get('websiteUrl') || url.searchParams.get('url') || '').trim();
 
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         return workerJson(request, buildCorsHeaders, { error: 'Coordonnées invalides' }, 400);
@@ -2258,13 +2800,22 @@ export async function handleMountainRoutes(
         });
       }
 
-      // If client didn't supply official URL, auto-resolve from SkiRadar/LiftRadar before scraping
+      // Auto-resolve SkiRadar slug (for Skaping/Roundshot fallback) and official website URL
+      const [srMap, lrIdx] = await Promise.all([
+        fetchSkiradarLookup(false).catch(() => ({} as Record<string, any>)),
+        !officialWebcamsUrl && !websiteUrl ? getLiftRadarIndexCached(false).catch(() => [] as any[]) : Promise.resolve([] as any[]),
+      ]);
+      const cleanNameQ = resortName.split('(')[0].trim();
+      const srMatch = matchSkiradarEntry(srMap, '', cleanNameQ, lat, lon);
+      const normCleanQ = normalizeText(cleanNameQ);
+      const rawSlug = srMatch?.slug || srMatch?.id || '';
+      const skiradarSlug: string | null = rawSlug
+        ? String(rawSlug).toLowerCase()
+        : normCleanQ.length >= 3
+        ? normCleanQ.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+        : null;
+
       if (!officialWebcamsUrl && !websiteUrl) {
-        const [srMap, lrIdx] = await Promise.all([
-          fetchSkiradarLookup(false).catch(() => ({} as Record<string, any>)),
-          getLiftRadarIndexCached(false).catch(() => [] as any[]),
-        ]);
-        const srMatch = matchSkiradarEntry(srMap, '', resortName, lat, lon);
         if (srMatch?.siteOfficiel) {
           websiteUrl = String(srMatch.siteOfficiel);
         } else {
@@ -2289,8 +2840,8 @@ export async function handleMountainRoutes(
               true
             )
           : Promise.resolve(null),
-        officialWebcamsUrl || websiteUrl
-          ? discoverOfficialResortWebcams(resortName, officialWebcamsUrl, websiteUrl)
+        officialWebcamsUrl || websiteUrl || skiradarSlug
+          ? discoverOfficialResortWebcams(resortName, officialWebcamsUrl, websiteUrl, skiradarSlug)
           : Promise.resolve({ resolvedPageUrl: null, cams: [] }),
       ]);
 
@@ -2320,7 +2871,7 @@ export async function handleMountainRoutes(
           embedUrl: playerUrl,
           updatedAt: updatedIso,
           ageMinutes: computeAgeMinutes(updatedIso),
-          licenseCredit: 'Webcams by Windy.com',
+          licenseCredit: 'Webcams by Windy.com · API officielle',
           nature: 'WEBCAM_LIVE',
         });
       }

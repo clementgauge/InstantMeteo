@@ -74,14 +74,16 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
     if (tempUnit === 'F') {
       return `${Math.round((celsius * 9/5 + 32) * 10) / 10}°F`;
     }
-    return `${celsius > 0 ? `+${celsius}` : celsius}°C`;
+    const rounded = Math.round(celsius * 10) / 10;
+    return `${rounded > 0 ? `+${rounded}` : rounded}°C`;
   };
 
   const formatTempSimple = (celsius: number) => {
     if (tempUnit === 'F') {
-      return `${Math.round(celsius * 9/5 + 32)}°`;
+      return `${Math.round((celsius * 9/5 + 32) * 10) / 10}°`;
     }
-    return `${Math.round(celsius)}°`;
+    const rounded = Math.round(celsius * 10) / 10;
+    return `${rounded > 0 ? `+${rounded}` : rounded}°`;
   };
 
   const normals = getNormalsForStation(station.id, station.latitude, station.altitude, station.name, station.country);
@@ -105,8 +107,19 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
     return 0;
   };
 
-  // 24-hour window from hourly forecast for rolling 24h
-  const next24Hours: HourlyForecast[] = hourly.slice(0, 24);
+  // 24-hour window from hourly forecast for rolling 24h (pin i === 0 "Direct" strictly to live hero values)
+  const next24Hours: HourlyForecast[] = hourly.slice(0, 24).map((h, idx) =>
+    idx === 0
+      ? {
+          ...h,
+          temperature: weather.temperature,
+          feelsLike: weather.feelsLike,
+          apparentTemperature: weather.feelsLike,
+          weatherCode: weather.weatherCode,
+          isDay: weather.isDay ?? h.isDay,
+        }
+      : h
+  );
 
   // Full 24-hour cycle for the current day (today)
   const today24Hours: HourlyForecast[] = (daily[0]?.hourlyList && daily[0].hourlyList.length > 0)

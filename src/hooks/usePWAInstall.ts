@@ -1,4 +1,10 @@
 import { useEffect, useState } from 'react';
+import {
+  APK_DOWNLOADED_EVENT,
+  APK_DOWNLOADED_STORAGE_KEY,
+  hasDownloadedAndroidApk,
+  isLaunchedFromAndroidApk,
+} from '../utils/apkDetection';
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -80,16 +86,21 @@ export function usePWAInstall() {
     }
     return null;
   });
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return isLaunchedFromAndroidApk() || hasDownloadedAndroidApk();
+  });
   const [deviceProfile] = useState<BrowserDeviceProfile>(() => detectBrowserAndDevice());
 
   useEffect(() => {
-    // Detect standalone mode (already installed)
-    const isStandalone =
+    const checkIsInstalled = () =>
       window.matchMedia('(display-mode: standalone)').matches ||
       window.matchMedia('(display-mode: window-controls-overlay)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsInstalled(isStandalone);
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
+      isLaunchedFromAndroidApk() ||
+      hasDownloadedAndroidApk();
+
+    setIsInstalled(checkIsInstalled());
 
     if (window.__deferredPwaPrompt) {
       setDeferredPrompt(window.__deferredPwaPrompt);
@@ -115,14 +126,28 @@ export function usePWAInstall() {
       setDeferredPrompt(null);
     };
 
+    const handleApkDownloaded = () => {
+      setIsInstalled(true);
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === APK_DOWNLOADED_STORAGE_KEY && e.newValue === '1') {
+        setIsInstalled(true);
+      }
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('instant_meteo_pwa_ready', handleCustomPwaReady as EventListener);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener(APK_DOWNLOADED_EVENT, handleApkDownloaded);
+    window.addEventListener('storage', handleStorage);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('instant_meteo_pwa_ready', handleCustomPwaReady as EventListener);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener(APK_DOWNLOADED_EVENT, handleApkDownloaded);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 

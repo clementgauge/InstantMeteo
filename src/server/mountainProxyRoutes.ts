@@ -1286,6 +1286,29 @@ export function registerMountainProxyRoutes(app: express.Application) {
     return val >= 500 && val <= 4900 ? val : null;
   };
 
+  const canonicalizeWebcamCandidate = (rawUrl: string) => {
+    const cleaned = rawUrl.replace(/#.*$/, '');
+    if (/skaping\.com/i.test(cleaned)) {
+      const noEmbed = cleaned.replace(/\/embed\/?(?=$|\?)/i, '').replace(/\/+$/, '');
+      let segs = 0;
+      try {
+        segs = new URL(noEmbed).pathname.split('/').filter(Boolean).length;
+      } catch {
+        segs = 0;
+      }
+      return {
+        canonicalUrl: noEmbed,
+        embedUrl: `${noEmbed.split('?')[0].replace(/\/+$/, '')}/embed`,
+        isSkapingStationRoot: segs < 2,
+      };
+    }
+    return {
+      canonicalUrl: cleaned,
+      embedUrl: cleaned,
+      isSkapingStationRoot: false,
+    };
+  };
+
   const extractLinksFromHtmlForWebcams = (rawHtml: string, baseUrl: string) => {
     const html = rawHtml.replace(/\\\//g, '/').replace(/&amp;/g, '&');
     const camProviderRe =
@@ -1309,9 +1332,10 @@ export function registerMountainProxyRoutes(app: express.Application) {
       const pathPart = clean.replace(/^https?:\/\/[^/]+/i, '');
       const isSubdomainCam = /^https?:\/\/(?!www\.)[a-z0-9-]+\.(?:roundshot|skaping|panomax|viewsurf)\./i.test(clean);
       if (
-        !/(?:\.js|\.css|\.svg|googletagmanager|google-analytics|facebook|youtube|wp-content\/themes|schema\.org)/i.test(
+        !/(?:\.js|\.css|\.svg|\.woff|googletagmanager|google-analytics|facebook|youtube|wp-content\/themes|schema\.org)/i.test(
           clean
         ) &&
+        !/(?:roundshot\.com\/cams\/|skaping\.(?:s3|com\/.+\.(?:jpg|jpeg|png|webp)))/i.test(clean) &&
         ((pathPart.length > 2 && pathPart !== '/') || isSubdomainCam) &&
         clean.length > 22
       ) {
@@ -1346,9 +1370,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
     return { embeds, images, subPages };
   };
 
-  const resolveIframePreviewAndTitle = async (embedUrl: string, fallbackTitle: string) => {
+  const resolveIframePreviewAndTitle = async (targetUrl: string, fallbackTitle: string) => {
     try {
-      const res = await fetch(embedUrl, {
+      const res = await fetch(targetUrl, {
         signal: AbortSignal.timeout(4500),
         cache: 'no-store',
         headers: {
@@ -1371,7 +1395,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
       let resolvedImg: string | null = null;
       if (ogImg && !ogImg.includes('logo') && !ogImg.endsWith('.svg')) {
         try {
-          resolvedImg = new URL(ogImg, embedUrl).href;
+          resolvedImg = new URL(ogImg, targetUrl).href;
         } catch {
           resolvedImg = null;
         }
@@ -1388,7 +1412,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
   const discoverOfficialResortWebcams = async (
     resortName: string,
     officialWebcamsUrl: string,
-    websiteUrl: string
+    websiteUrl: string,
+    skiradarSlug: string | null = null
   ) => {
     const candidatePages: string[] = [];
     if (officialWebcamsUrl && /^https?:\/\//i.test(officialWebcamsUrl)) {
@@ -1411,9 +1436,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
         // ignore invalid url
       }
     }
-    if (candidatePages.length === 0) return { resolvedPageUrl: null, cams: [] as any[] };
 
-    let resolvedPageUrl: string | null = candidatePages[0] || null;
+    let resolvedPageUrl: string | null = officialWebcamsUrl || websiteUrl || null;
     const foundEmbeds: string[] = [];
     const foundImages: string[] = [];
     const discoveredSubPages: string[] = [];
@@ -1421,7 +1445,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
     for (const pageUrl of candidatePages.slice(0, 4)) {
       try {
         const res = await fetch(pageUrl, {
-          signal: AbortSignal.timeout(5000),
+          signal: AbortSignal.timeout(4500),
           cache: 'no-store',
           headers: {
             'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
@@ -1431,7 +1455,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
         if (!res.ok) continue;
         const finalUrl = res.url || pageUrl;
         const html = (await res.text()).slice(0, 320000);
-        resolvedPageUrl = finalUrl;
+        if (!resolvedPageUrl) resolvedPageUrl = finalUrl;
         const parsed = extractLinksFromHtmlForWebcams(html, finalUrl);
         foundEmbeds.push(...parsed.embeds);
         foundImages.push(...parsed.images);
@@ -1455,8 +1479,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
           });
           if (!res.ok) continue;
           const html = (await res.text()).slice(0, 320000);
-          resolvedPageUrl = res.url || subUrl;
-          const parsed = extractLinksFromHtmlForWebcams(html, resolvedPageUrl);
+          const subFinalUrl = res.url || subUrl;
+          if (!officialWebcamsUrl) resolvedPageUrl = subFinalUrl;
+          const parsed = extractLinksFromHtmlForWebcams(html, subFinalUrl);
           foundEmbeds.push(...parsed.embeds);
           foundImages.push(...parsed.images);
           if (foundEmbeds.length > 0 || foundImages.length > 0) break;
@@ -1466,26 +1491,65 @@ export function registerMountainProxyRoutes(app: express.Application) {
       }
     }
 
-    const uniqueEmbeds = Array.from(new Set(foundEmbeds)).slice(0, 8);
+    // Fallback fiable pour les stations françaises : annuaire SkiRadar indexant directement Skaping / Roundshot / Panomax / Viewsurf
+    if (foundEmbeds.length < 2 && skiradarSlug) {
+      const srStationUrl = `https://skiradar.fr/stations/${skiradarSlug}`;
+      try {
+        const res = await fetch(srStationUrl, {
+          signal: AbortSignal.timeout(5000),
+          cache: 'no-store',
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; InstantMeteo/2.6)',
+            Accept: 'text/html,application/xhtml+xml',
+          },
+        });
+        if (res.ok) {
+          const html = (await res.text()).slice(0, 360000);
+          const parsed = extractLinksFromHtmlForWebcams(html, srStationUrl);
+          foundEmbeds.push(...parsed.embeds);
+          foundImages.push(...parsed.images);
+          if (!resolvedPageUrl) resolvedPageUrl = srStationUrl;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (foundEmbeds.length === 0 && foundImages.length === 0) {
+      return { resolvedPageUrl, cams: [] as any[] };
+    }
+
+    const dedupMap = new Map<string, { canonicalUrl: string; embedUrl: string; isSkapingStationRoot: boolean }>();
+    for (const rawEmbed of foundEmbeds) {
+      const cand = canonicalizeWebcamCandidate(rawEmbed);
+      if (!dedupMap.has(cand.canonicalUrl)) {
+        dedupMap.set(cand.canonicalUrl, cand);
+      }
+    }
+    const allCands = Array.from(dedupMap.values());
+    const specificCands = allCands.filter((c) => !c.isSkapingStationRoot);
+    const chosenCands = (specificCands.length > 0 ? specificCands : allCands).slice(0, 8);
+
     const resolvedEmbeds = await Promise.all(
-      uniqueEmbeds.map(async (embedUrl, idx) => {
-        const provider = /skaping/i.test(embedUrl)
+      chosenCands.map(async (cand, idx) => {
+        const { canonicalUrl, embedUrl } = cand;
+        const provider = /skaping/i.test(canonicalUrl)
           ? 'Skaping'
-          : /roundshot/i.test(embedUrl)
+          : /roundshot/i.test(canonicalUrl)
           ? 'Roundshot'
-          : /webcam-hd/i.test(embedUrl)
+          : /webcam-hd/i.test(canonicalUrl)
           ? 'Webcam HD'
-          : /viewsurf/i.test(embedUrl)
+          : /viewsurf/i.test(canonicalUrl)
           ? 'Viewsurf'
-          : /panomax/i.test(embedUrl)
+          : /panomax/i.test(canonicalUrl)
           ? 'Panomax'
-          : /feratel/i.test(embedUrl)
+          : /feratel/i.test(canonicalUrl)
           ? 'Feratel'
-          : /vision-environnement/i.test(embedUrl)
+          : /vision-environnement/i.test(canonicalUrl)
           ? 'Vision-Environnement'
           : 'Webcam Station';
 
-        const slugLabel = embedUrl
+        const slugLabel = canonicalUrl
           .split('?')[0]
           .replace(/\/+$/, '')
           .split('/')
@@ -1498,39 +1562,36 @@ export function registerMountainProxyRoutes(app: express.Application) {
             ? `${resortName.split('(')[0].trim()} · ${slugLabel}`
             : `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`;
 
-        const meta = await resolveIframePreviewAndTitle(embedUrl, fallbackTitle);
+        const meta = await resolveIframePreviewAndTitle(canonicalUrl, fallbackTitle);
         const timing = extractImageMetaFromTimestampedUrl(meta.previewUrl);
         return {
-          id: `official-embed-${idx}-${Buffer.from(embedUrl).toString('base64url').slice(0, 12)}`,
+          id: `official-embed-${idx}-${Buffer.from(canonicalUrl).toString('base64url').slice(0, 12)}`,
           title: meta.title,
           provider,
           elevationM: extractElevationFromTitle(meta.title),
           direction: null,
           previewUrl: meta.previewUrl,
           fullUrl: meta.previewUrl,
-          playerUrl: embedUrl,
+          playerUrl: canonicalUrl,
           embedUrl,
           updatedAt: timing.updatedAt,
           ageMinutes: timing.ageMinutes,
-          licenseCredit: `${provider} · Station officielle`,
+          licenseCredit: `${provider} · Diffusion officielle station`,
           nature: 'PANORAMA_EMBED',
         };
       })
     );
 
     const validEmbeds = resolvedEmbeds.filter((c) => Boolean(c.previewUrl) || Boolean(c.embedUrl));
-    if (validEmbeds.length > 0) {
-      return { resolvedPageUrl, cams: validEmbeds };
-    }
-
-    const uniqueImages = Array.from(new Set(foundImages)).slice(0, 8);
-    return {
-      resolvedPageUrl,
-      cams: uniqueImages.map((imgUrl, idx) => {
+    const seenPreviewUrls = new Set(validEmbeds.map((c) => c.previewUrl).filter(Boolean));
+    const extraImages = Array.from(new Set(foundImages))
+      .filter((imgUrl) => !seenPreviewUrls.has(imgUrl))
+      .slice(0, Math.max(0, 8 - validEmbeds.length))
+      .map((imgUrl, idx) => {
         const timing = extractImageMetaFromTimestampedUrl(imgUrl);
         return {
           id: `official-img-${idx}-${Buffer.from(imgUrl).toString('base64url').slice(0, 10)}`,
-          title: `Webcam ${resortName.split('(')[0].trim()} #${idx + 1}`,
+          title: `Webcam ${resortName.split('(')[0].trim()} #${validEmbeds.length + idx + 1}`,
           provider: 'Station officielle',
           elevationM: null,
           direction: null,
@@ -1543,8 +1604,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
           licenseCredit: 'Office du Tourisme / Domaine skiable',
           nature: 'WEBCAM_LIVE',
         };
-      }),
-    };
+      });
+
+    return { resolvedPageUrl, cams: [...validEmbeds, ...extraImages] };
   };
 
   app.get('/api/mountain/webcams', async (req, res) => {
@@ -1553,9 +1615,9 @@ export function registerMountainProxyRoutes(app: express.Application) {
       res.setHeader('Cache-Control', 'no-store, max-age=0');
       const lat = Number(req.query.lat);
       const lon = Number(req.query.lon);
-      const resortName = String(req.query.resortName || 'Station').trim();
+      const resortName = String(req.query.resortName || req.query.name || 'Station').trim();
       const officialWebcamsUrl = String(req.query.officialWebcamsUrl || '').trim();
-      let websiteUrl = String(req.query.websiteUrl || '').trim();
+      let websiteUrl = String(req.query.websiteUrl || req.query.url || '').trim();
 
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
         return res.status(400).json({ error: 'Coordonnées invalides' });
@@ -1568,21 +1630,40 @@ export function registerMountainProxyRoutes(app: express.Application) {
         return res.json(cached.payload);
       }
 
-      // Auto-resolve resort official site from SkiRadar / LiftRadar if neither URL was supplied
-      if (!officialWebcamsUrl && !websiteUrl) {
-        const [srPages, lrList] = await Promise.all([
-          Promise.all([
-            fetchJsonSafe('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=1', 4000),
-            fetchJsonSafe('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=2', 4000),
-          ]),
-          getLiftRadarIndexCached(),
-        ]);
-        const srAll = srPages.flatMap((p: any) => (Array.isArray(p?.stations) ? p.stations : Array.isArray(p?.data) ? p.data : []));
-        const srMatch = srAll.find((s: any) => {
+      // Auto-resolve SkiRadar slug (geo-feed uses `id` and `name`) and official website URL
+      const [srPages, lrList] = await Promise.all([
+        Promise.all([
+          fetchJsonSafe('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=1', 4500),
+          fetchJsonSafe('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=2', 4500),
+          fetchJsonSafe('https://api.skiradar.fr/api/v1/geo-feed?niche=montagne&page=3', 4500),
+        ]),
+        !officialWebcamsUrl && !websiteUrl ? getLiftRadarIndexCached() : Promise.resolve([]),
+      ]);
+      const srAll = srPages.flatMap((p: any) => (Array.isArray(p?.stations) ? p.stations : Array.isArray(p?.data) ? p.data : []));
+      const normResortQ = normalizeText(resortName.split('(')[0]);
+      const srMatch =
+        srAll.find((s: any) => {
+          const sn = normalizeText(s?.name || s?.nom || s?.id || s?.slug || '');
+          return normResortQ.length >= 3 && sn === normResortQ;
+        }) ||
+        srAll.find((s: any) => {
           const gLat = Number(s?.geo?.lat);
           const gLon = Number(s?.geo?.lng ?? s?.geo?.lon);
-          return Number.isFinite(gLat) && Number.isFinite(gLon) && haversineKm(lat, lon, gLat, gLon) < 6;
-        });
+          return Number.isFinite(gLat) && Number.isFinite(gLon) && haversineKm(lat, lon, gLat, gLon) < 7;
+        }) ||
+        srAll.find((s: any) => {
+          const sn = normalizeText(s?.name || s?.nom || s?.id || s?.slug || '');
+          return normResortQ.length >= 4 && sn && (sn.includes(normResortQ) || normResortQ.includes(sn));
+        }) ||
+        null;
+      const resolvedSrSlugRaw = srMatch?.slug || srMatch?.id || '';
+      const skiradarSlug: string | null = resolvedSrSlugRaw
+        ? String(resolvedSrSlugRaw).toLowerCase()
+        : normResortQ.length >= 3
+        ? normResortQ.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+        : null;
+
+      if (!officialWebcamsUrl && !websiteUrl) {
         if (srMatch?.siteOfficiel) {
           websiteUrl = String(srMatch.siteOfficiel);
         } else {
@@ -1613,8 +1694,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
               { 'x-windy-api-key': windyKey }
             )
           : Promise.resolve(null),
-        officialWebcamsUrl || websiteUrl
-          ? discoverOfficialResortWebcams(resortName, officialWebcamsUrl, websiteUrl)
+        officialWebcamsUrl || websiteUrl || skiradarSlug
+          ? discoverOfficialResortWebcams(resortName, officialWebcamsUrl, websiteUrl, skiradarSlug)
           : Promise.resolve({ resolvedPageUrl: null, cams: [] }),
       ]);
 
@@ -1644,7 +1725,7 @@ export function registerMountainProxyRoutes(app: express.Application) {
           embedUrl: playerUrl,
           updatedAt: updatedIso,
           ageMinutes: computeAgeMinutes(updatedIso),
-          licenseCredit: 'Webcams by Windy.com',
+          licenseCredit: 'Webcams by Windy.com · API officielle',
           nature: 'WEBCAM_LIVE',
         });
       }

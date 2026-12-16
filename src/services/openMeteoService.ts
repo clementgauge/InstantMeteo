@@ -1379,7 +1379,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 }> {
   const safeLat = Number.isFinite(station.latitude) ? station.latitude : 48.8566;
   const safeLon = Number.isFinite(station.longitude) ? station.longitude : 2.3522;
-  const cacheKey = `meteo_cache_${station.id}_${safeLat.toFixed(3)}_${safeLon.toFixed(3)}`;
+  const cacheKey = `meteo_cache_v2_${station.id}_${safeLat.toFixed(3)}_${safeLon.toFixed(3)}`;
 
   // Si l'utilisateur est hors-ligne ou réseau coupé : consultation instantanée via IndexedDB puis localStorage
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1529,7 +1529,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     ];
 
     const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
-    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m&models=${mmSurfaceModels}&forecast_days=1&timezone=auto`;
+    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m&models=${mmSurfaceModels}&past_days=1&forecast_days=2&timezone=auto`;
     const multiModelUpperUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,${fullSoundingQuery}&models=${mmUpperModels}&forecast_days=1&timezone=auto`;
     const neighborValleysUrl = `https://api.open-meteo.com/v1/forecast?latitude=${neighborSpecs.map((n) => n.lat.toFixed(4)).join(',')}&longitude=${neighborSpecs.map((n) => n.lon.toFixed(4)).join(',')}&hourly=freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa&forecast_days=1&timezone=auto`;
 
@@ -2103,11 +2103,42 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       }
     }
 
+    const mmHourlyConsensusByHour = new Map<string, number>();
+
     if (multiModelLiveRes && multiModelLiveRes.ok) {
       try {
         const mmData = await multiModelLiveRes.json();
         const mmHourly = mmData?.hourly;
         if (mmHourly && mmHourly.time && Array.isArray(mmHourly.time)) {
+          const modelVarKeys: Array<{ id: string; key: string }> = [
+            { id: 'meteofrance_arome_france', key: 'temperature_2m_meteofrance_arome_france' },
+            { id: 'meteofrance_seamless', key: 'temperature_2m_meteofrance_seamless' },
+            { id: 'ecmwf_ifs025', key: 'temperature_2m_ecmwf_ifs025' },
+            { id: 'icon_eu', key: 'temperature_2m_icon_eu' },
+            { id: 'icon_seamless', key: 'temperature_2m_icon_seamless' },
+            { id: 'gfs_seamless', key: 'temperature_2m_gfs_seamless' },
+            { id: 'ukmo_seamless', key: 'temperature_2m_ukmo_seamless' },
+            { id: 'gem_seamless', key: 'temperature_2m_gem_seamless' },
+          ];
+
+          for (let hIdx = 0; hIdx < mmHourly.time.length; hIdx++) {
+            const tStr: string = mmHourly.time[hIdx];
+            if (!tStr) continue;
+            let hWSum = 0;
+            let hVSum = 0;
+            for (const mk of modelVarKeys) {
+              const v = mmHourly[mk.key]?.[hIdx];
+              if (typeof v === 'number' && Number.isFinite(v)) {
+                const w = computeHtmlModelRawWeight(mk.id, terrainMeta, htmlRegion);
+                hVSum += v * w;
+                hWSum += w;
+              }
+            }
+            if (hWSum > 0) {
+              mmHourlyConsensusByHour.set(tStr.slice(0, 13), Number((hVSum / hWSum).toFixed(1)));
+            }
+          }
+
           let mmIdx = mmHourly.time.findIndex((t: string) => t.startsWith(curHourPrefix));
           if (mmIdx === -1) mmIdx = Math.min(12, mmHourly.time.length - 1);
           if (mmIdx >= 0) {
@@ -2139,16 +2170,21 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               const maxT = Math.max(...validTemps);
               const spread = Number((maxT - minT).toFixed(1));
 
-              let wSum = 0;
-              let vSum = 0;
-              for (const p of activePairs) {
-                const w = computeHtmlModelRawWeight(p.id, terrainMeta, htmlRegion);
-                vSum += p.val * w;
-                wSum += w;
+              const preComputed = mmHourlyConsensusByHour.get(mmHourly.time[mmIdx].slice(0, 13));
+              if (typeof preComputed === 'number') {
+                weightedConsensus = preComputed;
+              } else {
+                let wSum = 0;
+                let vSum = 0;
+                for (const p of activePairs) {
+                  const w = computeHtmlModelRawWeight(p.id, terrainMeta, htmlRegion);
+                  vSum += p.val * w;
+                  wSum += w;
+                }
+                weightedConsensus = wSum > 0
+                  ? Number((vSum / wSum).toFixed(1))
+                  : Number((validTemps.reduce((a, b) => a + b, 0) / validTemps.length).toFixed(1));
               }
-              weightedConsensus = wSum > 0
-                ? Number((vSum / wSum).toFixed(1))
-                : Number((validTemps.reduce((a, b) => a + b, 0) / validTemps.length).toFixed(1));
 
               // Detect morning thermal inversion / radiative gradient
               const currentHour = nowTime.getHours();
@@ -2181,6 +2217,43 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     } else {
       finalCurTemp = weightedConsensus;
     }
+
+    // Uniform resolver ensuring every hour uses the exact same weighted multi-model consensus & user calibration
+    const rawCurPrimaryTemp = typeof cur.temperature_2m === 'number' && Number.isFinite(cur.temperature_2m) ? cur.temperature_2m : weightedConsensus;
+    const primaryToConsensusShift = Number((weightedConsensus - rawCurPrimaryTemp).toFixed(1));
+    const resolveCoherentHourlyTemp = (timeStr: string | undefined, rawHourlyTemp: number): number => {
+      const safeRaw = typeof rawHourlyTemp === 'number' && Number.isFinite(rawHourlyTemp) ? rawHourlyTemp : rawCurPrimaryTemp;
+      const prefix = timeStr ? timeStr.slice(0, 13) : '';
+      const mmVal = prefix ? mmHourlyConsensusByHour.get(prefix) : undefined;
+      if (typeof mmVal === 'number' && Number.isFinite(mmVal)) {
+        return Number((mmVal + userRecalibOffset).toFixed(1));
+      }
+      return Number((safeRaw + primaryToConsensusShift + userRecalibOffset).toFixed(1));
+    };
+
+    // Harmonize pastHourly so "Aujourd'hui vs Hier" and 24h past curves share the exact same consensus baseline
+    for (let pIdx = 0; pIdx < pastHourly.length; pIdx++) {
+      const pObj = pastHourly[pIdx];
+      const coherentPastT = resolveCoherentHourlyTemp(pObj.timestamp, pObj.temperature);
+      pObj.temperature = coherentPastT;
+      pObj.apparentTemperature = calculateReliableFeelsLike(coherentPastT, pObj.humidity, pObj.windSpeed, 0);
+      pObj.dewPoint = Number(Math.min(coherentPastT, calculateExactDewPoint(coherentPastT, pObj.humidity)).toFixed(1));
+      pObj.tempAnomalyVsSlot = Number((coherentPastT - pObj.normal3hSlotTemp).toFixed(1));
+    }
+
+    // Recompute current thermo-hygrometric indices directly from finalCurTemp (not uncalibrated raw curTemp)
+    const calibratedDewPoint = Number(
+      Math.min(
+        finalCurTemp,
+        Math.abs(primaryToConsensusShift) <= 0.5 && cur.dew_point_2m !== undefined && cur.dew_point_2m !== null
+          ? Number((cur.dew_point_2m + userRecalibOffset).toFixed(1))
+          : calculateExactDewPoint(finalCurTemp, curHum)
+      ).toFixed(1)
+    );
+    const calibratedVaporPressureHpa = calculateVaporPressureHpa(calibratedDewPoint);
+    const calibratedHumidexVal = calculateExactHumidex(finalCurTemp, curHum, calibratedDewPoint);
+    const calibratedWindChillVal = calculateExactWindChill(finalCurTemp, curWindSpd);
+    const calibratedCloudBaseLcl = Math.max(50, Math.round(125 * (finalCurTemp - calibratedDewPoint)));
 
     const neighborValleys: NeighborValleyIsotherm[] = [];
     if (neighborValleysRes && neighborValleysRes.ok) {
@@ -2434,15 +2507,15 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       airQualityLabel: aqiInfo.label,
       airQualityDetails: detailedAqi,
       pollenData,
-      dewPoint: exactDewPoint,
-      humidex: humidexVal,
-      windChill: windChillVal,
+      dewPoint: calibratedDewPoint,
+      humidex: calibratedHumidexVal,
+      windChill: calibratedWindChillVal,
       isRadarReconciled,
       radarReconciliationNotice,
       radarDetectedPrecipRateMmH: effectivePrecipRate >= 0.05 ? effectivePrecipRate : 0,
       lastRadarSyncTimestamp: Date.now(),
-      vaporPressureHpa,
-      cloudBaseLclMeters: cloudBaseLcl,
+      vaporPressureHpa: calibratedVaporPressureHpa,
+      cloudBaseLclMeters: calibratedCloudBaseLcl,
       cloudCoverLowPct: cloudCoverLow,
       cloudCoverMidPct: cloudCoverMid,
       cloudCoverHighPct: cloudCoverHigh,
@@ -2481,7 +2554,10 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         const hSnow = (hourlyData.snowfall || []).slice(sIdxStart, currentHourIndexInHourly + 1);
         return Number(hSnow.reduce((acc: number, v: number) => acc + (v || 0), 0).toFixed(1));
       })(),
-      altitudeMetrics,
+      altitudeMetrics: {
+        ...altitudeMetrics,
+        dewPoint: calibratedDewPoint,
+      },
       solarEphemeris,
       moonPhase,
       barometricTrend,
@@ -2551,24 +2627,31 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     for (let i = currentHourIndexInHourly; i < totalHourlyCount; i++) {
       const timeStr = hourlyData.time[i];
       const date = new Date(timeStr);
-      const temp = Math.round(hourlyData.temperature_2m[i] * 10) / 10;
-      const hum = hourlyData.relative_humidity_2m?.[i] ? Math.round(hourlyData.relative_humidity_2m[i]) : 65;
-      const windSpd = Math.round(hourlyData.wind_speed_10m[i]);
+      const isDirectCurrentHour = i === currentHourIndexInHourly;
+      const temp = isDirectCurrentHour
+        ? current.temperature
+        : resolveCoherentHourlyTemp(timeStr, hourlyData.temperature_2m[i]);
+      const hum = isDirectCurrentHour
+        ? current.humidity
+        : (hourlyData.relative_humidity_2m?.[i] ? Math.round(hourlyData.relative_humidity_2m[i]) : 65);
+      const windSpd = isDirectCurrentHour ? current.windSpeed : Math.round(hourlyData.wind_speed_10m[i]);
       const windDir = hourlyData.wind_direction_10m?.[i] ?? 220;
       const windCompass = getCompassDirection(windDir);
       const radDirect = Math.round(hourlyData.direct_radiation?.[i] ?? 0);
       const radDiffuse = Math.round(hourlyData.diffuse_radiation?.[i] ?? 0);
-      const apparentTemp = calculateReliableFeelsLike(
-        temp, 
-        hum, 
-        windSpd, 
-        radDirect + radDiffuse, 
-        hourlyData.apparent_temperature?.[i],
-        windDir,
-        station.department,
-        station.latitude,
-        station.longitude
-      );
+      const apparentTemp = isDirectCurrentHour
+        ? current.feelsLike
+        : calculateReliableFeelsLike(
+            temp,
+            hum,
+            windSpd,
+            radDirect + radDiffuse,
+            undefined,
+            windDir,
+            station.department,
+            station.latitude,
+            station.longitude
+          );
       const rainMm = Math.round((hourlyData.precipitation[i] || 0) * 10) / 10;
       const proba = hourlyData.precipitation_probability?.[i] ?? (rainMm > 0 ? 80 : 10);
       const windGst = Math.round(hourlyData.wind_gusts_10m?.[i] ?? windSpd * 1.3);
@@ -2590,11 +2673,15 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
           weatherC = 0; // Ciel bien dégagé
         }
       }
-      const isDayHour = hourlyData.is_day?.[i] !== undefined ? hourlyData.is_day[i] === 1 : (date.getHours() >= 8 && date.getHours() <= 18);
-      const weatherD = getWeatherDescription(weatherC, isDayHour).label;
-      const dewP = hourlyData.dew_point_2m?.[i] !== undefined && hourlyData.dew_point_2m?.[i] !== null
-        ? Math.round(hourlyData.dew_point_2m[i] * 10) / 10 
-        : calculateExactDewPoint(temp, hum);
+      const weatherCResolved = isDirectCurrentHour ? current.weatherCode : weatherC;
+      const isDayHour = isDirectCurrentHour
+        ? Boolean(current.isDay)
+        : (hourlyData.is_day?.[i] !== undefined ? hourlyData.is_day[i] === 1 : (date.getHours() >= 8 && date.getHours() <= 18));
+      const weatherD = getWeatherDescription(weatherCResolved, isDayHour).label;
+      const dewP = isDirectCurrentHour
+        ? calibratedDewPoint
+        : Number(Math.min(temp, calculateExactDewPoint(temp, hum)).toFixed(1));
+      weatherC = weatherCResolved;
       const pressureSurface = Math.round(hourlyData.surface_pressure?.[i] ?? qfe);
       const pressureSea = Math.round(hourlyData.pressure_msl?.[i] ?? qnh);
       const uv = Math.round((hourlyData.uv_index?.[i] ?? 0) * uvElevationFactor * 10) / 10;
@@ -2734,18 +2821,16 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         (d < (multiConsensus?.days.length ?? 0) ? multiConsensus?.days[d] : undefined);
 
       let tMin = consensusDay
-        ? consensusDay.consensusTMin
-        : Math.round((dailyData.temperature_2m_min?.[srcDailyIdx] ?? cur.temperature_2m - 4) * 10) / 10;
+        ? Number((consensusDay.consensusTMin + (isToday ? userRecalibOffset : 0)).toFixed(1))
+        : Number((((dailyData.temperature_2m_min?.[srcDailyIdx] ?? cur.temperature_2m - 4) + (isToday ? userRecalibOffset : 0))).toFixed(1));
       let tMax = consensusDay
-        ? consensusDay.consensusTMax
-        : Math.round((dailyData.temperature_2m_max?.[srcDailyIdx] ?? cur.temperature_2m + 5) * 10) / 10;
+        ? Number((consensusDay.consensusTMax + (isToday ? userRecalibOffset : 0)).toFixed(1))
+        : Number((((dailyData.temperature_2m_max?.[srcDailyIdx] ?? cur.temperature_2m + 5) + (isToday ? userRecalibOffset : 0))).toFixed(1));
       if (isToday) {
         tMin = Number(Math.min(tMin, current.temperature).toFixed(1));
         tMax = Number(Math.max(tMax, current.temperature).toFixed(1));
-        current.tempMin = tMin;
-        current.tempMax = tMax;
       }
-      const tMean = Math.round(((tMin + tMax) / 2) * 10) / 10;
+      let tMean = Math.round(((tMin + tMax) / 2) * 10) / 10;
       const rawRainSum = Math.round((dailyData.precipitation_sum?.[srcDailyIdx] ?? 0) * 10) / 10;
       const rainSum = consensusDay ? consensusDay.consensusRainMm : rawRainSum;
       const probaMax = consensusDay?.consensusProbPct ?? (dailyData.precipitation_probability_max?.[srcDailyIdx] ?? (rainSum > 0 ? 70 : 10));
@@ -2767,12 +2852,29 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
           const hIdx = dayStartHourIdx + h;
           if (hIdx < hourlyData.time.length) {
             const hDate = new Date(hourlyData.time[hIdx]);
-            const hTemp = Math.round(hourlyData.temperature_2m[hIdx] * 10) / 10;
-            const hHum = hourlyData.relative_humidity_2m?.[hIdx] ?? 65;
-            const hWind = Math.round(hourlyData.wind_speed_10m[hIdx]);
+            const isCurHourInDay = isToday && hourlyData.time[hIdx].startsWith(curHourPrefix);
+            const hTemp = isCurHourInDay
+              ? current.temperature
+              : d <= 1
+              ? resolveCoherentHourlyTemp(hourlyData.time[hIdx], hourlyData.temperature_2m[hIdx])
+              : Math.round(hourlyData.temperature_2m[hIdx] * 10) / 10;
+            const hHum = isCurHourInDay ? current.humidity : (hourlyData.relative_humidity_2m?.[hIdx] ?? 65);
+            const hWind = isCurHourInDay ? current.windSpeed : Math.round(hourlyData.wind_speed_10m[hIdx]);
             const hRadDirect = Math.round(hourlyData.direct_radiation?.[hIdx] ?? 0);
             const hRadDiffuse = Math.round(hourlyData.diffuse_radiation?.[hIdx] ?? 0);
-            const hApparent = calculateReliableFeelsLike(hTemp, hHum, hWind, hRadDirect + hRadDiffuse, hourlyData.apparent_temperature?.[hIdx]);
+            const hApparent = isCurHourInDay
+              ? current.feelsLike
+              : calculateReliableFeelsLike(
+                  hTemp,
+                  hHum,
+                  hWind,
+                  hRadDirect + hRadDiffuse,
+                  undefined,
+                  hourlyData.wind_direction_10m?.[hIdx],
+                  station.department,
+                  station.latitude,
+                  station.longitude
+                );
             const hRain = Math.round((hourlyData.precipitation[hIdx] || 0) * 10) / 10;
             const hProba = hourlyData.precipitation_probability?.[hIdx] ?? (hRain > 0 ? 80 : 10);
             const hGust = Math.round(hourlyData.wind_gusts_10m?.[hIdx] ?? hWind * 1.3);
@@ -2884,8 +2986,105 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
           }
         }
 
-        // Harmonize future day hourly curve (J+1..J+15) with the 3-run multi-model consensus Tmin/Tmax
-        if (!isToday && consensusDay && dayHourlyList.length >= 2) {
+        // Harmonize Today (d === 0) AND future days (J+1..J+15) so every hourly value stays 100% consistent
+        // with daily[d].tempMin, daily[d].tempMax, AND (for today) current.temperature & current.feelsLike
+        if (isToday && dayHourlyList.length >= 2) {
+          const curHourPosInDay = dayHourlyList.findIndex(h => h.time.startsWith(curHourPrefix));
+          const rawDayTemps = dayHourlyList.map(h => h.temperature);
+          const rawMin = Math.min(...rawDayTemps);
+          const rawMax = Math.max(...rawDayTemps);
+          const rawCur = curHourPosInDay !== -1 ? rawDayTemps[curHourPosInDay] : current.temperature;
+
+          const effectiveTMin = Number(Math.min(tMin, current.temperature).toFixed(1));
+          const effectiveTMax = Number(Math.max(tMax, current.temperature).toFixed(1));
+
+          for (let hIdxLocal = 0; hIdxLocal < dayHourlyList.length; hIdxLocal++) {
+            const hObj = dayHourlyList[hIdxLocal];
+            const isExactCurHour = hIdxLocal === curHourPosInDay;
+            let harmonizedT = hObj.temperature;
+
+            if (isExactCurHour) {
+              harmonizedT = current.temperature;
+            } else if (hObj.temperature <= rawCur) {
+              const downSpan = rawCur - rawMin;
+              if (downSpan >= 0.1) {
+                harmonizedT = effectiveTMin + ((hObj.temperature - rawMin) / downSpan) * (current.temperature - effectiveTMin);
+              } else {
+                harmonizedT = effectiveTMin + 0.5 * (current.temperature - effectiveTMin);
+              }
+            } else {
+              const upSpan = rawMax - rawCur;
+              if (upSpan >= 0.1) {
+                harmonizedT = current.temperature + ((hObj.temperature - rawCur) / upSpan) * (effectiveTMax - current.temperature);
+              } else {
+                harmonizedT = current.temperature;
+              }
+            }
+
+            harmonizedT = Number(Math.max(effectiveTMin, Math.min(effectiveTMax, harmonizedT)).toFixed(1));
+            hObj.temperature = isExactCurHour ? current.temperature : harmonizedT;
+
+            const hGlobalIdx = dayStartHourIdx + hIdxLocal;
+            const hRadDirect = Math.round(hourlyData.direct_radiation?.[hGlobalIdx] ?? 0);
+            const hRadDiffuse = Math.round(hourlyData.diffuse_radiation?.[hGlobalIdx] ?? 0);
+            const hWindDir = hourlyData.wind_direction_10m?.[hGlobalIdx] ?? hObj.windDirectionDeg;
+
+            const safeHum = typeof hObj.humidity === 'number' && Number.isFinite(hObj.humidity) ? hObj.humidity : 65;
+            if (isExactCurHour) {
+              hObj.feelsLike = current.feelsLike;
+              hObj.apparentTemperature = current.feelsLike;
+              hObj.dewPoint = current.dewPoint;
+              hObj.weatherCode = current.weatherCode;
+              hObj.weatherDescription = current.weatherDescription;
+              hObj.isDay = current.isDay;
+            } else {
+              const recomputedFeels = calculateReliableFeelsLike(
+                hObj.temperature,
+                safeHum,
+                hObj.windSpeed,
+                hRadDirect + hRadDiffuse,
+                undefined,
+                hWindDir,
+                station.department,
+                station.latitude,
+                station.longitude
+              );
+              hObj.feelsLike = recomputedFeels;
+              hObj.apparentTemperature = recomputedFeels;
+              hObj.dewPoint = Number(Math.min(hObj.temperature, calculateExactDewPoint(hObj.temperature, safeHum)).toFixed(1));
+            }
+            hObj.wetBulbTemperature = Math.round((hObj.temperature * Math.atan(0.151977 * Math.pow(safeHum + 8.313659, 0.5)) + Math.atan(hObj.temperature + safeHum) - Math.atan(safeHum - 1.676331) + 0.00391838 * Math.pow(safeHum, 1.5) * Math.atan(0.023101 * safeHum) - 4.686035) * 10) / 10;
+
+            const hTierUpdated = getThermalTierForTemp(hObj.temperature);
+            hObj.thermalTierLabel = `${hTierUpdated.iconEmoji} ${hTierUpdated.name}`;
+            hObj.thermalTierColor = hTierUpdated.colorHex;
+            hObj.thermalTierId = hTierUpdated.tierId;
+
+            const matchingRollIdx = hourly.findIndex(r => r.time === hObj.time);
+            if (matchingRollIdx !== -1) {
+              hourly[matchingRollIdx].temperature = hObj.temperature;
+              hourly[matchingRollIdx].feelsLike = hObj.feelsLike;
+              hourly[matchingRollIdx].apparentTemperature = hObj.feelsLike;
+              hourly[matchingRollIdx].dewPoint = hObj.dewPoint;
+              hourly[matchingRollIdx].wetBulbTemperature = hObj.wetBulbTemperature;
+              hourly[matchingRollIdx].thermalTierLabel = hObj.thermalTierLabel;
+              hourly[matchingRollIdx].thermalTierColor = hObj.thermalTierColor;
+              hourly[matchingRollIdx].thermalTierId = hObj.thermalTierId;
+              if (isExactCurHour) {
+                hourly[matchingRollIdx].weatherCode = current.weatherCode;
+                hourly[matchingRollIdx].weatherDescription = current.weatherDescription;
+                hourly[matchingRollIdx].isDay = current.isDay;
+              }
+            }
+          }
+
+          // Final envelope lock: ensure daily[0].tempMin/tempMax EXACTLY match Today's 24h series & current.temperature
+          tMin = Number(Math.min(...dayHourlyList.map(h => h.temperature), current.temperature).toFixed(1));
+          tMax = Number(Math.max(...dayHourlyList.map(h => h.temperature), current.temperature).toFixed(1));
+          tMean = Math.round(((tMin + tMax) / 2) * 10) / 10;
+          current.tempMin = tMin;
+          current.tempMax = tMax;
+        } else if (!isToday && dayHourlyList.length >= 2) {
           const rawMin = Math.min(...dayHourlyList.map(h => h.temperature));
           const rawMax = Math.max(...dayHourlyList.map(h => h.temperature));
           const rawSpan = rawMax - rawMin;
@@ -2894,12 +3093,29 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             const hObj = dayHourlyList[hIdxLocal];
             const ratio = rawSpan >= 0.4 ? (hObj.temperature - rawMin) / rawSpan : 0.5;
             const harmonizedT = Number((tMin + ratio * targetSpan).toFixed(1));
-            const deltaT = harmonizedT - hObj.temperature;
+            const hGlobalIdx = dayStartHourIdx + hIdxLocal;
+            const hRadDirect = Math.round(hourlyData.direct_radiation?.[hGlobalIdx] ?? 0);
+            const hRadDiffuse = Math.round(hourlyData.diffuse_radiation?.[hGlobalIdx] ?? 0);
+            const hWindDir = hourlyData.wind_direction_10m?.[hGlobalIdx] ?? hObj.windDirectionDeg;
+            const safeHum = typeof hObj.humidity === 'number' && Number.isFinite(hObj.humidity) ? hObj.humidity : 65;
+
             hObj.temperature = harmonizedT;
-            if (typeof hObj.feelsLike === 'number') {
-              hObj.feelsLike = Number((hObj.feelsLike + deltaT).toFixed(1));
-              hObj.apparentTemperature = hObj.feelsLike;
-            }
+            const recomputedFeels = calculateReliableFeelsLike(
+              harmonizedT,
+              safeHum,
+              hObj.windSpeed,
+              hRadDirect + hRadDiffuse,
+              undefined,
+              hWindDir,
+              station.department,
+              station.latitude,
+              station.longitude
+            );
+            hObj.feelsLike = recomputedFeels;
+            hObj.apparentTemperature = recomputedFeels;
+            hObj.dewPoint = Number(Math.min(harmonizedT, calculateExactDewPoint(harmonizedT, safeHum)).toFixed(1));
+            hObj.wetBulbTemperature = Math.round((harmonizedT * Math.atan(0.151977 * Math.pow(safeHum + 8.313659, 0.5)) + Math.atan(harmonizedT + safeHum) - Math.atan(safeHum - 1.676331) + 0.00391838 * Math.pow(safeHum, 1.5) * Math.atan(0.023101 * safeHum) - 4.686035) * 10) / 10;
+
             const hTierUpdated = getThermalTierForTemp(harmonizedT);
             hObj.thermalTierLabel = `${hTierUpdated.iconEmoji} ${hTierUpdated.name}`;
             hObj.thermalTierColor = hTierUpdated.colorHex;
@@ -2908,18 +3124,22 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             const matchingRollIdx = hourly.findIndex(r => r.time === hObj.time);
             if (matchingRollIdx !== -1) {
               hourly[matchingRollIdx].temperature = harmonizedT;
-              if (typeof hourly[matchingRollIdx].feelsLike === 'number') {
-                hourly[matchingRollIdx].feelsLike = hObj.feelsLike;
-                hourly[matchingRollIdx].apparentTemperature = hObj.feelsLike;
-              }
+              hourly[matchingRollIdx].feelsLike = recomputedFeels;
+              hourly[matchingRollIdx].apparentTemperature = recomputedFeels;
+              hourly[matchingRollIdx].dewPoint = hObj.dewPoint;
+              hourly[matchingRollIdx].wetBulbTemperature = hObj.wetBulbTemperature;
               hourly[matchingRollIdx].thermalTierLabel = hObj.thermalTierLabel;
               hourly[matchingRollIdx].thermalTierColor = hObj.thermalTierColor;
               hourly[matchingRollIdx].thermalTierId = hObj.thermalTierId;
             }
           }
+
+          tMin = Number(Math.min(...dayHourlyList.map(h => h.temperature)).toFixed(1));
+          tMax = Number(Math.max(...dayHourlyList.map(h => h.temperature)).toFixed(1));
+          tMean = Math.round(((tMin + tMax) / 2) * 10) / 10;
         }
 
-        // Compute hourly micro-trends for this day
+        // Compute hourly micro-trends for this day using finalized harmonized temperatures
         for (let idx = 0; idx < dayHourlyList.length; idx++) {
           const prev = idx > 0 ? dayHourlyList[idx - 1] : undefined;
           const next = idx < dayHourlyList.length - 1 ? dayHourlyList[idx + 1] : undefined;
@@ -3100,6 +3320,44 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       dayItem.vigilanceSlotSummary = dominantVigilance.slotSummary;
 
       daily.push(dayItem);
+    }
+
+    // Recompute continuous rolling hourly micro-trends, thunderstorm analysis, and today's DJU/frost metrics after full harmonization
+    for (let idx = 0; idx < hourly.length; idx++) {
+      const prev = idx > 0 ? hourly[idx - 1] : (pastHourly.length > 0 ? {
+        ...hourly[idx],
+        temperature: pastHourly[pastHourly.length - 1].temperature,
+        windSpeed: pastHourly[pastHourly.length - 1].windSpeed,
+        rainMm: pastHourly[pastHourly.length - 1].rainMm,
+      } : undefined);
+      const next = idx < hourly.length - 1 ? hourly[idx + 1] : undefined;
+      const trend = computeHourlyTrend(hourly[idx], prev, next);
+      hourly[idx].trendTag = trend.trendTag;
+      hourly[idx].trendText = trend.trendFullText;
+      hourly[idx].trendEmoji = trend.trendEmoji;
+    }
+    current.thunderstormAnalysis = calculateThunderstormAnalysis(station, current, hourly);
+    if (daily[0]) {
+      current.tempMin = daily[0].tempMin;
+      current.tempMax = daily[0].tempMax;
+      const syncedMeanToday = (daily[0].tempMin + daily[0].tempMax) / 2;
+      current.djuHeating = Number(Math.max(0, 18 - syncedMeanToday).toFixed(1));
+      current.djuCooling = Number(Math.max(0, syncedMeanToday - 24).toFixed(1));
+      if (current.altitudeMetrics) {
+        current.altitudeMetrics.djuHeat = current.djuHeating;
+        current.altitudeMetrics.djuCool = current.djuCooling;
+        if (daily[0].tempMin <= -5 || current.temperature <= -5) {
+          current.altitudeMetrics.frostRiskLevel = 'CRITIQUE';
+        } else if (daily[0].tempMin <= 0 || current.temperature <= 0) {
+          current.altitudeMetrics.frostRiskLevel = 'ÉLEVÉ';
+        } else if (daily[0].tempMin <= 3) {
+          current.altitudeMetrics.frostRiskLevel = 'MODÉRÉ';
+        } else if (daily[0].tempMin <= 6) {
+          current.altitudeMetrics.frostRiskLevel = 'FAIBLE';
+        } else {
+          current.altitudeMetrics.frostRiskLevel = 'AUCUN';
+        }
+      }
     }
 
     // Calculate Climate Anomalies against 1991-2020 normals adapted to location & altitude
@@ -3385,7 +3643,8 @@ export function getFallbackWeatherData(station: LocationPoint): {
     const timeDate = new Date(Date.now() + i * 3600000);
     const h = timeDate.getHours();
     const dayIdx = Math.floor(i / 24);
-    const temp = Math.round((tempBase - 2 + Math.sin(h / 3.5) * 4) * 10) / 10;
+    const rawSineT = Math.round((tempBase - 2 + Math.sin(h / 3.5) * 4) * 10) / 10;
+    const temp = i === 0 ? tempBase : rawSineT;
     const tier = getThermalTierForTemp(temp);
     const rainDiag = getRainIntensityDiagnostic(0, 5);
     const iso0 = calculatePhysicalIsotherm0({ stationAltitude: alt, temperature: temp });
@@ -3399,8 +3658,8 @@ export function getFallbackWeatherData(station: LocationPoint): {
       dayDate: timeDate.toISOString().split('T')[0],
       dayLabel: dayIdx === 0 ? "Aujourd'hui" : dayIdx === 1 ? "Demain" : `J+${dayIdx}`,
       temperature: temp,
-      feelsLike: calculateReliableFeelsLike(temp, 60, 14, 0),
-      apparentTemperature: calculateReliableFeelsLike(temp, 60, 14, 0),
+      feelsLike: i === 0 ? fallbackCurrent.feelsLike : calculateReliableFeelsLike(temp, 60, 14, 0),
+      apparentTemperature: i === 0 ? fallbackCurrent.feelsLike : calculateReliableFeelsLike(temp, 60, 14, 0),
       weatherCode: 1,
       weatherDescription: "Ensoleillé avec passages nuageux",
       precipitationProbability: 10,
@@ -3442,52 +3701,60 @@ export function getFallbackWeatherData(station: LocationPoint): {
 
   fallbackCurrent.thunderstormAnalysis = calculateThunderstormAnalysis(station, fallbackCurrent, fallbackHourly);
 
+  const fallbackDaily = Array.from({ length: 7 }).map((_, d) => {
+    const dDate = new Date(Date.now() + d * 86400000);
+    const dayHours = fallbackHourly.filter(h => h.dayIndex === d);
+    const seriesTemps = dayHours.length > 0 ? dayHours.map(h => h.temperature) : [tempBase - 4, tempBase + 5];
+    const tMin = Number(Math.min(...seriesTemps, ...(d === 0 ? [tempBase] : [])).toFixed(1));
+    const tMax = Number(Math.max(...seriesTemps, ...(d === 0 ? [tempBase] : [])).toFixed(1));
+    const minTier = getThermalTierForTemp(tMin);
+    const maxTier = getThermalTierForTemp(tMax);
+
+    const fItem: DailyForecast = {
+      date: dDate.toISOString(),
+      dayLabel: d === 0 ? "Aujourd'hui" : d === 1 ? "Demain" : `J+${d}`,
+      fullDateFormatted: dDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      tempMin: tMin,
+      tempMax: tMax,
+      tempMean: Math.round(((tMin + tMax) / 2) * 10) / 10,
+      weatherCode: d % 2 === 0 ? 0 : 2,
+      weatherDescription: d % 2 === 0 ? "Ensoleillé" : "Partiellement nuageux",
+      precipitationProbability: 15,
+      rainMm: 0,
+      precipitationSumMm: 0,
+      precipitationHours: 0,
+      rainTimingSummary: "Temps sec stable sans pluie attendue.",
+      uvIndexMax: 5.5,
+      windSpeedMax: 20,
+      windGustMax: 28,
+      dominantWindDir: "SO",
+      sunshineHours: 8.5,
+      et0Mm: 3.8,
+      isotherm0Altitude: isotherm,
+      thermalTierSummary: `${minTier.iconEmoji} ${minTier.name} → ${maxTier.iconEmoji} ${maxTier.name}`,
+      hourlyList: dayHours.length > 0 ? dayHours : fallbackHourly.slice(0, 24)
+    };
+
+    const vig = computeDayVigilanceAlerts(fItem, dayHours, station);
+    const dom = getDominantVigilance(vig);
+    fItem.vigilanceAlerts = vig;
+    fItem.dominantVigilanceLevel = dom.level;
+    fItem.dominantVigilanceEmoji = dom.emoji;
+    fItem.dominantVigilanceLabel = dom.label;
+    fItem.vigilanceSlotSummary = dom.slotSummary;
+
+    return fItem;
+  });
+
+  if (fallbackDaily[0]) {
+    fallbackCurrent.tempMin = fallbackDaily[0].tempMin;
+    fallbackCurrent.tempMax = fallbackDaily[0].tempMax;
+  }
+
   return {
     current: fallbackCurrent,
     hourly: fallbackHourly,
-    daily: Array.from({ length: 7 }).map((_, d) => {
-      const dDate = new Date(Date.now() + d * 86400000);
-      const tMin = Math.round((tempBase - 4 + d * 0.2) * 10) / 10;
-      const tMax = Math.round((tempBase + 5 + d * 0.4) * 10) / 10;
-      const dayHours = fallbackHourly.filter(h => h.dayIndex === d);
-      const minTier = getThermalTierForTemp(tMin);
-      const maxTier = getThermalTierForTemp(tMax);
-
-      const fItem: DailyForecast = {
-        date: dDate.toISOString(),
-        dayLabel: d === 0 ? "Aujourd'hui" : d === 1 ? "Demain" : `J+${d}`,
-        fullDateFormatted: dDate.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-        tempMin: tMin,
-        tempMax: tMax,
-        tempMean: Math.round(((tMin + tMax) / 2) * 10) / 10,
-        weatherCode: d % 2 === 0 ? 0 : 2,
-        weatherDescription: d % 2 === 0 ? "Ensoleillé" : "Partiellement nuageux",
-        precipitationProbability: 15,
-        rainMm: 0,
-        precipitationSumMm: 0,
-        precipitationHours: 0,
-        rainTimingSummary: "Temps sec stable sans pluie attendue.",
-        uvIndexMax: 5.5,
-        windSpeedMax: 20,
-        windGustMax: 28,
-        dominantWindDir: "SO",
-        sunshineHours: 8.5,
-        et0Mm: 3.8,
-        isotherm0Altitude: isotherm,
-        thermalTierSummary: `${minTier.iconEmoji} ${minTier.name} → ${maxTier.iconEmoji} ${maxTier.name}`,
-        hourlyList: dayHours.length > 0 ? dayHours : fallbackHourly.slice(0, 24)
-      };
-
-      const vig = computeDayVigilanceAlerts(fItem, dayHours, station);
-      const dom = getDominantVigilance(vig);
-      fItem.vigilanceAlerts = vig;
-      fItem.dominantVigilanceLevel = dom.level;
-      fItem.dominantVigilanceEmoji = dom.emoji;
-      fItem.dominantVigilanceLabel = dom.label;
-      fItem.vigilanceSlotSummary = dom.slotSummary;
-
-      return fItem;
-    }),
+    daily: fallbackDaily,
     anomaly: {
       currentTemp: tempBase,
       normalTemp: slotNormal.slotNormalTemp,

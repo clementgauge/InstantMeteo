@@ -13,6 +13,7 @@ import {
   Gauge,
   Compass
 } from 'lucide-react';
+import { markAndroidApkDownloaded } from '../utils/apkDetection';
 
 interface SeniorGuideViewProps {
   seniorMode?: boolean;
@@ -163,6 +164,7 @@ export const SeniorGuideView: React.FC<SeniorGuideViewProps> = ({ onOpenAndroidM
             <a
               href="/Instant-Meteo.apk"
               download="Instant-Meteo.apk"
+              onClick={() => markAndroidApkDownloaded()}
               className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-4 py-2 font-semibold text-white text-xs hover:bg-emerald-500 transition cursor-pointer"
             >
               <Download className="h-4 w-4" />

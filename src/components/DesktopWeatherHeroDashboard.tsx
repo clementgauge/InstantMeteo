@@ -161,6 +161,15 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
     return getRichWeatherInfo(weather.weatherCode, effectiveIsDay).label;
   }, [weather.weatherCode, effectiveIsDay]);
 
+  const formatTemp = (celsius: number) => {
+    if (tempUnit === 'F') {
+      return `${Math.round((celsius * 9/5 + 32) * 10) / 10}°F`;
+    }
+    const rounded = Math.round(celsius * 10) / 10;
+    const sign = rounded > 0 ? '+' : '';
+    return `${sign}${rounded}°C`;
+  };
+
   const autoOneLineSummary = React.useMemo(() => {
     const nextRain = (hourly || []).slice(1, 13).find((h) => (h.rainMm || h.precipitationMm || 0) >= 0.4);
     const maxGustNext = Math.max(
@@ -176,41 +185,31 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
       maxGustNext >= 55
         ? `rafales jusqu'à ${Math.round(maxGustNext)} km/h`
         : `vent ${Math.round(weather.windSpeed)} km/h`;
-    const tempVal = tempUnit === 'F' ? `${Math.round((weather.temperature * 9) / 5 + 32)}°F` : `${Math.round(weather.temperature)}°C`;
+    const tempVal = formatTemp(weather.temperature);
     return `${effectiveWeatherDesc}, ${rainPart}, ${tempVal} · ${windPart}.`;
   }, [hourly, weather, effectiveWeatherDesc, tempUnit]);
-
-  const formatTemp = (celsius: number) => {
-    if (tempUnit === 'F') {
-      return `${Math.round((celsius * 9/5 + 32) * 10) / 10}°F`;
-    }
-    const sign = celsius > 0 ? '+' : '';
-    return `${sign}${Math.round(celsius * 10) / 10}°C`;
-  };
 
   const todayMin = daily[0]?.tempMin ?? Math.round((weather.temperature - 4) * 10) / 10;
   const todayMax = daily[0]?.tempMax ?? Math.round((weather.temperature + 3) * 10) / 10;
 
-  // Relevés Infoclimat / SYNOP du jour en cours (Tmin/Tmax réelles, pluie depuis 00h, ensoleillement)
+  // Relevés Infoclimat / SYNOP du jour en cours (Tmin/Tmax réelles depuis 00h, pluie depuis 00h, ensoleillement)
   const todayInfoclimat = React.useMemo(() => {
     const now = new Date();
     const curH = now.getHours();
-    const passed = (hourly || []).filter(h => {
+    const todaySource = (daily[0]?.hourlyList && daily[0].hourlyList.length > 0) ? daily[0].hourlyList : (hourly || []);
+    const passed = todaySource.filter(h => {
       const hRaw = parseInt(h.hourLabel?.replace('h', '') || '0', 10);
       return isNaN(hRaw) ? true : hRaw <= curH;
     });
-    const pts = passed.length > 0 ? passed : (hourly || []).slice(0, Math.max(1, curH + 1));
+    const pts = passed.length > 0 ? passed : todaySource.slice(0, Math.max(1, curH + 1));
 
     // Tmin observée ce matin
-    let obsTmin = weather.temperature;
+    let obsTmin = todayMin;
     let obsTminH = `${String(Math.min(7, curH)).padStart(2, '0')}h00`;
     if (pts.length > 0) {
       const minPt = pts.reduce((min, curr) => curr.temperature < min.temperature ? curr : min, pts[0]);
-      obsTmin = minPt.temperature;
-      obsTminH = minPt.hourLabel || `${String(Math.min(7, curH)).padStart(2, '0')}h00`;
-    } else if (daily[0]?.tempMin !== undefined) {
-      obsTmin = daily[0].tempMin;
-      obsTminH = '06h45';
+      obsTmin = Math.min(weather.temperature, minPt.temperature);
+      obsTminH = weather.temperature <= minPt.temperature ? 'En cours' : (minPt.hourLabel || `${String(Math.min(7, curH)).padStart(2, '0')}h00`);
     }
 
     // Tmax observée ou en cours
@@ -241,7 +240,7 @@ export const DesktopWeatherHeroDashboard: React.FC<DesktopWeatherHeroDashboardPr
       rainSum: rain00h,
       sunLabel
     };
-  }, [hourly, weather.temperature, daily]);
+  }, [hourly, weather.temperature, daily, todayMin]);
 
   return (
     <div className="space-y-4 mb-4 select-none">

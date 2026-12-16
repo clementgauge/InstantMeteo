@@ -53,6 +53,7 @@ import {
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast, ClimateAnomaly } from '../types/weather';
 import { getClientGeographicBackdrop, fetchCityRealPhoto } from '../utils/geoBackdrops';
 import { calculateSolarEphemeris } from '../services/ephemerisService';
+import { markAndroidApkDownloaded } from '../utils/apkDetection';
 import { getRichWeatherInfo } from '../utils/weatherIcons';
 import { DynamicSkyHeroArt } from '../components/DynamicSkyHeroArt';
 import { FloatingWeatherBubble } from '../components/FloatingWeatherBubble';
@@ -725,6 +726,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
           station={station}
           weather={weather}
           hourly={hourly}
+          daily={daily}
           tempUnit={tempUnit}
           onRefresh={onLocateGps}
         />
@@ -1187,6 +1189,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
             <a
               href="/Instant-Meteo.apk"
               download="Instant-Meteo.apk"
+              onClick={() => markAndroidApkDownloaded()}
               title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
               className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
             >

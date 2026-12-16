@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="robots" content="noindex, nofollow">
-  <title>Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel</title>
+  <title>Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel | Instant Météo</title>
+  <meta name="description" content="Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS.">
+  <!--TRANSPORTS_SEO_START--><meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"><link rel="canonical" href="https://instantmeteo.instantmeteofr.workers.dev/transports-3d"><link rel="alternate" hreflang="fr" href="https://instantmeteo.instantmeteofr.workers.dev/transports-3d"><link rel="alternate" hreflang="en" href="https://instantmeteo.instantmeteofr.workers.dev/en/transports-3d"><link rel="alternate" hreflang="x-default" href="https://instantmeteo.instantmeteofr.workers.dev/transports-3d"><meta property="og:type" content="website"><meta property="og:site_name" content="Instant Météo"><meta property="og:locale" content="fr_FR"><meta property="og:locale:alternate" content="en_US"><meta property="og:url" content="https://instantmeteo.instantmeteofr.workers.dev/transports-3d"><meta property="og:title" content="Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel | Instant Météo"><meta property="og:description" content="Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS."><meta property="og:image" content="https://instantmeteo.instantmeteofr.workers.dev/og-skymap.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel | Instant Météo"><meta name="twitter:description" content="Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS."><meta name="twitter:image" content="https://instantmeteo.instantmeteofr.workers.dev/og-skymap.png"><!--TRANSPORTS_SEO_END-->
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1730,6 +1731,7 @@
       autoLightTriggered: false,
       displayedVehicleCount: 0,
       displayedStationCount: 0,
+      linesVersion: 1,
       // Async cancellation sequence counters (sectorSeq, searchSeq, routeSeq, depSeq)
       seq: { sector: 0, search: 0, route: 0, dep: 0, lineStops: 0, sectorSeq: 0, searchSeq: 0, routeSeq: 0, depSeq: 0 }
     };
@@ -1897,8 +1899,10 @@
 
     var busRoadSnapTimer = null;
     function schedulePostRoadSnapSync() {
+      state.linesVersion = (state.linesVersion || 1) + 1;
       clearTimeout(busRoadSnapTimer);
       busRoadSnapTimer = setTimeout(function () {
+        state.linesVersion = (state.linesVersion || 1) + 1;
         buildRealVehiclesFromFeeds();
         syncMapTransitLayers();
       }, 180);
@@ -1964,6 +1968,7 @@
       var nearRailMetro = nearLines.filter(function (l) { return l.mode !== 'BUS'; }).slice(0, 14);
       var nearBus = nearLines.filter(function (l) { return l.mode === 'BUS'; }).slice(0, 18);
       state.lines = nearRailMetro.concat(nearBus);
+      state.linesVersion = (state.linesVersion || 1) + 1;
 
       var activeLineIdSet = {};
       var activeCodeSet = {};
@@ -2727,58 +2732,58 @@
       // 3D Stop geometries (Pole / Enlarged Architectural Abribus / Rail Platform + Canopy)
       // Bus Shelter orientation convention: long axis along Z, back wall at -X, open front facing +X (toward road)
       var stopPolePostGeo = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.16, 0.2, 4.6, 10), y: 2.3 },
-        { geo: new THREE.CylinderGeometry(1.25, 1.3, 0.22, 14), y: 0.11 },
-        { geo: new THREE.BoxGeometry(0.28, 1.35, 0.18), x: 0.28, y: 2.35 }
+        { geo: new THREE.CylinderGeometry(0.22, 0.28, 6.2, 10), y: 3.1 },
+        { geo: new THREE.CylinderGeometry(1.75, 1.85, 0.28, 14), y: 0.14 },
+        { geo: new THREE.BoxGeometry(0.38, 1.8, 0.24), x: 0.36, y: 3.15 }
       ]);
       var stopPoleSignGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(1.45, 1.1, 0.28), y: 4.35 },
-        { geo: new THREE.BoxGeometry(0.18, 0.9, 0.56), x: 0.34, y: 2.35 }
+        { geo: new THREE.BoxGeometry(2.05, 1.48, 0.36), y: 5.85 },
+        { geo: new THREE.BoxGeometry(0.24, 1.25, 0.78), x: 0.44, y: 3.15 }
       ]);
 
       var stopShelterFrameGeo = mergeParts([
-        // Raised granite/concrete shelter platform deck (7.8m x 3.2m)
-        { geo: new THREE.BoxGeometry(3.2, 0.22, 7.8), x: 0.0, y: 0.11 },
+        // Raised granite/concrete shelter platform deck (12.2m x 4.6m)
+        { geo: new THREE.BoxGeometry(4.6, 0.28, 12.2), x: 0.0, y: 0.14 },
         // Structural anodized pillars (rear + cantilevered roof arms)
-        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: -2.95 },
-        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: 0.0 },
-        { geo: new THREE.BoxGeometry(0.18, 3.05, 0.18), x: -1.18, y: 1.68, z: 2.95 },
-        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: -2.95 },
-        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: 0.0 },
-        { geo: new THREE.BoxGeometry(2.35, 0.16, 0.16), x: -0.1, y: 3.16, z: 2.95 },
+        { geo: new THREE.BoxGeometry(0.24, 4.35, 0.24), x: -1.72, y: 2.38, z: -4.65 },
+        { geo: new THREE.BoxGeometry(0.24, 4.35, 0.24), x: -1.72, y: 2.38, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.24, 4.35, 0.24), x: -1.72, y: 2.38, z: 4.65 },
+        { geo: new THREE.BoxGeometry(3.45, 0.22, 0.22), x: -0.15, y: 4.5, z: -4.65 },
+        { geo: new THREE.BoxGeometry(3.45, 0.22, 0.22), x: -0.15, y: 4.5, z: 0.0 },
+        { geo: new THREE.BoxGeometry(3.45, 0.22, 0.22), x: -0.15, y: 4.5, z: 4.65 },
         // Advertising lightbox cabinet frame at +Z end
-        { geo: new THREE.BoxGeometry(1.72, 2.78, 0.26), x: -0.32, y: 1.56, z: 3.1 },
+        { geo: new THREE.BoxGeometry(2.45, 3.95, 0.36), x: -0.45, y: 2.2, z: 4.85 },
         // Bench metal frame legs
-        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: -1.65 },
-        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: 0.0 },
-        { geo: new THREE.BoxGeometry(0.55, 0.45, 0.12), x: -0.62, y: 0.42, z: 1.65 },
+        { geo: new THREE.BoxGeometry(0.78, 0.62, 0.16), x: -0.9, y: 0.58, z: -2.55 },
+        { geo: new THREE.BoxGeometry(0.78, 0.62, 0.16), x: -0.9, y: 0.58, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.78, 0.62, 0.16), x: -0.9, y: 0.58, z: 2.55 },
         // Totem pylon post in front corner
-        { geo: new THREE.BoxGeometry(0.24, 3.7, 0.22), x: 1.18, y: 1.85, z: 3.55 }
+        { geo: new THREE.BoxGeometry(0.34, 5.15, 0.32), x: 1.7, y: 2.58, z: 5.55 }
       ]);
       var stopShelterRoofGeo = mergeParts([
         // Main swept architectural roof canopy
-        { geo: new THREE.BoxGeometry(2.85, 0.24, 7.35), x: -0.02, y: 3.34 },
+        { geo: new THREE.BoxGeometry(4.2, 0.32, 11.5), x: -0.02, y: 4.74 },
         // Front fascia trim
-        { geo: new THREE.BoxGeometry(0.12, 0.34, 7.42), x: 1.38, y: 3.32 },
+        { geo: new THREE.BoxGeometry(0.18, 0.48, 11.6), x: 2.02, y: 4.72 },
         // Tactile yellow curb edge strip facing road (+X)
-        { geo: new THREE.BoxGeometry(0.28, 0.08, 7.8), x: 1.48, y: 0.24 },
+        { geo: new THREE.BoxGeometry(0.38, 0.1, 12.2), x: 2.1, y: 0.3 },
         // Warm wood/accent slatted bench seat & backrest
-        { geo: new THREE.BoxGeometry(0.58, 0.1, 3.8), x: -0.62, y: 0.68, z: -0.05 },
-        { geo: new THREE.BoxGeometry(0.09, 0.42, 3.8), x: -0.88, y: 0.96, z: -0.05 },
+        { geo: new THREE.BoxGeometry(0.84, 0.14, 5.9), x: -0.9, y: 0.94, z: -0.05 },
+        { geo: new THREE.BoxGeometry(0.13, 0.6, 5.9), x: -1.28, y: 1.34, z: -0.05 },
         // Illuminated top bus badge on totem
-        { geo: new THREE.BoxGeometry(0.32, 0.56, 0.72), x: 1.18, y: 3.65, z: 3.55 }
+        { geo: new THREE.BoxGeometry(0.44, 0.78, 1.02), x: 1.7, y: 5.12, z: 5.55 }
       ]);
       var stopShelterGlassGeo = mergeParts([
         // Back tempered glass windbreaks
-        { geo: new THREE.BoxGeometry(0.08, 2.55, 5.75), x: -1.16, y: 1.65, z: 0.0 },
+        { geo: new THREE.BoxGeometry(0.1, 3.7, 9.15), x: -1.7, y: 2.34, z: 0.0 },
         // Side windbreak glass at -Z
-        { geo: new THREE.BoxGeometry(1.75, 2.55, 0.08), x: -0.32, y: 1.65, z: -2.94 }
+        { geo: new THREE.BoxGeometry(2.55, 3.7, 0.1), x: -0.45, y: 2.34, z: -4.64 }
       ]);
       var stopShelterTotemGeo = mergeParts([
         // Glowing digital timetable display + ad poster + under-roof LED strip
-        { geo: new THREE.BoxGeometry(0.26, 1.32, 0.48), x: 1.18, y: 2.15, z: 3.55 },
-        { geo: new THREE.BoxGeometry(1.38, 2.1, 0.3), x: -0.32, y: 1.56, z: 3.1 },
-        { geo: new THREE.BoxGeometry(0.24, 0.08, 6.4), x: 0.1, y: 3.19, z: 0.0 }
+        { geo: new THREE.BoxGeometry(0.36, 1.85, 0.68), x: 1.7, y: 3.05, z: 5.55 },
+        { geo: new THREE.BoxGeometry(2.0, 3.0, 0.42), x: -0.45, y: 2.2, z: 4.85 },
+        { geo: new THREE.BoxGeometry(0.32, 0.1, 10.0), x: 0.15, y: 4.54, z: 0.0 }
       ]);
 
       // Upgraded 28m Rail / Metro Side Platform (+ safety strip + ribbed canopy + info display)
@@ -3292,7 +3297,7 @@
         rig.group.scale.setScalar(animScale);
       }
 
-      function updateAndRenderPassengers(dtSec, tSec, zoom, scaleFactor, stopScale, show3D, stopsList, visibleVehs, hasRegiolisGlb) {
+      function updateAndRenderPassengers(dtSec, tSec, zoom, scaleFactor, railStopScale, busStopScale, show3D, stopsList, visibleVehs, hasRegiolisGlb) {
         // Hide all passengers if zoomed far out or 3D disabled
         if (!show3D || zoom < 13.5 || !stopsList || !stopsList.length) {
           stopPassengerMap.forEach(function (stState) {
@@ -3307,7 +3312,6 @@
 
         var maxStops = state.lightMode ? 6 : 14;
         var activeStopKeys = {};
-        var charScale = stopScale * 1.18;
 
         for (var si = 0; si < stopsList.length && si < maxStops; si++) {
           var st = stopsList[si];
@@ -3318,6 +3322,8 @@
           var sp = lngLatToLocalXZ(st.lon, st.lat);
           var stKind = String(st.kind || 'bus').toLowerCase();
           var isRailStop = (stKind === 'rail' || stKind === 'metro');
+          var curStopScale = isRailStop ? railStopScale : busStopScale;
+          var charScale = isRailStop ? (railStopScale * 1.18) : (busStopScale * 0.96);
           var bRad = Number.isFinite(st._cachedBearingRad) ? st._cachedBearingRad : 0;
 
           // Road/track vectors: fwd = (sin b, -cos b), curbside right = (cos b, sin b)
@@ -3326,8 +3332,8 @@
           var sideX = Math.cos(bRad);
           var sideZ = Math.sin(bRad);
           var waitFaceYaw = -Math.PI / 2 - bRad;
-          var shelterLatOffset = (isRailStop ? 4.1 : 3.3) * stopScale;
-          var waitLatOffset = (isRailStop ? 2.45 : 2.15) * stopScale;
+          var shelterLatOffset = isRailStop ? (4.2 * railStopScale) : (4.65 * busStopScale);
+          var waitLatOffset = isRailStop ? (2.55 * railStopScale) : (2.65 * busStopScale);
 
           var stState = stopPassengerMap.get(stKey);
           if (!stState) {
@@ -3337,7 +3343,7 @@
             var slots = [];
             for (var k = 0; k < desiredCount; k++) {
               var slotSeed = hashSeedInt(stKey + '#' + k);
-              var fwdOffset = (k - (desiredCount - 1) * 0.5) * (isRailStop ? 2.3 : 1.45) + (((slotSeed % 100) / 100) - 0.5) * 0.4;
+              var fwdOffset = (k - (desiredCount - 1) * 0.5) * (isRailStop ? 2.3 : 1.75) + (((slotSeed % 100) / 100) - 0.5) * 0.4;
               var latJitter = (((slotSeed >>> 8) % 100) / 100 - 0.5) * 0.45;
               slots.push({
                 idx: k,
@@ -3346,8 +3352,8 @@
                 latJitter: latJitter,
                 phase: ((slotSeed % 628) / 100),
                 state: 'waiting',
-                x: sp.x + sideX * (waitLatOffset + latJitter * stopScale) + fwdX * (fwdOffset * stopScale),
-                z: sp.z + sideZ * (waitLatOffset + latJitter * stopScale) + fwdZ * (fwdOffset * stopScale),
+                x: sp.x + sideX * (waitLatOffset + latJitter * curStopScale) + fwdX * (fwdOffset * curStopScale),
+                z: sp.z + sideZ * (waitLatOffset + latJitter * curStopScale) + fwdZ * (fwdOffset * curStopScale),
                 yaw: waitFaceYaw,
                 walkPhase: (slotSeed % 628) / 100,
                 boardDelay: k * 0.36,
@@ -3446,8 +3452,8 @@
               if (!sl.rig) continue;
             }
 
-            var waitX = sp.x + sideX * (waitLatOffset + sl.latJitter * stopScale) + fwdX * (sl.fwdOff * stopScale);
-            var waitZ = sp.z + sideZ * (waitLatOffset + sl.latJitter * stopScale) + fwdZ * (sl.fwdOff * stopScale);
+            var waitX = sp.x + sideX * (waitLatOffset + sl.latJitter * curStopScale) + fwdX * (sl.fwdOff * curStopScale);
+            var waitZ = sp.z + sideZ * (waitLatOffset + sl.latJitter * curStopScale) + fwdZ * (sl.fwdOff * curStopScale);
             // Keep shelter center hint available in case wait spot drifts far after zoom
             var _ = shelterLatOffset;
 
@@ -3516,7 +3522,7 @@
                 var toDoorX = sl.targetDoorX - sl.x;
                 var toDoorZ = sl.targetDoorZ - sl.z;
                 var distToDoor = Math.sqrt(toDoorX * toDoorX + toDoorZ * toDoorZ);
-                var walkSpeed = (isRailStop ? 3.2 : 2.6) * stopScale;
+                var walkSpeed = (isRailStop ? 3.2 : 2.8) * curStopScale;
                 var reachDist = Math.max(0.85, 0.9 * scaleFactor);
 
                 if (distToDoor <= reachDist || sl.boardingElapsed > 5.0) {
@@ -3702,8 +3708,8 @@
         var b = computeVisibleBox(wrapper);
         var sz = new THREE.Vector3();
         b.getSize(sz);
-        var lenZ = Math.max(7.6, sz.z);
-        var depX = Math.max(2.6, sz.x);
+        var lenZ = Math.max(11.6, sz.z);
+        var depX = Math.max(4.4, sz.x);
 
         var plinthMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85, metalness: 0.08 });
         var curbMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.42, metalness: 0.12 });
@@ -3711,30 +3717,31 @@
         var signMat = new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.32, roughness: 0.3 });
 
         // Sidewalk platform pad under shelter + yellow tactile curb strip on road edge (+X)
-        var pad = new THREE.Mesh(new THREE.BoxGeometry(depX + 0.9, 0.16, lenZ + 0.9), plinthMat);
-        pad.position.set(0.15, 0.08, 0);
+        var pad = new THREE.Mesh(new THREE.BoxGeometry(depX + 1.1, 0.2, lenZ + 1.1), plinthMat);
+        pad.position.set(0.18, 0.1, 0);
         wrapper.add(pad);
 
-        var curb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.19, lenZ + 0.9), curbMat);
-        curb.position.set(depX * 0.5 + 0.48, 0.095, 0);
+        var curb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, lenZ + 1.1), curbMat);
+        curb.position.set(depX * 0.5 + 0.58, 0.12, 0);
         wrapper.add(curb);
 
         // Illuminated Bus Stop Totem / Digital Timetable Pylon at front end
-        var totemPost = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, 0.22), postMat);
-        totemPost.position.set(depX * 0.42, 1.825, lenZ * 0.5 + 0.22);
+        var totemH = Math.max(4.5, sz.y * 0.78);
+        var totemPost = new THREE.Mesh(new THREE.BoxGeometry(0.32, totemH, 0.28), postMat);
+        totemPost.position.set(depX * 0.44, totemH * 0.5, lenZ * 0.5 + 0.35);
         wrapper.add(totemPost);
 
-        var totemScreen = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.25, 0.48), stopGlowMat);
-        totemScreen.position.set(depX * 0.42, 2.08, lenZ * 0.5 + 0.22);
+        var totemScreen = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.65, 0.62), stopGlowMat);
+        totemScreen.position.set(depX * 0.44, totemH * 0.56, lenZ * 0.5 + 0.35);
         wrapper.add(totemScreen);
 
-        var totemFlag = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 0.72), signMat);
-        totemFlag.position.set(depX * 0.42, 3.6, lenZ * 0.5 + 0.22);
+        var totemFlag = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.92), signMat);
+        totemFlag.position.set(depX * 0.44, totemH, lenZ * 0.5 + 0.35);
         wrapper.add(totemFlag);
 
         // Warm architectural LED under-canopy strip
-        var ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, lenZ * 0.74), stopGlowMat);
-        ledStrip.position.set(0.12, Math.max(2.5, sz.y - 0.35), 0);
+        var ledStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, lenZ * 0.76), stopGlowMat);
+        ledStrip.position.set(0.15, Math.max(3.2, sz.y - 0.42), 0);
         wrapper.add(ledStrip);
 
         wrapper.traverse(function (o) {
@@ -3769,7 +3776,7 @@
           if (!gltf || !gltf.scene) return;
           abribusTemplate = enrichAbribusTemplate(normalizeGlbModel(gltf.scene, {
             alignLongestToZ: true,
-            targetLengthZ: 8.6,
+            targetLengthZ: 12.6,
             hideShadowPlanes: true
           }));
           if (map && state.mapReady) map.triggerRepaint();
@@ -3804,46 +3811,184 @@
       }
 
       function computeStopBearingRad(st, preferLine, kindHint) {
-        var candidates = [];
-        if (preferLine && Array.isArray(preferLine.coords) && preferLine.coords.length >= 2) {
-          candidates.push(preferLine);
-        } else {
-          var wantRail = (kindHint === 'rail' || kindHint === 'metro' || kindHint === 'tram');
-          for (var li = 0; li < state.lines.length; li++) {
-            var ln = state.lines[li];
-            if (!Array.isArray(ln.coords) || ln.coords.length < 2) continue;
-            var lnIsRail = (ln.mode === 'RAIL' || ln.mode === 'METRO' || ln.mode === 'TRAM');
-            if (wantRail ? lnIsRail : (ln.mode === 'BUS')) {
-              candidates.push(ln);
-            }
-          }
-          if (!candidates.length) {
-            for (var lj = 0; lj < state.lines.length; lj++) {
-              if (Array.isArray(state.lines[lj].coords) && state.lines[lj].coords.length >= 2) {
-                candidates.push(state.lines[lj]);
+        var cosLat = Math.cos((st.lat * Math.PI) / 180);
+        var mPerDegLat = 111320;
+        var mPerDegLon = 111320 * cosLat;
+        var kindLower = String(kindHint || st.kind || 'bus').toLowerCase();
+        var wantRail = (kindLower === 'rail' || kindLower === 'metro' || kindLower === 'tram');
+
+        function closestBearingOnSegments(segmentsList, maxRangeM) {
+          var bestDistM = Infinity;
+          var bestRad = 0;
+          for (var si = 0; si < segmentsList.length; si++) {
+            var coords = segmentsList[si];
+            if (!Array.isArray(coords) || coords.length < 2) continue;
+            for (var pi = 0; pi < coords.length - 1; pi++) {
+              var a = coords[pi];
+              var b = coords[pi + 1];
+              var ax = (a[0] - st.lon) * mPerDegLon;
+              var ay = (a[1] - st.lat) * mPerDegLat;
+              var bx = (b[0] - st.lon) * mPerDegLon;
+              var by = (b[1] - st.lat) * mPerDegLat;
+              var dx = bx - ax;
+              var dy = by - ay;
+              var segLenSq = dx * dx + dy * dy;
+              if (segLenSq < 0.25) continue;
+              var t = -(ax * dx + ay * dy) / segLenSq;
+              if (t < 0) t = 0;
+              else if (t > 1) t = 1;
+              var px = ax + dx * t;
+              var py = ay + dy * t;
+              var dM = Math.sqrt(px * px + py * py);
+              if (dM < bestDistM && dM <= maxRangeM) {
+                bestDistM = dM;
+                // Smooth tiny junction/switch micro-segments (< 12m) across adjacent vertices
+                var bDx = dx, bDy = dy;
+                if (segLenSq < 144 && coords.length >= 3) {
+                  var pPrev = coords[Math.max(0, pi - 1)];
+                  var pNext = coords[Math.min(coords.length - 1, pi + 2)];
+                  var wDx = (pNext[0] - pPrev[0]) * mPerDegLon;
+                  var wDy = (pNext[1] - pPrev[1]) * mPerDegLat;
+                  if (wDx * dx + wDy * dy > 0 && (wDx * wDx + wDy * wDy) > segLenSq) {
+                    bDx = wDx;
+                    bDy = wDy;
+                  }
+                }
+                bestRad = Math.atan2(bDx, bDy);
               }
             }
           }
+          return bestDistM < Infinity ? { distM: bestDistM, bearingRad: bestRad } : null;
         }
-        var bestDist = Infinity;
-        var bestBearing = 0;
-        for (var ci = 0; ci < candidates.length; ci++) {
-          var coords = candidates[ci].coords;
-          for (var pi = 0; pi < coords.length - 1; pi++) {
-            var a = coords[pi];
-            var b = coords[pi + 1];
-            var midLat = (a[1] + b[1]) * 0.5;
-            var midLon = (a[0] + b[0]) * 0.5;
-            var d = haversineKm(st.lat, st.lon, midLat, midLon);
-            if (d < bestDist) {
-              bestDist = d;
-              var cosLat = Math.cos((midLat * Math.PI) / 180);
-              bestBearing = Math.atan2((b[0] - a[0]) * cosLat, b[1] - a[1]);
-              if (d <= 0.04) return bestBearing;
-            }
+
+        if (preferLine) {
+          var prefSegs = (Array.isArray(preferLine.segments) && preferLine.segments.length)
+            ? preferLine.segments
+            : (Array.isArray(preferLine.coords) ? [preferLine.coords] : []);
+          var prefHit = closestBearingOnSegments(prefSegs, 450);
+          if (prefHit) return prefHit.bearingRad;
+        }
+
+        // Build lookup sets of lines explicitly linked to this stop
+        var stIdMap = null;
+        if (Array.isArray(st.lineIds) && st.lineIds.length) {
+          stIdMap = {};
+          for (var ii = 0; ii < st.lineIds.length; ii++) {
+            stIdMap[String(st.lineIds[ii])] = true;
           }
         }
-        return bestDist <= 0.45 ? bestBearing : 0;
+        var stCodeMap = null;
+        if (Array.isArray(st.lines) && st.lines.length) {
+          stCodeMap = {};
+          for (var ci = 0; ci < st.lines.length; ci++) {
+            stCodeMap[normCodeKey(st.lines[ci])] = true;
+          }
+        }
+
+        // Deduplicated line pool (active filtered lines first, then full line catalog)
+        var seenLines = {};
+        var pool = [];
+        var rawLists = [state.lines || [], state.allLines || []];
+        for (var rli = 0; rli < rawLists.length; rli++) {
+          var lst = rawLists[rli];
+          for (var lni = 0; lni < lst.length; lni++) {
+            var ln = lst[lni];
+            if (!ln || (!Array.isArray(ln.coords) && !Array.isArray(ln.segments))) continue;
+            var uid = String(ln.id || '') + '_' + lni;
+            if (seenLines[uid]) continue;
+            seenLines[uid] = true;
+            pool.push(ln);
+          }
+        }
+
+        // Tiered matching:
+        // Tier 0: stop explicitly serves this line AND mode matches (prevents crossing perpendicular bus/metro stealing a rail platform)
+        // Tier 1: stop explicitly serves this line (any mode)
+        // Tier 2: exact mode match (rail->RAIL, metro->METRO, tram->TRAM, bus->BUS)
+        // Tier 3: broad mode group match (rail/metro/tram vs bus)
+        // Tier 4: any transit line within 450m
+        var tierBest = [null, null, null, null, null];
+        for (var pi2 = 0; pi2 < pool.length; pi2++) {
+          var cand = pool[pi2];
+          var segs = (Array.isArray(cand.segments) && cand.segments.length)
+            ? cand.segments
+            : (Array.isArray(cand.coords) && cand.coords.length >= 2 ? [cand.coords] : []);
+          if (!segs.length) continue;
+
+          var cMode = String(cand.mode || '').toUpperCase();
+          var exactMode = (kindLower === 'rail' && cMode === 'RAIL') ||
+            (kindLower === 'metro' && cMode === 'METRO') ||
+            (kindLower === 'tram' && cMode === 'TRAM') ||
+            (!wantRail && cMode === 'BUS');
+          var groupMode = wantRail
+            ? (cMode === 'RAIL' || cMode === 'METRO' || cMode === 'TRAM')
+            : (cMode === 'BUS');
+          var isLinked = Boolean(
+            (stIdMap && cand.id && stIdMap[String(cand.id)]) ||
+            (stCodeMap && ((cand.code && stCodeMap[normCodeKey(cand.code)]) || (cand.rawCode && stCodeMap[normCodeKey(cand.rawCode)])))
+          );
+
+          var tier = 4;
+          if (isLinked && (exactMode || groupMode)) tier = 0;
+          else if (isLinked) tier = 1;
+          else if (exactMode) tier = 2;
+          else if (groupMode) tier = 3;
+
+          var hit = closestBearingOnSegments(segs, tier <= 3 ? 220 : 450);
+          if (hit && (!tierBest[tier] || hit.distM < tierBest[tier].distM)) {
+            tierBest[tier] = hit;
+          }
+        }
+
+        if (tierBest[0] && tierBest[0].distM <= 140) return tierBest[0].bearingRad;
+        if (tierBest[1] && tierBest[1].distM <= 140) return tierBest[1].bearingRad;
+        if (tierBest[2] && tierBest[2].distM <= 120) return tierBest[2].bearingRad;
+        if (tierBest[3] && tierBest[3].distM <= 120) return tierBest[3].bearingRad;
+        for (var ti = 0; ti < tierBest.length; ti++) {
+          if (tierBest[ti] && tierBest[ti].distM <= 450) return tierBest[ti].bearingRad;
+        }
+
+        // Fallback: query MapLibre OpenFreeMap transportation vectors (railways & roads)
+        // Ensures regional SNCF stations & unmapped bus stops align with actual OSM track/road geometry
+        if (map && typeof map.querySourceFeatures === 'function') {
+          var vecSources = ['openmaptiles', 'ofm-vector'];
+          var bestVecDist = Infinity;
+          var bestVecRad = null;
+          for (var vsi = 0; vsi < vecSources.length; vsi++) {
+            var srcId = vecSources[vsi];
+            if (!map.getSource(srcId)) continue;
+            var feats = [];
+            try {
+              feats = map.querySourceFeatures(srcId, { sourceLayer: 'transportation' }) || [];
+            } catch (_) {
+              feats = [];
+            }
+            for (var fi = 0; fi < feats.length; fi++) {
+              var f = feats[fi];
+              if (!f || !f.geometry) continue;
+              var props = f.properties || {};
+              var cls = String(props.class || props.subclass || '').toLowerCase();
+              var fIsRail = (cls === 'rail' || cls === 'transit' || cls === 'railway' || cls === 'tram' || cls === 'subway' || cls === 'light_rail');
+              if (wantRail) {
+                if (!fIsRail) continue;
+              } else {
+                if (fIsRail || cls === 'path' || cls === 'footway' || cls === 'pedestrian' || cls === 'steps' || cls === 'cycleway' || cls === 'ferry') continue;
+              }
+              var fSegs = f.geometry.type === 'LineString'
+                ? [f.geometry.coordinates]
+                : (f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []);
+              if (!fSegs.length) continue;
+              var vecHit = closestBearingOnSegments(fSegs, 140);
+              if (vecHit && vecHit.distM < bestVecDist) {
+                bestVecDist = vecHit.distM;
+                bestVecRad = vecHit.bearingRad;
+              }
+            }
+            if (bestVecRad !== null) return bestVecRad;
+          }
+        }
+
+        return 0;
       }
 
       var dummyObj = new THREE.Object3D();
@@ -4073,7 +4218,9 @@
 
           var selLineObj = state.selectedLineId ? state.lines.find(function (l) { return l.id === state.selectedLineId; }) : null;
           var stopsList = [];
-          var stopScale = zoom >= 15.6 ? 1.24 : Math.max(1.22, scaleFactor * 0.95);
+          var railStopScale = zoom >= 15.6 ? 1.24 : Math.max(1.22, scaleFactor * 0.94);
+          var busStopScale = zoom >= 15.6 ? 1.56 : Math.max(1.54, scaleFactor * 1.22);
+          var bearingVer = String(state.linesVersion || 1) + ':' + (selLineObj ? selLineObj.id : '') + ':' + (state.mapReady ? '1' : '0') + ':' + (Math.floor(tSec * 0.5) < 6 ? 'early' : 'ready');
 
           if (show3D) {
             if (selLineObj) {
@@ -4112,19 +4259,19 @@
                 ? 'bus'
                 : String(st.kind || (selLineObj && selLineObj.mode === 'RAIL' ? 'rail' : 'bus')).toLowerCase();
 
-              if (st._cachedBearingRad === undefined || (selLineObj && st._cachedBearingLineId !== selLineObj.id)) {
+              if (st._cachedBearingRad === undefined || st._cachedBearingVer !== bearingVer) {
                 st._cachedBearingRad = computeStopBearingRad(st, selLineObj, stKind);
-                st._cachedBearingLineId = selLineObj ? selLineObj.id : '';
+                st._cachedBearingVer = bearingVer;
               }
               var bRad = st._cachedBearingRad;
               var sideOffX = Math.cos(bRad);
               var sideOffZ = Math.sin(bRad);
 
               if (stKind === 'rail' || stKind === 'metro') {
-                var railPlatLatOff = 4.1 * stopScale;
+                var railPlatLatOff = 4.2 * railStopScale;
                 dummyObj.position.set(sp.x + sideOffX * railPlatLatOff, 0, sp.z + sideOffZ * railPlatLatOff);
                 dummyObj.rotation.set(0, Math.PI - bRad, 0);
-                dummyObj.scale.setScalar(stopScale);
+                dummyObj.scale.setScalar(railStopScale);
                 dummyObj.updateMatrix();
                 if (stopGareBaseInst.count < MAX_STOP_INSTANCES) {
                   var gi = stopGareBaseInst.count++;
@@ -4136,17 +4283,17 @@
                   stopGareDisplayInst.count++;
                 }
               } else if (abribusTemplate && abribusUsed < MAX_ABRIBUS_GLB) {
-                var busPadLatOff = 3.35 * stopScale;
+                var busPadLatOff = 4.65 * busStopScale;
                 var shelter = acquireGlbPoolItem(abribusGlbPool, abribusUsed++, abribusTemplate);
                 shelter.position.set(sp.x + sideOffX * busPadLatOff, 0, sp.z + sideOffZ * busPadLatOff);
                 shelter.rotation.set(0, Math.PI - bRad, 0);
-                shelter.scale.setScalar(stopScale);
+                shelter.scale.setScalar(busStopScale);
                 shelter.visible = true;
               } else {
-                var procBusLatOff = 3.2 * stopScale;
+                var procBusLatOff = 4.55 * busStopScale;
                 dummyObj.position.set(sp.x + sideOffX * procBusLatOff, 0, sp.z + sideOffZ * procBusLatOff);
                 dummyObj.rotation.set(0, Math.PI - bRad, 0);
-                dummyObj.scale.setScalar(stopScale);
+                dummyObj.scale.setScalar(busStopScale);
                 dummyObj.updateMatrix();
                 if (st.principal || si === 0 || si === stopsList.length - 1 || si % 2 === 0) {
                   if (stopShelterFrameInst.count < MAX_STOP_INSTANCES) {
@@ -4187,7 +4334,7 @@
           });
 
           // Animate & place hyper-detailed 3D waiting / boarding / despawning passengers
-          updateAndRenderPassengers(dtPassSec, tSec, zoom, scaleFactor, stopScale, show3D, stopsList, visibleVehicleBuffer, Boolean(regiolisTemplate));
+          updateAndRenderPassengers(dtPassSec, tSec, zoom, scaleFactor, railStopScale, busStopScale, show3D, stopsList, visibleVehicleBuffer, Boolean(regiolisTemplate));
 
           if (state.userGps) {
             gpsGrp.visible = true;

@@ -15,6 +15,7 @@ import {
   isValidSeoPath,
   stripLocalePrefix,
   localizeSkyMapHtml,
+  localizeTransportsHtml,
   UNIFIED_ROBOTS_DIRECTIVE,
 } from '../../src/seo/pagesSeoData';
 import { handleTransitRoutes } from './transit';
@@ -465,6 +466,47 @@ export default {
       }
     }
 
+    // 4b. Transports 3D : routes canoniques indexables /transports-3d et /en/transports-3d
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      env.ASSETS &&
+      (path === '/transports-3d' || path === '/en/transports-3d')
+    ) {
+      const locale = path === '/en/transports-3d' ? 'en' : 'fr';
+      for (const assetPath of ['/transports-3d.html', '/transports-3d']) {
+        try {
+          let res = await env.ASSETS.fetch(
+            new Request(new URL(assetPath, request.url).toString(), { method: 'GET' })
+          );
+          if (res.status >= 300 && res.status < 400) {
+            const location = res.headers.get('location');
+            if (location) {
+              const redirectUrl = new URL(location, request.url);
+              if (redirectUrl.origin === url.origin) {
+                res = await env.ASSETS.fetch(new Request(redirectUrl.toString(), { method: 'GET' }));
+              }
+            }
+          }
+          const html =
+            res.status === 200 && (res.headers.get('content-type') || '').includes('text/html')
+              ? await res.text()
+              : null;
+          if (html && html.includes('TRANSPORTS_SEO_START') && !html.includes('SEO_ROOT_START')) {
+            const localizedHtml = localizeTransportsHtml(html, locale);
+            return new Response(request.method === 'HEAD' ? null : localizedHtml, {
+              status: 200,
+              headers: {
+                'Content-Type': 'text/html; charset=utf-8',
+                'Cache-Control': 'public, max-age=0, must-revalidate',
+                'X-Robots-Tag': UNIFIED_ROBOTS_DIRECTIVE,
+                'X-Content-Type-Options': 'nosniff',
+              },
+            });
+          }
+        } catch (_) {}
+      }
+    }
+
     if ((path.startsWith('/api/') || path === '/health') && !checkWorkerRateLimit(request, path)) {
       return jsonResponse(request, { error: 'Limite de requêtes atteinte, veuillez patienter.' }, 429);
     }
@@ -477,10 +519,8 @@ export default {
         const cleanStandalonePath = path.toLowerCase();
         const isStandaloneHtml =
           cleanStandalonePath === '/transports-3d.html' ||
-          cleanStandalonePath === '/transports-3d' ||
           cleanStandalonePath === '/transports' ||
           cleanStandalonePath === '/en/transports-3d.html' ||
-          cleanStandalonePath === '/en/transports-3d' ||
           cleanStandalonePath === '/en/transports' ||
           cleanStandalonePath === '/tendances-14-jours.html' ||
           cleanStandalonePath === '/tendances-14-jours' ||

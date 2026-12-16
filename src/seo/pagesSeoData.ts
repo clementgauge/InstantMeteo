@@ -502,6 +502,44 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     ],
   },
 
+  '/transports-3d': {
+    slug: 'transports-3d',
+    path: '/transports-3d',
+    canonicalUrl: `${BASE_SITE_URL}/transports-3d`,
+    ogImage: 'og-skymap.png',
+    title: 'Transports 3D — Bus, Train, Métro & RER en Temps Réel | Instant Météo',
+    description:
+      'Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS.',
+    h1: 'Transports 3D — Bus, Trains, Métros, RER & Tramways en direct sur carte 3D',
+    sectionTitle: 'Suivi 3D des véhicules, arrêts modélisés et prochains passages en temps réel',
+    breadcrumbName: 'Transports 3D',
+    tabId: 'skymap',
+    introParagraph:
+      'Suivez en direct sur une carte 3D interactive la circulation des bus, trains SNCF, RER, Transilien, métros et tramways en France, avec arrêts et gares 3D modélisés, fiches horaires en temps réel et géolocalisation GPS.',
+    sections: [
+      {
+        heading: 'Véhicules et arrêts modélisés en 3D sur la carte',
+        body: 'Visualisez bus, rames de métro, RER, tramways et trains positionnés sur leurs axes et voies réels, accompagnés d’abribus, de quais et d’arrêts 3D orientés le long de la voirie.',
+      },
+      {
+        heading: 'Horaires en direct, perturbations et suivi d’itinéraire',
+        body: 'Consultez les prochains passages en gare ou à l’arrêt (PRIM Île-de-France Mobilités et PAN France), les alertes trafic et les temps d’attente actualisés en continu.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Quels réseaux de transport sont couverts sur Transports 3D ?',
+        answer:
+          'La carte affiche en direct les bus, métros, tramways, RER et trains Transilien en Île-de-France (PRIM / IDFM) ainsi que les gares et transports ferroviaires et urbains en France (PAN / GTFS-RT).',
+      },
+      {
+        question: 'Comment voir les prochains passages d’un arrêt ou d’une gare ?',
+        answer:
+          'Cliquez sur un arrêt 3D ou recherchez le nom d’une station ou d’une ligne pour afficher les prochains départs en temps réel et les perturbations éventuelles.',
+      },
+    ],
+  },
+
   '/cartes-thematiques': {
     slug: 'cartes-thematiques',
     path: '/cartes-thematiques',
@@ -2226,6 +2264,107 @@ export function localizeSkyMapHtml(
     /(<a\s+href="\/transports-3d\.html"[^>]*id="routeTransitLink"[^>]*title=")Carte 3D Bus, Train, Métro &amp; RER en temps réel("[^>]*>[\s\S]*?<\/svg>\s*<span>)Bus, Train, Métro &amp; RER en temps réel(<\/span>)/i,
     '$1Live 3D Bus, Train, Metro &amp; RER Map$2Live Bus, Train, Metro &amp; RER$3'
   );
+  return html;
+}
+
+/**
+ * Localise le document autonome Transports 3D (public/transports-3d.html) en français (/transports-3d)
+ * ou en anglais (/en/transports-3d) sans altérer le rendu 3D ni le JS embarqué.
+ */
+export function localizeTransportsHtml(
+  rawHtml: string,
+  lang: string = 'fr'
+): string {
+  const locale = normalizeSupportedLocale(lang);
+  const isEn = locale === 'en';
+  const brand = getSiteBrandForLocale(locale);
+  const title = isEn
+    ? '3D Transit Map — Live Bus, Train, Metro &amp; RER in France | Instant Weather'
+    : 'Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel | Instant Météo';
+  const rawTitle = isEn
+    ? '3D Transit Map — Live Bus, Train, Metro & RER in France | Instant Weather'
+    : 'Transports 3D — Bus, Train, Métro & RER en Temps Réel | Instant Météo';
+  const description = isEn
+    ? 'Real-time 3D map of buses, trains, RER, metro and tram lines across France with 3D stops, live departures and GPS tracking.'
+    : 'Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS.';
+  const canonicalUrl = `${BASE_SITE_URL}${isEn ? '/en/transports-3d' : '/transports-3d'}`;
+  const ogImage = `${BASE_SITE_URL}/og-skymap.png`;
+
+  const jsonLd = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${BASE_SITE_URL}/#website`,
+        url: isEn ? `${BASE_SITE_URL}/en` : `${BASE_SITE_URL}/`,
+        name: brand.brandName,
+        inLanguage: isEn ? 'en-US' : 'fr-FR',
+      },
+      {
+        '@type': 'Organization',
+        '@id': `${BASE_SITE_URL}/#organization`,
+        name: brand.brandName,
+        url: `${BASE_SITE_URL}/`,
+        logo: `${BASE_SITE_URL}/icon-512.png`,
+        sameAs: ['https://discord.gg/MjFDekSbnt'],
+      },
+      {
+        '@type': 'WebPage',
+        '@id': `${canonicalUrl}#webpage`,
+        url: canonicalUrl,
+        name: rawTitle,
+        description,
+        primaryImageOfPage: ogImage,
+        isPartOf: { '@id': `${BASE_SITE_URL}/#website` },
+        about: { '@id': `${BASE_SITE_URL}/#organization` },
+        inLanguage: isEn ? 'en-US' : 'fr-FR',
+      },
+      {
+        '@type': 'BreadcrumbList',
+        '@id': `${canonicalUrl}#breadcrumb`,
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: brand.brandName,
+            item: isEn ? `${BASE_SITE_URL}/en` : `${BASE_SITE_URL}/`,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: isEn ? '3D Transit Map' : 'Transports 3D',
+            item: canonicalUrl,
+          },
+        ],
+      },
+    ],
+  });
+
+  const seoBlock = `<!--TRANSPORTS_SEO_START--><meta name="robots" content="${UNIFIED_ROBOTS_DIRECTIVE}"><link rel="canonical" href="${canonicalUrl}"><link rel="alternate" hreflang="fr" href="${BASE_SITE_URL}/transports-3d"><link rel="alternate" hreflang="en" href="${BASE_SITE_URL}/en/transports-3d"><link rel="alternate" hreflang="x-default" href="${BASE_SITE_URL}/transports-3d"><meta property="og:type" content="website"><meta property="og:site_name" content="${brand.brandName}"><meta property="og:locale" content="${isEn ? 'en_US' : 'fr_FR'}"><meta property="og:locale:alternate" content="${isEn ? 'fr_FR' : 'en_US'}"><meta property="og:url" content="${canonicalUrl}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:image" content="${ogImage}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="twitter:image" content="${ogImage}"><script type="application/ld+json" id="seo-page-jsonld">${jsonLd}</script><!--TRANSPORTS_SEO_END-->`;
+
+  let html = rawHtml;
+  if (isEn) {
+    html = html.replace(/<html\s+lang="fr"/i, '<html lang="en"');
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
+    html = html.replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${description}">`
+    );
+    html = html.replace(
+      /id="m-btn-back-skymap" href="\/skymap" class="m-icon-btn" title="Retourner sur SkyMap" aria-label="Retour SkyMap"/i,
+      'id="m-btn-back-skymap" href="/en/skymap" class="m-icon-btn" title="Back to SkyMap" aria-label="Back to SkyMap"'
+    );
+    html = html.replace(
+      /id="btn-back-skymap" href="\/skymap" title="Retourner sur SkyMap" aria-label="Retourner sur SkyMap"/i,
+      'id="btn-back-skymap" href="/en/skymap" title="Back to SkyMap" aria-label="Back to SkyMap"'
+    );
+  }
+  if (html.includes('<!--TRANSPORTS_SEO_START-->') && html.includes('<!--TRANSPORTS_SEO_END-->')) {
+    html = html.replace(
+      /<!--TRANSPORTS_SEO_START-->[\s\S]*?<!--TRANSPORTS_SEO_END-->/,
+      seoBlock
+    );
+  }
   return html;
 }
 

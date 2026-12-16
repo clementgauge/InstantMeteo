@@ -1082,20 +1082,26 @@ export async function fetchMountainTelemetrySnapshot(
     }
   }
 
+  const srNeigeRaw = skiDetail?.skiradar?.neige || null;
   const liftBaseCm =
     typeof skiDetail?.snow?.valley_cm === 'number'
       ? Math.round(skiDetail.snow.valley_cm)
       : typeof skiDetail?.snow?.base_cm === 'number'
       ? Math.round(skiDetail.snow.base_cm)
+      : typeof srNeigeRaw?.basCm === 'number'
+      ? Math.round(srNeigeRaw.basCm)
       : null;
   const liftPeakCm =
     typeof skiDetail?.snow?.mountain_cm === 'number'
       ? Math.round(skiDetail.snow.mountain_cm)
       : typeof skiDetail?.snow?.summit_cm === 'number'
       ? Math.round(skiDetail.snow.summit_cm)
+      : typeof srNeigeRaw?.hautCm === 'number'
+      ? Math.round(srNeigeRaw.hautCm)
       : null;
   const liftFreshCm = typeof skiDetail?.snow?.fresh_cm === 'number' ? Math.round(skiDetail.snow.fresh_cm) : null;
-  const liftCheckedAt: string | null = skiDetail?.checked_at || skiDetail?.fetched_at || null;
+  const liftCheckedAt: string | null =
+    skiDetail?.checked_at || skiDetail?.fetched_at || srNeigeRaw?.releveLe || null;
 
   const sortedGauges = [...stationSnowGauges].filter((g) => g.depthCm !== null).sort((a, b) => (a.elevationM ?? 0) - (b.elevationM ?? 0));
 
@@ -1568,9 +1574,23 @@ export async function fetchMountainTelemetrySnapshot(
     }
   }
 
-  // Domain operations (LiftRadar official + reconciled slope/lift counts, km & difficulty buckets)
-  const opsStatus: 'open' | 'closed' | 'no_report' =
+  // Domain operations (LiftRadar + SkiRadar + Lumiplan reconciled slope/lift counts, km & difficulty buckets)
+  const srStatutLower = String(srNeigeRaw?.statut || '').toLowerCase();
+  const srHasOpenCounts =
+    (typeof srNeigeRaw?.pistesOuvertes === 'number' && srNeigeRaw.pistesOuvertes > 0) ||
+    (typeof srNeigeRaw?.remonteesOuvertes === 'number' && srNeigeRaw.remonteesOuvertes > 0);
+  const rawOpsStatus: 'open' | 'closed' | 'no_report' =
     skiDetail?.status === 'open' || skiDetail?.status === 'closed' ? skiDetail.status : 'no_report';
+  const opsStatus: 'open' | 'closed' | 'no_report' =
+    rawOpsStatus === 'open'
+      ? 'open'
+      : srHasOpenCounts || /ouvert|partiel|open/.test(srStatutLower)
+      ? 'open'
+      : rawOpsStatus === 'closed'
+      ? 'closed'
+      : /ferm|closed/.test(srStatutLower)
+      ? 'closed'
+      : 'no_report';
   const opsLabel =
     opsStatus === 'open'
       ? 'Domaine ouvert'
@@ -1685,6 +1705,30 @@ export async function fetchMountainTelemetrySnapshot(
       }
     : null;
 
+  if (!reconciledDiff && srNeigeRaw?.pistesParNiveau) {
+    const pn = srNeigeRaw.pistesParNiveau;
+    if (pn.vertes || pn.bleues || pn.rouges || pn.noires) {
+      reconciledDiff = {
+        easy:
+          pn.vertes || pn.bleues
+            ? {
+                open: (pn.vertes?.ouvertes ?? 0) + (pn.bleues?.ouvertes ?? 0),
+                total: (pn.vertes?.total ?? 0) + (pn.bleues?.total ?? 0),
+                open_km: null,
+                total_km: null,
+              }
+            : null,
+        intermediate: pn.rouges
+          ? { open: pn.rouges.ouvertes ?? 0, total: pn.rouges.total ?? 0, open_km: null, total_km: null }
+          : null,
+        difficult: pn.noires
+          ? { open: pn.noires.ouvertes ?? 0, total: pn.noires.total ?? 0, open_km: null, total_km: null }
+          : null,
+        other: null,
+      };
+    }
+  }
+
   if (individualSlopes.length > 0) {
     const buckets: Record<'easy' | 'intermediate' | 'difficult' | 'other', { open: number; total: number; openM: number; totalM: number }> = {
       easy: { open: 0, total: 0, openM: 0, totalM: 0 },
@@ -1746,6 +1790,8 @@ export async function fetchMountainTelemetrySnapshot(
   let slopesOpen =
     typeof skiDetail?.slopes?.open === 'number'
       ? skiDetail.slopes.open
+      : typeof srNeigeRaw?.pistesOuvertes === 'number'
+      ? srNeigeRaw.pistesOuvertes
       : opsStatus === 'closed'
       ? 0
       : individualSlopes.length > 0
@@ -1755,6 +1801,8 @@ export async function fetchMountainTelemetrySnapshot(
   const slopesTotal =
     typeof skiDetail?.slopes?.total === 'number'
       ? skiDetail.slopes.total
+      : typeof srNeigeRaw?.pistesTotal === 'number'
+      ? srNeigeRaw.pistesTotal
       : individualSlopes.length > 0
       ? individualSlopes.length
       : null;
@@ -1798,6 +1846,8 @@ export async function fetchMountainTelemetrySnapshot(
       ? Number(skiDetail.slopes.total_km.toFixed(1))
       : slopesTotalMFromList > 0
       ? Number((slopesTotalMFromList / 1000).toFixed(1))
+      : typeof skiDetail?.skiradar?.pistes?.km === 'number'
+      ? Number(skiDetail.skiradar.pistes.km.toFixed(1))
       : null;
 
   if (openKm !== null && totalKm !== null && openKm > totalKm) {
@@ -1807,6 +1857,8 @@ export async function fetchMountainTelemetrySnapshot(
   let liftsOpen =
     typeof skiDetail?.lifts?.open === 'number'
       ? skiDetail.lifts.open
+      : typeof srNeigeRaw?.remonteesOuvertes === 'number'
+      ? srNeigeRaw.remonteesOuvertes
       : opsStatus === 'closed'
       ? 0
       : individualLifts.length > 0
@@ -1815,6 +1867,8 @@ export async function fetchMountainTelemetrySnapshot(
   const liftsTotal =
     typeof skiDetail?.lifts?.total === 'number'
       ? skiDetail.lifts.total
+      : typeof srNeigeRaw?.remonteesTotal === 'number'
+      ? srNeigeRaw.remonteesTotal
       : individualLifts.length > 0
       ? individualLifts.length
       : null;
@@ -1826,7 +1880,7 @@ export async function fetchMountainTelemetrySnapshot(
   const domainOperations: MountainTelemetrySnapshot['domainOperations'] = {
     status: opsStatus,
     statusLabel: opsLabel,
-    source: skiDetail ? (skiDetail.credit || 'LiftRadar (liftradar.eu)') : 'Non raccordé',
+    source: skiDetail ? (skiDetail.credit || 'LiftRadar + SkiRadar') : 'Non raccordé',
     nature: skiDetail ? 'BULLETIN_OFFICIEL' : 'N/D',
     observedAt: liftCheckedAt,
     ageMinutes: computeAgeMinutes(liftCheckedAt),
@@ -1847,7 +1901,7 @@ export async function fetchMountainTelemetrySnapshot(
     hasSnowpark: typeof srPistes?.snowpark === 'boolean' ? srPistes.snowpark : null,
     seasonOpens: extractSeasonDateString(skiDetail?.season?.opens),
     seasonCloses: extractSeasonDateString(skiDetail?.season?.closes),
-    officialWebsite: skiDetail?.website || pistesPayload?.officialWebsite || resort.websiteUrl || null,
+    officialWebsite: skiDetail?.website || srNeigeRaw?.sourceUrl || pistesPayload?.officialWebsite || resort.websiteUrl || null,
     liftsByType: skiDetail?.lifts_by_type || null,
     slopesByDifficulty: reconciledDiff,
     individualSlopes,

@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Monitor, X, CheckCircle2, Sparkles, Download } from 'lucide-react';
 import { usePWAInstall, waitForNativePwaPrompt } from '../hooks/usePWAInstall';
 import { getCurrentVersionSignature, getUpdateSignature, AppVersionInfo } from '../services/appUpdateCheckerService';
+import {
+  APK_DOWNLOADED_EVENT,
+  APK_DOWNLOADED_STORAGE_KEY,
+  hasDownloadedAndroidApk,
+  isLaunchedFromAndroidApk,
+  markAndroidApkDownloaded,
+} from '../utils/apkDetection';
 
 interface PWAInstallNotificationBannerProps {
   onOpenInstallModal?: () => void;
@@ -18,9 +25,40 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
   const [addedSuccess, setAddedSuccess] = useState(false);
   const [downloadTriggered, setDownloadTriggered] = useState(false);
   const [currentVersionSig, setCurrentVersionSig] = useState<string>('default-v2.5.2');
+  const [apkSuppressed, setApkSuppressed] = useState<boolean>(
+    () => isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()
+  );
+
+  const effectiveInstalled = isInstalled || apkSuppressed;
+
+  useEffect(() => {
+    const syncApkSuppression = () => {
+      if (isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()) {
+        setApkSuppressed(true);
+        setVisible(false);
+        setShowAddToAppsPrompt(false);
+      }
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === APK_DOWNLOADED_STORAGE_KEY && e.newValue === '1') {
+        syncApkSuppression();
+      }
+    };
+    window.addEventListener(APK_DOWNLOADED_EVENT, syncApkSuppression);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(APK_DOWNLOADED_EVENT, syncApkSuppression);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   useEffect(() => {
     const handleOpenAddToApps = () => {
+      if (effectiveInstalled || isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()) {
+        setVisible(false);
+        setShowAddToAppsPrompt(false);
+        return;
+      }
       // Masquer la bannière du haut pour ne jamais avoir 2 notifications affichées en même temps sur téléphone
       setVisible(false);
       setShowAddToAppsPrompt(true);
@@ -29,10 +67,10 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
     return () => {
       window.removeEventListener('instant_meteo_show_add_to_apps_prompt', handleOpenAddToApps);
     };
-  }, []);
+  }, [effectiveInstalled]);
 
   useEffect(() => {
-    if (isInstalled) {
+    if (effectiveInstalled || isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()) {
       setVisible(false);
       setShowAddToAppsPrompt(false);
       return;
@@ -42,7 +80,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
     let timer: number | null = null;
 
     getCurrentVersionSignature().then((sig) => {
-      if (cancelled) return;
+      if (cancelled || isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()) return;
       setCurrentVersionSig(sig);
 
       try {
@@ -55,7 +93,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
       }
 
       timer = window.setTimeout(() => {
-        if (cancelled) return;
+        if (cancelled || isLaunchedFromAndroidApk() || hasDownloadedAndroidApk()) return;
         // Une seule notification d'installation (pas de new Notification() système en doublon)
         setVisible(true);
       }, 1200);
@@ -63,7 +101,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
 
     const handleNewUpdate = (e: Event) => {
       const info = (e as CustomEvent<AppVersionInfo>).detail;
-      if (info && !isInstalled) {
+      if (info && !effectiveInstalled && !isLaunchedFromAndroidApk() && !hasDownloadedAndroidApk()) {
         const newSig = getUpdateSignature(info);
         setCurrentVersionSig(newSig);
         try {
@@ -84,7 +122,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
       if (timer) clearTimeout(timer);
       window.removeEventListener('instant_meteo_code_update_available', handleNewUpdate as EventListener);
     };
-  }, [isInstalled]);
+  }, [effectiveInstalled]);
 
   const handleDismiss = () => {
     setVisible(false);
@@ -166,9 +204,15 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
     }, 1200);
   };
 
+  const handleApkClick = () => {
+    markAndroidApkDownloaded();
+    setApkSuppressed(true);
+    handleDismiss();
+  };
+
   return (
     <>
-      {!isInstalled && visible && !showAddToAppsPrompt && (
+      {!effectiveInstalled && visible && !showAddToAppsPrompt && (
         <div
           role="region"
           aria-label="Notification d'installation de l'application PWA Instant Météo"
@@ -228,6 +272,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                   <a
                     href="/Instant-Meteo.apk"
                     download="Instant-Meteo.apk"
+                    onClick={handleApkClick}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
                     title="Télécharger le fichier APK Android"
                   >
@@ -272,6 +317,7 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                 <a
                   href="/Instant-Meteo.apk"
                   download="Instant-Meteo.apk"
+                  onClick={handleApkClick}
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-black text-white shadow-md shadow-emerald-600/25 transition active:scale-95 cursor-pointer shrink-0"
                   title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
                 >
