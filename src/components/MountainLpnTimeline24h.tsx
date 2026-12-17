@@ -64,8 +64,23 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
         ? `En hausse (+${delta} m sur 24 h)`
         : `Stable (±${Math.abs(delta)} m)`;
 
-    const totalSnowCm = Number(
-      slots.reduce((acc, s) => acc + (s.snowfallCm ?? 0), 0).toFixed(1)
+    const totalSnowPeakCm = Number(
+      slots.reduce((acc, s) => acc + (s.snowfallPeakCm ?? s.snowfallCm ?? 0), 0).toFixed(1)
+    );
+    const totalSnowMidCm = Number(
+      slots.reduce((acc, s) => acc + (s.snowfallMidCm ?? 0), 0).toFixed(1)
+    );
+    const totalSnowBaseCm = Number(
+      slots.reduce((acc, s) => acc + (s.snowfallBaseCm ?? 0), 0).toFixed(1)
+    );
+    const totalRainPeakMm = Number(
+      slots.reduce((acc, s) => acc + (s.rainPeakMm ?? 0), 0).toFixed(1)
+    );
+    const totalRainMidMm = Number(
+      slots.reduce((acc, s) => acc + (s.rainMidMm ?? 0), 0).toFixed(1)
+    );
+    const totalRainBaseMm = Number(
+      slots.reduce((acc, s) => acc + (s.rainBaseMm ?? s.precipMm ?? 0), 0).toFixed(1)
     );
     const totalPrecipMm = Number(
       slots.reduce((acc, s) => acc + (s.precipMm ?? 0), 0).toFixed(1)
@@ -89,7 +104,12 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
       maxItem,
       trendKind,
       trendLabel,
-      totalSnowCm,
+      totalSnowCm: totalSnowPeakCm,
+      totalSnowMidCm,
+      totalSnowBaseCm,
+      totalRainPeakMm,
+      totalRainMidMm,
+      totalRainBaseMm,
       totalPrecipMm,
       wetHours,
       domainVerdict,
@@ -222,14 +242,24 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
               ) : null}
               <span className="font-semibold">{summary.trendLabel}</span>
             </div>
-            <div className={`rounded-lg border ${subCardCls} px-3 py-1.5`}>
-              {summary.totalSnowCm > 0 ? (
-                <span className="text-fuchsia-400 font-semibold">
-                  +{summary.totalSnowCm} cm neige ({summary.wetHours} h actives)
-                </span>
-              ) : summary.totalPrecipMm > 0 ? (
-                <span className="text-sky-400 font-semibold">
-                  {summary.totalPrecipMm} mm pluie ({summary.wetHours} h actives)
+            <div className={`rounded-lg border ${subCardCls} px-3 py-1.5 font-mono`}>
+              {summary.totalSnowCm >= 0.2 || summary.totalRainBaseMm >= 0.2 || summary.totalPrecipMm >= 0.2 ? (
+                <span className="font-semibold">
+                  <span className={summary.totalSnowCm >= 0.2 ? 'text-sky-400' : 'text-blue-400'}>
+                    Haut {summary.totalSnowCm >= 0.2 ? `+${summary.totalSnowCm} cm` : `${summary.totalRainPeakMm || summary.totalPrecipMm} mm`}
+                    {summary.totalSnowCm >= 0.2 && summary.totalRainPeakMm >= 0.2 ? `/${summary.totalRainPeakMm}mm` : ''}
+                  </span>
+                  <span className={mutedCls}> · </span>
+                  <span className={summary.totalSnowMidCm >= 0.2 && summary.totalRainMidMm >= 0.2 ? 'text-amber-400' : summary.totalSnowMidCm >= 0.2 ? 'text-sky-400' : 'text-blue-400'}>
+                    Mil. {summary.totalSnowMidCm >= 0.2 ? `+${summary.totalSnowMidCm} cm` : `${summary.totalRainMidMm} mm`}
+                    {summary.totalSnowMidCm >= 0.2 && summary.totalRainMidMm >= 0.2 ? `/${summary.totalRainMidMm}mm` : ''}
+                  </span>
+                  <span className={mutedCls}> · </span>
+                  <span className={summary.totalSnowBaseCm >= 0.2 && summary.totalRainBaseMm >= 0.2 ? 'text-amber-400' : summary.totalSnowBaseCm >= 0.2 ? 'text-sky-400' : 'text-blue-400'}>
+                    Bas {summary.totalSnowBaseCm >= 0.2 ? `+${summary.totalSnowBaseCm} cm` : `${summary.totalRainBaseMm} mm`}
+                    {summary.totalSnowBaseCm >= 0.2 && summary.totalRainBaseMm >= 0.2 ? `/${summary.totalRainBaseMm}mm` : ''}
+                  </span>
+                  <span className={`ml-1.5 font-sans text-[11px] ${mutedCls}`}>({summary.wetHours} h)</span>
                 </span>
               ) : (
                 <span className={mutedCls}>Temps sec (0 mm)</span>
@@ -498,21 +528,46 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
 
                 <div className="flex flex-wrap items-center gap-3">
                   <span>
-                    T° bas / som. :{' '}
+                    T° bas / mil. / som. :{' '}
                     <strong>
-                      {activeSlot.tempBaseC ?? '—'}° / {activeSlot.tempPeakC ?? '—'}°
+                      {activeSlot.tempBaseC ?? '—'}° / {activeSlot.tempMidC ?? '—'}° / {activeSlot.tempPeakC ?? '—'}°
                     </strong>
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    {(activeSlot.snowfallCm ?? 0) > 0 ? (
+                  <span className="inline-flex flex-wrap items-center gap-1.5 font-mono">
+                    {((activeSlot.snowfallPeakCm ?? activeSlot.snowfallCm ?? 0) >= 0.1 ||
+                      (activeSlot.precipMm ?? 0) >= 0.1) ? (
                       <>
-                        <Snowflake className="h-3.5 w-3.5 text-fuchsia-400" />
-                        <strong className="text-fuchsia-400">+{activeSlot.snowfallCm} cm</strong>
-                      </>
-                    ) : (activeSlot.precipMm ?? 0) >= 0.1 ? (
-                      <>
-                        <CloudRain className="h-3.5 w-3.5 text-sky-400" />
-                        <strong className="text-sky-400">{activeSlot.precipMm} mm</strong>
+                        {(activeSlot.snowfallPeakCm ?? activeSlot.snowfallCm ?? 0) >= 0.1 ? (
+                          <Snowflake className="h-3.5 w-3.5 text-fuchsia-400" />
+                        ) : (
+                          <CloudRain className="h-3.5 w-3.5 text-sky-400" />
+                        )}
+                        <span className="text-sky-400 font-bold">
+                          Haut {(activeSlot.snowfallPeakCm ?? activeSlot.snowfallCm ?? 0) >= 0.1
+                            ? `+${activeSlot.snowfallPeakCm ?? activeSlot.snowfallCm} cm`
+                            : `${activeSlot.rainPeakMm ?? activeSlot.precipMm ?? 0} mm`}
+                          {(activeSlot.snowfallPeakCm ?? activeSlot.snowfallCm ?? 0) >= 0.1 && (activeSlot.rainPeakMm ?? 0) >= 0.1
+                            ? `/${activeSlot.rainPeakMm}mm`
+                            : ''}
+                        </span>
+                        <span className={mutedCls}>·</span>
+                        <span className={(activeSlot.snowfallMidCm ?? 0) >= 0.1 && (activeSlot.rainMidMm ?? 0) >= 0.1 ? 'text-amber-400' : (activeSlot.snowfallMidCm ?? 0) >= 0.1 ? 'text-sky-400' : 'text-blue-400'}>
+                          Mil. {(activeSlot.snowfallMidCm ?? 0) >= 0.1
+                            ? `+${activeSlot.snowfallMidCm} cm`
+                            : `${activeSlot.rainMidMm ?? 0} mm`}
+                          {(activeSlot.snowfallMidCm ?? 0) >= 0.1 && (activeSlot.rainMidMm ?? 0) >= 0.1
+                            ? `/${activeSlot.rainMidMm}mm`
+                            : ''}
+                        </span>
+                        <span className={mutedCls}>·</span>
+                        <span className={(activeSlot.snowfallBaseCm ?? 0) >= 0.1 && (activeSlot.rainBaseMm ?? 0) >= 0.1 ? 'text-amber-400' : (activeSlot.snowfallBaseCm ?? 0) >= 0.1 ? 'text-sky-400' : 'text-blue-400'}>
+                          Bas {(activeSlot.snowfallBaseCm ?? 0) >= 0.1
+                            ? `+${activeSlot.snowfallBaseCm} cm`
+                            : `${activeSlot.rainBaseMm ?? activeSlot.precipMm ?? 0} mm`}
+                          {(activeSlot.snowfallBaseCm ?? 0) >= 0.1 && (activeSlot.rainBaseMm ?? 0) >= 0.1
+                            ? `/${activeSlot.rainBaseMm}mm`
+                            : ''}
+                        </span>
                       </>
                     ) : (
                       <span className={mutedCls}>Sec (0 mm)</span>
@@ -592,15 +647,20 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
                     : lpn <= altPeak
                     ? 'text-orange-400'
                     : 'text-rose-400';
-                const hasSnow = (s.snowfallCm ?? 0) >= 0.1;
-                const hasRain = !hasSnow && (s.precipMm ?? 0) >= 0.1;
+                const snowPeak = s.snowfallPeakCm ?? s.snowfallCm ?? 0;
+                const snowMid = s.snowfallMidCm ?? 0;
+                const snowBase = s.snowfallBaseCm ?? 0;
+                const rainBase = s.rainBaseMm ?? s.precipMm ?? 0;
+                const hasSnow = snowPeak >= 0.1;
+                const hasRain = rainBase >= 0.1;
+                const isMixedColumn = hasSnow && hasRain && snowBase < 0.1;
 
                 return (
                   <button
                     key={s.isoTime}
                     type="button"
                     onClick={() => setSelectedIdx(idx)}
-                    className={`shrink-0 w-[108px] rounded-lg border p-2.5 text-left transition cursor-pointer space-y-1 ${
+                    className={`shrink-0 w-[124px] rounded-lg border p-2.5 text-left transition cursor-pointer space-y-1 ${
                       isSelected
                         ? 'border-sky-500 bg-sky-500/15 ring-1 ring-sky-500/40'
                         : `${subCardCls} hover:border-sky-500/60`
@@ -626,13 +686,22 @@ export const MountainLpnTimeline24h: React.FC<MountainLpnTimeline24hProps> = ({
                     <div className={`text-[10px] ${mutedCls}`}>
                       {s.tempPeakC ?? '—'}° / {s.tempBaseC ?? '—'}°
                     </div>
-                    <div className="text-[10px] font-medium">
-                      {hasSnow ? (
-                        <span className="text-fuchsia-400">+{s.snowfallCm} cm</span>
+                    <div className="text-[10px] font-medium font-mono leading-tight">
+                      {isMixedColumn ? (
+                        <div className="space-y-0.5">
+                          <div className="text-fuchsia-400">
+                            Haut +{snowPeak} cm{snowMid >= 0.1 ? ` · Mil +${snowMid}` : ''}
+                          </div>
+                          <div className="text-sky-400">Bas {rainBase} mm</div>
+                        </div>
+                      ) : hasSnow ? (
+                        <span className="text-fuchsia-400">
+                          +{snowPeak} cm{snowBase >= 0.1 ? ` (bas +${snowBase})` : ''}
+                        </span>
                       ) : hasRain ? (
-                        <span className="text-sky-400">{s.precipMm} mm</span>
+                        <span className="text-sky-400">{rainBase} mm pluie</span>
                       ) : (
-                        <span className={mutedCls}>Vent {s.windPeakKmh ?? '—'}</span>
+                        <span className={`font-sans ${mutedCls}`}>Vent {s.windPeakKmh ?? '—'}</span>
                       )}
                     </div>
                   </button>

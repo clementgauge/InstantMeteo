@@ -1,6 +1,8 @@
 import type { SnowTypeDiagnostic } from '../utils/snowTypeAnalysis';
 import type { SnowDepthReliabilityAnalysis } from '../utils/mountainSnowPhysics';
 import type { IsothermMultiAnalysisReport } from '../utils/isothermCalculations';
+import type { ExpectedAltitudeAccumulation, PrecipPhase } from '../utils/altitudePrecipPartition';
+export type { ExpectedAltitudeAccumulation, PrecipPhase };
 
 export type DataNature =
   | 'MESURE'
@@ -216,6 +218,15 @@ export interface Timeline24hSlot {
   tempPeakC: number | null;
   precipMm: number | null;
   snowfallCm: number | null;
+  snowfallBaseCm?: number | null;
+  snowfallMidCm?: number | null;
+  snowfallPeakCm?: number | null;
+  rainBaseMm?: number | null;
+  rainMidMm?: number | null;
+  rainPeakMm?: number | null;
+  phaseBase?: PrecipPhase;
+  phaseMid?: PrecipPhase;
+  phasePeak?: PrecipPhase;
   windPeakKmh?: number | null;
   windGustKmh?: number | null;
   cloudCoverPct?: number | null;
@@ -245,6 +256,7 @@ export interface MountainBulletinPeriod {
   lpnRangeM: string;
   tempBasePeakLabel: string;
   expectedPrecipLabel: string;
+  snowBaseMidPeakLabel?: string;
   windLabel: string;
   weatherSummary: string;
 }
@@ -265,9 +277,16 @@ export interface DailyForecast7dItem {
   dayLabel: string;
   tempMinBaseC: number | null;
   tempMaxBaseC: number | null;
+  tempMinMidC?: number | null;
+  tempMaxMidC?: number | null;
   tempMinPeakC: number | null;
   tempMaxPeakC: number | null;
   snowfallPeakCm: number | null;
+  snowfallMidCm?: number | null;
+  snowfallBaseCm?: number | null;
+  rainPeakMm?: number | null;
+  rainMidMm?: number | null;
+  rainBaseMm?: number | null;
   precipSumMm: number | null;
   windSpeedMaxKmh: number | null;
   windGustMaxKmh: number | null;
@@ -386,6 +405,7 @@ export interface MountainTelemetrySnapshot {
   // Profil vertical issu du modèle par altitude réelle (paliers 100 m) + coupe
   verticalProfile: VerticalElevationSample[];
   timeline24h: Timeline24hSlot[];
+  expectedAccumulation?: ExpectedAltitudeAccumulation | null;
   forecast7d?: DailyForecast7dItem[];
   aspectInsights?: AspectSolarWindInsight[];
   essentialSummary?: EssentialSummaryBullet[];

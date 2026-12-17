@@ -423,6 +423,19 @@ export function buildDailyEssentialSummary(
     });
   }
 
+  const acc24 = snap.expectedAccumulation?.next24h;
+  if (acc24 && (acc24.peak.snowCm >= 0.4 || acc24.base.rainMm >= 0.4 || acc24.peak.rainMm >= 0.4)) {
+    const fmt = (s: number, r: number) =>
+      s >= 0.3 && r >= 0.3 ? `+${s} cm / ${r} mm` : s >= 0.3 ? `+${s} cm` : r >= 0.3 ? `${r} mm pluie` : '0';
+    bullets.push({
+      id: 'expected-24h-alt',
+      text: `Cumuls attendus 24 h : Haut ${fmt(acc24.peak.snowCm, acc24.peak.rainMm)} (${acc24.peak.altitudeM} m) · Milieu ${fmt(acc24.mid.snowCm, acc24.mid.rainMm)} (${acc24.mid.altitudeM} m) · Bas ${fmt(acc24.base.snowCm, acc24.base.rainMm)} (${acc24.base.altitudeM} m).`,
+      sourceLabel: 'Open-Meteo · Partition altitudinale LPN',
+      nature: 'DÉRIVÉ_PHYSIQUE',
+      ageMinutes: snap.tempPeak.ageMinutes,
+    });
+  }
+
   // 3. Vent, orientation & transport / ressenti
   if (snap.windPeakSpeed.value !== null && snap.windPeakDirectionDeg.value !== null) {
     const dirCard = formatCardinalFr(snap.windPeakDirectionDeg.value);

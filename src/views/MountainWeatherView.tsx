@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock,
   Cloud,
+  CloudRain,
   Compass,
   Database,
   ExternalLink,
@@ -214,6 +215,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   const [probedAltitudeM, setProbedAltitudeM] = useState<number | null>(null);
   const [selectedAspect, setSelectedAspect] = useState<AspectDirection>('N');
   const [aspectDepthBand, setAspectDepthBand] = useState<'peak' | 'mid' | 'base'>('peak');
+  const [accumHorizon, setAccumHorizon] = useState<'24h' | '48h' | '7d'>('24h');
   const [sourcesOpen, setSourcesOpen] = useState<boolean>(false);
   const [selectedWebcamId, setSelectedWebcamId] = useState<string | null>(null);
   const [inlineWebcamMode, setInlineWebcamMode] = useState<'image' | 'embed'>('image');
@@ -786,6 +788,155 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         </div>
       </section>
 
+      {/* 2a. Cumuls attendus par étage altitudinal : Haut, Milieu & Bas (neige cm + pluie mm) */}
+      {snapshot.expectedAccumulation && (() => {
+        const acc =
+          accumHorizon === '24h'
+            ? snapshot.expectedAccumulation.next24h
+            : accumHorizon === '48h'
+            ? snapshot.expectedAccumulation.next48h
+            : snapshot.expectedAccumulation.next7d;
+        const maxSnowRef = Math.max(2, acc.peak.snowCm, acc.mid.snowCm, acc.base.snowCm);
+        const maxRainRef = Math.max(2, acc.base.rainMm, acc.mid.rainMm, acc.peak.rainMm);
+        const bands = [
+          { key: 'peak', title: 'Haut de station', data: acc.peak },
+          { key: 'mid', title: 'Milieu de station', data: acc.mid },
+          { key: 'base', title: 'Bas de station', data: acc.base },
+        ] as const;
+
+        const phaseLabel = (phase: typeof acc.peak.dominantPhase) => {
+          switch (phase) {
+            case 'snow':
+              return { text: '● Neige', cls: 'text-sky-400' };
+            case 'mixed':
+              return { text: '▲ Pluie-neige', cls: 'text-amber-400' };
+            case 'rain':
+              return { text: '● Pluie', cls: 'text-blue-400' };
+            default:
+              return { text: '○ Temps sec', cls: mutedCls };
+          }
+        };
+
+        return (
+          <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
+            <div className={`px-5 py-3.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-3`}>
+              <div>
+                <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
+                  <Snowflake className="h-4 w-4" />
+                  <span>Cumuls attendus par altitude · Neige (cm) &amp; Pluie (mm)</span>
+                </div>
+                <p className={`text-xs ${mutedCls} mt-0.5`}>
+                  Répartition selon la limite pluie-neige (LPN) entre sommet ({selectedResort.altitudePeak} m), mi-pente ({selectedResort.altitudeMid} m) et station ({selectedResort.altitudeBase} m)
+                </p>
+              </div>
+
+              <div
+                className={`inline-flex rounded-lg border ${borderCls} p-0.5 text-xs tabular-nums ${
+                  isLightMode ? 'bg-slate-100' : 'bg-slate-900/80'
+                }`}
+                role="tablist"
+                aria-label="Horizon de cumul"
+              >
+                {(
+                  [
+                    { id: '24h', label: '24 h' },
+                    { id: '48h', label: '48 h' },
+                    { id: '7d', label: '7 jours' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={accumHorizon === tab.id}
+                    onClick={() => setAccumHorizon(tab.id)}
+                    className={`px-3 py-1 rounded-md font-semibold transition cursor-pointer ${
+                      accumHorizon === tab.id
+                        ? 'bg-sky-600 text-white'
+                        : `${mutedCls} hover:text-sky-400`
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 tabular-nums">
+                {bands.map((b) => {
+                  const st = phaseLabel(b.data.dominantPhase);
+                  const hasSnow = b.data.snowCm >= 0.3;
+                  const hasRain = b.data.rainMm >= 0.3;
+                  const snowPct = Math.min(100, Math.round((b.data.snowCm / maxSnowRef) * 100));
+                  const rainPct = Math.min(100, Math.round((b.data.rainMm / maxRainRef) * 100));
+
+                  return (
+                    <div key={b.key} className={`rounded-lg border ${subCardCls} p-3.5 space-y-2.5`}>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold">{b.title}</div>
+                          <div className={`text-[11px] font-mono ${mutedCls}`}>{b.data.altitudeM} m</div>
+                        </div>
+                        <span className={`text-xs font-semibold ${st.cls}`}>{st.text}</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-0.5">
+                        <div>
+                          <div className={`text-[11px] ${mutedCls} flex items-center gap-1`}>
+                            <Snowflake className="h-3 w-3 text-sky-400" />
+                            <span>Neige attendue</span>
+                          </div>
+                          <div className={`text-xl font-bold font-mono tracking-tight mt-0.5 ${hasSnow ? 'text-sky-400' : mutedCls}`}>
+                            {hasSnow ? `+${b.data.snowCm} cm` : '0 cm'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className={`text-[11px] ${mutedCls} flex items-center gap-1`}>
+                            <CloudRain className="h-3 w-3 text-blue-400" />
+                            <span>Pluie liquide</span>
+                          </div>
+                          <div className={`text-xl font-bold font-mono tracking-tight mt-0.5 ${hasRain ? 'text-blue-400' : mutedCls}`}>
+                            {hasRain ? `${b.data.rainMm} mm` : '0 mm'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Dual proportional bars: snow vs liquid rain */}
+                      <div className="space-y-1">
+                        <div className={`h-1.5 w-full rounded-sm overflow-hidden ${isLightMode ? 'bg-slate-200' : 'bg-slate-800'}`}>
+                          <div
+                            className="h-full bg-sky-400 transition-all duration-300"
+                            style={{ width: `${hasSnow ? Math.max(6, snowPct) : 0}%` }}
+                          />
+                        </div>
+                        {hasRain && (
+                          <div className={`h-1.5 w-full rounded-sm overflow-hidden ${isLightMode ? 'bg-slate-200' : 'bg-slate-800'}`}>
+                            <div
+                              className="h-full bg-blue-500 transition-all duration-300"
+                              style={{ width: `${Math.max(6, rainPct)}%` }}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className={`text-xs ${mutedCls} flex flex-wrap items-center justify-between gap-2 pt-1`}>
+                <span className="leading-relaxed">{acc.snowLineVerdict}</span>
+                {snapshot.rainSnowLimit.value !== null && (
+                  <span className="font-mono tabular-nums font-semibold text-sky-400 shrink-0">
+                    LPN actuelle : {snapshot.rainSnowLimit.value} m
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
+
       {/* 2b. Bulletin Montagne du Jour (écrit, précis, évolution de l'isotherme 0 °C & attendu du jour) */}
       {snapshot.snowBulletinBrief && (
         <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
@@ -895,6 +1046,12 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
                             <span className={mutedCls}>Précipitations</span>
                             <span className="font-semibold">{p.expectedPrecipLabel}</span>
                           </div>
+                          {p.snowBaseMidPeakLabel && (
+                            <div className={`pt-1 border-t ${borderCls} flex items-center justify-between gap-2`}>
+                              <span className={mutedCls}>Haut / Mil. / Bas</span>
+                              <span className="font-medium text-right">{p.snowBaseMidPeakLabel}</span>
+                            </div>
+                          )}
                         </div>
 
                         <p className={`pt-1.5 border-t ${borderCls} text-xs leading-relaxed`}>
@@ -1735,49 +1892,81 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/30">
-            {snapshot.forecast7d.map((day) => (
-              <div key={day.dateIso} className="p-3.5 space-y-2 text-xs">
-                <div className="font-bold capitalize flex items-center justify-between">
-                  <span>{day.dayLabel}</span>
-                  {day.snowfallPeakCm !== null && day.snowfallPeakCm > 0 ? (
-                    <span className="text-sky-400 font-bold tabular-nums">+{day.snowfallPeakCm} cm</span>
-                  ) : (
-                    <span className={`text-[11px] tabular-nums ${mutedCls}`}>{day.precipSumMm ?? 0} mm</span>
-                  )}
-                </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/30">
+            {snapshot.forecast7d.map((day) => {
+              const fmtBandMetric = (snow: number | null | undefined, rain: number | null | undefined) => {
+                const s = snow ?? 0;
+                const r = rain ?? 0;
+                if (s >= 0.4 && r >= 0.4) return `+${s} cm · ${r} mm`;
+                if (s >= 0.4) return `+${s} cm`;
+                if (r >= 0.4) return `${r} mm`;
+                return 'Sec';
+              };
+              const bandColor = (snow: number | null | undefined, rain: number | null | undefined) => {
+                const s = snow ?? 0;
+                const r = rain ?? 0;
+                if (s >= 0.4 && r >= 0.4) return 'text-amber-400 font-semibold';
+                if (s >= 0.4) return 'text-sky-400 font-semibold';
+                if (r >= 0.4) return 'text-blue-400 font-semibold';
+                return mutedCls;
+              };
 
-                <div className="tabular-nums space-y-0.5 text-xs">
-                  <div>
-                    <span className={mutedCls}>Som. </span>
-                    <span className="text-sky-400 font-semibold">{day.tempMinPeakC ?? '—'}°</span>
-                    <span className={mutedCls}> / </span>
-                    <span className="font-semibold">{day.tempMaxPeakC ?? '—'}°</span>
+              return (
+                <div key={day.dateIso} className="p-3.5 space-y-2.5 text-xs">
+                  <div className="font-bold capitalize flex items-center justify-between gap-1">
+                    <span>{day.dayLabel}</span>
+                    {day.snowfallPeakCm !== null && day.snowfallPeakCm >= 0.4 ? (
+                      <span className="text-sky-400 font-bold font-mono tabular-nums">+{day.snowfallPeakCm} cm</span>
+                    ) : (
+                      <span className={`text-[11px] font-mono tabular-nums ${mutedCls}`}>{day.precipSumMm ?? 0} mm</span>
+                    )}
                   </div>
-                  <div>
-                    <span className={mutedCls}>Bas </span>
-                    <span className="text-sky-400">{day.tempMinBaseC ?? '—'}°</span>
-                    <span className={mutedCls}> / </span>
-                    <span>{day.tempMaxBaseC ?? '—'}°</span>
-                  </div>
-                </div>
 
-                <div className={`text-[11px] tabular-nums ${mutedCls} space-y-0.5`}>
-                  <div>
-                    Vent {day.windSpeedMaxKmh ?? '—'}/{day.windGustMaxKmh ?? '—'} {day.windCardinal ?? ''}
+                  {/* Haut / Milieu / Bas : Températures + Neige (cm) / Pluie (mm) */}
+                  <div className="tabular-nums space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={mutedCls}>
+                        Haut <span className="opacity-75">{day.tempMinPeakC ?? '—'}°/{day.tempMaxPeakC ?? '—'}°</span>
+                      </span>
+                      <span className={`font-mono ${bandColor(day.snowfallPeakCm, day.rainPeakMm)}`}>
+                        {fmtBandMetric(day.snowfallPeakCm, day.rainPeakMm)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={mutedCls}>
+                        Mil. <span className="opacity-75">{day.tempMinMidC ?? '—'}°/{day.tempMaxMidC ?? '—'}°</span>
+                      </span>
+                      <span className={`font-mono ${bandColor(day.snowfallMidCm, day.rainMidMm)}`}>
+                        {fmtBandMetric(day.snowfallMidCm, day.rainMidMm)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={mutedCls}>
+                        Bas <span className="opacity-75">{day.tempMinBaseC ?? '—'}°/{day.tempMaxBaseC ?? '—'}°</span>
+                      </span>
+                      <span className={`font-mono ${bandColor(day.snowfallBaseCm, day.rainBaseMm)}`}>
+                        {fmtBandMetric(day.snowfallBaseCm, day.rainBaseMm)}
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    LPN {day.lpnMinM !== null ? `${day.lpnMinM}${day.lpnMaxM && day.lpnMaxM !== day.lpnMinM ? `–${day.lpnMaxM}` : ''} m` : 'N/D'}
+
+                  <div className={`pt-1.5 border-t ${borderCls} text-[11px] tabular-nums ${mutedCls} space-y-0.5`}>
+                    <div>
+                      Vent {day.windSpeedMaxKmh ?? '—'}/{day.windGustMaxKmh ?? '—'} {day.windCardinal ?? ''}
+                    </div>
+                    <div>
+                      LPN {day.lpnMinM !== null ? `${day.lpnMinM}${day.lpnMaxM && day.lpnMaxM !== day.lpnMinM ? `–${day.lpnMaxM}` : ''} m` : 'N/D'}
+                    </div>
+                    <div>
+                      ☀ {day.sunshineHours ?? '—'} h · ☁ {day.cloudCoverMeanPct ?? '—'}%
+                    </div>
+                    {day.visibilityMinM !== null && (
+                      <div>Vis. min {day.visibilityMinM >= 1000 ? `${(day.visibilityMinM / 1000).toFixed(0)} km` : `${day.visibilityMinM} m`}</div>
+                    )}
                   </div>
-                  <div>
-                    ☀ {day.sunshineHours ?? '—'} h · ☁ {day.cloudCoverMeanPct ?? '—'}%
-                  </div>
-                  {day.visibilityMinM !== null && (
-                    <div>Vis. min {day.visibilityMinM >= 1000 ? `${(day.visibilityMinM / 1000).toFixed(0)} km` : `${day.visibilityMinM} m`}</div>
-                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

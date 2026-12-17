@@ -5,6 +5,7 @@ import {
   DailyForecast7dItem,
   DataNature,
   DpObsObservation,
+  ExpectedAltitudeAccumulation,
   MeasuredDatum,
   MountainBulletinBrief,
   MountainBulletinPeriod,
@@ -50,6 +51,11 @@ import {
 } from '../utils/mountainSolarWind';
 import { getAdvancedSnowTypeDiagnostic } from '../utils/snowTypeAnalysis';
 import { extractSeasonDateString } from '../utils/trailStatusMatcher';
+import {
+  buildExpectedHorizonAccumulation,
+  ColumnPrecipPartition,
+  partitionColumnAtBaseMidPeak,
+} from '../utils/altitudePrecipPartition';
 
 function computeAgeMinutes(iso?: string | null): number | null {
   if (!iso) return null;
@@ -161,6 +167,7 @@ export function buildInitialSnapshot(resort: CuratedSkiResort): MountainTelemetr
     },
     verticalProfile: [],
     timeline24h: [],
+    expectedAccumulation: null,
     forecast7d: [],
     aspectInsights: [],
     essentialSummary: [],
@@ -1332,61 +1339,75 @@ export async function fetchMountainTelemetrySnapshot(
     }
   }
 
-  // Timeline 24h heure par heure (24 points horaires garantis ancrés sur le référentiel unique)
-  const timeline24h: Timeline24hSlot[] = [];
-  if (peakHourly && hTimes.length > curHourIdx) {
-    const endIdx = Math.min(hTimes.length, curHourIdx + 24);
-    const altSpan = resort.altitudePeak - resort.altitudeBase;
-    const midSpan = resort.altitudePeak - resort.altitudeMid;
-    for (let i = curHourIdx; i < endIdx; i += 1) {
-      const tPeakH = typeof peakHourly.temperature_2m?.[i] === 'number'
-        ? Number(peakHourly.temperature_2m[i].toFixed(1))
+  // Évaluateur horaire unifié (LPN + température + partition neige/pluie Bas / Milieu / Sommet)
+  type HourlyAltitudeEval = {
+    slotIso: number | null;
+    slotTw: number | null;
+    slotLpn: number | null;
+    slotLtn: number | null;
+    tBaseH: number | null;
+    tMidH: number | null;
+    tPeakH: number | null;
+    pH: number;
+    sfH: number | null;
+    partition: ColumnPrecipPartition;
+  };
+  const hourlyEvalCache = new Map<number, HourlyAltitudeEval>();
+  const altSpanResort = resort.altitudePeak - resort.altitudeBase;
+  const midSpanResort = resort.altitudePeak - resort.altitudeMid;
+
+  const evaluateHourlyAltitude = (hi: number): HourlyAltitudeEval => {
+    const cached = hourlyEvalCache.get(hi);
+    if (cached) return cached;
+
+    const tPeakH =
+      typeof peakHourly?.temperature_2m?.[hi] === 'number'
+        ? Number(peakHourly.temperature_2m[hi].toFixed(1))
         : null;
-      const rhH = typeof peakHourly.relative_humidity_2m?.[i] === 'number'
-        ? Number(peakHourly.relative_humidity_2m[i])
+    const rhH =
+      typeof peakHourly?.relative_humidity_2m?.[hi] === 'number'
+        ? Number(peakHourly.relative_humidity_2m[hi])
         : 70;
-      const pH = typeof peakHourly.precipitation?.[i] === 'number'
-        ? Number(peakHourly.precipitation[i].toFixed(1))
+    const pH =
+      typeof peakHourly?.precipitation?.[hi] === 'number'
+        ? Number(peakHourly.precipitation[hi].toFixed(1))
         : 0;
-      const sfH = typeof peakHourly.snowfall?.[i] === 'number'
-        ? Number(peakHourly.snowfall[i].toFixed(1))
-        : null;
-      const wH = typeof peakHourly.wind_speed_10m?.[i] === 'number'
-        ? Math.round(peakHourly.wind_speed_10m[i])
-        : null;
-      const wgH = typeof peakHourly.wind_gusts_10m?.[i] === 'number'
-        ? Math.round(peakHourly.wind_gusts_10m[i])
-        : null;
-      const ccH = typeof peakHourly.cloud_cover?.[i] === 'number'
-        ? Math.round(peakHourly.cloud_cover[i])
-        : null;
-      const visH = typeof peakHourly.visibility?.[i] === 'number'
-        ? Math.round(peakHourly.visibility[i])
+    const sfH =
+      typeof peakHourly?.snowfall?.[hi] === 'number'
+        ? Number(peakHourly.snowfall[hi].toFixed(1))
         : null;
 
-      let slotIso: number | null = null;
-      let slotTw: number | null = null;
-      let slotLpn: number | null = null;
-      let slotLtn: number | null = null;
+    let slotIso: number | null = null;
+    let slotTw: number | null = null;
+    let slotLpn: number | null = null;
+    let slotLtn: number | null = null;
 
-      if (i === curHourIdx && iso0Val !== null && lpnVal !== null) {
-        slotIso = iso0Val;
-        slotTw = tw0Val;
-        slotLpn = lpnVal;
-        slotLtn = ltnVal;
-      } else if (tPeakH !== null) {
-        const hFlh = typeof peakHourly.freezing_level_height?.[i] === 'number' ? peakHourly.freezing_level_height[i] : null;
-        const hSp = typeof peakHourly.surface_pressure?.[i] === 'number' ? peakHourly.surface_pressure[i] : peakSpHourly ?? undefined;
-        // Also collect multi-model Iso0s for this hour if present in mmHourly (48h coverage)
-        const slotMmIsos: number[] = [];
-        const hPrefix = String(hTimes[i] || '').slice(0, 13);
+    if (hi === curHourIdx && iso0Val !== null && lpnVal !== null) {
+      slotIso = iso0Val;
+      slotTw = tw0Val;
+      slotLpn = lpnVal;
+      slotLtn = ltnVal;
+    } else if (tPeakH !== null) {
+      const hFlh =
+        typeof peakHourly?.freezing_level_height?.[hi] === 'number'
+          ? peakHourly.freezing_level_height[hi]
+          : null;
+      const hSp =
+        typeof peakHourly?.surface_pressure?.[hi] === 'number'
+          ? peakHourly.surface_pressure[hi]
+          : peakSpHourly ?? undefined;
+
+      const slotMmIsos: number[] = [];
+      if (hi >= curHourIdx && hi < curHourIdx + 48 && mmHourly) {
+        const hPrefix = String(hTimes[hi] || '').slice(0, 13);
         const mmMatchIdx = hPrefix ? mmTimes.findIndex((mt) => mt.startsWith(hPrefix)) : -1;
-        if (mmHourly && mmMatchIdx >= 0) {
+        if (mmMatchIdx >= 0) {
           for (const m of MODEL_CATALOG) {
             const mSnd = extractOpenMeteoSoundingAt(mmHourly, mmMatchIdx, m.id);
-            const mFlhVal = typeof mmHourly[`freezing_level_height_${m.id}`]?.[mmMatchIdx] === 'number'
-              ? mmHourly[`freezing_level_height_${m.id}`][mmMatchIdx]
-              : null;
+            const mFlhVal =
+              typeof mmHourly[`freezing_level_height_${m.id}`]?.[mmMatchIdx] === 'number'
+                ? mmHourly[`freezing_level_height_${m.id}`][mmMatchIdx]
+                : null;
             if (mFlhVal !== null || mSnd.length >= 2) {
               const mIso = reconcileReliableIsotherm0({
                 stationAltitude: resort.altitudePeak,
@@ -1402,41 +1423,112 @@ export async function fetchMountainTelemetrySnapshot(
             }
           }
         }
-        slotIso = reconcileReliableIsotherm0({
-          stationAltitude: resort.altitudePeak,
-          temperature: tPeakH,
-          relativeHumidity: rhH,
-          precipitationMm: pH,
-          surfacePressureHpa: hSp,
-          modelFreezingHeight: hFlh,
-          soundingLevels: extractOpenMeteoSoundingAt(peakHourly, i),
-          multiModelIso0s: slotMmIsos,
-          isValleyEnclosed: resort.isInternalMassif,
-        });
-        slotTw = calculateWetBulbZero(slotIso, tPeakH, rhH, resort.altitudePeak);
-        slotLpn = calculateSnowRainLimit(slotIso, slotTw, pH, tPeakH, resort.altitudePeak, resort.isInternalMassif);
-        slotLtn = calculateGroundSnowLimit(slotLpn, slotIso);
       }
 
-      const lapseEst = pH >= 0.3 ? 0.0057 : 0.0062;
-      const tBaseH = tPeakH !== null ? Number((tPeakH + altSpan * lapseEst).toFixed(1)) : null;
-      const tMidH = tPeakH !== null ? Number((tPeakH + midSpan * lapseEst).toFixed(1)) : null;
+      slotIso = reconcileReliableIsotherm0({
+        stationAltitude: resort.altitudePeak,
+        temperature: tPeakH,
+        relativeHumidity: rhH,
+        precipitationMm: pH,
+        surfacePressureHpa: hSp,
+        modelFreezingHeight: hFlh,
+        soundingLevels: extractOpenMeteoSoundingAt(peakHourly, hi),
+        multiModelIso0s: slotMmIsos,
+        isValleyEnclosed: resort.isInternalMassif,
+      });
+      slotTw = calculateWetBulbZero(slotIso, tPeakH, rhH, resort.altitudePeak);
+      slotLpn = calculateSnowRainLimit(
+        slotIso,
+        slotTw,
+        pH,
+        tPeakH,
+        resort.altitudePeak,
+        resort.isInternalMassif
+      );
+      slotLtn = calculateGroundSnowLimit(slotLpn, slotIso);
+    }
+
+    const lapseEst = pH >= 0.3 ? 0.0057 : 0.0062;
+    const tBaseH = tPeakH !== null ? Number((tPeakH + altSpanResort * lapseEst).toFixed(1)) : null;
+    const tMidH = tPeakH !== null ? Number((tPeakH + midSpanResort * lapseEst).toFixed(1)) : null;
+
+    const partition = partitionColumnAtBaseMidPeak({
+      altBaseM: resort.altitudeBase,
+      altMidM: resort.altitudeMid,
+      altPeakM: resort.altitudePeak,
+      precipMm: pH,
+      modelPeakSnowfallCm: sfH,
+      tempBaseC: tBaseH,
+      tempMidC: tMidH,
+      tempPeakC: tPeakH,
+      lpnM: slotLpn,
+    });
+
+    const result: HourlyAltitudeEval = {
+      slotIso,
+      slotTw,
+      slotLpn,
+      slotLtn,
+      tBaseH,
+      tMidH,
+      tPeakH,
+      pH,
+      sfH,
+      partition,
+    };
+    hourlyEvalCache.set(hi, result);
+    return result;
+  };
+
+  // Timeline 24h heure par heure (24 points horaires garantis ancrés sur le référentiel unique)
+  const timeline24h: Timeline24hSlot[] = [];
+  if (peakHourly && hTimes.length > curHourIdx) {
+    const endIdx = Math.min(hTimes.length, curHourIdx + 24);
+    for (let i = curHourIdx; i < endIdx; i += 1) {
+      const ev = evaluateHourlyAltitude(i);
+      const wH =
+        typeof peakHourly.wind_speed_10m?.[i] === 'number'
+          ? Math.round(peakHourly.wind_speed_10m[i])
+          : null;
+      const wgH =
+        typeof peakHourly.wind_gusts_10m?.[i] === 'number'
+          ? Math.round(peakHourly.wind_gusts_10m[i])
+          : null;
+      const ccH =
+        typeof peakHourly.cloud_cover?.[i] === 'number'
+          ? Math.round(peakHourly.cloud_cover[i])
+          : null;
+      const visH =
+        typeof peakHourly.visibility?.[i] === 'number'
+          ? Math.round(peakHourly.visibility[i])
+          : null;
+
       const parsedMs = Date.parse(hTimes[i]);
       const formattedSlot = Number.isFinite(parsedMs)
         ? new Date(parsedMs).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
         : '—';
+
       timeline24h.push({
         isoTime: hTimes[i],
         slotLabel: i === curHourIdx ? 'Actuel' : formattedSlot,
-        isoZeroM: slotIso,
-        wetBulbZeroM: slotTw,
-        lpnM: slotLpn,
-        ltnM: slotLtn,
-        tempBaseC: tBaseH,
-        tempMidC: tMidH,
-        tempPeakC: tPeakH,
-        precipMm: pH,
-        snowfallCm: sfH,
+        isoZeroM: ev.slotIso,
+        wetBulbZeroM: ev.slotTw,
+        lpnM: ev.slotLpn,
+        ltnM: ev.slotLtn,
+        tempBaseC: ev.tBaseH,
+        tempMidC: ev.tMidH,
+        tempPeakC: ev.tPeakH,
+        precipMm: ev.pH,
+        snowfallCm: Number(ev.partition.peak.snowCm.toFixed(1)),
+        snowfallBaseCm: Number(ev.partition.base.snowCm.toFixed(1)),
+        snowfallMidCm: Number(ev.partition.mid.snowCm.toFixed(1)),
+        snowfallPeakCm: Number(ev.partition.peak.snowCm.toFixed(1)),
+        rainBaseMm: Number(ev.partition.base.rainMm.toFixed(1)),
+        rainMidMm: Number(ev.partition.mid.rainMm.toFixed(1)),
+        rainPeakMm: Number(ev.partition.peak.rainMm.toFixed(1)),
+        phaseBase: ev.partition.base.phase,
+        phaseMid: ev.partition.mid.phase,
+        phasePeak: ev.partition.peak.phase,
         windPeakKmh: wH,
         windGustKmh: wgH,
         cloudCoverPct: ccH,
@@ -1445,7 +1537,47 @@ export async function fetchMountainTelemetrySnapshot(
     }
   }
 
-  // 7-day honest ski forecast built strictly from Open-Meteo daily peak + daily base + hourly LPN/cloud/visibility
+  // Cumuls attendus sur 24h, 48h et 7 jours par étage altitudinal (Bas / Milieu / Sommet)
+  let expectedAccumulation: ExpectedAltitudeAccumulation | null = null;
+  if (peakHourly && hTimes.length > curHourIdx) {
+    const buildHorizon = (hours: 24 | 48 | 168) => {
+      const endH = Math.min(hTimes.length, curHourIdx + hours);
+      const partitions: ColumnPrecipPartition[] = [];
+      const wetLpns: number[] = [];
+      const allLpns: number[] = [];
+      for (let hi = curHourIdx; hi < endH; hi++) {
+        const hasPrecip =
+          (typeof peakHourly.precipitation?.[hi] === 'number' && peakHourly.precipitation[hi] >= 0.05) ||
+          (typeof peakHourly.snowfall?.[hi] === 'number' && peakHourly.snowfall[hi] >= 0.05);
+        if (hours <= 48 || hasPrecip || hi % 3 === 0) {
+          const ev = evaluateHourlyAltitude(hi);
+          partitions.push(ev.partition);
+          if (ev.slotLpn !== null) {
+            allLpns.push(ev.slotLpn);
+            if (ev.partition.waterEqMm >= 0.08) wetLpns.push(ev.slotLpn);
+          }
+        }
+      }
+      const lpnList = wetLpns.length > 0 ? wetLpns : allLpns;
+      return buildExpectedHorizonAccumulation({
+        horizonHours: hours,
+        altBaseM: resort.altitudeBase,
+        altMidM: resort.altitudeMid,
+        altPeakM: resort.altitudePeak,
+        slots: partitions,
+        lpnMinM: lpnList.length > 0 ? Math.min(...lpnList) : lpnVal,
+        lpnMaxM: lpnList.length > 0 ? Math.max(...lpnList) : lpnVal,
+      });
+    };
+
+    expectedAccumulation = {
+      next24h: buildHorizon(24),
+      next48h: buildHorizon(48),
+      next7d: buildHorizon(168),
+    };
+  }
+
+  // 7-day honest ski forecast built strictly from Open-Meteo daily peak + daily base + hourly LPN/snow/rain partition
   const forecast7d: DailyForecast7dItem[] = [];
   const baseDaily = modelPayload?.baseDailyData?.daily || null;
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -1467,8 +1599,10 @@ export async function fetchMountainTelemetrySnapshot(
       }
 
       const dayLpns: number[] = [];
+      const dayWetLpns: number[] = [];
       const dayClouds: number[] = [];
       const dayVis: number[] = [];
+      const dayPartitions: ColumnPrecipPartition[] = [];
 
       for (const hi of dayHourlyIdxs) {
         if (typeof peakHourly?.cloud_cover?.[hi] === 'number') {
@@ -1477,29 +1611,55 @@ export async function fetchMountainTelemetrySnapshot(
         if (typeof peakHourly?.visibility?.[hi] === 'number') {
           dayVis.push(peakHourly.visibility[hi]);
         }
-        if (hi % 3 === 0 || hi === curHourIdx) {
-          const tP = typeof peakHourly?.temperature_2m?.[hi] === 'number' ? peakHourly.temperature_2m[hi] : null;
-          if (tP !== null) {
-            const rh = typeof peakHourly?.relative_humidity_2m?.[hi] === 'number' ? peakHourly.relative_humidity_2m[hi] : 70;
-            const p = typeof peakHourly?.precipitation?.[hi] === 'number' ? peakHourly.precipitation[hi] : 0;
-            const flh = typeof peakHourly?.freezing_level_height?.[hi] === 'number' ? peakHourly.freezing_level_height[hi] : null;
-            const dSp = typeof peakHourly?.surface_pressure?.[hi] === 'number' ? peakHourly.surface_pressure[hi] : peakSpHourly ?? undefined;
-            const iso = reconcileReliableIsotherm0({
-              stationAltitude: resort.altitudePeak,
-              temperature: tP,
-              relativeHumidity: rh,
-              precipitationMm: p,
-              surfacePressureHpa: dSp,
-              modelFreezingHeight: flh,
-              soundingLevels: extractOpenMeteoSoundingAt(peakHourly, hi),
-              isValleyEnclosed: resort.isInternalMassif,
-            });
-            const tw = calculateWetBulbZero(iso, tP, rh, resort.altitudePeak);
-            const lpn = calculateSnowRainLimit(iso, tw, p, tP, resort.altitudePeak, resort.isInternalMassif);
-            dayLpns.push(lpn);
+        const hasPrecip =
+          (typeof peakHourly?.precipitation?.[hi] === 'number' && peakHourly.precipitation[hi] >= 0.05) ||
+          (typeof peakHourly?.snowfall?.[hi] === 'number' && peakHourly.snowfall[hi] >= 0.05);
+        if (hasPrecip || hi % 3 === 0 || hi === curHourIdx) {
+          const ev = evaluateHourlyAltitude(hi);
+          dayPartitions.push(ev.partition);
+          if (ev.slotLpn !== null) {
+            dayLpns.push(ev.slotLpn);
+            if (ev.partition.waterEqMm >= 0.08) dayWetLpns.push(ev.slotLpn);
           }
         }
       }
+
+      const dayAcc = buildExpectedHorizonAccumulation({
+        horizonHours: 24,
+        altBaseM: resort.altitudeBase,
+        altMidM: resort.altitudeMid,
+        altPeakM: resort.altitudePeak,
+        slots: dayPartitions,
+        lpnMinM: dayWetLpns.length > 0 ? Math.min(...dayWetLpns) : dayLpns.length > 0 ? Math.min(...dayLpns) : null,
+        lpnMaxM: dayWetLpns.length > 0 ? Math.max(...dayWetLpns) : dayLpns.length > 0 ? Math.max(...dayLpns) : null,
+      });
+
+      const tMinB =
+        baseIdx >= 0 && typeof baseDaily?.temperature_2m_min?.[baseIdx] === 'number'
+          ? Number(baseDaily.temperature_2m_min[baseIdx].toFixed(1))
+          : null;
+      const tMaxB =
+        baseIdx >= 0 && typeof baseDaily?.temperature_2m_max?.[baseIdx] === 'number'
+          ? Number(baseDaily.temperature_2m_max[baseIdx].toFixed(1))
+          : null;
+      const tMinP =
+        typeof peakDaily.temperature_2m_min?.[idx] === 'number'
+          ? Number(peakDaily.temperature_2m_min[idx].toFixed(1))
+          : null;
+      const tMaxP =
+        typeof peakDaily.temperature_2m_max?.[idx] === 'number'
+          ? Number(peakDaily.temperature_2m_max[idx].toFixed(1))
+          : null;
+      const midWeight =
+        altSpanResort > 0 ? (resort.altitudeMid - resort.altitudeBase) / altSpanResort : 0.5;
+      const tMinMid =
+        tMinB !== null && tMinP !== null
+          ? Number((tMinB + (tMinP - tMinB) * midWeight).toFixed(1))
+          : null;
+      const tMaxMid =
+        tMaxB !== null && tMaxP !== null
+          ? Number((tMaxB + (tMaxP - tMaxB) * midWeight).toFixed(1))
+          : null;
 
       const windDirDom =
         typeof peakDaily.wind_direction_10m_dominant?.[idx] === 'number'
@@ -1518,33 +1678,33 @@ export async function fetchMountainTelemetrySnapshot(
           ? new Date(parsedDateMs).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })
           : dateIso;
 
+      const dailyFallbackSnow =
+        typeof peakDaily.snowfall_sum?.[idx] === 'number'
+          ? Number(peakDaily.snowfall_sum[idx].toFixed(1))
+          : null;
+      const dailyFallbackPrecip =
+        typeof peakDaily.precipitation_sum?.[idx] === 'number'
+          ? Number(peakDaily.precipitation_sum[idx].toFixed(1))
+          : null;
+
       forecast7d.push({
         dateIso,
         dayLabel,
-        tempMinBaseC:
-          baseIdx >= 0 && typeof baseDaily?.temperature_2m_min?.[baseIdx] === 'number'
-            ? Number(baseDaily.temperature_2m_min[baseIdx].toFixed(1))
-            : null,
-        tempMaxBaseC:
-          baseIdx >= 0 && typeof baseDaily?.temperature_2m_max?.[baseIdx] === 'number'
-            ? Number(baseDaily.temperature_2m_max[baseIdx].toFixed(1))
-            : null,
-        tempMinPeakC:
-          typeof peakDaily.temperature_2m_min?.[idx] === 'number'
-            ? Number(peakDaily.temperature_2m_min[idx].toFixed(1))
-            : null,
-        tempMaxPeakC:
-          typeof peakDaily.temperature_2m_max?.[idx] === 'number'
-            ? Number(peakDaily.temperature_2m_max[idx].toFixed(1))
-            : null,
+        tempMinBaseC: tMinB,
+        tempMaxBaseC: tMaxB,
+        tempMinMidC: tMinMid,
+        tempMaxMidC: tMaxMid,
+        tempMinPeakC: tMinP,
+        tempMaxPeakC: tMaxP,
         snowfallPeakCm:
-          typeof peakDaily.snowfall_sum?.[idx] === 'number'
-            ? Number(peakDaily.snowfall_sum[idx].toFixed(1))
-            : null,
+          dayPartitions.length > 0 ? dayAcc.peak.snowCm : dailyFallbackSnow,
+        snowfallMidCm: dayPartitions.length > 0 ? dayAcc.mid.snowCm : null,
+        snowfallBaseCm: dayPartitions.length > 0 ? dayAcc.base.snowCm : null,
+        rainPeakMm: dayPartitions.length > 0 ? dayAcc.peak.rainMm : null,
+        rainMidMm: dayPartitions.length > 0 ? dayAcc.mid.rainMm : null,
+        rainBaseMm: dayPartitions.length > 0 ? dayAcc.base.rainMm : dailyFallbackPrecip,
         precipSumMm:
-          typeof peakDaily.precipitation_sum?.[idx] === 'number'
-            ? Number(peakDaily.precipitation_sum[idx].toFixed(1))
-            : null,
+          dailyFallbackPrecip ?? (dayPartitions.length > 0 ? dayAcc.totalWaterEqMm : null),
         windSpeedMaxKmh:
           typeof peakDaily.wind_speed_10m_max?.[idx] === 'number'
             ? Math.round(peakDaily.wind_speed_10m_max[idx])
@@ -2341,16 +2501,22 @@ export async function fetchMountainTelemetrySnapshot(
     };
   });
 
-  // Vrai Bulletin Montagne très précis : évolution écrite de l'isotherme 0 °C au fil de la journée + attendu complet
+  // Vrai Bulletin Montagne très précis : évolution écrite de l'isotherme 0 °C + cumuls Haut / Milieu / Bas
   const lpnsToday = timeline24h.map((s) => s.lpnM).filter((v): v is number => v !== null);
   const isosToday = timeline24h.map((s) => s.isoZeroM).filter((v): v is number => v !== null);
   const minLpn24 = lpnsToday.length > 0 ? Math.min(...lpnsToday) : lpnVal;
   const maxLpn24 = lpnsToday.length > 0 ? Math.max(...lpnsToday) : lpnVal;
   const minIso24 = isosToday.length > 0 ? Math.min(...isosToday) : iso0Val;
   const maxIso24 = isosToday.length > 0 ? Math.max(...isosToday) : iso0Val;
-  const totalSnow24 = timeline24h.reduce((acc, s) => acc + (s.snowfallCm ?? 0), 0);
-  const totalPrecip24 = timeline24h.reduce((acc, s) => acc + (s.precipMm ?? 0), 0);
-  const firstSnowHour = timeline24h.find((s) => (s.snowfallCm ?? 0) >= 0.2);
+  const acc24 = expectedAccumulation?.next24h;
+  const totalSnow24 = acc24?.peak.snowCm ?? Number(timeline24h.reduce((acc, s) => acc + (s.snowfallCm ?? 0), 0).toFixed(1));
+  const totalSnowMid24 = acc24?.mid.snowCm ?? Number(timeline24h.reduce((acc, s) => acc + (s.snowfallMidCm ?? 0), 0).toFixed(1));
+  const totalSnowBase24 = acc24?.base.snowCm ?? Number(timeline24h.reduce((acc, s) => acc + (s.snowfallBaseCm ?? 0), 0).toFixed(1));
+  const totalRainPeak24 = acc24?.peak.rainMm ?? 0;
+  const totalRainMid24 = acc24?.mid.rainMm ?? 0;
+  const totalRainBase24 = acc24?.base.rainMm ?? 0;
+  const totalPrecip24 = acc24?.totalWaterEqMm ?? Number(timeline24h.reduce((acc, s) => acc + (s.precipMm ?? 0), 0).toFixed(1));
+  const firstSnowHour = timeline24h.find((s) => (s.snowfallPeakCm ?? s.snowfallCm ?? 0) >= 0.2);
   const peakPrecipSlot = timeline24h.reduce<Timeline24hSlot | null>(
     (best, cur) =>
       !best || (cur.precipMm ?? 0) + (cur.snowfallCm ?? 0) > (best.precipMm ?? 0) + (best.snowfallCm ?? 0)
@@ -2406,6 +2572,15 @@ export async function fetchMountainTelemetrySnapshot(
     periodBuckets[pId].push(sl);
   }
 
+  const fmtBandCumul = (snowCm: number, rainMm: number): string => {
+    const hasS = snowCm >= 0.3;
+    const hasR = rainMm >= 0.3;
+    if (hasS && hasR) return `+${snowCm} cm / ${rainMm} mm`;
+    if (hasS) return `+${snowCm} cm`;
+    if (hasR) return `${rainMm} mm pluie`;
+    return '0';
+  };
+
   const periods: MountainBulletinPeriod[] = periodOrder.map((pId, pIdx) => {
     const def = PERIOD_DEFS[pId];
     const items = periodBuckets[pId];
@@ -2416,8 +2591,14 @@ export async function fetchMountainTelemetrySnapshot(
     const pWinds = items.map((x) => x.windPeakKmh).filter((v): v is number => v !== null);
     const pGusts = items.map((x) => x.windGustKmh).filter((v): v is number => v !== null);
     const pClouds = items.map((x) => x.cloudCoverPct).filter((v): v is number => v !== null);
-    const pSnowCm = Number(items.reduce((acc, x) => acc + (x.snowfallCm ?? 0), 0).toFixed(1));
-    const pRainMm = Number(items.reduce((acc, x) => acc + (x.precipMm ?? 0), 0).toFixed(1));
+
+    const pSnowPeakCm = Number(items.reduce((acc, x) => acc + (x.snowfallPeakCm ?? x.snowfallCm ?? 0), 0).toFixed(1));
+    const pSnowMidCm = Number(items.reduce((acc, x) => acc + (x.snowfallMidCm ?? 0), 0).toFixed(1));
+    const pSnowBaseCm = Number(items.reduce((acc, x) => acc + (x.snowfallBaseCm ?? 0), 0).toFixed(1));
+    const pRainPeakMm = Number(items.reduce((acc, x) => acc + (x.rainPeakMm ?? 0), 0).toFixed(1));
+    const pRainMidMm = Number(items.reduce((acc, x) => acc + (x.rainMidMm ?? 0), 0).toFixed(1));
+    const pRainBaseMm = Number(items.reduce((acc, x) => acc + (x.rainBaseMm ?? x.precipMm ?? 0), 0).toFixed(1));
+    const pWaterMm = Number(items.reduce((acc, x) => acc + (x.precipMm ?? 0), 0).toFixed(1));
 
     const isoMin = pIsos.length > 0 ? Math.min(...pIsos) : null;
     const isoMax = pIsos.length > 0 ? Math.max(...pIsos) : null;
@@ -2465,28 +2646,40 @@ export async function fetchMountainTelemetrySnapshot(
     const maxWind = pWinds.length > 0 ? Math.max(...pWinds) : null;
     const maxGust = pGusts.length > 0 ? Math.max(...pGusts) : null;
 
-    const expectedPrecipLabel =
-      pSnowCm >= 0.3
-        ? `+${pSnowCm} cm neige (LPN ${lpnRangeM})`
-        : pRainMm >= 0.3
-        ? `${pRainMm} mm précip. (neige > ${lpnRangeM})`
-        : 'Temps sec attendu';
+    const hasMixedCol = pSnowPeakCm >= 0.3 && pRainBaseMm >= 0.3 && pSnowBaseCm < pSnowPeakCm * 0.6;
+    const snowBaseMidPeakLabel =
+      Math.max(pSnowPeakCm, pRainBaseMm, pWaterMm) < 0.3
+        ? 'Sec aux 3 étages'
+        : `Haut ${fmtBandCumul(pSnowPeakCm, pRainPeakMm)} · Mil. ${fmtBandCumul(pSnowMidCm, pRainMidMm)} · Bas ${fmtBandCumul(pSnowBaseCm, pRainBaseMm)}`;
+
+    const expectedPrecipLabel = hasMixedCol
+      ? `+${pSnowPeakCm} cm haut · ${pRainBaseMm} mm bas (LPN ${lpnRangeM})`
+      : pSnowPeakCm >= 0.3
+      ? pSnowBaseCm >= 0.3
+        ? `+${pSnowBaseCm} à +${pSnowPeakCm} cm (LPN ${lpnRangeM})`
+        : `+${pSnowPeakCm} cm sommet (LPN ${lpnRangeM})`
+      : pRainBaseMm >= 0.3 || pWaterMm >= 0.3
+      ? `${pRainBaseMm || pWaterMm} mm pluie (LPN > ${lpnRangeM})`
+      : 'Temps sec attendu';
 
     const windLabel =
       maxWind !== null
         ? `Vent ${windCard} jusqu’à ${maxWind} km/h${maxGust && maxGust > maxWind + 5 ? ` (raf. ${maxGust} km/h)` : ''}`
         : 'Vent faible à modéré';
 
-    const skyTxt =
-      pSnowCm >= 0.5
-        ? `Passage neigeux actif (${pSnowCm} cm attendus au sommet)`
-        : pRainMm >= 0.4
-        ? `Ciel couvert avec averses (${pRainMm} mm) et limite pluie-neige vers ${lpnRangeM}`
-        : avgCloud !== null && avgCloud <= 30
-        ? 'Ciel bien dégagé et très lumineux'
-        : avgCloud !== null && avgCloud <= 65
-        ? 'Alternance d’éclaircies et de passages nuageux'
-        : 'Ciel très nuageux à couvert, temps sec';
+    const skyTxt = hasMixedCol
+      ? `Neige en haut (+${pSnowPeakCm} cm au sommet${pSnowMidCm >= 0.3 ? `, +${pSnowMidCm} cm à mi-pente` : ''}) mais pluie en bas (${pRainBaseMm} mm), LPN vers ${lpnRangeM}`
+      : pSnowPeakCm >= 0.5
+      ? pSnowBaseCm >= 0.5
+        ? `Passage neigeux actif à toutes altitudes (+${pSnowPeakCm} cm haut, +${pSnowMidCm} cm milieu, +${pSnowBaseCm} cm bas)`
+        : `Passage neigeux actif en altitude (+${pSnowPeakCm} cm au sommet, LPN ${lpnRangeM})`
+      : pRainBaseMm >= 0.4 || pWaterMm >= 0.4
+      ? `Ciel couvert avec pluie dominante (${pRainBaseMm || pWaterMm} mm en bas${pRainPeakMm >= 0.3 ? `, ${pRainPeakMm} mm en haut` : ''}), LPN vers ${lpnRangeM}`
+      : avgCloud !== null && avgCloud <= 30
+      ? 'Ciel bien dégagé et très lumineux'
+      : avgCloud !== null && avgCloud <= 65
+      ? 'Alternance d’éclaircies et de passages nuageux'
+      : 'Ciel très nuageux à couvert, temps sec';
 
     const isoPosTxt =
       isoMin !== null && isoMax !== null
@@ -2511,6 +2704,7 @@ export async function fetchMountainTelemetrySnapshot(
       lpnRangeM,
       tempBasePeakLabel,
       expectedPrecipLabel,
+      snowBaseMidPeakLabel,
       windLabel,
       weatherSummary: `${skyTxt}. ${isoPosTxt} ${windLabel}.`.trim(),
     };
@@ -2551,13 +2745,22 @@ export async function fetchMountainTelemetrySnapshot(
         }`
       : `Isotherme 0 °C mesuré à ${iso0Val ?? '—'} m (Tw=0 à ${tw0Val ?? '—'} m).${valleyVariationNote}`;
 
+  const altCumulSentence =
+    totalSnow24 >= 0.5 || totalRainBase24 >= 0.5 || totalPrecip24 >= 0.5
+      ? `Cumuls 24 h par altitude : +${totalSnow24} cm en haut (${resort.altitudePeak} m${totalRainPeak24 >= 0.5 ? ` / ${totalRainPeak24} mm pluie` : ''}), +${totalSnowMid24} cm au milieu (${resort.altitudeMid} m${totalRainMid24 >= 0.5 ? ` / ${totalRainMid24} mm pluie` : ''}), et ${totalSnowBase24 >= 0.4 ? `+${totalSnowBase24} cm` : '0 cm'} en bas (${resort.altitudeBase} m${totalRainBase24 >= 0.5 ? ` avec ${totalRainBase24} mm de pluie` : ''}).`
+      : '';
+
   const expectedTodaySummary = [
-    totalSnow24 >= 1
-      ? `Ce qui est attendu aujourd’hui : épisode neigeux prévu dès ${firstSnowHour?.slotLabel || 'le milieu de journée'} apportant environ +${totalSnow24.toFixed(1)} cm de neige fraîche au sommet (${resort.altitudePeak} m)${
-          peakPrecipSlot ? `, avec un pic d’intensité attendu vers ${peakPrecipSlot.slotLabel}` : ''
-        } et une limite pluie-neige ${lpnTrendText} (${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m).`
+    totalSnow24 >= 0.8 && totalRainBase24 >= 0.8 && totalSnowBase24 < totalSnow24 * 0.5
+      ? `Ce qui est attendu sur 24 h : temps perturbé avec contraste pluie/neige marqué (${firstSnowHour ? `neige dès ${firstSnowHour.slotLabel} en altitude` : `LPN ${lpnTrendText}`})${
+          peakPrecipSlot ? `, pic d’activité vers ${peakPrecipSlot.slotLabel}` : ''
+        }. ${altCumulSentence}`
+      : totalSnow24 >= 0.8
+      ? `Ce qui est attendu sur 24 h : épisode neigeux prévu dès ${firstSnowHour?.slotLabel || 'la journée'}${
+          peakPrecipSlot ? `, avec un pic d’intensité vers ${peakPrecipSlot.slotLabel}` : ''
+        } et une LPN ${lpnTrendText} (${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m). ${altCumulSentence}`
       : totalPrecip24 >= 0.8
-      ? `Ce qui est attendu aujourd’hui : temps humide par passages (${totalPrecip24.toFixed(1)} mm cumulés sur 24 h), donnant de la pluie en vallée et de la neige au-dessus de ${minLpn24 ?? lpnVal ?? '—'}–${maxLpn24 ?? lpnVal ?? '—'} m.`
+      ? `Ce qui est attendu sur 24 h : temps humide et pluvieux jusque haut en altitude (${totalRainBase24 || totalPrecip24} mm en bas, ${totalRainPeak24} mm au sommet), LPN vers ${minLpn24 ?? lpnVal ?? '—'}–${maxLpn24 ?? lpnVal ?? '—'} m.`
       : `Ce qui est attendu aujourd’hui : temps globalement sec sur le massif avec ${sunEvents.sunshineHoursToday ?? '—'} h d’ensoleillement${
           (rawPeakCloud ?? 50) <= 35 ? ' et une très bonne visibilité sur les pistes' : ' sous un ciel parfois voilé ou nuageux'
         }.`,
@@ -2584,18 +2787,20 @@ export async function fetchMountainTelemetrySnapshot(
     .join(' ');
 
   const headline =
-    totalSnow24 >= 2
-      ? `Épisode neigeux attendu (+${totalSnow24.toFixed(0)} cm en altitude) · Iso 0 °C ${minIso24 ?? '—'}–${maxIso24 ?? '—'} m · LPN ${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m`
+    totalSnow24 >= 2 && totalRainBase24 >= 1 && totalSnowBase24 < 1
+      ? `Neige en haut (+${totalSnow24} cm) · Pluie en bas (${totalRainBase24} mm) · LPN ${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m`
+      : totalSnow24 >= 2
+      ? `Épisode neigeux (+${totalSnow24} cm haut · +${totalSnowMid24} cm milieu · +${totalSnowBase24} cm bas) · LPN ${minLpn24 ?? '—'}–${maxLpn24 ?? '—'} m`
       : totalPrecip24 >= 1
-      ? `Passages humides sur le massif · Iso 0 °C ${minIso24 ?? '—'}–${maxIso24 ?? '—'} m · LPN ${lpnTrendText}`
+      ? `Passages pluvieux sur le massif (${totalRainBase24 || totalPrecip24} mm) · LPN ${lpnTrendText}`
       : (rawPeakCloud ?? 50) <= 35
       ? `Temps sec et lumineux en altitude · Iso 0 °C ${minIso24 ?? iso0Val ?? '—'}–${maxIso24 ?? iso0Val ?? '—'} m`
       : `Temps sec sous ciel variable · Iso 0 °C ${minIso24 ?? iso0Val ?? '—'}–${maxIso24 ?? iso0Val ?? '—'} m`;
 
   const skyAndPrecip =
-    totalSnow24 >= 0.5
-      ? `${sunEvents.sunshineHoursToday ?? '—'} h de soleil prévues · Précipitations neigeuses à partir de ${firstSnowHour?.slotLabel || 'la journée'} (+${totalSnow24.toFixed(1)} cm cumulés sur 24 h au sommet).`
-      : `${sunEvents.sunshineHoursToday ?? '—'} h d’ensoleillement aujourd’hui · Aucune chute de neige notable sur les 24 prochaines heures (${totalPrecip24.toFixed(1)} mm).`;
+    totalSnow24 >= 0.5 || totalRainBase24 >= 0.5
+      ? `${sunEvents.sunshineHoursToday ?? '—'} h de soleil prévues · ${altCumulSentence || `Précipitations totales ${totalPrecip24} mm sur 24 h.`}`
+      : `${sunEvents.sunshineHoursToday ?? '—'} h d’ensoleillement aujourd’hui · Aucune chute de neige ni pluie notable sur les 24 prochaines heures (${totalPrecip24.toFixed(1)} mm).`;
 
   const thermalAndLpn =
     lpnVal !== null
@@ -2715,7 +2920,11 @@ export async function fetchMountainTelemetrySnapshot(
             validFor: liftCheckedAt,
             ageMinutes: computeAgeMinutes(liftCheckedAt),
           }
-        : makeModelDatum(nwpFresh24h, 'cm', 'Cumul 24h modélisé Open-Meteo'),
+        : makeModelDatum(
+            expectedAccumulation ? Math.round(expectedAccumulation.next24h.peak.snowCm) : nwpFresh24h,
+            'cm',
+            'Cumul 24h sommet modélisé Open-Meteo'
+          ),
     lastSnowfallDate: skiDetail?.snow?.last_snowfall || null,
     snowPhysicsPeak,
     snowPhysicsBase,
@@ -2744,6 +2953,7 @@ export async function fetchMountainTelemetrySnapshot(
     avalancheBulletin: braData,
     verticalProfile,
     timeline24h,
+    expectedAccumulation,
     forecast7d,
     aspectInsights,
     sunEvents,
