@@ -841,11 +841,11 @@
       flex-shrink: 0;
     }
 
-    /* Route Planner UI inside Left Drawer */
+    /* Route Planner UI inside Left Drawer & Mobile (image_5bb4716c) */
     .route-mode-tabs {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 4px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 3px;
       background: var(--surface-chip);
       padding: 3px;
       border-radius: 10px;
@@ -854,20 +854,38 @@
 
     .route-mode-btn {
       min-height: 36px;
+      padding: 2px 3px;
       border-radius: 8px;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      font-size: 11.5px;
+      gap: 2px;
+      font-size: 10.5px;
       font-weight: 700;
       color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .route-mode-btn i {
+      font-size: 12px;
     }
 
     .route-mode-btn.active {
       background: rgba(14, 165, 233, 0.25);
       border: 1px solid var(--accent);
       color: var(--text-main);
+    }
+
+    .route-depart-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 10px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
     }
 
     .route-field-box {
@@ -894,14 +912,14 @@
 
     .route-option-card {
       width: 100%;
-      padding: 10px 11px;
+      padding: 9px 10px;
       border-radius: 12px;
       background: var(--surface-card);
       border: 1px solid var(--border-soft);
       text-align: left;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 5px;
       transition: all 0.14s ease;
     }
 
@@ -909,6 +927,326 @@
     .route-option-card.selected {
       border-color: var(--accent);
       background: rgba(14, 165, 233, 0.16);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+
+    .route-opt-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+    }
+
+    .route-opt-tag.alt {
+      background: var(--surface-chip);
+      color: var(--text-sub);
+    }
+
+    .route-leg-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: var(--surface-chip);
+      border: 1px solid var(--border-soft);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .route-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .route-action-primary {
+      flex: 1;
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .route-action-btn {
+      min-height: 36px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .route-action-btn.active {
+      border-color: var(--accent);
+      background: rgba(14, 165, 233, 0.22);
+      color: var(--accent-text);
+    }
+
+    .route-timeline-card {
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .route-tl-row {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+
+    .route-tl-time {
+      width: 38px;
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      padding-top: 2px;
+    }
+
+    .route-tl-rail {
+      width: 14px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .route-tl-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2.5px solid var(--tl-col, #38bdf8);
+      background: var(--surface-solid);
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+
+    .route-tl-dot.solid {
+      background: var(--tl-col, #38bdf8);
+    }
+
+    .route-tl-line {
+      width: 3px;
+      flex: 1;
+      min-height: 16px;
+      background: var(--tl-col, #38bdf8);
+      border-radius: 99px;
+      margin: 2px 0;
+    }
+
+    .route-tl-body {
+      flex: 1;
+      min-width: 0;
+      padding-bottom: 8px;
+    }
+
+    .route-prefs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding-top: 4px;
+    }
+
+    .route-pref-btn {
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: var(--surface-chip);
+      border: 1px solid var(--border-soft);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .route-pref-btn.active {
+      border-color: var(--good-text);
+      background: rgba(16, 185, 129, 0.16);
+      color: var(--good-text);
+    }
+
+    /* Rich 2-Row Departure Card (image_1d4eeda4) */
+    .dep-card-btn {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+      color: var(--text-main);
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .dep-card-btn:hover {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+
+    .dep-plat-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface-chip);
+      border: 1px solid var(--border-soft);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    /* Floating Station Pill Callout on Map (image_b0c4662b) */
+    .st-pill-root {
+      pointer-events: auto;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .st-pill-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(9, 15, 29, 0.94);
+      border: 1.2px solid rgba(148, 163, 184, 0.42);
+      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.58);
+      color: #f8fafc;
+      max-width: 220px;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+
+    .st-pill-root:hover .st-pill-box {
+      border-color: #38bdf8;
+      transform: translateY(-2px);
+    }
+
+    .st-pill-stem {
+      width: 0;
+      height: 0;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid rgba(9, 15, 29, 0.94);
+      margin-top: -1px;
+    }
+
+    body.theme-day .st-pill-box {
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      border-color: rgba(15, 23, 42, 0.22);
+    }
+
+    body.theme-day .st-pill-stem {
+      border-top-color: rgba(255, 255, 255, 0.96);
+    }
+
+    /* Train Line Alert Button & Notification Banner */
+    .line-alert-btn {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.48);
+      color: var(--warn-text);
+      font-size: 12.5px;
+      font-weight: 800;
+      transition: all 0.16s ease;
+    }
+
+    .line-alert-btn:hover {
+      background: rgba(245, 158, 11, 0.24);
+    }
+
+    .line-alert-btn.subscribed {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.55);
+      color: var(--good-text);
+    }
+
+    #selected-line-alert-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 11px;
+      border-radius: 12px;
+      border: 1px solid rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.22);
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 10px 24px rgba(2, 6, 23, 0.45);
+    }
+
+    #selected-line-alert-bar.subscribed {
+      border-color: rgba(16, 185, 129, 0.65);
+      background: rgba(16, 185, 129, 0.24);
+      color: #6ee7b7;
+    }
+
+    #train-notif-toast {
+      position: fixed;
+      top: calc(106px + var(--safe-top));
+      right: calc(356px + var(--safe-right));
+      z-index: 62;
+      max-width: 340px;
+      padding: 11px 13px;
+      border-radius: 14px;
+      background: var(--surface-solid);
+      border: 1.5px solid #f59e0b;
+      box-shadow: 0 18px 36px rgba(2, 6, 23, 0.65);
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      color: var(--text-main);
+    }
+
+    @media (max-width: 768px) {
+      #train-notif-toast {
+        top: calc(114px + var(--safe-top));
+        left: 12px;
+        right: 12px;
+        max-width: none;
+      }
     }
 
     /* =========================================================================
@@ -1729,6 +2067,15 @@
     <span id="network-status-msg">Hors ligne</span>
   </div>
 
+  <div id="train-notif-toast" class="hidden" role="alert" aria-live="assertive">
+    <i id="train-notif-icon" class="fa-solid fa-bell" style="color:#f59e0b;font-size:16px;margin-top:2px;flex-shrink:0;"></i>
+    <div style="min-width:0;flex:1;">
+      <div id="train-notif-title" style="font-size:12.5px;font-weight:800;color:var(--text-main);">Alerte ligne</div>
+      <div id="train-notif-body" style="font-size:11.5px;color:var(--text-sub);margin-top:2px;line-height:1.35;">--</div>
+    </div>
+    <button id="btn-close-train-notif" type="button" aria-label="Fermer l'alerte" style="width:26px;height:26px;border-radius:7px;background:var(--surface-chip);color:var(--text-muted);display:flex;align-items:center;justify-content:center;flex-shrink:0;"><i class="fa-solid fa-xmark" style="font-size:11px;"></i></button>
+  </div>
+
   <aside id="debug-panel" class="hidden" aria-label="Panneau debug">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid rgba(148,163,184,0.24);">
       <strong style="color:#38bdf8;font-size:11.5px;">DEBUG TRANSPORTS 3D</strong>
@@ -1816,6 +2163,7 @@
           <span>Lignes proches</span>
           <button id="m-btn-reset-line" class="hidden" style="min-height:44px;padding:0 10px;color:var(--accent-text);font-weight:700;font-size:12px;">Tout voir</button>
         </div>
+        <button id="m-train-alert-banner" type="button" class="line-alert-btn hidden" style="margin-bottom:2px;"></button>
         <div id="m-lines-list"></div>
       </div>
 
@@ -1829,15 +2177,32 @@
 
       <div id="m-tab-routes" class="m-tab-pane hidden" style="display:flex;flex-direction:column;gap:8px;">
         <div class="section-kicker">
-          <span>Calcul d’itinéraire rapide</span>
+          <span>Itinéraire A → B</span>
+          <span id="m-route-summary-hdr" style="font-size:11px;color:var(--accent-text);">Temps réel</span>
         </div>
-        <div style="display:flex;gap:6px;">
-          <input id="m-route-dest-input" type="text" placeholder="Destination (arrêt, gare, adresse…)" style="flex:1;min-height:44px;background:var(--surface-chip);border:1px solid var(--border-soft);border-radius:10px;padding:0 12px;color:var(--text-main);font-size:13px;outline:none;">
-          <button id="m-btn-calc-route" type="button" style="min-height:44px;padding:0 14px;border-radius:10px;background:var(--accent);color:#041220;font-weight:800;font-size:12.5px;">Go</button>
+        <div class="route-mode-tabs" role="tablist" aria-label="Mode de déplacement mobile">
+          <button type="button" class="route-mode-btn active" data-rmode="transit"><i class="fa-solid fa-train-subway"></i><span>Transport</span></button>
+          <button type="button" class="route-mode-btn" data-rmode="foot"><i class="fa-solid fa-person-walking"></i><span>À pied</span></button>
+          <button type="button" class="route-mode-btn" data-rmode="cycling"><i class="fa-solid fa-bicycle"></i><span>Vélo</span></button>
+          <button type="button" class="route-mode-btn" data-rmode="driving"><i class="fa-solid fa-car"></i><span>Voiture</span></button>
+          <button type="button" class="route-mode-btn" data-rmode="pr"><i class="fa-solid fa-square-parking"></i><span>P+R</span></button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <input id="m-route-origin-input" type="text" placeholder="Départ (laisser vide = Ma position)" style="min-height:44px;background:var(--surface-chip);border:1px solid var(--border-soft);border-radius:10px;padding:0 12px;color:var(--text-main);font-size:13px;outline:none;">
+          <div style="display:flex;gap:6px;">
+            <input id="m-route-dest-input" type="text" placeholder="Destination (arrêt, gare, adresse…)" style="flex:1;min-height:44px;background:var(--surface-chip);border:1px solid var(--border-soft);border-radius:10px;padding:0 12px;color:var(--text-main);font-size:13px;outline:none;">
+            <button id="m-btn-calc-route" type="button" style="min-height:44px;padding:0 14px;border-radius:10px;background:var(--accent);color:#041220;font-weight:800;font-size:12.5px;">Go</button>
+          </div>
         </div>
         <div id="m-route-results-box" style="display:flex;flex-direction:column;gap:6px;"></div>
+        <div id="m-route-actions-box" class="route-actions-row hidden">
+          <button id="m-btn-route-leave" type="button" class="route-action-primary"><i class="fa-regular fa-clock"></i><span id="m-route-leave-lbl">Partir maintenant</span></button>
+          <button id="m-btn-route-remind" type="button" class="route-action-btn"><i class="fa-regular fa-bell"></i><span>Rappel</span></button>
+          <button id="m-btn-route-share" type="button" class="route-action-btn" aria-label="Partager l’itinéraire"><i class="fa-solid fa-share-nodes"></i></button>
+        </div>
+        <div id="m-route-steps-timeline" style="display:flex;flex-direction:column;gap:6px;"></div>
         <div class="section-kicker" style="margin-top:4px;">
-          <span>Mes favoris</span>
+          <span>Favoris &amp; Alertes lignes</span>
         </div>
         <div id="m-favorites-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
@@ -2045,16 +2410,17 @@
           </div>
         </div>
 
-        <!-- TAB 2: ITINÉRAIRES -->
-        <div id="left-pane-routes" class="left-pane hidden" style="flex:1;min-height:0;">
+        <!-- TAB 2: ITINÉRAIRES (image_5bb4716c) -->
+        <div id="left-pane-routes" class="left-pane hidden" style="flex:1;min-height:0;overflow-y:auto;">
           <div class="route-mode-tabs" role="tablist" aria-label="Mode de déplacement">
             <button type="button" class="route-mode-btn active" data-rmode="transit"><i class="fa-solid fa-train-subway"></i><span>Transport</span></button>
             <button type="button" class="route-mode-btn" data-rmode="foot"><i class="fa-solid fa-person-walking"></i><span>À pied</span></button>
             <button type="button" class="route-mode-btn" data-rmode="cycling"><i class="fa-solid fa-bicycle"></i><span>Vélo</span></button>
             <button type="button" class="route-mode-btn" data-rmode="driving"><i class="fa-solid fa-car"></i><span>Voiture</span></button>
+            <button type="button" class="route-mode-btn" data-rmode="pr"><i class="fa-solid fa-square-parking"></i><span>P+R</span></button>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;flex-direction:column;gap:5px;">
             <div class="route-field-box">
               <i class="fa-solid fa-circle-dot" style="color:var(--good-text);font-size:11px;"></i>
               <input id="route-origin-input" class="route-field-input" type="text" placeholder="Ma position / Centre carte" autocomplete="off" aria-label="Point de départ">
@@ -2066,13 +2432,42 @@
               <button id="btn-swap-route-endpoints" type="button" title="Inverser départ et arrivée" style="color:var(--text-muted);padding:3px 5px;"><i class="fa-solid fa-right-left fa-rotate-90"></i></button>
             </div>
             <div id="route-dest-suggestions" class="hidden" style="display:flex;flex-direction:column;gap:4px;max-height:130px;overflow-y:auto;"></div>
+
+            <div class="route-depart-row">
+              <span style="font-size:11.5px;font-weight:700;color:var(--text-sub);">Départ</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <select id="route-depart-offset" class="filter-select" style="height:28px;font-size:11px;flex:0 0 auto;width:auto;" aria-label="Heure de départ">
+                  <option value="0">Maintenant</option>
+                  <option value="15">Dans 15 min</option>
+                  <option value="30">Dans 30 min</option>
+                  <option value="60">Dans 1 h</option>
+                </select>
+                <button id="btn-toggle-route-prefs" type="button" title="Préférences d’itinéraire" style="width:28px;height:28px;border-radius:7px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--text-main);display:flex;align-items:center;justify-content:center;">
+                  <i class="fa-solid fa-sliders" style="font-size:11px;"></i>
+                </button>
+              </div>
+            </div>
+
             <button id="btn-calc-route" type="button" style="min-height:38px;border-radius:10px;background:linear-gradient(90deg,#0ea5e9,#38bdf8);color:#041220;font-weight:800;font-size:12.5px;">
-              <i class="fa-solid fa-route" style="margin-right:6px;"></i>Calculer l’itinéraire
+              <i class="fa-solid fa-route" style="margin-right:6px;"></i>Calculer l’itinéraire A → B
             </button>
           </div>
 
           <div id="route-options-list" style="display:flex;flex-direction:column;gap:6px;"></div>
-          <div id="route-steps-timeline" style="display:flex;flex-direction:column;gap:4px;overflow-y:auto;"></div>
+
+          <div id="route-actions-row" class="route-actions-row hidden">
+            <button id="btn-route-leave" type="button" class="route-action-primary"><i class="fa-regular fa-clock"></i><span id="route-leave-lbl">Partir à --:--</span></button>
+            <button id="btn-route-remind" type="button" class="route-action-btn" title="Recevoir un rappel avant le départ"><i class="fa-regular fa-bell"></i><span>Rappel</span></button>
+            <button id="btn-route-share" type="button" class="route-action-btn" title="Partager cet itinéraire" aria-label="Partager l’itinéraire"><i class="fa-solid fa-share-nodes"></i></button>
+          </div>
+
+          <div id="route-steps-timeline" style="display:flex;flex-direction:column;gap:6px;"></div>
+
+          <div id="route-prefs-bar" class="route-prefs-bar">
+            <button type="button" class="route-pref-btn active" data-rpref="pmr"><i class="fa-solid fa-wheelchair"></i><span>Accessibilité PMR</span></button>
+            <button type="button" class="route-pref-btn" data-rpref="nostairs"><i class="fa-solid fa-stairs"></i><span>Éviter escaliers</span></button>
+            <button type="button" class="route-pref-btn" data-rpref="crowd"><i class="fa-solid fa-users"></i><span>Affluence</span></button>
+          </div>
         </div>
 
         <!-- TAB 3: HORAIRES GARES FRANCE PAN -->
@@ -2144,6 +2539,11 @@
     <button id="btn-reset-cam" type="button" class="map-tool-chip glass-card" title="Recentrer sur le secteur">
       <i class="fa-solid fa-compass" style="color:var(--accent);"></i>
       <span>Recentrer</span>
+    </button>
+
+    <button id="selected-line-alert-bar" type="button" class="hidden" title="Recevoir les notifications de retards et suppressions pour cette ligne">
+      <i id="selected-line-alert-icon" class="fa-regular fa-bell"></i>
+      <span id="selected-line-alert-txt">Alerte ligne</span>
     </button>
   </div>
 
@@ -2568,6 +2968,10 @@
       leftTab: 'map',
       stopKindFilter: 'ALL',
       routeMode: 'transit',
+      routeDepartOffsetMin: 0,
+      routePrefs: { pmr: true, noStairs: false, showCrowd: true },
+      lastPlannedRoute: null,
+      routeReminderAtMs: null,
       stationDetailTab: 'departures',
       stationLineFilter: 'ALL',
       stationDirFilter: 'ALL',
@@ -2587,6 +2991,15 @@
         } catch (_) {}
         return { stops: [], lines: [] };
       })(),
+      lineAlerts: (function () {
+        try {
+          var parsed = JSON.parse(localStorage.getItem('instant_train_line_alerts_v1') || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (_) {}
+        return [];
+      })(),
+      seenAlertKeys: {},
+      lastPanAlertCheckAt: {},
       // Async cancellation sequence counters (sectorSeq, searchSeq, routeSeq, depSeq)
       seq: { sector: 0, search: 0, route: 0, dep: 0, lineStops: 0, routePlanner: 0, sectorSeq: 0, searchSeq: 0, routeSeq: 0, depSeq: 0 }
     };
@@ -2622,10 +3035,13 @@
 
     var map = null;
     var domVehicleMarkers = new Map();
+    var stationPillMarkers = [];
     var singleVehicleCallout = null;
     var gpsMarker = null;
     var stationRefreshTimer = null;
     var idfTrafficRefreshTimer = null;
+    var trainNotifToastTimer = null;
+    var routeReminderTimer = null;
     var fallbackCanvas = document.getElementById('fallback-canvas');
     var fallbackCtx = fallbackCanvas ? fallbackCanvas.getContext('2d') : null;
 
@@ -3513,12 +3929,261 @@
       renderFavoritesList();
     }
 
+    function isTrainOrRailLine(line) {
+      if (!line) return false;
+      var m = String(line.mode || '').toUpperCase();
+      if (m === 'RAIL') return true;
+      if (m === 'BUS' || m === 'METRO') return false;
+      var c = String(line.code || line.rawCode || line.name || '').toUpperCase();
+      return /\b(RER|TER|TGV|TRAIN|TRANSILIEN|SNCF|INTERCIT)\b/i.test(c) || /^(RER\s*[A-E]|TER|TGV|[HJKLNPRU])$/i.test(c.trim());
+    }
+
+    function saveLineAlertsToStorage() {
+      try {
+        localStorage.setItem('instant_train_line_alerts_v1', JSON.stringify(state.lineAlerts));
+      } catch (_) {}
+    }
+
+    function isLineAlertSubscribed(line) {
+      if (!line) return false;
+      var lid = String(line.id || '');
+      var lCode = normCodeKey(line.code || line.rawCode || '');
+      return state.lineAlerts.some(function (a) {
+        return (lid && a.id === lid) || (lCode && normCodeKey(a.code) === lCode);
+      });
+    }
+
+    function showTrainNotifToast(title, body, color) {
+      var toast = document.getElementById('train-notif-toast');
+      var tEl = document.getElementById('train-notif-title');
+      var bEl = document.getElementById('train-notif-body');
+      var iEl = document.getElementById('train-notif-icon');
+      if (!toast || !tEl || !bEl) return;
+      tEl.textContent = title || 'Alerte ligne train';
+      bEl.textContent = body || '';
+      toast.style.borderColor = color || '#f59e0b';
+      if (iEl) iEl.style.color = color || '#f59e0b';
+      toast.classList.remove('hidden');
+      clearTimeout(trainNotifToastTimer);
+      trainNotifToastTimer = setTimeout(function () {
+        toast.classList.add('hidden');
+      }, 9500);
+    }
+
+    function dispatchSystemAndUiAlert(title, body, color, tag) {
+      showTrainNotifToast(title, body, color);
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        var opts = {
+          body: body,
+          tag: tag || ('train_alert_' + Date.now()),
+          icon: '/favicon.ico',
+          badge: '/favicon.ico',
+          renotify: true
+        };
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+          navigator.serviceWorker.getRegistration().then(function (reg) {
+            if (reg && typeof reg.showNotification === 'function') {
+              return reg.showNotification(title, opts);
+            }
+            throw new Error('no-sw-reg');
+          }).catch(function () {
+            try { new Notification(title, opts); } catch (_) {}
+          });
+        } else {
+          try { new Notification(title, opts); } catch (_) {}
+        }
+      }
+    }
+
+    function syncSelectedTrainAlertBar() {
+      var bar = document.getElementById('selected-line-alert-bar');
+      var iconEl = document.getElementById('selected-line-alert-icon');
+      var txtEl = document.getElementById('selected-line-alert-txt');
+      var selLine = state.selectedLineId
+        ? (state.lines.find(function (l) { return l.id === state.selectedLineId; }) ||
+           (state.allLines || []).find(function (l) { return l.id === state.selectedLineId; }))
+        : null;
+
+      var isTrain = Boolean(selLine && isTrainOrRailLine(selLine));
+      var subOn = isTrain && isLineAlertSubscribed(selLine);
+
+      if (bar) {
+        if (!isTrain) {
+          bar.classList.add('hidden');
+          bar.classList.remove('subscribed');
+        } else {
+          bar.classList.remove('hidden');
+          bar.classList.toggle('subscribed', subOn);
+          if (iconEl) iconEl.className = subOn ? 'fa-solid fa-bell' : 'fa-regular fa-bell';
+          if (txtEl) txtEl.textContent = 'Alerte ' + selLine.code + (subOn ? ' active ✓' : ' · Retards & suppr.');
+        }
+      }
+
+      var mBanner = document.getElementById('m-train-alert-banner');
+      if (mBanner) {
+        if (!isTrain) {
+          mBanner.classList.add('hidden');
+        } else {
+          mBanner.classList.remove('hidden');
+          mBanner.classList.toggle('subscribed', subOn);
+          mBanner.innerHTML =
+            '<span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">' +
+              '<i class="fa-' + (subOn ? 'solid' : 'regular') + ' fa-bell"></i>' +
+              '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Alerte ' + escapeHtml(selLine.code) + (subOn ? ' active (Tel & PC)' : ' · Retards & suppressions') + '</span>' +
+            '</span>' +
+            '<span style="font-size:11px;padding:2px 8px;border-radius:7px;background:rgba(0,0,0,0.22);">' + (subOn ? 'Active ✓' : 'Activer') + '</span>';
+        }
+      }
+    }
+
+    async function toggleTrainLineAlert(line) {
+      if (!line) return;
+      var lid = String(line.id || '');
+      var lCode = normCodeKey(line.code || line.rawCode || '');
+      var idx = state.lineAlerts.findIndex(function (a) {
+        return (lid && a.id === lid) || (lCode && normCodeKey(a.code) === lCode);
+      });
+
+      if (idx >= 0) {
+        state.lineAlerts.splice(idx, 1);
+        saveLineAlertsToStorage();
+        syncSelectedTrainAlertBar();
+        renderFavoritesList();
+        showTrainNotifToast('Alerte désactivée · ' + (line.code || line.name), 'Vous ne recevrez plus les notifications de cette ligne.', '#94a3b8');
+        return false;
+      }
+
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (_) {}
+      }
+
+      var entry = {
+        id: lid || ('ALERT_' + lCode),
+        code: line.code || line.rawCode || 'Train',
+        rawCode: line.rawCode || line.code || '',
+        name: line.name || line.code || 'Ligne train',
+        color: line.color || '#c026d3',
+        textColor: line.textColor || '#ffffff',
+        mode: line.mode || 'RAIL',
+        subscribedAt: Date.now()
+      };
+      state.lineAlerts.unshift(entry);
+      if (state.lineAlerts.length > 15) state.lineAlerts.length = 15;
+      saveLineAlertsToStorage();
+      syncSelectedTrainAlertBar();
+      renderFavoritesList();
+
+      var permDenied = typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'denied';
+      var confirmMsg = permDenied
+        ? ('Surveillance active dans l’app pour la ligne ' + entry.code + ' (autorisez les notifications dans votre navigateur pour recevoir les alertes Tel/PC).')
+        : ('Notifications Tel & PC activées pour la ligne ' + entry.code + ' uniquement (retards, perturbations et suppressions).');
+      dispatchSystemAndUiAlert('Alerte activée · Ligne ' + entry.code, confirmMsg, entry.color, 'sub_' + entry.id);
+      evaluateSubscribedTrainAlerts(true);
+      return true;
+    }
+
+    async function evaluateSubscribedTrainAlerts(forceCheckPan) {
+      if (!state.lineAlerts.length) return;
+      var idfDisr = (state.idfTraffic && Array.isArray(state.idfTraffic.disruptions)) ? state.idfTraffic.disruptions : [];
+      var nowMs = Date.now();
+
+      for (var i = 0; i < state.lineAlerts.length; i++) {
+        var sub = state.lineAlerts[i];
+        var subCodeNorm = normCodeKey(sub.code || sub.rawCode);
+        var subIdUpper = String(sub.id || '').toUpperCase();
+
+        // 1. PRIM IDF Traffic Disruptions strictly for this chosen train line
+        idfDisr.forEach(function (d) {
+          var dCodeNorm = normCodeKey(d.lineCode);
+          var dIdUpper = String(d.lineId || '').toUpperCase();
+          var matches = (subIdUpper && dIdUpper && subIdUpper === dIdUpper) ||
+            (subCodeNorm && dCodeNorm && (subCodeNorm === dCodeNorm || subCodeNorm === ('RER' + dCodeNorm) || ('RER' + subCodeNorm) === dCodeNorm));
+          if (!matches) return;
+          var key = 'disr_' + sub.id + '_' + String(d.id || d.severityName || '') + '_' + String(d.message || '').slice(0, 32);
+          if (state.seenAlertKeys[key]) return;
+          state.seenAlertKeys[key] = nowMs;
+          dispatchSystemAndUiAlert(
+            'Alerte ' + sub.code + ' · ' + (d.severityName || 'Perturbation'),
+            d.message || 'Perturbation signalée sur votre ligne surveillée.',
+            sub.color || '#f59e0b',
+            key
+          );
+        });
+
+        // 2. PRIM Live Journey Delays / Cancellations strictly for this chosen train line
+        var pid = resolvePrimLineId(sub);
+        var etaInfo = state.primLineEtas[pid] || state.primLineEtas[sub.id];
+        var journeys = (etaInfo && Array.isArray(etaInfo.journeys)) ? etaInfo.journeys : [];
+        journeys.forEach(function (j) {
+          var isCanc = Boolean(j.cancelled || j.isCancelled);
+          var del = Number(j.delayMinutes) || 0;
+          if (!isCanc && del < 3) return;
+          var bucket = isCanc ? 'X' : String(Math.floor(del / 3));
+          var jKey = 'eta_' + sub.id + '_' + String(j.journeyId || j.destination || 'train') + '_' + bucket;
+          if (state.seenAlertKeys[jKey]) return;
+          state.seenAlertKeys[jKey] = nowMs;
+          var msg = isCanc
+            ? ('Train supprimé vers ' + (j.destination || 'terminus') + (j.nextStop ? ' (arrêt ' + j.nextStop + ')' : '') + '.')
+            : ('Retard +' + del + ' min annoncé vers ' + (j.destination || 'terminus') + (j.nextStop ? ' · Prochain arrêt : ' + j.nextStop : '') + '.');
+          dispatchSystemAndUiAlert('Ligne ' + sub.code + (isCanc ? ' · Suppression' : ' · Retard'), msg, isCanc ? '#ef4444' : '#f59e0b', jKey);
+        });
+
+        // 3. Mobilité France PAN departures check strictly for this line (throttled 50s unless forced)
+        var lastPan = state.lastPanAlertCheckAt[sub.id] || 0;
+        if (forceCheckPan || (nowMs - lastPan >= 50000)) {
+          state.lastPanAlertCheckAt[sub.id] = nowMs;
+          try {
+            var pr = await fetch('/api/transit/mobilite-france/departures?line=' + encodeURIComponent(sub.code) + '&limit=8');
+            if (pr.ok) {
+              var pd = await pr.json();
+              var deps = Array.isArray(pd.departures) ? pd.departures : [];
+              deps.forEach(function (d) {
+                var dLineNorm = normCodeKey(d.line || '');
+                if (subCodeNorm && dLineNorm && dLineNorm !== subCodeNorm && ('RER' + dLineNorm) !== subCodeNorm && dLineNorm !== ('RER' + subCodeNorm)) return;
+                var stLow = String(d.status || '').toLowerCase();
+                var isCanc = Boolean(d.cancelled) || stLow === 'cancelled' || stLow === 'canceled';
+                var delMin = Number(d.delayMinutes) || 0;
+                if (!isCanc && delMin < 3) return;
+                var panKey = 'pan_' + sub.id + '_' + String(d.trainNumber || d.journeyRef || d.destination || 'T') + '_' + (isCanc ? 'X' : Math.floor(delMin / 3));
+                if (state.seenAlertKeys[panKey]) return;
+                state.seenAlertKeys[panKey] = nowMs;
+                var msgPan = isCanc
+                  ? ('Train ' + (d.trainNumber || sub.code) + ' supprimé au départ de ' + (d.station || 'gare') + ' → ' + (d.destination || '') + '.')
+                  : ('Retard +' + delMin + ' min sur train ' + (d.trainNumber || sub.code) + ' (' + (d.station || '') + ' → ' + (d.destination || '') + ').');
+                dispatchSystemAndUiAlert('Ligne ' + sub.code + (isCanc ? ' · Annulation' : ' · Retard'), msgPan, isCanc ? '#ef4444' : '#f59e0b', panKey);
+              });
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
     function renderFavoritesList() {
+      var hasAlerts = state.lineAlerts.length > 0;
       var hasStops = state.favorites.stops.length > 0;
       var hasLines = state.favorites.lines.length > 0;
       var html = '';
 
-      if (!hasStops && !hasLines) {
+      if (hasAlerts) {
+        html += '<div class="section-kicker" style="margin-bottom:2px;"><span>Alertes trains actives (Tel &amp; PC)</span></div>';
+        state.lineAlerts.forEach(function (al, idx) {
+          html += '<div class="active-line-row" style="border-color:rgba(16,185,129,0.42);background:rgba(16,185,129,0.08);">' +
+            '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">' +
+              '<span class="line-tag" style="background:' + escapeHtml(al.color) + ';color:' + escapeHtml(al.textColor || '#fff') + ';">' + escapeHtml(al.code) + '</span>' +
+              '<div style="min-width:0;">' +
+                '<div style="font-size:12px;font-weight:700;color:var(--text-main);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(al.name) + '</div>' +
+                '<div style="font-size:10.5px;color:var(--good-text);font-weight:600;">Surveillance retards &amp; suppressions</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' +
+              '<button type="button" class="alert-test-btn" data-alert-idx="' + idx + '" title="Tester la notification" style="height:28px;padding:0 8px;border-radius:7px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--accent-text);font-size:10.5px;font-weight:700;">Test</button>' +
+              '<button type="button" class="alert-del-btn" data-alert-idx="' + idx + '" title="Désactiver l’alerte" style="width:28px;height:28px;border-radius:7px;background:rgba(244,63,94,0.16);color:var(--danger-text);display:inline-flex;align-items:center;justify-content:center;"><i class="fa-solid fa-bell-slash" style="font-size:11px;"></i></button>' +
+            '</div>' +
+          '</div>';
+        });
+      }
+
+      if (!hasStops && !hasLines && !hasAlerts) {
         html = '<div style="padding:12px;border-radius:11px;background:var(--surface-card);border:1px solid var(--border-soft);font-size:12px;color:var(--text-muted);">Aucun favori enregistré. Touchez l’étoile ★ sur une ligne ou un arrêt pour l’épingler ici.</div>';
       } else {
         if (hasStops) {
@@ -3551,6 +4216,27 @@
         var c = document.getElementById(cid);
         if (!c) return;
         c.innerHTML = html;
+        c.querySelectorAll('.alert-test-btn').forEach(function (btn) {
+          btn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var al = state.lineAlerts[parseInt(btn.getAttribute('data-alert-idx'), 10)];
+            if (al) {
+              dispatchSystemAndUiAlert(
+                'Test Alerte Ligne ' + al.code,
+                'Les notifications retards & suppressions pour la ligne ' + al.code + ' fonctionnent sur cet appareil.',
+                al.color,
+                'test_' + al.id
+              );
+            }
+          });
+        });
+        c.querySelectorAll('.alert-del-btn').forEach(function (btn) {
+          btn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var al = state.lineAlerts[parseInt(btn.getAttribute('data-alert-idx'), 10)];
+            if (al) toggleTrainLineAlert(al);
+          });
+        });
         c.querySelectorAll('[data-fav-stop-idx]').forEach(function (el) {
           if (el.classList.contains('fav-del-stop-btn')) return;
           el.addEventListener('click', function () {
@@ -3876,29 +4562,96 @@
       return null;
     }
 
+    function fmtClockHm(ms) {
+      var d = new Date(ms);
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function sliceLineCoordsSegment(coords, idxA, idxB) {
+      if (!Array.isArray(coords) || !coords.length) return [];
+      var a = Math.max(0, Math.min(coords.length - 1, idxA));
+      var b = Math.max(0, Math.min(coords.length - 1, idxB));
+      if (a <= b) return coords.slice(a, b + 1);
+      return coords.slice(b, a + 1).reverse();
+    }
+
+    function getRealLineLiveMeta(line, boardName) {
+      if (!line) return null;
+      var pid = resolvePrimLineId(line);
+      var eta = state.primLineEtas[pid] || state.primLineEtas[line.id] || null;
+      var jList = (eta && Array.isArray(eta.journeys)) ? eta.journeys : [];
+      var veh = state.vehicles.find(function (v) { return v.lineId === line.id; }) || null;
+      var bestJ = jList[0] || null;
+      if (boardName && jList.length > 1) {
+        var bNorm = normalizeStopName(boardName);
+        var hit = jList.find(function (j) {
+          return normalizeStopName(j.nextStop || '').indexOf(bNorm) !== -1 || bNorm.indexOf(normalizeStopName(j.nextStop || '')) !== -1;
+        });
+        if (hit) bestJ = hit;
+      }
+      if (!bestJ && !veh) return null;
+      var delayMin = bestJ ? (Number(bestJ.delayMinutes) || 0) : (veh ? (Number(veh.delayMinutes) || 0) : 0);
+      var platform = (bestJ && bestJ.platform) || (veh && veh.platform) || '';
+      var dir = (bestJ && bestJ.destination) || (veh && veh.destination) || line.shortRoute || line.name;
+      var waitMin = (bestJ && Number.isFinite(bestJ.waitSeconds))
+        ? Math.max(1, Math.round(bestJ.waitSeconds / 60))
+        : (veh && Number.isFinite(veh.arrivalMs) ? Math.max(1, Math.round((veh.arrivalMs - Date.now()) / 60000)) : null);
+      return {
+        delayMin: delayMin,
+        platform: platform,
+        destination: dir,
+        waitMin: waitMin,
+        trafficStatus: getLineTrafficStatus(line)
+      };
+    }
+
     async function solveAndRenderPlannedRoute(destOverride, isMobileTrigger) {
       var rSeq = ++state.seq.routePlanner;
       var optEl = document.getElementById('route-options-list');
       var stepsEl = document.getElementById('route-steps-timeline');
+      var actionsRow = document.getElementById('route-actions-row');
       var mBox = document.getElementById('m-route-results-box');
-      var originVal = document.getElementById('route-origin-input') ? document.getElementById('route-origin-input').value.trim() : '';
-      var destVal = destOverride || (document.getElementById('route-dest-input') ? document.getElementById('route-dest-input').value.trim() : '');
+      var mStepsEl = document.getElementById('m-route-steps-timeline');
+      var mActionsRow = document.getElementById('m-route-actions-box');
+
+      var dOrigInp = document.getElementById('route-origin-input');
+      var dDestInp = document.getElementById('route-dest-input');
+      var mOrigInp = document.getElementById('m-route-origin-input');
+      var mDestInp = document.getElementById('m-route-dest-input');
+
+      var originVal = isMobileTrigger
+        ? (mOrigInp ? mOrigInp.value.trim() : '')
+        : (dOrigInp ? dOrigInp.value.trim() : '');
+      var destVal = destOverride || (isMobileTrigger
+        ? (mDestInp ? mDestInp.value.trim() : '')
+        : (dDestInp ? dDestInp.value.trim() : ''));
       if (!destVal) return;
 
-      if (optEl && !isMobileTrigger) optEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:4px;">Calcul de l’itinéraire réel…</div>';
-      if (stepsEl && !isMobileTrigger) stepsEl.innerHTML = '';
-      if (mBox && isMobileTrigger) mBox.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Calcul…</div>';
+      if (isMobileTrigger) {
+        if (dDestInp && !dDestInp.value.trim()) dDestInp.value = destVal;
+        if (dOrigInp && originVal) dOrigInp.value = originVal;
+      } else {
+        if (mDestInp && !mDestInp.value.trim()) mDestInp.value = destVal;
+        if (mOrigInp && originVal) mOrigInp.value = originVal;
+      }
+
+      if (optEl) optEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:4px;">Recherche des meilleurs trajets A → B…</div>';
+      if (stepsEl) stepsEl.innerHTML = '';
+      if (actionsRow) actionsRow.classList.add('hidden');
+      if (mBox) mBox.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Calcul des options…</div>';
+      if (mStepsEl) mStepsEl.innerHTML = '';
+      if (mActionsRow) mActionsRow.classList.add('hidden');
 
       var ref = getFocusCenter();
       var originLoc = originVal
         ? await geocodePlaceOrStop(originVal)
-        : { name: state.userGps ? 'Ma position GPS' : 'Centre carte', lat: ref.lat, lon: ref.lon, station: null };
+        : { name: state.userGps ? 'Votre position GPS' : 'Centre carte', lat: ref.lat, lon: ref.lon, station: null };
       if (rSeq !== state.seq.routePlanner) return;
       var destLoc = await geocodePlaceOrStop(destVal);
       if (rSeq !== state.seq.routePlanner) return;
 
       if (!originLoc || !destLoc || !Number.isFinite(destLoc.lat)) {
-        var notFoundHtml = '<div style="padding:9px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);font-size:12px;color:var(--danger-text);">Destination introuvable. Essayez un nom d’arrêt ou de ville.</div>';
+        var notFoundHtml = '<div style="padding:9px;border-radius:10px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);font-size:12px;color:var(--danger-text);">Destination introuvable. Essayez un nom d’arrêt, de gare ou de ville.</div>';
         if (optEl) optEl.innerHTML = notFoundHtml;
         if (mBox) mBox.innerHTML = notFoundHtml;
         return;
@@ -3906,7 +4659,7 @@
 
       var distDirectKm = haversineKm(originLoc.lat, originLoc.lon, destLoc.lat, destLoc.lon);
       var rMode = state.routeMode || 'transit';
-      var osrmProfile = rMode === 'driving' ? 'driving' : rMode === 'cycling' ? 'cycling' : 'foot';
+      var osrmProfile = (rMode === 'driving' || rMode === 'pr') ? 'driving' : rMode === 'cycling' ? 'cycling' : 'foot';
       var routeGeom = { type: 'LineString', coordinates: [[originLoc.lon, originLoc.lat], [destLoc.lon, destLoc.lat]] };
       var osrmDistKm = distDirectKm;
       var osrmDurSec = Math.round((distDirectKm / (rMode === 'driving' ? 28 : rMode === 'cycling' ? 14 : 4.8)) * 3600);
@@ -3922,84 +4675,361 @@
           if (oJson.routes && oJson.routes[0] && oJson.routes[0].geometry) {
             routeGeom = oJson.routes[0].geometry;
             osrmDistKm = (oJson.routes[0].distance || distDirectKm * 1000) / 1000;
-            osrmDurSec = rMode === 'driving'
+            osrmDurSec = (rMode === 'driving' || rMode === 'pr')
               ? (oJson.routes[0].duration || osrmDurSec)
               : Math.round((osrmDistKm / (rMode === 'cycling' ? 14.5 : 4.8)) * 3600);
           }
         }
       } catch (_) {}
 
-      // Build smart local transit option if mode is transit
-      var candidates = [];
-      if (rMode === 'transit') {
-        var allPool = (state.allLines && state.allLines.length) ? state.allLines : state.lines;
-        var stPool = (state.allStations && state.allStations.length) ? state.allStations : state.stations;
-        var bestBoards = stPool.map(function (s) {
-          return { st: s, d: haversineKm(originLoc.lat, originLoc.lon, s.lat, s.lon) };
-        }).sort(function (a, b) { return a.d - b.d; }).slice(0, 6);
-        var bestAlights = stPool.map(function (s) {
-          return { st: s, d: haversineKm(destLoc.lat, destLoc.lon, s.lat, s.lon) };
-        }).sort(function (a, b) { return a.d - b.d; }).slice(0, 6);
+      var baseDepartMs = Date.now() + (Number(state.routeDepartOffsetMin) || 0) * 60000;
+      var stPool = (state.allStations && state.allStations.length) ? state.allStations : state.stations;
+      var allPool = (state.allLines && state.allLines.length) ? state.allLines : state.lines;
 
-        var matchedLines = [];
+      var findNearestStationToCoord = function (lat, lon, maxKm, preferredKind) {
+        var best = null, bestD = maxKm || 0.7;
+        for (var si = 0; si < stPool.length; si++) {
+          var st = stPool[si];
+          if (preferredKind && st.kind !== preferredKind) continue;
+          var d = haversineKm(lat, lon, st.lat, st.lon);
+          if (d < bestD) { bestD = d; best = st; }
+        }
+        return best;
+      };
+
+      var candidates = [];
+
+      if (rMode === 'transit') {
+        var directList = [];
+        var origEdges = [];
+        var destEdges = [];
+
         allPool.forEach(function (line) {
           if (!Array.isArray(line.coords) || line.coords.length < 2) return;
-          var lineMinOrigKm = 999, lineOrigCoord = null;
-          var lineMinDestKm = 999, lineDestCoord = null;
-          line.coords.forEach(function (c) {
+          var minO = 999, idxO = 0;
+          var minD = 999, idxD = 0;
+          for (var ci = 0; ci < line.coords.length; ci++) {
+            var c = line.coords[ci];
             var doKm = haversineKm(originLoc.lat, originLoc.lon, c[1], c[0]);
             var ddKm = haversineKm(destLoc.lat, destLoc.lon, c[1], c[0]);
-            if (doKm < lineMinOrigKm) { lineMinOrigKm = doKm; lineOrigCoord = c; }
-            if (ddKm < lineMinDestKm) { lineMinDestKm = ddKm; lineDestCoord = c; }
-          });
-          if (lineMinOrigKm <= 2.2 && lineMinDestKm <= 2.2 && lineOrigCoord && lineDestCoord) {
-            var walk1Min = Math.max(1, Math.round((lineMinOrigKm / 4.8) * 60));
-            var walk2Min = Math.max(1, Math.round((lineMinDestKm / 4.8) * 60));
-            var rideKm = haversineKm(lineOrigCoord[1], lineOrigCoord[0], lineDestCoord[1], lineDestCoord[0]);
-            var rideSpeed = line.mode === 'RAIL' ? 42 : line.mode === 'METRO' ? 28 : 16;
+            if (doKm < minO) { minO = doKm; idxO = ci; }
+            if (ddKm < minD) { minD = ddKm; idxD = ci; }
+          }
+          if (minO <= 2.3) origEdges.push({ line: line, distKm: minO, idx: idxO, coord: line.coords[idxO] });
+          if (minD <= 2.3) destEdges.push({ line: line, distKm: minD, idx: idxD, coord: line.coords[idxD] });
+
+          if (minO <= 2.3 && minD <= 2.3 && idxO !== idxD) {
+            var cOrig = line.coords[idxO];
+            var cDest = line.coords[idxD];
+            var walk1Min = minO < 0.05 ? 0 : Math.max(1, Math.round((minO / 4.8) * 60));
+            var walk2Min = minD < 0.05 ? 0 : Math.max(1, Math.round((minD / 4.8) * 60));
+            var rideKm = haversineKm(cOrig[1], cOrig[0], cDest[1], cDest[0]);
+            var rideSpeed = line.mode === 'RAIL' ? 44 : line.mode === 'METRO' ? 28 : line.mode === 'TRAM' ? 20 : 16;
             var rideMin = Math.max(2, Math.round((rideKm / rideSpeed) * 60));
-            var totalMin = walk1Min + rideMin + walk2Min + 2;
-            var boardSt = bestBoards.find(function (b) { return haversineKm(b.st.lat, b.st.lon, lineOrigCoord[1], lineOrigCoord[0]) < 0.8; });
-            var alightSt = bestAlights.find(function (a) { return haversineKm(a.st.lat, a.st.lon, lineDestCoord[1], lineDestCoord[0]) < 0.8; });
-            matchedLines.push({
-              tag: 'Ligne directe',
+            var boardSt = findNearestStationToCoord(cOrig[1], cOrig[0], 0.75);
+            var alightSt = findNearestStationToCoord(cDest[1], cDest[0], 0.75);
+            var boardName = boardSt ? boardSt.name : ('Arrêt ' + line.code);
+            var alightName = alightSt ? alightSt.name : ('Arrêt ' + line.code);
+            var liveMeta = getRealLineLiveMeta(line, boardName);
+            var waitMin = (state.routeDepartOffsetMin === 0 && liveMeta && liveMeta.waitMin !== null)
+              ? Math.min(18, Math.max(1, liveMeta.waitMin))
+              : (line.mode === 'BUS' ? 4 : 3);
+            var stopSpan = Math.max(2, Math.min(28, Math.abs(idxD - idxO)));
+            var segCoords = sliceLineCoordsSegment(line.coords, idxO, idxD);
+            var fullCoords = [[originLoc.lon, originLoc.lat]].concat(segCoords).concat([[destLoc.lon, destLoc.lat]]);
+
+            var totalWalkMin = walk1Min + walk2Min;
+            var totalMin = walk1Min + waitMin + rideMin + walk2Min;
+            var penalty = (state.routePrefs.noStairs && (line.mode === 'METRO' || line.mode === 'RAIL') ? 4 : 0);
+
+            var legs = [];
+            if (walk1Min > 0) legs.push({ type: 'walk', min: walk1Min, distM: Math.round(minO * 1000), from: originLoc.name, to: boardName });
+            legs.push({
+              type: 'transit',
               line: line,
+              min: rideMin,
+              stopsCount: stopSpan,
+              from: boardName,
+              to: alightName,
+              destination: (liveMeta && liveMeta.destination) || line.shortRoute || line.name,
+              platform: liveMeta ? liveMeta.platform : '',
+              delayMin: liveMeta ? liveMeta.delayMin : 0,
+              trafficStatus: liveMeta ? liveMeta.trafficStatus : null
+            });
+            if (walk2Min > 0) legs.push({ type: 'walk', min: walk2Min, distM: Math.round(minD * 1000), from: alightName, to: destLoc.name });
+
+            directList.push({
+              id: 'D_' + line.id,
+              kind: 'direct',
+              transfers: 0,
               totalMin: totalMin,
-              walk1Min: walk1Min,
-              rideMin: rideMin,
-              walk2Min: walk2Min,
-              distKm: lineMinOrigKm + rideKm + lineMinDestKm,
-              boardName: boardSt ? boardSt.st.name : ('Arrêt ' + line.code),
-              alightName: alightSt ? alightSt.st.name : ('Arrêt ' + line.code),
-              coords: [[originLoc.lon, originLoc.lat], lineOrigCoord, lineDestCoord, [destLoc.lon, destLoc.lat]]
+              scoreMin: totalMin + penalty,
+              walkMin: totalWalkMin,
+              distKm: minO + rideKm + minD,
+              legs: legs,
+              coords: fullCoords,
+              boardName: boardName,
+              alightName: alightName
             });
           }
         });
-        matchedLines.sort(function (a, b) { return a.totalMin - b.totalMin; });
-        candidates = matchedLines.slice(0, 3);
+
+        // Build 1-transfer multimodal options (e.g. RER/Train + Bus or Bus + Train)
+        origEdges.sort(function (a, b) { return a.distKm - b.distKm; });
+        destEdges.sort(function (a, b) { return a.distKm - b.distKm; });
+        var xferList = [];
+        var topOrig = origEdges.slice(0, 7);
+        var topDest = destEdges.slice(0, 7);
+        topOrig.forEach(function (oe) {
+          topDest.forEach(function (de) {
+            if (oe.line.id === de.line.id) return;
+            var bestPairDist = 999, bestIa = 0, bestIb = 0;
+            var stepA = Math.max(1, Math.floor(oe.line.coords.length / 26));
+            var stepB = Math.max(1, Math.floor(de.line.coords.length / 26));
+            for (var ia = 0; ia < oe.line.coords.length; ia += stepA) {
+              var ca = oe.line.coords[ia];
+              for (var ib = 0; ib < de.line.coords.length; ib += stepB) {
+                var cb = de.line.coords[ib];
+                var dXfer = haversineKm(ca[1], ca[0], cb[1], cb[0]);
+                if (dXfer < bestPairDist) {
+                  bestPairDist = dXfer;
+                  bestIa = ia;
+                  bestIb = ib;
+                }
+              }
+            }
+            if (bestPairDist <= 0.42 && Math.abs(bestIa - oe.idx) >= 1 && Math.abs(de.idx - bestIb) >= 1) {
+              var cAend = oe.line.coords[bestIa];
+              var cBstart = de.line.coords[bestIb];
+              var w1Min = oe.distKm < 0.05 ? 0 : Math.max(1, Math.round((oe.distKm / 4.8) * 60));
+              var xWalkMin = Math.max(1, Math.round((bestPairDist / 4.5) * 60)) + (state.routePrefs.pmr ? 1 : 0);
+              var w2Min = de.distKm < 0.05 ? 0 : Math.max(1, Math.round((de.distKm / 4.8) * 60));
+
+              var r1Km = haversineKm(oe.coord[1], oe.coord[0], cAend[1], cAend[0]);
+              var r2Km = haversineKm(cBstart[1], cBstart[0], de.coord[1], de.coord[0]);
+              var spd1 = oe.line.mode === 'RAIL' ? 44 : oe.line.mode === 'METRO' ? 28 : 16;
+              var spd2 = de.line.mode === 'RAIL' ? 44 : de.line.mode === 'METRO' ? 28 : 16;
+              var r1Min = Math.max(2, Math.round((r1Km / spd1) * 60));
+              var r2Min = Math.max(2, Math.round((r2Km / spd2) * 60));
+
+              var boardSt = findNearestStationToCoord(oe.coord[1], oe.coord[0], 0.75);
+              var xferSt = findNearestStationToCoord((cAend[1] + cBstart[1]) / 2, (cAend[0] + cBstart[0]) / 2, 0.85);
+              var alightSt = findNearestStationToCoord(de.coord[1], de.coord[0], 0.75);
+              var bName = boardSt ? boardSt.name : ('Arrêt ' + oe.line.code);
+              var xName = xferSt ? xferSt.name : 'Correspondance';
+              var aName = alightSt ? alightSt.name : ('Arrêt ' + de.line.code);
+              var live1 = getRealLineLiveMeta(oe.line, bName);
+              var live2 = getRealLineLiveMeta(de.line, xName);
+
+              var totalMinX = w1Min + 2 + r1Min + xWalkMin + 2 + r2Min + w2Min;
+              var legsX = [];
+              if (w1Min > 0) legsX.push({ type: 'walk', min: w1Min, distM: Math.round(oe.distKm * 1000), from: originLoc.name, to: bName });
+              legsX.push({
+                type: 'transit', line: oe.line, min: r1Min, stopsCount: Math.max(2, Math.abs(bestIa - oe.idx)),
+                from: bName, to: xName, destination: (live1 && live1.destination) || oe.line.shortRoute || oe.line.name,
+                platform: live1 ? live1.platform : '', delayMin: live1 ? live1.delayMin : 0
+              });
+              if (xWalkMin >= 2) legsX.push({ type: 'walk', min: xWalkMin, distM: Math.max(30, Math.round(bestPairDist * 1000)), from: xName, to: xName });
+              legsX.push({
+                type: 'transit', line: de.line, min: r2Min, stopsCount: Math.max(2, Math.abs(de.idx - bestIb)),
+                from: xName, to: aName, destination: (live2 && live2.destination) || de.line.shortRoute || de.line.name,
+                platform: live2 ? live2.platform : '', delayMin: live2 ? live2.delayMin : 0
+              });
+              if (w2Min > 0) legsX.push({ type: 'walk', min: w2Min, distM: Math.round(de.distKm * 1000), from: aName, to: destLoc.name });
+
+              var fullXCoords = [[originLoc.lon, originLoc.lat]]
+                .concat(sliceLineCoordsSegment(oe.line.coords, oe.idx, bestIa))
+                .concat(sliceLineCoordsSegment(de.line.coords, bestIb, de.idx))
+                .concat([[destLoc.lon, destLoc.lat]]);
+
+              xferList.push({
+                id: 'X_' + oe.line.id + '_' + de.line.id,
+                kind: 'transfer',
+                transfers: 1,
+                totalMin: totalMinX,
+                scoreMin: totalMinX + (state.routePrefs.noStairs ? 4 : 0),
+                walkMin: w1Min + w2Min + xWalkMin,
+                distKm: oe.distKm + r1Km + bestPairDist + r2Km + de.distKm,
+                legs: legsX,
+                coords: fullXCoords,
+                boardName: bName,
+                alightName: aName
+              });
+            }
+          });
+        });
+
+        var allTransit = directList.concat(xferList);
+        if (allTransit.length) {
+          var usedIds = {};
+          var pickByFastest = allTransit.slice().sort(function (a, b) { return a.scoreMin - b.scoreMin; })[0];
+          if (pickByFastest) {
+            pickByFastest.tag = 'Plus rapide';
+            pickByFastest.tagAlt = false;
+            candidates.push(pickByFastest);
+            usedIds[pickByFastest.id] = true;
+          }
+          var pickDirect = directList.slice().sort(function (a, b) { return a.totalMin - b.totalMin; }).find(function (c) { return !usedIds[c.id]; });
+          if (pickDirect) {
+            pickDirect.tag = 'Moins de correspondances';
+            pickDirect.tagAlt = true;
+            candidates.push(pickDirect);
+            usedIds[pickDirect.id] = true;
+          }
+          var pickLeastWalk = allTransit.slice().sort(function (a, b) { return (a.walkMin - b.walkMin) || (a.totalMin - b.totalMin); }).find(function (c) { return !usedIds[c.id]; });
+          if (pickLeastWalk) {
+            pickLeastWalk.tag = 'Moins de marche';
+            pickLeastWalk.tagAlt = true;
+            candidates.push(pickLeastWalk);
+            usedIds[pickLeastWalk.id] = true;
+          }
+          while (candidates.length < 3) {
+            var nextAny = allTransit.find(function (c) { return !usedIds[c.id]; });
+            if (!nextAny) break;
+            nextAny.tag = nextAny.transfers === 0 ? 'Ligne directe' : 'Correspondance';
+            nextAny.tagAlt = true;
+            candidates.push(nextAny);
+            usedIds[nextAny.id] = true;
+          }
+        }
+      } else if (rMode === 'pr') {
+        var prStation = stPool.filter(function (s) { return s.kind === 'rail' || s.kind === 'metro'; })
+          .map(function (s) { return { st: s, d: haversineKm(originLoc.lat, originLoc.lon, s.lat, s.lon) }; })
+          .sort(function (a, b) { return a.d - b.d; })[0];
+        if (prStation) {
+          var driveKm = Math.max(0.4, prStation.d);
+          var driveMin = Math.max(3, Math.round((driveKm / 28) * 60)) + 2;
+          var remKm = haversineKm(prStation.st.lat, prStation.st.lon, destLoc.lat, destLoc.lon);
+          var railMin = Math.max(4, Math.round((remKm / 36) * 60));
+          var prCode = (prStation.st.lines && prStation.st.lines[0]) || 'Train';
+          var prBadge = findLineColorBadge(prCode);
+          candidates.push({
+            id: 'PR_OPT',
+            kind: 'pr',
+            transfers: 1,
+            tag: 'Parc Relais + Train',
+            tagAlt: false,
+            totalMin: driveMin + railMin,
+            walkMin: 3,
+            distKm: driveKm + remKm,
+            boardName: prStation.st.name,
+            alightName: destLoc.name,
+            coords: [[originLoc.lon, originLoc.lat], [prStation.st.lon, prStation.st.lat], [destLoc.lon, destLoc.lat]],
+            legs: [
+              { type: 'drive', min: driveMin, distM: Math.round(driveKm * 1000), from: originLoc.name, to: 'P+R ' + prStation.st.name },
+              { type: 'transit', line: { code: prBadge.code, color: prBadge.bg, textColor: prBadge.fg, mode: 'RAIL' }, min: railMin, stopsCount: 4, from: prStation.st.name, to: destLoc.name, destination: destLoc.name, platform: '', delayMin: 0 }
+            ]
+          });
+        }
       }
 
       if (!candidates.length) {
         var walkOrModeMin = Math.max(1, Math.round(osrmDurSec / 60));
+        var modeLblTag = rMode === 'driving' ? 'Voiture (OSRM)' : rMode === 'cycling' ? 'Vélo (OSRM)' : rMode === 'pr' ? 'Voiture / P+R' : (distDirectKm > 2.2 ? 'Trajet direct (OSRM)' : 'À pied (OSRM)');
         candidates.push({
-          tag: rMode === 'driving' ? 'Voiture (OSRM)' : rMode === 'cycling' ? 'Vélo (OSRM)' : (distDirectKm > 1.8 ? 'À pied / Bus' : 'À pied (OSRM)'),
-          line: null,
+          id: 'OSRM_OPT',
+          kind: rMode,
+          transfers: 0,
+          tag: modeLblTag,
+          tagAlt: false,
           totalMin: walkOrModeMin,
-          walk1Min: walkOrModeMin,
-          rideMin: 0,
-          walk2Min: 0,
+          walkMin: rMode === 'foot' ? walkOrModeMin : 0,
           distKm: osrmDistKm,
           boardName: originLoc.name,
           alightName: destLoc.name,
-          geom: routeGeom
+          geom: routeGeom,
+          legs: [
+            { type: rMode === 'driving' ? 'drive' : rMode === 'cycling' ? 'bike' : 'walk', min: walkOrModeMin, distM: Math.round(osrmDistKm * 1000), from: originLoc.name, to: destLoc.name }
+          ]
         });
       }
 
+      // Stamp departure and arrival timestamps on every candidate & leg
+      candidates.forEach(function (c) {
+        c.departAtMs = baseDepartMs;
+        c.arriveAtMs = baseDepartMs + c.totalMin * 60000;
+      });
+
+      var renderTimelineInto = function (targetEl, cand) {
+        if (!targetEl) return;
+        var curMs = cand.departAtMs;
+        var rowsHtml = '';
+        cand.legs.forEach(function (leg, li) {
+          var tStr = fmtClockHm(curMs);
+          if (leg.type === 'walk' || leg.type === 'drive' || leg.type === 'bike') {
+            var legCol = leg.type === 'drive' ? '#f59e0b' : leg.type === 'bike' ? '#38bdf8' : '#34d399';
+            var ico = leg.type === 'drive' ? 'fa-car' : leg.type === 'bike' ? 'fa-bicycle' : 'fa-person-walking';
+            var actLbl = leg.type === 'drive' ? 'Voiture' : leg.type === 'bike' ? 'Vélo' : 'Marche';
+            rowsHtml +=
+              '<div class="route-tl-row">' +
+                '<div class="route-tl-time mono-num">' + tStr + '</div>' +
+                '<div class="route-tl-rail" style="--tl-col:' + legCol + ';"><span class="route-tl-dot ' + (li === 0 ? 'solid' : '') + '"></span><span class="route-tl-line"></span></div>' +
+                '<div class="route-tl-body">' +
+                  '<div style="font-size:12px;font-weight:800;color:var(--text-main);">' + escapeHtml(leg.from) + '</div>' +
+                  '<div style="font-size:11px;color:var(--text-muted);margin-top:2px;"><i class="fa-solid ' + ico + '" style="margin-right:5px;color:' + legCol + ';"></i>' + actLbl + ' · ' + leg.min + ' min (' + escapeHtml(leg.distM >= 1000 ? (leg.distM / 1000).toFixed(1).replace('.', ',') + ' km' : (leg.distM + ' m')) + ')</div>' +
+                '</div>' +
+              '</div>';
+          } else if (leg.type === 'transit') {
+            var ln = leg.line;
+            var statusTag = '';
+            if (leg.platform || leg.delayMin >= 1) {
+              var stColor = leg.delayMin >= 1 ? 'var(--warn-text)' : 'var(--good-text)';
+              var stBg = leg.delayMin >= 1 ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.16)';
+              var stParts = [];
+              if (leg.platform) stParts.push('Voie ' + leg.platform);
+              stParts.push(leg.delayMin >= 1 ? ('+' + leg.delayMin + ' min') : 'À l’heure');
+              statusTag = '<span style="padding:2px 7px;border-radius:6px;background:' + stBg + ';color:' + stColor + ';font-size:10.5px;font-weight:800;">' + escapeHtml(stParts.join(' · ')) + '</span>';
+            }
+            var tIco = ln.mode === 'BUS' ? 'fa-bus' : ln.mode === 'METRO' ? 'fa-subway' : ln.mode === 'TRAM' ? 'fa-train-tram' : 'fa-train';
+            rowsHtml +=
+              '<div class="route-tl-row">' +
+                '<div class="route-tl-time mono-num">' + tStr + '</div>' +
+                '<div class="route-tl-rail" style="--tl-col:' + escapeHtml(ln.color) + ';"><span class="route-tl-dot solid"></span><span class="route-tl-line"></span></div>' +
+                '<div class="route-tl-body">' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">' +
+                    '<div style="font-size:12.5px;font-weight:800;color:var(--text-main);">' + escapeHtml(leg.from) + '</div>' +
+                    '<i class="fa-solid ' + tIco + '" style="font-size:11px;color:var(--text-muted);"></i>' +
+                  '</div>' +
+                  '<div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;">' +
+                    '<span class="line-tag" style="background:' + escapeHtml(ln.color) + ';color:' + escapeHtml(ln.textColor || '#fff') + ';min-width:24px;height:19px;font-size:11px;">' + escapeHtml(ln.code) + '</span>' +
+                    '<span style="font-size:11.5px;font-weight:600;color:var(--text-sub);">dir. ' + escapeHtml(leg.destination) + '</span>' +
+                  '</div>' +
+                  '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px;flex-wrap:wrap;">' +
+                    '<span style="font-size:11px;color:var(--text-muted);"><i class="fa-regular fa-clock" style="margin-right:4px;"></i>' + leg.min + ' min · ~' + leg.stopsCount + ' arrêts</span>' +
+                    statusTag +
+                  '</div>' +
+                '</div>' +
+              '</div>';
+          }
+          curMs += leg.min * 60000;
+        });
+
+        rowsHtml +=
+          '<div class="route-tl-row">' +
+            '<div class="route-tl-time mono-num">' + fmtClockHm(cand.arriveAtMs) + '</div>' +
+            '<div class="route-tl-rail" style="--tl-col:#38bdf8;"><span class="route-tl-dot solid"></span></div>' +
+            '<div class="route-tl-body" style="padding-bottom:0;">' +
+              '<div style="font-size:12.5px;font-weight:800;color:var(--text-main);">' + escapeHtml(destLoc.name) + '</div>' +
+              '<div style="font-size:11px;color:var(--good-text);font-weight:700;">Arrivée estimée</div>' +
+            '</div>' +
+          '</div>';
+
+        targetEl.innerHTML =
+          '<div class="route-timeline-card">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:800;color:var(--text-main);padding-bottom:4px;border-bottom:1px solid var(--border-soft);">' +
+              '<span>Détail du trajet (' + cand.totalMin + ' min)</span>' +
+              '<span class="mono-num" style="color:var(--accent-text);">' + escapeHtml(formatDist(cand.distKm)) + '</span>' +
+            '</div>' +
+            rowsHtml +
+          '</div>';
+      };
+
       var applyCandidate = function (cand) {
-        var now = Date.now();
-        var arr = new Date(now + cand.totalMin * 60000);
-        var etaTxt = String(arr.getHours()).padStart(2, '0') + ':' + String(arr.getMinutes()).padStart(2, '0');
-        var modeLbl = cand.line ? cand.line.code : (rMode === 'driving' ? 'voiture' : rMode === 'cycling' ? 'vélo' : 'à pied');
+        state.lastPlannedRoute = { candidate: cand, origin: originLoc, dest: destLoc };
+        var etaTxt = fmtClockHm(cand.arriveAtMs);
+        var depTxt = fmtClockHm(cand.departAtMs);
+        var firstTransit = cand.legs.find(function (lg) { return lg.type === 'transit'; });
+        var modeLbl = firstTransit ? firstTransit.line.code : (rMode === 'driving' ? 'voiture' : rMode === 'cycling' ? 'vélo' : 'à pied');
         document.getElementById('trip-eta').textContent = etaTxt;
         document.getElementById('trip-duration').textContent = cand.totalMin + ' min (' + modeLbl + ')';
         document.getElementById('trip-target').textContent = originLoc.name + ' → ' + destLoc.name;
@@ -4008,6 +5038,17 @@
         document.getElementById('m-trip-target').textContent = destLoc.name + ' · ' + formatDist(cand.distKm);
         document.getElementById('btn-clear-route').classList.remove('hidden');
         document.getElementById('m-trip-pill').classList.remove('hidden');
+
+        var mHdr = document.getElementById('m-route-summary-hdr');
+        if (mHdr) mHdr.textContent = depTxt + ' → ' + etaTxt + ' · ' + cand.totalMin + ' min';
+
+        var lLbl = document.getElementById('route-leave-lbl');
+        var mLbl = document.getElementById('m-route-leave-lbl');
+        var departText = 'Partir à ' + depTxt;
+        if (lLbl) lLbl.textContent = departText;
+        if (mLbl) mLbl.textContent = departText;
+        if (actionsRow) actionsRow.classList.remove('hidden');
+        if (mActionsRow) mActionsRow.classList.remove('hidden');
 
         state.routeGeo = {
           type: 'FeatureCollection',
@@ -4026,53 +5067,62 @@
           });
         }
 
-        if (stepsEl) {
-          if (cand.line) {
-            stepsEl.innerHTML =
-              '<div class="section-kicker" style="margin:4px 0;"><span>Détail du trajet</span></div>' +
-              '<div class="line-diagram-item" style="--line-col:#34d399;"><span class="line-diagram-node"></span><div><div style="font-size:12px;font-weight:700;">' + escapeHtml(originLoc.name) + '</div><div style="font-size:11px;color:var(--text-muted);">Marche · ' + cand.walk1Min + ' min</div></div></div>' +
-              '<div class="line-diagram-item" style="--line-col:' + escapeHtml(cand.line.color) + ';"><span class="line-diagram-node principal"></span><div><div style="font-size:12px;font-weight:700;">' + escapeHtml(cand.boardName) + '</div><div style="font-size:11.5px;color:var(--text-sub);">Prendre <strong>' + escapeHtml(cand.line.code) + '</strong> · ' + cand.rideMin + ' min</div></div></div>' +
-              '<div class="line-diagram-item" style="--line-col:#38bdf8;"><span class="line-diagram-node"></span><div><div style="font-size:12px;font-weight:700;">' + escapeHtml(cand.alightName) + ' → ' + escapeHtml(destLoc.name) + '</div><div style="font-size:11px;color:var(--text-muted);">Marche finale · ' + cand.walk2Min + ' min · Arrivée ' + etaTxt + '</div></div></div>';
-          } else {
-            stepsEl.innerHTML =
-              '<div class="section-kicker" style="margin:4px 0;"><span>Trajet direct</span></div>' +
-              '<div class="line-diagram-item" style="--line-col:#34d399;"><span class="line-diagram-node principal"></span><div><div style="font-size:12px;font-weight:700;">' + escapeHtml(originLoc.name) + ' → ' + escapeHtml(destLoc.name) + '</div><div style="font-size:11px;color:var(--text-muted);">' + escapeHtml(formatDist(cand.distKm)) + ' · ' + cand.totalMin + ' min · Arrivée ' + etaTxt + '</div></div></div>';
-          }
-        }
+        renderTimelineInto(stepsEl, cand);
+        renderTimelineInto(mStepsEl, cand);
       };
 
       var cardsHtml = candidates.map(function (c, i) {
-        var now = Date.now();
-        var depHm = String(new Date(now).getHours()).padStart(2, '0') + ':' + String(new Date(now).getMinutes()).padStart(2, '0');
-        var arrD = new Date(now + c.totalMin * 60000);
-        var arrHm = String(arrD.getHours()).padStart(2, '0') + ':' + String(arrD.getMinutes()).padStart(2, '0');
-        var badgeHtml = c.line
-          ? ('<span class="line-tag" style="background:' + escapeHtml(c.line.color) + ';color:' + escapeHtml(c.line.textColor || '#fff') + ';min-width:24px;height:20px;font-size:11px;">' + escapeHtml(c.line.code) + '</span>')
-          : ('<span style="padding:2px 7px;border-radius:6px;background:rgba(16,185,129,0.18);color:var(--good-text);font-size:11px;font-weight:700;">' + escapeHtml(c.tag) + '</span>');
+        var depHm = fmtClockHm(c.departAtMs);
+        var arrHm = fmtClockHm(c.arriveAtMs);
+        var legsChips = c.legs.map(function (lg) {
+          if (lg.type === 'transit') {
+            return '<span class="route-leg-chip">' +
+              '<span class="line-tag" style="background:' + escapeHtml(lg.line.color) + ';color:' + escapeHtml(lg.line.textColor || '#fff') + ';min-width:20px;height:17px;font-size:10px;padding:0 4px;">' + escapeHtml(lg.line.code) + '</span>' +
+              '<span>' + lg.min + ' min</span>' +
+            '</span>';
+          }
+          var lIco = lg.type === 'drive' ? 'fa-car' : lg.type === 'bike' ? 'fa-bicycle' : 'fa-person-walking';
+          return '<span class="route-leg-chip"><i class="fa-solid ' + lIco + '" style="font-size:10px;color:var(--text-sub);"></i><span>' + lg.min + ' min</span></span>';
+        }).join('<span style="font-size:10px;color:var(--text-muted);">›</span>');
+
+        var pmrBadge = state.routePrefs.pmr
+          ? '<span style="font-size:10.5px;color:var(--text-muted);font-weight:600;"><i class="fa-solid fa-wheelchair" style="margin-right:3px;color:var(--good-text);"></i>Accessible</span>'
+          : '';
+
         return '<button type="button" class="route-option-card ' + (i === 0 ? 'selected' : '') + '" data-ropt-idx="' + i + '">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
-            '<span style="font-size:11px;font-weight:700;color:var(--accent-text);">' + escapeHtml(c.tag) + '</span>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">' +
+            '<div style="display:flex;align-items:center;gap:6px;min-width:0;">' +
+              '<span class="route-opt-tag ' + (c.tagAlt ? 'alt' : '') + '">' + escapeHtml(c.tag) + '</span>' +
+              pmrBadge +
+            '</div>' +
             '<strong class="mono-num" style="font-size:14px;color:var(--text-main);">' + c.totalMin + ' min</strong>' +
           '</div>' +
-          '<div class="mono-num" style="font-size:12px;font-weight:700;color:var(--text-sub);">' + depHm + ' → ' + arrHm + ' · ' + escapeHtml(formatDist(c.distKm)) + '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--text-muted);">' +
-            badgeHtml + '<span>' + escapeHtml(c.boardName) + ' → ' + escapeHtml(c.alightName) + '</span>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;">' +
+            '<span class="mono-num" style="font-size:12px;font-weight:800;color:var(--text-main);">' + depHm + ' <span style="color:var(--good-text);">→</span> ' + arrHm + '</span>' +
+            '<i class="fa-solid fa-chevron-right" style="font-size:10px;color:var(--text-muted);"></i>' +
           '</div>' +
+          '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">' + legsChips + '</div>' +
         '</button>';
       }).join('');
 
-      if (optEl) {
-        optEl.innerHTML = cardsHtml;
-        optEl.querySelectorAll('.route-option-card').forEach(function (btn) {
+      [optEl, mBox].forEach(function (box) {
+        if (!box) return;
+        box.innerHTML = cardsHtml;
+        box.querySelectorAll('.route-option-card').forEach(function (btn) {
           btn.addEventListener('click', function () {
-            optEl.querySelectorAll('.route-option-card').forEach(function (x) { x.classList.remove('selected'); });
-            btn.classList.add('selected');
-            var c = candidates[parseInt(btn.getAttribute('data-ropt-idx'), 10)];
+            var idx = parseInt(btn.getAttribute('data-ropt-idx'), 10);
+            [optEl, mBox].forEach(function (syncBox) {
+              if (!syncBox) return;
+              syncBox.querySelectorAll('.route-option-card').forEach(function (x, xi) {
+                x.classList.toggle('selected', xi === idx);
+              });
+            });
+            var c = candidates[idx];
             if (c) applyCandidate(c);
           });
         });
-      }
-      if (mBox) mBox.innerHTML = cardsHtml;
+      });
+
       applyCandidate(candidates[0]);
     }
 
@@ -6002,6 +7052,7 @@
           syncMapTransitLayers();
           syncStopPointsLayer();
           rebuildVehicleCallout();
+          syncSelectedTrainAlertBar();
           if (!deselecting) {
             var targetLine = state.lines.find(function (x) { return x.id === lid; });
             if (targetLine) {
@@ -6027,6 +7078,7 @@
       if (resetMobile) resetMobile.classList.toggle('hidden', !showReset);
 
       renderMapLinesLegend();
+      syncSelectedTrainAlertBar();
       if (html === lastLinesHtmlSig) return;
       lastLinesHtmlSig = html;
 
@@ -6426,6 +7478,7 @@
             }
           }
           syncStopPointsLayer();
+          syncStationPillMarkers(state.visibleStations);
           if (!state.trackedVehicleId) renderNearbyStops();
         }
 
@@ -6711,6 +7764,94 @@
       map.getSource('transit-lines-src').setData({ type: 'FeatureCollection', features: features });
     }
 
+    function clearStationPillMarkers() {
+      for (var i = 0; i < stationPillMarkers.length; i++) {
+        try { stationPillMarkers[i].remove(); } catch (_) {}
+      }
+      stationPillMarkers = [];
+    }
+
+    function syncStationPillMarkers(stopsList) {
+      clearStationPillMarkers();
+      if (!map || !state.mapReady || state.lightMode) return;
+      var z = map.getZoom();
+      var minZ = isMobileView() ? 14.4 : 13.8;
+      if (z < minZ || !Array.isArray(stopsList) || !stopsList.length) return;
+
+      var rect = map.getCanvas().getBoundingClientRect();
+      if (!rect || !rect.width || !rect.height) return;
+
+      var ranked = stopsList.slice().sort(function (a, b) {
+        var scoreA = (a.kind === 'rail' ? 4 : a.kind === 'metro' ? 3 : a.kind === 'tram' ? 2 : 1) + (a.principal ? 2 : 0) + (Array.isArray(a.lines) ? Math.min(2, a.lines.length * 0.4) : 0);
+        var scoreB = (b.kind === 'rail' ? 4 : b.kind === 'metro' ? 3 : b.kind === 'tram' ? 2 : 1) + (b.principal ? 2 : 0) + (Array.isArray(b.lines) ? Math.min(2, b.lines.length * 0.4) : 0);
+        return scoreB - scoreA;
+      });
+
+      var vehScreenPt = null;
+      if (singleVehicleCallout && singleVehicleCallout.vehicle) {
+        vehScreenPt = map.project([singleVehicleCallout.vehicle.lon, singleVehicleCallout.vehicle.lat]);
+      }
+
+      var placedPts = [];
+      var maxPills = isMobileView() ? 4 : 7;
+
+      for (var i = 0; i < ranked.length && stationPillMarkers.length < maxPills; i++) {
+        var st = ranked[i];
+        if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) continue;
+        var pt = map.project([st.lon, st.lat]);
+        if (pt.x < 70 || pt.x > rect.width - 70 || pt.y < 80 || pt.y > rect.height - 90) continue;
+
+        if (vehScreenPt && Math.abs(pt.x - vehScreenPt.x) < 165 && Math.abs(pt.y - vehScreenPt.y) < 115) continue;
+
+        var overlaps = false;
+        for (var j = 0; j < placedPts.length; j++) {
+          if (Math.abs(pt.x - placedPts[j].x) < 175 && Math.abs(pt.y - placedPts[j].y) < 56) {
+            overlaps = true;
+            break;
+          }
+        }
+        if (overlaps) continue;
+        placedPts.push(pt);
+
+        var root = document.createElement('div');
+        root.className = 'st-pill-root';
+        var icoHtml = st.kind === 'rail'
+          ? '<i class="fa-solid fa-train" style="font-size:15px;color:#f8fafc;"></i>'
+          : st.kind === 'metro'
+            ? '<span style="width:18px;height:18px;border-radius:50%;background:#0284c7;color:#fff;font-size:11px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;">M</span>'
+            : st.kind === 'tram'
+              ? '<i class="fa-solid fa-train-tram" style="font-size:14px;color:#2dd4bf;"></i>'
+              : '<i class="fa-solid fa-bus" style="font-size:14px;color:#facc15;"></i>';
+
+        var badges = (st.lines || []).slice(0, 4).map(function (lc) {
+          var b = findLineColorBadge(lc);
+          return '<span class="line-tag" style="background:' + escapeHtml(b.bg) + ';color:' + escapeHtml(b.fg) + ';min-width:19px;height:16px;font-size:10px;padding:0 4px;">' + escapeHtml(b.code) + '</span>';
+        }).join('');
+
+        root.innerHTML =
+          '<div class="st-pill-box">' +
+            '<span style="display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">' + icoHtml + '</span>' +
+            '<div style="min-width:0;display:flex;flex-direction:column;gap:3px;">' +
+              '<div style="font-size:12px;font-weight:800;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:155px;">' + escapeHtml(st.name) + '</div>' +
+              (badges ? '<div style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap;">' + badges + '</div>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="st-pill-stem"></div>';
+
+        (function (stationRef) {
+          root.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            openStationDetail(stationRef, true);
+          });
+        })(st);
+
+        var m = new maplibregl.Marker({ element: root, anchor: 'bottom', offset: [0, -10] })
+          .setLngLat([st.lon, st.lat])
+          .addTo(map);
+        stationPillMarkers.push(m);
+      }
+    }
+
     var lastCulledStopsSig = '';
     function syncStopPointsLayer() {
       if (!map || !state.mapReady || !map.getSource('stop-points-src')) return;
@@ -6773,19 +7914,20 @@
 
       state.displayedStationCount = chosen.length;
       var sig = chosen.map(function (s) { return s.id || s.name; }).join(',');
-      if (sig === lastCulledStopsSig) return;
-      lastCulledStopsSig = sig;
-      state.visibleStations = chosen;
-
-      var features = chosen.map(function (st) {
-        var col = (selLine && selLine.color) ? selLine.color : (st.kind === 'rail' ? '#e879f9' : st.kind === 'bus' ? '#facc15' : st.kind === 'tram' ? '#2dd4bf' : '#38bdf8');
-        return {
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
-          properties: { id: st.id || st.name, name: st.name, kind: st.kind || 'bus', color: col }
-        };
-      });
-      map.getSource('stop-points-src').setData({ type: 'FeatureCollection', features: features });
+      if (sig !== lastCulledStopsSig) {
+        lastCulledStopsSig = sig;
+        state.visibleStations = chosen;
+        var features = chosen.map(function (st) {
+          var col = (selLine && selLine.color) ? selLine.color : (st.kind === 'rail' ? '#e879f9' : st.kind === 'bus' ? '#facc15' : st.kind === 'tram' ? '#2dd4bf' : '#38bdf8');
+          return {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
+            properties: { id: st.id || st.name, name: st.name, kind: st.kind || 'bus', color: col }
+          };
+        });
+        map.getSource('stop-points-src').setData({ type: 'FeatureCollection', features: features });
+      }
+      syncStationPillMarkers(state.visibleStations);
     }
 
     function syncVehicles2DLayer() {
@@ -7821,6 +8963,21 @@
       }) || null;
     }
 
+    function renderOccupancyTripleHtml(occRaw) {
+      var occ = formatOccupancyInfo(occRaw);
+      if (!occ) return '';
+      var level = occ.pct <= 45 ? 1 : (occ.pct <= 72 ? 2 : 3);
+      var shortLbl = level === 1 ? 'Faible' : (level === 2 ? 'Moyenne' : 'Élevée');
+      var col = level === 1 ? '#34d399' : (level === 2 ? '#fbbf24' : '#f87171');
+      var people = [1, 2, 3].map(function (n) {
+        return '<i class="fa-solid fa-user" style="font-size:10px;color:' + (n <= level ? col : '#475569') + ';"></i>';
+      }).join('');
+      return '<span style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--text-sub);">' +
+        '<span style="display:inline-flex;align-items:center;gap:1px;">' + people + '</span>' +
+        '<span>' + shortLbl + '</span>' +
+      '</span>';
+    }
+
     function renderStationDeparturesRows(depEl, rows, station, tsLabel, errMsg) {
       state.stationLastRows = Array.isArray(rows) ? rows : [];
       state.stationLastTsLabel = tsLabel || '';
@@ -7865,31 +9022,59 @@
         return;
       }
       var visibleRows = filteredRows.slice(0, 12);
+      var rowModeIcon = station.kind === 'rail' ? 'fa-train' : station.kind === 'metro' ? 'fa-subway' : station.kind === 'tram' ? 'fa-train-tram' : 'fa-bus';
       html += visibleRows.map(function (r, idx) {
         var b = findLineColorBadge(r.line);
-        var delayTag = r.isCancelled
-          ? '<span style="color:var(--danger-text);font-weight:700;">Supprimé</span>'
-          : (r.delayMin >= 1 ? '<span style="color:var(--warn-text);font-weight:700;">+' + r.delayMin + ' min</span>' : '<span style="color:var(--good-text);">À l’heure</span>');
-        var platTxt = r.platform ? (' · Voie ' + escapeHtml(r.platform)) : '';
-        var missionChip = r.missionCode
-          ? '<span style="padding:1px 6px;border-radius:5px;background:var(--surface-chip);border:1px solid var(--border-soft);font-size:11px;font-weight:700;color:var(--accent-text);">' + escapeHtml(r.missionCode) + '</span>'
-          : '';
+        var expHm = formatHmFromIso(r.expectedTime || r.aimedTime);
+        var isAtStop = Boolean(r.atStop || (r.waitSec <= 25 && !r.isCancelled));
+        var topRightHtml = r.isCancelled
+          ? '<strong style="font-size:13px;color:var(--danger-text);white-space:nowrap;">Supprimé</strong>'
+          : (isAtStop
+              ? '<strong style="font-size:13px;color:var(--good-text);white-space:nowrap;">à quai</strong>'
+              : '<strong class="mono-num" style="font-size:13px;color:var(--text-main);white-space:nowrap;">' + escapeHtml(r.waitTxt === 'Imminent' ? 'Imminent' : ('dans ' + r.waitTxt)) + '</strong>');
+
+        var platBadge = r.platform ? ('<span class="dep-plat-pill">' + (station.kind === 'rail' ? 'Voie ' : 'Quai ') + escapeHtml(r.platform) + '</span>') : '';
+        var occHtml = renderOccupancyTripleHtml(r.occupancy);
+        var midMetaHtml = occHtml || (r.monitored
+          ? '<span style="font-size:11px;color:var(--good-text);font-weight:600;"><i class="fa-solid fa-wifi" style="margin-right:4px;font-size:10px;"></i>Temps réel</span>'
+          : '<span style="font-size:11px;color:var(--text-muted);">Théorique</span>');
         var feats = formatVehicleFeaturesList(r.features);
-        var featChip = feats.length
-          ? (' · <span style="color:var(--text-sub);font-weight:600;">' + escapeHtml(feats[0]) + '</span>')
+        var featHtml = (!occHtml && feats.length)
+          ? '<span style="font-size:10.5px;color:var(--text-sub);font-weight:600;">' + escapeHtml(feats[0]) + '</span>'
           : '';
-        return '<button type="button" class="nearby-stop-row dep-row-btn" data-dep-idx="' + idx + '">' +
-          '<div style="min-width:0;flex:1;">' +
-            '<div style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--text-main);">' +
+        var missionChip = r.missionCode
+          ? '<span style="padding:1px 5px;border-radius:5px;background:var(--surface-chip);border:1px solid var(--border-soft);font-size:10.5px;font-weight:800;color:var(--accent-text);flex-shrink:0;">' + escapeHtml(r.missionCode) + '</span>'
+          : '';
+
+        var bottomRightHtml = '';
+        if (isAtStop && r.monitored && !r.isCancelled) {
+          bottomRightHtml = '<i class="fa-solid fa-wifi" style="color:var(--good-text);font-size:12px;" title="Véhicule localisé en direct"></i>';
+        } else if (expHm) {
+          bottomRightHtml = '<span class="mono-num" style="font-size:11.5px;color:var(--text-sub);font-weight:700;">' + expHm +
+            (r.delayMin >= 1 ? ' <span style="color:var(--danger-text);font-weight:800;">(+' + r.delayMin + ')</span>' : '') +
+            '</span>';
+        } else if (r.delayMin >= 1) {
+          bottomRightHtml = '<span class="mono-num" style="font-size:11.5px;color:var(--danger-text);font-weight:800;">(+' + r.delayMin + ')</span>';
+        }
+
+        return '<button type="button" class="dep-card-btn dep-row-btn" data-dep-idx="' + idx + '">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
+            '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">' +
+              '<i class="fa-solid ' + rowModeIcon + '" style="font-size:12px;color:var(--text-sub);flex-shrink:0;"></i>' +
               '<span class="line-tag" style="background:' + escapeHtml(b.bg) + ';color:' + escapeHtml(b.fg) + ';min-width:24px;height:20px;font-size:11.5px;">' + escapeHtml(b.code) + '</span>' +
               missionChip +
-              '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">→ ' + escapeHtml(r.dest) + '</span>' +
+              '<span style="font-size:12.5px;font-weight:700;color:var(--text-main);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">→ ' + escapeHtml(r.dest) + '</span>' +
             '</div>' +
-            '<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">' + escapeHtml(r.source) + platTxt + ' · ' + delayTag + featChip + '</div>' +
+            topRightHtml +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
-            '<strong class="mono-num" style="font-size:13px;color:' + (r.isCancelled ? 'var(--danger-text)' : 'var(--good-text)') + ';white-space:nowrap;">' + escapeHtml(r.waitTxt) + '</strong>' +
-            '<span style="color:var(--accent-text);font-weight:700;font-size:14px;">›</span>' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">' +
+            '<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;">' +
+              platBadge + midMetaHtml + featHtml +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">' +
+              bottomRightHtml +
+              '<span style="color:var(--accent-text);font-weight:700;font-size:13px;">›</span>' +
+            '</div>' +
           '</div>' +
         '</button>';
       }).join('');
@@ -8227,6 +9412,7 @@
         renderLinesList();
         syncMapTransitLayers();
       }
+      syncSelectedTrainAlertBar();
       var mySeq = ++state.seq.lineStops;
 
       var panel = document.getElementById('detail-panel');
@@ -8300,6 +9486,24 @@
           }).join('') + '</div>'
         : '';
 
+      var renderLineAlertCardHtml = function () {
+        if (!isTrainOrRailLine(line)) return '';
+        var subOn = isLineAlertSubscribed(line);
+        return '<div style="display:flex;flex-direction:column;gap:5px;">' +
+          '<button type="button" id="btn-detail-line-alert" class="line-alert-btn ' + (subOn ? 'subscribed' : '') + '">' +
+            '<span style="display:flex;align-items:center;gap:8px;min-width:0;text-align:left;">' +
+              '<i class="fa-' + (subOn ? 'solid' : 'regular') + ' fa-bell" style="font-size:15px;flex-shrink:0;"></i>' +
+              '<span style="min-width:0;">' +
+                '<span style="display:block;font-size:12.5px;font-weight:800;">Alerte ligne ' + escapeHtml(line.code || '') + ' (Tel &amp; PC)</span>' +
+                '<span style="display:block;font-size:11px;font-weight:600;opacity:0.86;">' + (subOn ? 'Active · Retards &amp; suppressions sur cette ligne' : 'Recevoir une notif sur retards &amp; annulations') + '</span>' +
+              '</span>' +
+            '</span>' +
+            '<span style="padding:3px 9px;border-radius:8px;background:rgba(0,0,0,0.22);font-size:11px;font-weight:800;flex-shrink:0;">' + (subOn ? 'Active ✓' : 'Activer') + '</span>' +
+          '</button>' +
+          (subOn ? '<button type="button" id="btn-detail-line-alert-test" style="min-height:34px;border-radius:9px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--accent-text);font-size:11.5px;font-weight:700;"><i class="fa-regular fa-paper-plane" style="margin-right:6px;"></i>Tester la notification sur cet appareil</button>' : '') +
+        '</div>';
+      };
+
       // Place ONLY real live vehicles at their upcoming/current stop along the diagram
       var stopsList = activeDir.stops || [];
       var nowDiagMs = Date.now();
@@ -8342,6 +9546,7 @@
           }).join('');
 
       body.innerHTML =
+        '<div id="detail-line-alert-slot">' + renderLineAlertCardHtml() + '</div>' +
         dirTabsHtml +
         '<div style="font-size:12px;color:var(--text-sub);display:flex;align-items:center;justify-content:space-between;">' +
           '<span>Plan de ligne (' + stopsList.length + ' arrêts 3D)</span>' +
@@ -8349,6 +9554,32 @@
         '</div>' +
         liveBannerHtml +
         '<div style="display:flex;flex-direction:column;">' + diagramHtml + '</div>';
+
+      var wireAlertBtns = function () {
+        var alBtn = document.getElementById('btn-detail-line-alert');
+        if (alBtn) {
+          alBtn.addEventListener('click', async function () {
+            await toggleTrainLineAlert(line);
+            var slot = document.getElementById('detail-line-alert-slot');
+            if (slot) {
+              slot.innerHTML = renderLineAlertCardHtml();
+              wireAlertBtns();
+            }
+          });
+        }
+        var tstBtn = document.getElementById('btn-detail-line-alert-test');
+        if (tstBtn) {
+          tstBtn.addEventListener('click', function () {
+            dispatchSystemAndUiAlert(
+              'Test Alerte Ligne ' + (line.code || ''),
+              'Notifications Tel & PC opérationnelles pour les retards et suppressions de la ligne ' + (line.code || line.name) + '.',
+              line.color,
+              'test_' + line.id
+            );
+          });
+        }
+      };
+      wireAlertBtns();
 
       body.querySelectorAll('.line-dir-tab').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -8502,6 +9733,7 @@
           syncVehicles2DLayer();
           rebuildVehicleCallout();
           trackRealSyncTimestamp();
+          evaluateSubscribedTrainAlerts(false);
         }
       } catch (_) {}
     }
@@ -8587,6 +9819,7 @@
         renderLinesList();
         updateBottomAlertBanner();
         trackRealSyncTimestamp();
+        evaluateSubscribedTrainAlerts(false);
         var modal = document.getElementById('idf-traffic-modal');
         if (modal && !modal.classList.contains('hidden')) {
           renderIdfTrafficModal();
@@ -8931,6 +10164,7 @@
       syncStopPointsLayer();
       syncVehicles2DLayer();
       rebuildVehicleCallout();
+      syncSelectedTrainAlertBar();
       if (threeLayerController) threeLayerController.syncVehicles();
     }
 
@@ -9135,6 +10369,7 @@
           }
           map.triggerRepaint();
         }
+        syncStationPillMarkers(state.visibleStations);
         if (isDebugMode) renderDebugPanel();
       };
       bindClick('btn-toggle-light-mode', toggleLightMode);
@@ -9227,11 +10462,127 @@
         btn.addEventListener('click', function () {
           state.routeMode = btn.getAttribute('data-rmode') || 'transit';
           document.querySelectorAll('.route-mode-btn[data-rmode]').forEach(function (b) {
-            b.classList.toggle('active', b === btn);
+            b.classList.toggle('active', b.getAttribute('data-rmode') === state.routeMode);
           });
+          var isMob = Boolean(btn.closest('#m-tab-routes'));
+          var dInp = document.getElementById('route-dest-input');
+          var mInp = document.getElementById('m-route-dest-input');
+          if (isMob && mInp && mInp.value.trim()) solveAndRenderPlannedRoute(mInp.value.trim(), true);
+          else if (dInp && dInp.value.trim()) solveAndRenderPlannedRoute(null, false);
+        });
+      });
+
+      var rOffsetSel = document.getElementById('route-depart-offset');
+      if (rOffsetSel) {
+        rOffsetSel.addEventListener('change', function () {
+          state.routeDepartOffsetMin = parseInt(rOffsetSel.value, 10) || 0;
           var dInp = document.getElementById('route-dest-input');
           if (dInp && dInp.value.trim()) solveAndRenderPlannedRoute(null, false);
         });
+      }
+
+      bindClick('btn-toggle-route-prefs', function () {
+        var bar = document.getElementById('route-prefs-bar');
+        if (bar) bar.classList.toggle('hidden');
+      });
+
+      document.querySelectorAll('.route-pref-btn[data-rpref]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var key = btn.getAttribute('data-rpref');
+          if (key === 'pmr') state.routePrefs.pmr = !state.routePrefs.pmr;
+          else if (key === 'nostairs') state.routePrefs.noStairs = !state.routePrefs.noStairs;
+          else if (key === 'crowd') state.routePrefs.showCrowd = !state.routePrefs.showCrowd;
+          btn.classList.toggle('active', key === 'pmr' ? state.routePrefs.pmr : (key === 'nostairs' ? state.routePrefs.noStairs : state.routePrefs.showCrowd));
+          var dInp = document.getElementById('route-dest-input');
+          if (dInp && dInp.value.trim()) solveAndRenderPlannedRoute(null, false);
+        });
+      });
+
+      var handleLeaveRoute = function () {
+        var lp = state.lastPlannedRoute;
+        if (!lp) return;
+        flyToCoord(lp.origin.lat, lp.origin.lon, 15.2);
+        if (isMobileView()) setMobileSheetState('peek');
+      };
+      bindClick('btn-route-leave', handleLeaveRoute);
+      bindClick('m-btn-route-leave', handleLeaveRoute);
+
+      var handleRemindRoute = async function () {
+        var lp = state.lastPlannedRoute;
+        if (!lp) return;
+        if (routeReminderTimer) {
+          clearTimeout(routeReminderTimer);
+          routeReminderTimer = null;
+          ['btn-route-remind', 'm-btn-route-remind'].forEach(function (id) {
+            var b = document.getElementById(id);
+            if (b) b.classList.remove('active');
+          });
+          showTrainNotifToast('Rappel annulé', 'Le rappel pour cet itinéraire a été retiré.', '#94a3b8');
+          return;
+        }
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+          try { await Notification.requestPermission(); } catch (_) {}
+        }
+        var leadMs = Math.max(4000, (lp.candidate.departAtMs - Date.now()) - 300000);
+        ['btn-route-remind', 'm-btn-route-remind'].forEach(function (id) {
+          var b = document.getElementById(id);
+          if (b) b.classList.add('active');
+        });
+        showTrainNotifToast('Rappel programmé', 'Notification prévue avant votre départ vers ' + lp.dest.name + ' (' + fmtClockHm(lp.candidate.departAtMs) + ').', '#38bdf8');
+        routeReminderTimer = setTimeout(function () {
+          dispatchSystemAndUiAlert(
+            'C’est l’heure de partir · ' + fmtClockHm(lp.candidate.departAtMs),
+            'Votre trajet vers ' + lp.dest.name + ' (' + lp.candidate.totalMin + ' min) commence maintenant.',
+            '#38bdf8',
+            'route_rem_' + Date.now()
+          );
+          routeReminderTimer = null;
+          ['btn-route-remind', 'm-btn-route-remind'].forEach(function (id) {
+            var b = document.getElementById(id);
+            if (b) b.classList.remove('active');
+          });
+        }, Math.min(leadMs, 2147483000));
+      };
+      bindClick('btn-route-remind', handleRemindRoute);
+      bindClick('m-btn-route-remind', handleRemindRoute);
+
+      var handleShareRoute = async function () {
+        var lp = state.lastPlannedRoute;
+        if (!lp) return;
+        var summary = 'Trajet ' + lp.origin.name + ' → ' + lp.dest.name + ' (' + lp.candidate.totalMin + ' min, départ ' + fmtClockHm(lp.candidate.departAtMs) + ', arrivée ' + fmtClockHm(lp.candidate.arriveAtMs) + ')';
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: 'Itinéraire Transports 3D', text: summary, url: window.location.href });
+            return;
+          } catch (_) {}
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try { await navigator.clipboard.writeText(summary); } catch (_) {}
+        }
+        showTrainNotifToast('Itinéraire copié', summary, '#34d399');
+      };
+      bindClick('btn-route-share', handleShareRoute);
+      bindClick('m-btn-route-share', handleShareRoute);
+
+      bindClick('btn-close-train-notif', function () {
+        var t = document.getElementById('train-notif-toast');
+        if (t) t.classList.add('hidden');
+        clearTimeout(trainNotifToastTimer);
+      });
+
+      bindClick('selected-line-alert-bar', function () {
+        var sel = state.selectedLineId
+          ? (state.lines.find(function (l) { return l.id === state.selectedLineId; }) ||
+             (state.allLines || []).find(function (l) { return l.id === state.selectedLineId; }))
+          : null;
+        if (sel) toggleTrainLineAlert(sel);
+      });
+      bindClick('m-train-alert-banner', function () {
+        var sel = state.selectedLineId
+          ? (state.lines.find(function (l) { return l.id === state.selectedLineId; }) ||
+             (state.allLines || []).find(function (l) { return l.id === state.selectedLineId; }))
+          : null;
+        if (sel) toggleTrainLineAlert(sel);
       });
 
       bindClick('btn-use-gps-origin', function () {
@@ -9331,12 +10682,19 @@
 
       var clearRoute = function () {
         state.routeGeo = null;
+        state.lastPlannedRoute = null;
         var bCr = document.getElementById('btn-clear-route');
         var mTp = document.getElementById('m-trip-pill');
         var stepsEl = document.getElementById('route-steps-timeline');
+        var mStepsEl = document.getElementById('m-route-steps-timeline');
+        var aRow = document.getElementById('route-actions-row');
+        var maRow = document.getElementById('m-route-actions-box');
         if (bCr) bCr.classList.add('hidden');
         if (mTp) mTp.classList.add('hidden');
         if (stepsEl) stepsEl.innerHTML = '';
+        if (mStepsEl) mStepsEl.innerHTML = '';
+        if (aRow) aRow.classList.add('hidden');
+        if (maRow) maRow.classList.add('hidden');
         syncRouteLayer();
       };
       bindClick('btn-clear-route', clearRoute);
@@ -9569,6 +10927,7 @@
       setInterval(function () {
         if (document.hidden) return;
         if (state.isIDF) fetchLocalPrimEtas(false);
+        if (state.lineAlerts.length) evaluateSubscribedTrainAlerts(false);
       }, 30000);
 
       var btnCloseDebug = document.getElementById('btn-close-debug');
@@ -9639,6 +10998,7 @@
       renderFavoritesList();
       renderMapLinesLegend();
       renderLeftTrafficList();
+      syncSelectedTrainAlertBar();
       var bootFocus = getFocusCenter();
       fetchSectorWeather(bootFocus.lat, bootFocus.lon);
 
