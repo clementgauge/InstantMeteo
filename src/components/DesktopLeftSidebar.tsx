@@ -25,6 +25,7 @@ import {
   MessageSquare,
   Layers,
   X,
+  TrainFront,
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
@@ -213,6 +214,19 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       action: () => {
         const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
         window.location.href = isEn ? '/en/skymap' : '/skymap';
+      },
+    },
+    {
+      id: 'transports3d',
+      tabId: 'transports3d',
+      title: 'Bus & Trains 3D',
+      subtitle: 'Bus, trains, métro & RER',
+      icon: TrainFront,
+      iconColorClass: 'text-amber-400',
+      visibleCheckId: 'transports3d',
+      action: () => {
+        const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
+        window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
       },
     },
     {

@@ -319,7 +319,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
           </div>
         </section>
 
-        {/* Aperçu SkyMap 3D : carte interactive temps réel, couches synoptiques et trajets */}
+        {/* Aperçu SkyMap 3D : carte météo interactive temps réel et couches atmosphériques */}
         <section className="py-6">
           <div className="rounded-[10px] border border-slate-700 bg-slate-900 p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-800 pb-4">
@@ -329,16 +329,25 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
                   <span>Aperçu SkyMap 3D</span>
                 </div>
                 <h2 className="text-xl font-bold text-white">
-                  Cartographie météo synoptique et itinéraires commentés
+                  Cartographie météo 3D, relief et ciel en direct
                 </h2>
               </div>
-              <a
-                href="/skymap"
-                className="shrink-0 inline-flex items-center gap-2 rounded-lg bg-[#0284C7] hover:bg-[#0369a1] px-4 py-2 text-xs font-bold text-white transition active:scale-95"
-              >
-                <span>Ouvrir SkyMap 3D</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href="/skymap"
+                  className="shrink-0 inline-flex items-center gap-2 rounded-lg bg-[#0284C7] hover:bg-[#0369a1] px-4 py-2 text-xs font-bold text-white transition active:scale-95"
+                >
+                  <span>Ouvrir SkyMap 3D</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+                <a
+                  href="/transports-3d"
+                  className="shrink-0 inline-flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-4 py-2 text-xs font-bold text-amber-300 transition active:scale-95"
+                >
+                  <span>Bus &amp; Trains 3D</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
 
             <div className="grid gap-4 md:grid-cols-3">
@@ -363,10 +372,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
               <div className="rounded-lg border border-slate-800 bg-[#0F172A] p-4 space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-bold text-white">
                   <CloudRain className="h-4 w-4 text-[#0284C7]" />
-                  <span>Trajets météo &amp; trafic</span>
+                  <span>Relief 3D &amp; géolocalisation</span>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Météo prévue à l&apos;heure de passage, détection verglas/aquaplaning, dénivelé vélo et trafic en direct.
+                  Relief vectoriel en temps réel, couverture nuageuse, mesures locales et suivi GPS continu.
                 </p>
               </div>
             </div>

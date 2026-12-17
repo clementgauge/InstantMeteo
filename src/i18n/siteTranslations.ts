@@ -176,12 +176,12 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     title: 'SkyMap 3D — Live Weather 3D Map, Relief & GPS | Instant Weather',
     description:
       'Explore the interactive 3D SkyMap with real-time weather, mountainous relief, cloud cover, rain radar and live GPS navigation.',
-    h1: 'SkyMap 3D — 3D Vector Weather Map & Real-time GPS Navigation',
+    h1: 'SkyMap 3D — 3D Weather Map, Terrain & Live Sky',
     sectionTitle: 'Interactive 3D Topography, Live Weather Layers and High-Precision Geolocation',
     breadcrumbName: 'SkyMap 3D',
     tabId: 'skymap',
     introParagraph:
-      'SkyMap 3D provides an immersive 3D meteorological cartography experience featuring real-time GPS positioning, topographical terrain, Doppler radar overlay, live weather indicators and step-by-step route planning.',
+      'SkyMap 3D provides an immersive 3D meteorological cartography experience featuring real-time GPS positioning, topographical terrain, atmospheric layers and Doppler radar overlay.',
     sections: [
       {
         heading: '3D Vector Cartography and Real-Time Weather Integration',
@@ -211,12 +211,12 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/transports-3d',
     canonicalUrl: `${BASE_SITE_URL}/en/transports-3d`,
     ogImage: 'og-skymap.png',
-    title: '3D Transit Map — Live Bus, Train, Metro & RER in France | Instant Weather',
+    title: '3D Buses & Trains — Live Transit Map (Metro, RER, Tram) | Instant Weather',
     description:
       'Real-time 3D map of buses, trains, RER, metro and tram lines across France with 3D stops, live departures and GPS tracking.',
-    h1: '3D Transit Map — Live Buses, Trains, Metro, RER & Trams',
-    sectionTitle: '3D Vehicle Tracking, Road-Aligned Stops and Real-Time Departures',
-    breadcrumbName: '3D Transit Map',
+    h1: '3D Buses & Trains — Live Rail & Bus Tracking Map',
+    sectionTitle: '3D Bus & Train Tracking, Aligned Stops and Real-Time Departures',
+    breadcrumbName: '3D Buses & Trains',
     tabId: 'skymap',
     introParagraph:
       'Track buses, SNCF trains, RER, Transilien, metro and tram lines live on an interactive 3D map across France, complete with road- and rail-aligned 3D stops, live departure boards and GPS positioning.',
@@ -1157,6 +1157,7 @@ const FR_TO_EN_EXACT: Record<string, string> = {
   'Cours d’Eau & Crues': 'Rivers & Floods',
   'Météo Sport & Itinéraire': 'Sports & Route Weather',
   'Météo Route & Sports': 'Road & Sports Weather',
+  'Bus & Trains 3D': '3D Buses & Trains',
   'Bulletins & 4 Semaines': 'Bulletins & 4 Weeks',
   'Bulletins Prévisions': 'Forecast Bulletins',
   'Archives Journalières': 'Daily Archives',

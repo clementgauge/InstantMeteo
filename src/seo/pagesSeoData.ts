@@ -472,12 +472,12 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     title: 'SkyMap 3D — Carte Météo 3D & Ciel en Direct | Instant Météo',
     description:
       'Explorez la carte 3D interactive SkyMap avec météo en direct, relief montagneux, nébulosité, radar de pluie et géolocalisation GPS en temps réel.',
-    h1: 'SkyMap 3D — Visualisation météorologique vectorielle et navigation 3D',
-    sectionTitle: 'Cartographie tridimensionnelle, météo locale et géolocalisation haute précision',
+    h1: 'SkyMap 3D — Carte météorologique 3D, relief et ciel en direct',
+    sectionTitle: 'Cartographie tridimensionnelle, météo locale et géolocalisation GPS',
     breadcrumbName: 'SkyMap 3D',
     tabId: 'skymap',
     introParagraph:
-      "SkyMap 3D offre une expérience immersive de cartographie météorologique en trois dimensions avec géolocalisation GPS en direct, intégration du relief, radar de pluie, zones météo et calculateur d'itinéraire pas à pas.",
+      'SkyMap 3D offre une expérience immersive de cartographie météorologique en trois dimensions avec géolocalisation GPS en direct, intégration du relief, couches atmosphériques et radar de pluie haute définition.',
     sections: [
       {
         heading: 'Cartographie 3D vectorielle et données météorologiques en temps réel',
@@ -507,12 +507,12 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/transports-3d',
     canonicalUrl: `${BASE_SITE_URL}/transports-3d`,
     ogImage: 'og-skymap.png',
-    title: 'Transports 3D — Bus, Train, Métro & RER en Temps Réel | Instant Météo',
+    title: 'Bus & Trains 3D — Transports en Direct (Bus, Train, Métro, RER) | Instant Météo',
     description:
       'Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS.',
-    h1: 'Transports 3D — Bus, Trains, Métros, RER & Tramways en direct sur carte 3D',
-    sectionTitle: 'Suivi 3D des véhicules, arrêts modélisés et prochains passages en temps réel',
-    breadcrumbName: 'Transports 3D',
+    h1: 'Bus & Trains 3D — Circulation en direct sur carte 3D (Métro, RER, Tram)',
+    sectionTitle: 'Suivi 3D des bus et trains, arrêts modélisés et prochains passages en temps réel',
+    breadcrumbName: 'Bus & Trains 3D',
     tabId: 'skymap',
     introParagraph:
       'Suivez en direct sur une carte 3D interactive la circulation des bus, trains SNCF, RER, Transilien, métros et tramways en France, avec arrêts et gares 3D modélisés, fiches horaires en temps réel et géolocalisation GPS.',
@@ -2279,11 +2279,11 @@ export function localizeTransportsHtml(
   const isEn = locale === 'en';
   const brand = getSiteBrandForLocale(locale);
   const title = isEn
-    ? '3D Transit Map — Live Bus, Train, Metro &amp; RER in France | Instant Weather'
-    : 'Transports 3D — Bus, Train, Métro &amp; RER en Temps Réel | Instant Météo';
+    ? '3D Buses &amp; Trains — Live Transit Map (Metro, RER, Tram) | Instant Weather'
+    : 'Bus &amp; Trains 3D — Transports en Direct (Bus, Train, Métro, RER) | Instant Météo';
   const rawTitle = isEn
-    ? '3D Transit Map — Live Bus, Train, Metro & RER in France | Instant Weather'
-    : 'Transports 3D — Bus, Train, Métro & RER en Temps Réel | Instant Météo';
+    ? '3D Buses & Trains — Live Transit Map (Metro, RER, Tram) | Instant Weather'
+    : 'Bus & Trains 3D — Transports en Direct (Bus, Train, Métro, RER) | Instant Météo';
   const description = isEn
     ? 'Real-time 3D map of buses, trains, RER, metro and tram lines across France with 3D stops, live departures and GPS tracking.'
     : 'Carte 3D en temps réel des bus, trains, RER, Transilien, métros et tramways en France avec arrêts 3D, horaires en direct et suivi GPS.';
@@ -2332,7 +2332,7 @@ export function localizeTransportsHtml(
           {
             '@type': 'ListItem',
             position: 2,
-            name: isEn ? '3D Transit Map' : 'Transports 3D',
+            name: isEn ? '3D Buses & Trains' : 'Bus & Trains 3D',
             item: canonicalUrl,
           },
         ],

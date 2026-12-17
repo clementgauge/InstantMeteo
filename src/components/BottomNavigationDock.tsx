@@ -33,7 +33,8 @@ import {
   Info,
   SlidersHorizontal,
   Moon,
-  Download
+  Download,
+  TrainFront
 } from 'lucide-react';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
 import { LocationPoint } from '../types/weather';
@@ -43,6 +44,7 @@ import { isPageVisible } from '../services/displayPreferencesService';
 export type NavTabId = 
   | 'realtime' 
   | 'skymap'
+  | 'transports3d'
   | 'cloudNephology'
   | 'vigilance' 
   | 'natureTerritories'
@@ -158,6 +160,7 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
   const allDockItems: { id: NavTabId; label: string; icon: any; shortLabel: string; badge?: string }[] = [
     { id: 'realtime', label: 'Temps Réel', shortLabel: 'Direct', icon: Sun },
     { id: 'skymap', label: 'SkyMap 3D', shortLabel: 'SkyMap 3D', icon: Compass, badge: '3D' },
+    { id: 'transports3d', label: 'Bus & Trains 3D', shortLabel: 'Bus & Trains', icon: TrainFront, badge: '3D' },
     { id: 'cloudNephology', label: 'Nuages & Néphologie', shortLabel: 'Nuages', icon: Cloud, badge: '48h' },
     { id: 'vigilance', label: 'Vigilances', shortLabel: 'Alertes', icon: ShieldAlert, badge: '5m' },
     { id: 'scenarios14d', label: '14 Jours', shortLabel: '14 Jours', icon: Split },
@@ -179,7 +182,8 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
       categoryName: 'Direct, Alertes & Précipitations',
       items: [
         { id: 'realtime', label: '1. Temps Réel & Observatoire Direct', icon: Sun, desc: 'Conditions actuelles, thermo-hygrométrie, vent et relevé de la station' },
-        { id: 'skymap', label: 'SkyMap 3D — Navigation, Ciel & Relief', icon: Compass, desc: 'Carte 3D vectorielle interactive, météo en direct, guidage GPS, relief et itinéraires' },
+        { id: 'skymap', label: 'SkyMap 3D — Carte Météo 3D & Ciel', icon: Compass, desc: 'Carte 3D vectorielle interactive, météo en direct, relief et guidage GPS' },
+        { id: 'transports3d', label: 'Bus & Trains 3D — Transports en Direct', icon: TrainFront, desc: 'Bus, trains, métros, RER et tramways en direct sur carte 3D avec arrêts et horaires' },
         { id: 'cloudNephology', label: '2. Observatoire Néphologique & Nuages 48h', icon: Cloud, desc: 'Sondage vertical 0-12000m, décomposition par étage, LCL, base/sommet, givrage & atlas OMM' },
         { id: 'vigilance', label: '3. Vigilances & Alertes Multi-Jours', icon: ShieldAlert, desc: 'Matrice 12 risques actualisée toutes les 5 min' },
         { id: 'radar', label: '4. Radar Précipitations, Feux NASA & Vents Open-Meteo', icon: CloudRain, desc: 'Radar Doppler légal, imagerie feux de forêt NASA FIRMS et vecteurs vents Open-Meteo' },
@@ -373,6 +377,11 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
                             if (item.id === 'skymap') {
                               const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
                               window.location.href = isEn ? '/en/skymap' : '/skymap';
+                              return;
+                            }
+                            if (item.id === 'transports3d') {
+                              const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
+                              window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
                               return;
                             }
                             onSelectTab(item.id as NavTabId);

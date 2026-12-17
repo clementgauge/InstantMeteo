@@ -66,15 +66,15 @@
   ],
   "shortcuts": [
     {
-      "name": "SkyMap 3D & Trafic",
-      "short_name": "SkyMap",
-      "description": "Carte 3D météo, trafic routier et itinéraires",
+      "name": "SkyMap 3D",
+      "short_name": "SkyMap 3D",
+      "description": "Carte météo 3D, ciel en direct et relief",
       "url": "/skymap",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Transports 3D Direct",
-      "short_name": "Transports",
+      "name": "Bus & Trains 3D",
+      "short_name": "Bus & Trains",
       "description": "Bus, trains, métro et RER en temps réel",
       "url": "/transports-3d",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]

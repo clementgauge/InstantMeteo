@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Radio, Play, Instagram, Flame, Globe, Compass, ExternalLink } from 'lucide-react';
+import { Radio, Play, Instagram, Flame, Globe, Compass, ExternalLink, TrainFront } from 'lucide-react';
 
 interface BottomIconCarouselProps {
   onOpenRadar?: () => void;
@@ -29,9 +29,28 @@ export const BottomIconCarousel: React.FC<BottomIconCarouselProps> = ({
         </div>
       ),
       badge: '3D VECTEUR',
+      badgeColor: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
       action: () => {
         const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
         window.location.href = isEn ? '/en/skymap' : '/skymap';
+      },
+    },
+    {
+      id: 'transports-3d',
+      name: 'Bus & Trains 3D',
+      subtitle: 'Bus, trains, métro & RER',
+      icon: (
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 p-0.5 shadow-md shadow-amber-500/20 flex items-center justify-center">
+          <div className="w-full h-full bg-slate-950/40 rounded-[14px] flex items-center justify-center">
+            <TrainFront className="h-5 w-5 text-amber-300" />
+          </div>
+        </div>
+      ),
+      badge: 'TEMPS RÉEL',
+      badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
+      action: () => {
+        const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
+        window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
       },
     },
     {

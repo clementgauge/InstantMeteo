@@ -34,11 +34,20 @@ export const ALL_PAGE_DEFINITIONS: PageDefinition[] = [
   {
     id: 'skymap',
     number: 2,
-    label: '2. SkyMap 3D — Navigation, Ciel & Relief',
-    description: 'Carte 3D vectorielle interactive, météo en direct, guidage GPS, relief et itinéraires',
+    label: '2. SkyMap 3D — Carte Météo 3D & Ciel',
+    description: 'Carte 3D vectorielle interactive, météo en direct, relief et guidage GPS',
     blocks: [
       { id: 'skymap_viewer', label: 'Visualiseur SkyMap 3D', description: 'Vue vectorielle 3D avec météo en temps réel et radar' },
       { id: 'skymap_gps', label: 'Géolocalisation & Guidage GPS', description: 'Suivi de position en direct et orientation' }
+    ]
+  },
+  {
+    id: 'transports3d',
+    number: 3,
+    label: '3. Bus & Trains 3D — Transports en Direct',
+    description: 'Carte 3D en temps réel des bus, trains, RER, métros et tramways',
+    blocks: [
+      { id: 'transit_3d_map', label: 'Carte 3D Bus & Trains', description: 'Véhicules en direct, arrêts 3D et prochains passages' }
     ]
   },
   {
