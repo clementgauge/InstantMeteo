@@ -303,7 +303,7 @@ export default {
               namespace: 'android_app',
               package_name: 'com.climafrance.precision',
               sha256_cert_fingerprints: [
-                '51:5C:D4:54:88:30:12:F9:07:30:A1:9E:15:04:C4:66:78:2D:CD:E7:62:2A:B6:64:FE:A2:46:CE:DC:AA:B9:48',
+                '81:7F:0D:A7:85:F3:2C:5D:DC:1C:80:B6:44:22:5E:32:53:7F:B4:BD:9A:21:8F:78:36:9D:20:56:A6:D2:4F:12',
               ],
             },
           },
@@ -370,6 +370,7 @@ export default {
               headers: {
                 'Content-Type': 'application/vnd.android.package-archive',
                 'Content-Disposition': 'attachment; filename="Instant-Meteo.apk"',
+                'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
                 'X-Robots-Tag': 'noindex, nofollow',
               },
             });
@@ -393,8 +394,7 @@ export default {
         status: 200,
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
-          'Cache-Control': 'public, max-age=0, s-maxage=0, must-revalidate',
-          'CDN-Cache-Control': 'no-store',
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
         },
       });
     }
@@ -427,8 +427,7 @@ export default {
         status: 200,
         headers: {
           'Content-Type': 'application/xml; charset=utf-8',
-          'Cache-Control': 'public, max-age=0, s-maxage=0, must-revalidate',
-          'CDN-Cache-Control': 'no-store',
+          'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
           'X-Content-Type-Options': 'nosniff',
         },
       });

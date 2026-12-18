@@ -293,8 +293,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Ne pas mettre en cache le sitemap dynamique ni robots.txt
-  if (url.pathname.includes('sitemap.xml') || url.pathname.includes('robots.txt')) {
+  // 3. Ne pas mettre en cache les sitemaps dynamiques ni robots.txt
+  if (/^\/sitemap.*\.xml$/i.test(url.pathname) || url.pathname.includes('robots.txt')) {
     event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
     return;
   }
