@@ -21,11 +21,11 @@ import { markAndroidApkDownloaded } from '../utils/apkDetection';
 
 const APK_METADATA = {
   fileName: 'Instant-Meteo.apk',
-  sizeLabel: '91 Ko (90 997 octets)',
-  version: '2.5.6',
+  sizeLabel: '85 Ko (86 827 octets)',
+  version: '2.5.9',
   packageName: 'com.climafrance.precision',
   certSubject: 'CN=InstantMeteoFrance (valide jusqu’en 2054)',
-  sha256: '51:5C:D4:54:88:30:12:F9:07:30:A1:9E:15:04:C4:66:78:2D:CD:E7:62:2A:B6:64:FE:A2:46:CE:DC:AA:B9:48',
+  sha256: '81:7F:0D:A7:85:F3:2C:5D:DC:1C:80:B6:44:22:5E:32:53:7F:B4:BD:9A:21:8F:78:36:9D:20:56:A6:D2:4F:12',
 };
 
 interface InstallAppModalProps {
