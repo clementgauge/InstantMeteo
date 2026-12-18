@@ -26,6 +26,11 @@ import {
   RecordedAltitudeEntry,
 } from './src/services/worldAltitudeService';
 import { registerMountainProxyRoutes } from './src/server/mountainProxyRoutes';
+import {
+  loadSncfGtfsRtAlerts,
+  loadSncfGtfsRtTripUpdates,
+  getSncfGtfsRtStatus,
+} from './src/server/sncfGtfsRt';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -5094,6 +5099,8 @@ async function startServer() {
     delayMinutes: number;
     platform: string;
     status: string;
+    cancelled?: boolean;
+    uic?: string;
   }
 
   interface ParsedMobiliteJourneyStop {
@@ -5124,6 +5131,8 @@ async function startServer() {
     id: string;
     participant: string;
     severity: string;
+    cause?: string;
+    effect?: string;
     summary: string;
     detail: string;
     startTime: string;
@@ -5153,21 +5162,49 @@ async function startServer() {
 
   async function getMobiliteFranceEstimatedCalls(): Promise<{
     updatedAt: string;
+    source: string;
+    sourceShort: string;
+    feedTimestampMs?: number;
     calls: ParsedMobiliteCall[];
     journeysByRef: Map<string, ParsedMobiliteJourney>;
     journeysByTrain: Map<string, ParsedMobiliteJourney>;
   }> {
+    // 1. Source prioritaire hors Île-de-France : fichier SNCF GTFS-RT "sncf-gtfs-rt-trip-updates"
+    try {
+      const gtfsTrips = await loadSncfGtfsRtTripUpdates();
+      if (gtfsTrips && gtfsTrips.calls.length > 0) {
+        return {
+          updatedAt: gtfsTrips.updatedAt,
+          source: 'SNCF GTFS-RT (sncf-gtfs-rt-trip-updates)',
+          sourceShort: 'SNCF GTFS-RT',
+          feedTimestampMs: gtfsTrips.feedTimestampMs,
+          calls: gtfsTrips.calls,
+          journeysByRef: gtfsTrips.journeysByRef,
+          journeysByTrain: gtfsTrips.journeysByTrain,
+        };
+      }
+    } catch (err) {
+      console.warn('[SNCF GTFS-RT trip-updates] lecture impossible, repli PAN :', err);
+    }
+
     const now = Date.now();
     if (mobiliteEtCache && now - mobiliteEtCache.fetchedAt < 60_000) {
       return {
         updatedAt: mobiliteEtCache.updatedAt,
+        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+        sourceShort: 'Mobilité France PAN',
         calls: mobiliteEtCache.calls,
         journeysByRef: mobiliteEtCache.journeysByRef,
         journeysByTrain: mobiliteEtCache.journeysByTrain,
       };
     }
     if (mobiliteEtInflight) {
-      return mobiliteEtInflight;
+      const res = await mobiliteEtInflight;
+      return {
+        ...res,
+        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+        sourceShort: 'Mobilité France PAN',
+      };
     }
 
     mobiliteEtInflight = (async () => {
@@ -5306,16 +5343,44 @@ async function startServer() {
       mobiliteEtInflight = null;
     });
 
-    return mobiliteEtInflight;
+    const res = await mobiliteEtInflight;
+    return {
+      ...res,
+      source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+      sourceShort: 'Mobilité France PAN',
+    };
   }
 
-  async function getMobiliteFranceSituations(): Promise<{ updatedAt: string; situations: ParsedMobiliteSituation[] }> {
+  async function getMobiliteFranceSituations(): Promise<{
+    updatedAt: string;
+    source: string;
+    situations: ParsedMobiliteSituation[];
+  }> {
+    // 1. Source prioritaire hors Île-de-France : fichier SNCF GTFS-RT "sncf-gtfs-rt-service-alerts"
+    try {
+      const gtfsAlerts = await loadSncfGtfsRtAlerts();
+      if (gtfsAlerts && gtfsAlerts.alerts.length > 0) {
+        return {
+          updatedAt: gtfsAlerts.updatedAt,
+          source: 'SNCF GTFS-RT (sncf-gtfs-rt-service-alerts)',
+          situations: gtfsAlerts.alerts,
+        };
+      }
+    } catch (err) {
+      console.warn('[SNCF GTFS-RT service-alerts] lecture impossible, repli PAN :', err);
+    }
+
     const now = Date.now();
     if (mobiliteSxCache && now - mobiliteSxCache.fetchedAt < 60_000) {
-      return { updatedAt: mobiliteSxCache.updatedAt, situations: mobiliteSxCache.situations };
+      return {
+        updatedAt: mobiliteSxCache.updatedAt,
+        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)',
+        situations: mobiliteSxCache.situations,
+      };
     }
     if (mobiliteSxInflight) {
-      return mobiliteSxInflight;
+      const res = await mobiliteSxInflight;
+      return { ...res, source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)' };
     }
 
     mobiliteSxInflight = (async () => {
@@ -5362,7 +5427,8 @@ async function startServer() {
       mobiliteSxInflight = null;
     });
 
-    return mobiliteSxInflight;
+    const res = await mobiliteSxInflight;
+    return { ...res, source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)' };
   }
 
   const PRIM_QUOTA_FILE = '/tmp/instantmeteo-prim-quota.json';
@@ -5409,18 +5475,20 @@ async function startServer() {
   const primStopCache = new Map<string, { fetchedAt: number; payload: any }>();
   const primStopInflight = new Map<string, Promise<any>>();
 
-  app.get('/api/transit/config', (_req, res) => {
+  app.get('/api/transit/config', async (_req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     res.setHeader('Cache-Control', 'no-store');
+    const sncfGtfsRt = await getSncfGtfsRtStatus().catch(() => ({ available: false }));
     res.json({
       primConfigured: Boolean(process.env.PRIM_API_KEY && process.env.PRIM_API_KEY.trim()),
       primQuota: getPrimQuotaSnapshot(),
       mobiliteFrance: true,
       idfmOpenData: true,
+      sncfGtfsRt,
       sources: [
-        { id: 'prim', name: 'PRIM Île-de-France Mobilités', authRequired: !Boolean(process.env.PRIM_API_KEY) },
-        { id: 'mobilite-france', name: 'Mobilité France (transport.data.gouv.fr)', authRequired: false },
-        { id: 'idfm-opendata', name: 'IDFM Open Data', authRequired: false },
+        { id: 'prim', name: 'PRIM Île-de-France Mobilités (région IDF)', authRequired: !Boolean(process.env.PRIM_API_KEY) },
+        { id: 'sncf-gtfs-rt', name: 'SNCF GTFS-RT (autres régions de France)', authRequired: false },
+        { id: 'idfm-opendata', name: 'IDFM Open Data (région IDF)', authRequired: false },
       ],
     });
   });
@@ -6174,28 +6242,37 @@ async function startServer() {
     const limit = Math.max(1, Math.min(40, parseInt(String(req.query.limit || '14'), 10) || 14));
 
     try {
-      const { updatedAt, calls } = await getMobiliteFranceEstimatedCalls();
+      const { updatedAt, source, sourceShort, feedTimestampMs, calls } = await getMobiliteFranceEstimatedCalls();
       const stationTerms = expandStationTerms(qRaw);
       const lineNorm = normalizeTransitText(lineRaw);
-      const nowMs = Date.now() - 120_000;
-
-      const wantsGareDeLyon = stationTerms.some((t) => t.includes('gare de lyon') || t.includes('paris'));
-      const upcoming = calls.filter((c) => {
-        if (c.expectedMs < nowMs) return false;
-        if (stationTerms.length > 0) {
-          if (!wantsGareDeLyon && c.stationNorm.includes('gare de lyon')) {
+      const filterCalls = (minMs: number) =>
+        calls.filter((c) => {
+          if (c.expectedMs < minMs) return false;
+          if (stationTerms.length > 0) {
+            const wantsGareDeLyon = stationTerms.some((t) => t.includes('gare de lyon') || t.includes('paris'));
+            if (!wantsGareDeLyon && c.stationNorm.includes('gare de lyon')) {
+              return false;
+            }
+            if (!stationTerms.some((t) => c.stationNorm.includes(t) || (c.uic && c.uic === t))) {
+              return false;
+            }
+          }
+          if (lineNorm && !c.lineNorm.includes(lineNorm)) {
             return false;
           }
-          if (!stationTerms.some((t) => c.stationNorm.includes(t))) {
-            return false;
-          }
-        }
-        if (lineNorm && !c.lineNorm.includes(lineNorm)) {
-          return false;
-        }
-        return true;
-      });
+          return true;
+        });
 
+      const refNowMs = Date.now() - 120_000;
+      let upcoming = filterCalls(refNowMs);
+      let usedFeedWindow = false;
+      // Si le fichier local GTFS-RT est un instantané antérieur, basculer sur sa propre fenêtre horaire
+      if (upcoming.length === 0 && feedTimestampMs && feedTimestampMs < refNowMs) {
+        upcoming = filterCalls(feedTimestampMs - 120_000);
+        usedFeedWindow = upcoming.length > 0;
+      }
+
+      const clockMs = usedFeedWindow && feedTimestampMs ? feedTimestampMs : Date.now();
       upcoming.sort((a, b) => {
         if (stationTerms.length > 0) {
           const aStarts = stationTerms.some((t) => a.stationNorm.startsWith(t)) ? 0 : 1;
@@ -6206,6 +6283,7 @@ async function startServer() {
       });
       const results = upcoming.slice(0, limit).map((c) => ({
         station: c.station,
+        uic: c.uic,
         line: c.line,
         mode: c.mode,
         railSubmode: c.railSubmode,
@@ -6217,15 +6295,18 @@ async function startServer() {
         monitored: c.monitored,
         aimedDeparture: c.aimedTime,
         expectedDeparture: c.expectedTime,
-        waitSeconds: Math.max(0, Math.round((c.expectedMs - Date.now()) / 1000)),
+        waitSeconds: Math.max(0, Math.round((c.expectedMs - clockMs) / 1000)),
         delayMinutes: c.delayMinutes,
         platform: c.platform,
         status: c.status,
+        cancelled: Boolean(c.cancelled || c.status === 'cancelled'),
       }));
 
       return res.json({
-        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-Lite)',
+        source,
+        sourceLabel: sourceShort,
         updatedAt,
+        snapshotWindow: usedFeedWindow,
         totalCallsInFeed: calls.length,
         matchCount: upcoming.length,
         departures: results,
@@ -6273,9 +6354,10 @@ async function startServer() {
       }
     } catch {}
 
-    // Real IDFM hourly validation share for station crowding context (cached 6h)
+    // Real IDFM hourly validation share strictly for Île-de-France stations (cached 6h)
+    const regionRaw = String(req.query.region || '').trim().toLowerCase();
     let stationCrowding: any = null;
-    if (stationRaw) {
+    if (stationRaw && regionRaw !== 'fr') {
       try {
         const parisNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Paris' }));
         const hr = parisNow.getHours();
@@ -6343,18 +6425,20 @@ async function startServer() {
     const limit = Math.max(1, Math.min(40, parseInt(String(req.query.limit || '15'), 10) || 15));
 
     try {
-      const { updatedAt, situations } = await getMobiliteFranceSituations();
+      const { updatedAt, source, situations } = await getMobiliteFranceSituations();
       const qNorm = normalizeTransitText(qRaw);
       const filtered = qNorm ? situations.filter((s) => s.searchTextNorm.includes(qNorm)) : situations;
 
       return res.json({
-        source: 'Mobilité France — PAN transport.data.gouv.fr (SIRI-SX)',
+        source,
         updatedAt,
         totalAlerts: situations.length,
         alerts: filtered.slice(0, limit).map((s) => ({
           id: s.id,
           participant: s.participant,
           severity: s.severity,
+          cause: s.cause,
+          effect: s.effect,
           summary: s.summary,
           detail: s.detail,
           startTime: s.startTime,

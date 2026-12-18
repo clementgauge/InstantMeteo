@@ -8645,7 +8645,7 @@
                 aimedTime: d.aimedDeparture || d.expectedDeparture || '',
                 expectedTime: d.expectedDeparture || d.aimedDeparture || '',
                 onwardCalls: [],
-                source: 'Mobilité France PAN'
+                source: (md && md.sourceLabel) || 'SNCF GTFS-RT'
               });
             });
           }
@@ -9254,6 +9254,7 @@
 
       try {
         var jUrl = '/api/transit/journey-detail?station=' + encodeURIComponent(station.name) +
+          '&region=' + (state.isIDF ? 'idf' : 'fr') +
           '&line=' + encodeURIComponent(dep.line) +
           '&trainNumber=' + encodeURIComponent(dep.trainNumber || dep.missionCode || '') +
           '&journeyRef=' + encodeURIComponent(dep.journeyRef || '') +
@@ -10203,7 +10204,7 @@
     async function loadPanTab(tab, stationQuery) {
       var body = document.getElementById('mobilite-modal-body');
       if (!body) return;
-      body.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Chargement Mobilité France PAN…</div>';
+      body.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">Chargement SNCF GTFS-RT…</div>';
       try {
         if (tab === 'traffic') {
           var rt = await trackedFetch('/api/transit/mobilite-france/traffic?q=' + encodeURIComponent(stationQuery || ''));
@@ -10211,8 +10212,14 @@
           state.mobiliteAlerts = dt.alerts || [];
           body.innerHTML = (dt.alerts || []).length
             ? dt.alerts.map(function (a) {
-                return '<div style="padding:10px;border-radius:10px;background:var(--surface-card);border:1px solid rgba(250,204,21,0.3);">' +
-                  '<div style="font-weight:700;font-size:12px;color:var(--warn-text);">' + escapeHtml(a.summary || 'Info trafic') + '</div>' +
+                var badge = a.effect || a.cause || 'Info trafic';
+                var sevCol = a.severity === 'severe' ? 'rgba(239,68,68,0.45)' : (a.severity === 'warning' ? 'rgba(249,115,22,0.4)' : 'rgba(250,204,21,0.3)');
+                var titleCol = a.severity === 'severe' ? 'var(--danger-text)' : 'var(--warn-text)';
+                return '<div style="padding:10px;border-radius:10px;background:var(--surface-card);border:1px solid ' + sevCol + ';">' +
+                  '<div style="display:flex;justify-content:space-between;gap:6px;align-items:center;">' +
+                    '<div style="font-weight:700;font-size:12px;color:' + titleCol + ';">' + escapeHtml(a.summary || 'Info trafic') + '</div>' +
+                    '<span style="font-size:11px;color:var(--text-muted);flex-shrink:0;">' + escapeHtml(badge) + '</span>' +
+                  '</div>' +
                   '<div style="font-size:12px;color:var(--text-sub);margin-top:4px;">' + escapeHtml(a.detail || '') + '</div>' +
                 '</div>';
               }).join('')
@@ -11007,7 +11014,12 @@
         state.primConfiguredServer = Boolean(cfg && cfg.primConfigured);
         if (cfg && cfg.primQuota) updatePrimQuotaUi(cfg.primQuota);
         var el = document.getElementById('prim-server-status');
-        if (el) el.textContent = state.primConfiguredServer ? 'Proxy serveur PRIM actif (cache partagé multi-utilisateurs, plafond 1 000 req/j).' : 'Flux PRIM en attente de configuration serveur (secret PRIM_API_KEY).';
+        if (el) {
+          var sncfInfo = (cfg && cfg.sncfGtfsRt && cfg.sncfGtfsRt.available)
+            ? (' · Hors IDF : SNCF GTFS-RT (' + cfg.sncfGtfsRt.tripUpdatesCount + ' trains, ' + cfg.sncfGtfsRt.alertsCount + ' alertes)')
+            : '';
+          el.textContent = (state.primConfiguredServer ? 'IDF : proxy serveur PRIM actif (plafond 1 000 req/j).' : 'IDF : PRIM en attente de PRIM_API_KEY.') + sncfInfo;
+        }
         var b1 = document.getElementById('prim-traffic-badge');
         var b2 = document.getElementById('prim-stop-badge');
         if (b1) { b1.textContent = state.primConfiguredServer ? 'Connecté' : 'Hors ligne'; b1.style.color = state.primConfiguredServer ? 'var(--good-text)' : 'var(--text-muted)'; }
