@@ -1939,45 +1939,45 @@ function cleanupTrafficState(): void {
 }
 
 function computeHistoricalTrafficProfile(hour: number, dayOfWeek: number) {
-  // Modèle statistique horaire/hebdomadaire modéré (0=Dimanche .. 6=Samedi), aligné sur SkyMap
+  // Modèle statistique horaire/hebdomadaire (0=Dimanche .. 6=Samedi)
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
   let motorwayFactor = 1.0;
   let trunkPrimaryFactor = 1.0;
-  let urbanFactor = 1.02;
-  let label = 'Fluide (profil normal)';
+  let urbanFactor = 1.05;
+  let label = 'Fluide (profil historique normal)';
 
   if (!isWeekend) {
     if (hour >= 7 && hour <= 9) {
-      motorwayFactor = dayOfWeek === 1 ? 1.06 : 1.04;
-      trunkPrimaryFactor = dayOfWeek === 1 ? 1.09 : 1.07;
-      urbanFactor = 1.11;
-      label = dayOfWeek === 1 ? 'Pointe modérée du lundi' : 'Pointe matinale modérée';
+      motorwayFactor = dayOfWeek === 1 ? 1.24 : 1.18;
+      trunkPrimaryFactor = dayOfWeek === 1 ? 1.32 : 1.25;
+      urbanFactor = 1.38;
+      label = dayOfWeek === 1 ? 'Pointe du lundi matin (dense)' : 'Pointe matinale en semaine';
     } else if (hour >= 16 && hour <= 19) {
-      motorwayFactor = dayOfWeek === 5 ? 1.09 : 1.05;
-      trunkPrimaryFactor = dayOfWeek === 5 ? 1.12 : 1.08;
-      urbanFactor = dayOfWeek === 5 ? 1.14 : 1.11;
-      label = dayOfWeek === 5 ? 'Départs vendredi soir' : 'Pointe du soir modérée';
+      motorwayFactor = dayOfWeek === 5 ? 1.34 : 1.22;
+      trunkPrimaryFactor = dayOfWeek === 5 ? 1.40 : 1.28;
+      urbanFactor = dayOfWeek === 5 ? 1.45 : 1.36;
+      label = dayOfWeek === 5 ? 'Départs vendredi soir (très dense)' : 'Pointe du soir en semaine';
     } else if (hour >= 12 && hour <= 14) {
-      motorwayFactor = 1.01;
-      trunkPrimaryFactor = 1.03;
-      urbanFactor = 1.05;
-      label = 'Circulation modérée (midi)';
+      motorwayFactor = 1.04;
+      trunkPrimaryFactor = 1.09;
+      urbanFactor = 1.14;
+      label = 'Circulation modérée (mi-journée)';
     } else if (hour >= 22 || hour <= 5) {
-      motorwayFactor = 0.98;
-      trunkPrimaryFactor = 0.98;
-      urbanFactor = 0.98;
+      motorwayFactor = 0.96;
+      trunkPrimaryFactor = 0.97;
+      urbanFactor = 0.96;
       label = 'Voies dégagées (nuit)';
     }
   } else if (dayOfWeek === 6 && hour >= 10 && hour <= 13) {
-    motorwayFactor = 1.03;
-    trunkPrimaryFactor = 1.05;
-    urbanFactor = 1.07;
+    motorwayFactor = 1.12;
+    trunkPrimaryFactor = 1.18;
+    urbanFactor = 1.22;
     label = 'Activité samedi matin';
   } else if (dayOfWeek === 0 && hour >= 17 && hour <= 21) {
-    motorwayFactor = 1.07;
-    trunkPrimaryFactor = 1.06;
-    urbanFactor = 1.05;
-    label = 'Retours dimanche soir';
+    motorwayFactor = 1.26;
+    trunkPrimaryFactor = 1.22;
+    urbanFactor = 1.16;
+    label = 'Retours du dimanche soir';
   }
 
   return { hour, dayOfWeek, motorwayFactor, trunkPrimaryFactor, urbanFactor, label };

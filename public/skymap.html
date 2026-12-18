@@ -6183,8 +6183,6 @@ function syncCarMiniMap(){
       });
       mm.on('error',e=>{
         const srcId=e&&(e.sourceId||e.source?.id);
-        const msg=String(e?.error?.message||e?.message||'');
-        if(e?.error?.name==='AbortError'||/abort|cancel/i.test(msg))return;
         if(srcId==='car-mini-radar'){
           if($('carRadarStatus'))$('carRadarStatus').textContent='Radar indisponible';
           return;
@@ -6857,12 +6855,11 @@ function buildRouteTrafficFeatures(coords){
   const runs=[];
   let curLvl=null,curCoords=[];
   const pushRun=(lvl,a,b)=>{
-    const safeLvl=clamp(Number(lvl)||0,0,3);
-    if(curLvl===safeLvl&&curCoords.length){
+    if(curLvl===lvl&&curCoords.length){
       curCoords.push(b);
     }else{
-      if(curCoords.length>=2)runs.push(C.feature({type:'LineString',coordinates:curCoords},{...ROUTE_TRAFFIC_PALETTE[clamp(Number(curLvl)||0,0,3)]}));
-      curLvl=safeLvl;
+      if(curCoords.length>=2)runs.push(C.feature({type:'LineString',coordinates:curCoords},{...ROUTE_TRAFFIC_PALETTE[curLvl]}));
+      curLvl=lvl;
       curCoords=[a,b];
     }
   };
@@ -6886,7 +6883,7 @@ function buildRouteTrafficFeatures(coords){
       pushRun(evalSubSegment(p0,p1,midDistM),p0,p1);
     }
   }
-  if(curCoords.length>=2)runs.push(C.feature({type:'LineString',coordinates:curCoords},{...ROUTE_TRAFFIC_PALETTE[clamp(Number(curLvl)||0,0,3)]}));
+  if(curCoords.length>=2)runs.push(C.feature({type:'LineString',coordinates:curCoords},{...ROUTE_TRAFFIC_PALETTE[curLvl]}));
   return runs.length?runs:[C.feature({type:'LineString',coordinates:coords},{...ROUTE_TRAFFIC_PALETTE[0]})];
 }
 async function syncTrafficCorridorNow(){
@@ -6982,12 +6979,7 @@ function renderRoute(){
 }
 
 function fitRoute(){
-  if(!map||!TR.routes.length)return;
-  const coords=TR.routes[TR.index]?.geometry?.coordinates;
-  if(!Array.isArray(coords)||!coords.length)return;
-  const valid=coords.filter(c=>Array.isArray(c)&&Number.isFinite(c[0])&&Number.isFinite(c[1]));
-  if(!valid.length)return;
-  const bounds=new maplibregl.LngLatBounds(valid[0],valid[0]);valid.forEach(c=>bounds.extend(c));
+  if(!map||!TR.routes.length)return;const coords=TR.routes[TR.index].geometry.coordinates,bounds=new maplibregl.LngLatBounds(coords[0],coords[0]);coords.forEach(c=>bounds.extend(c));
   const size=sizeOfMap(),desktop=size.x>=900,panelHeight=$('routePanel').getBoundingClientRect().height||240;
   // Laisser assez de place à l'itinéraire, même sur les petits écrans.
   const panelVisible=!$('routePanel').hidden;
@@ -6995,10 +6987,8 @@ function fitRoute(){
   const padding=wide?{left:Math.min(490,size.x*.42),right:65,top:65,bottom:65}:
     {left:Math.min(36,size.x*.08),right:Math.min(36,size.x*.08),top:Math.min(panelVisible?150:60,size.y*.22),bottom:Math.min(panelVisible?Math.max(110,panelHeight+22):70,size.y*.43)};
   const usableY=size.y-padding.top-padding.bottom,usableX=size.x-padding.left-padding.right;
-  try{
-    if(usableY<95||usableX<95){map.fitBounds(bounds,{padding:30,retainPadding:false,maxZoom:16,pitch:0,bearing:0,duration:reducedMotion?0:900});return;}
-    map.fitBounds(bounds,{padding,retainPadding:false,maxZoom:17,pitch:cfg.mode3d?38:0,bearing:0,duration:reducedMotion?0:900});
-  }catch(_){}
+  if(usableY<95||usableX<95){map.fitBounds(bounds,{padding:30,retainPadding:false,maxZoom:16,pitch:0,bearing:0,duration:reducedMotion?0:900});return;}
+  map.fitBounds(bounds,{padding,retainPadding:false,maxZoom:17,pitch:cfg.mode3d?38:0,bearing:0,duration:reducedMotion?0:900});
 }
 function toggleRouteIncidentForm(force){
   const box=$('routeIncidentForm');
@@ -8075,13 +8065,11 @@ if(map){
   map.on('resize',scheduleRouteOverlay);
   map.on('error',e=>{
     const sid=e&&(e.sourceId||e.source?.id);
-    const errObj=e?.error||e;
-    const msg=String(errObj?.message||e?.message||'');
-    const url=String(errObj?.url||'');
     if(sid==='sky-dem'){demFailed=true;demReady=false;try{if(map.getTerrain())map.setTerrain(null);}catch(_){}return;}
-    if(sid==='sky-vector'||/tiles\.openfreemap\.org\/planet/i.test(url)){BASE_LOAD.ofmDown=true;return;}
+    if(sid==='sky-vector'){BASE_LOAD.ofmDown=true;return;}
     if(sid&&(sid.startsWith('sky-')||sid==='ne2_shaded'||sid==='roads'||sid==='labels'))return;
-    if(errObj?.name==='AbortError'||/abort|cancel/i.test(msg))return;
+    const msg=String(e?.error?.message||e?.message||'');
+    if(e?.error?.name==='AbortError'||/abort|cancel/i.test(msg))return;
     const entry=currentBaseEntry();
     if(!MAP.ready){
       if(!sid){
@@ -8098,28 +8086,11 @@ if(map){
       }
       return;
     }
-    if(/AJAXError/i.test(msg)&&url&&/(openfreemap\.org|cartocdn\.com|openstreetmap\.org|arcgisonline\.com|rainviewer\.com)/i.test(url)){
-      if(!BASE_LOAD.tileOk&&sid===entry.primarySource){
-        BASE_LOAD.srcErrs++;
-        if(BASE_LOAD.srcErrs>=3)fallbackNextBase('tiles-unavailable');
-      }
-      return;
-    }
     if(!BASE_LOAD.tileOk&&sid===entry.primarySource){
       BASE_LOAD.srcErrs++;
       if(BASE_LOAD.srcErrs>=3){
         fallbackNextBase('tiles-unavailable');
       }
-    }
-  });
-  window.addEventListener('unhandledrejection',ev=>{
-    const r=ev?.reason;
-    const msg=String(r?.message||r||'');
-    const url=String(r?.url||'');
-    if(r?.name==='AbortError'||/abort|cancel/i.test(msg)){ev.preventDefault();return;}
-    if(/^AJAXError:/i.test(msg)&&/(openfreemap\.org|cartocdn\.com|openstreetmap\.org|arcgisonline\.com|rainviewer\.com|wxradar:\/\/)/i.test(url||msg)){
-      if(/tiles\.openfreemap\.org/i.test(url||msg))BASE_LOAD.ofmDown=true;
-      ev.preventDefault();
     }
   });
   map.on('click',async e=>{

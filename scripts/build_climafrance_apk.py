@@ -404,8 +404,8 @@ public class MainActivity extends Activity {
                 return;
             }
             String currentUrl = mWebView.getUrl();
-            if (currentUrl != null && !currentUrl.equals(APP_URL) && !currentUrl.equals(APP_URL + "/") && !currentUrl.startsWith(APP_URL + "/?apk=")) {
-                mWebView.loadUrl(APP_URL + "/?apk=1&_v=" + System.currentTimeMillis());
+            if (currentUrl != null && !currentUrl.equals(APP_URL) && !currentUrl.equals(APP_URL + "/")) {
+                mWebView.loadUrl(APP_URL);
                 return;
             }
         }
