@@ -297,7 +297,12 @@ export function reconcileMountainSnowAndReliability(
     isPeak: boolean
   ): number => {
     const simCm = sim60d?.depthCm ?? 0;
-    const rawAnchor = isPeak ? Math.max(rawNwpCm, Math.round((rawNwpMeanCm + rawNwpMaxCm) / 2)) : rawNwpCm;
+    const hasRecentPrecip = p.precip24hMm >= 0.3;
+    // Sans précipitation récente, éviter de sauter vers la valeur max isolée d'un seul modèle bruité
+    const stablePeakAnchor = hasRecentPrecip
+      ? Math.max(rawNwpCm, Math.round((rawNwpMeanCm + rawNwpMaxCm) / 2))
+      : Math.max(rawNwpCm, rawNwpMeanCm);
+    const rawAnchor = isPeak ? stablePeakAnchor : rawNwpCm;
 
     // Si on n'a ni mesure API > 0 ni simulation > 0
     if (rawAnchor === 0 && simCm === 0) {
@@ -307,8 +312,10 @@ export function reconcileMountainSnowAndReliability(
     // Correction de sous-estimation NWP :
     // Quand la simulation 60j à l'altitude exacte montre un manteau nettement plus épais que la maille NWP lissée
     if (simCm > rawAnchor * 1.25 && simCm >= 8) {
-      const nwpUpper = Math.max(rawAnchor, isPeak ? rawNwpMaxCm : Math.round(rawNwpMaxCm * 0.75));
-      const blended = Math.round(simCm * 0.45 + nwpUpper * 0.55);
+      const nwpRef = hasRecentPrecip
+        ? Math.max(rawAnchor, isPeak ? rawNwpMaxCm : Math.round(rawNwpMaxCm * 0.75))
+        : Math.max(rawAnchor, isPeak ? rawNwpMeanCm : Math.round(rawNwpMeanCm * 0.8));
+      const blended = Math.round(simCm * 0.45 + nwpRef * 0.55);
       return Math.max(rawAnchor, blended);
     }
 

@@ -3816,6 +3816,9 @@ app.get(['/Instant-Meteo.apk', '/Instant-Meteo-France.apk', '/ClimaFrance-Precis
   if (fs.existsSync(targetApk)) {
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
     res.setHeader('Content-Disposition', 'attachment; filename="Instant-Meteo.apk"');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     return res.sendFile(targetApk);
   }

@@ -4040,15 +4040,30 @@ export async function fetchExtendedMountainForecast(
 
       if (Array.isArray(d.time)) {
         const hTimes: string[] = Array.isArray(h.time) ? h.time : [];
+        let prevDayDepthCm: number | null = null;
         daily7d = d.time.slice(0, 7).map((dateStr: string, i: number) => {
-          const sf = Math.round(Number(d.snowfall_sum?.[i] ?? 0));
+          const sfRaw = Number(d.snowfall_sum?.[i] ?? 0);
+          const sf = sfRaw >= 0.2 ? Math.round(sfRaw) : 0;
           const sdRaw = Number(d.snow_depth_max?.[i] ?? 0);
-          const sdCm = Math.max(
-            Math.round(sdRaw * 100),
-            Math.max(0, (massif.nivoseSnowDepthCm ?? massif.snowDepthTopCm * 0.7) + sf * 0.7)
-          );
+          const sdModelCm = Math.max(0, Math.round(sdRaw * 100));
           const tMax = Number((d.temperature_2m_max?.[i] ?? 0).toFixed(1));
           const tMin = Number((d.temperature_2m_min?.[i] ?? -4).toFixed(1));
+          const baseAnchorCm = Math.max(0, Math.round(massif.nivoseSnowDepthCm ?? massif.snowDepthTopCm * 0.7));
+
+          let sdCm: number;
+          if (i === 0 || prevDayDepthCm === null) {
+            sdCm = sdModelCm > 0 ? sdModelCm : baseAnchorCm;
+          } else if (sfRaw < 0.2) {
+            // Sans chute de neige : la hauteur de neige se stabilise ou tasse/fond doucement (jamais de hausse)
+            const meltDrop = tMax > 1.5 ? Math.max(0, Math.round((tMax - 1.0) * 0.6)) : 0;
+            const candidate = sdModelCm > 0 ? Math.min(prevDayDepthCm, sdModelCm) : prevDayDepthCm;
+            sdCm = Math.max(0, Math.min(prevDayDepthCm - meltDrop, candidate));
+          } else {
+            const maxAllowed = prevDayDepthCm + Math.max(1, Math.round(sfRaw * 0.85));
+            const physicalStep = prevDayDepthCm + Math.round(sfRaw * 0.7);
+            sdCm = Math.max(0, Math.min(maxAllowed, sdModelCm > prevDayDepthCm ? sdModelCm : physicalStep));
+          }
+          prevDayDepthCm = sdCm;
           const sunH = Number(((Number(d.sunshine_duration?.[i] ?? 18000)) / 3600).toFixed(1));
 
           // Reconcile daily average Isotherm 0°C from actual hourly freezing_level_height + pressure sounding

@@ -1,15 +1,27 @@
 {
-  "version": "2.5.7",
-  "buildId": "build-20261216-257",
-  "updatedAt": "2026-12-16T11:00:00.000Z",
-  "title": "Montagne 3D, Pistes & Webcams en Direct, Transports 3D & Sync Cloudflare",
-  "changelog": "Correction complète des API Montagne sur Cloudflare Workers (modèles NWP, pistes OSM, webcams et ouvertures temps réel), inspecteur complet de piste au clic sur la carte 3D, cohérence des températures Direct et améliorations Transports 3D.",
+  "version": "2.5.8",
+  "buildId": "build-20261218-258",
+  "updatedAt": "2026-12-18T17:30:00.000Z",
+  "title": "Mises à jour auto APK/Web, Trafic SkyMap & Neige stabilisée",
+  "changelog": "Mise à jour automatique de l'application (APK/WebView & PWA sans cache bloqué), délais de trafic réalistes et couleurs proportionnelles bleu → jaune → orange → rouge sur SkyMap, et stabilisation de la hauteur de neige sans chute.",
   "changes": [
-    "⛰️ Montagne Cloudflare & Direct : modèles altitude, pistes/remontées OSM, ouvertures et webcams live fonctionnels",
-    "🗺️ Carte 3D Montagne : clic sur toute zone d'une piste avérée avec surbrillance et fiche complète",
-    "🚌 Transports 3D & PWA : abribus/quais orientés avec voyageurs et invalidation propre du cache"
+    "🔄 Mises à jour automatiques APK & PWA : purge auto du cache, rechargement intelligent et zéro vieille version figée",
+    "🗺️ SkyMap trajet : délais bouchons réalistes (fin des +20/+40 min excessifs) et tracé bleu → jaune → orange → rouge",
+    "❄️ Neige montagne : hauteur de neige stabilisée qui n'augmente plus sans chute de neige"
   ],
   "history": [
+    {
+      "version": "2.5.7",
+      "buildId": "build-20261216-257",
+      "updatedAt": "2026-12-16T11:00:00.000Z",
+      "title": "Montagne 3D, Pistes & Webcams en Direct, Transports 3D & Sync Cloudflare",
+      "changelog": "Correction complète des API Montagne sur Cloudflare Workers (modèles NWP, pistes OSM, webcams et ouvertures temps réel), inspecteur complet de piste au clic sur la carte 3D, cohérence des températures Direct et améliorations Transports 3D.",
+      "changes": [
+        "⛰️ Montagne Cloudflare & Direct : modèles altitude, pistes/remontées OSM, ouvertures et webcams live fonctionnels",
+        "🗺️ Carte 3D Montagne : clic sur toute zone d'une piste avérée avec surbrillance et fiche complète",
+        "🚌 Transports 3D & PWA : abribus/quais orientés avec voyageurs et invalidation propre du cache"
+      ]
+    },
     {
       "version": "2.5.6",
       "buildId": "build-20261203-256",

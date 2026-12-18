@@ -230,12 +230,25 @@ export function generateThirtyDayForecast(
         tMean,
         alt
       );
-      snowfallCm = realDay.snowfallCm ?? ((precipMm > 0 && alt >= snowRainLimitMeters - 100) ? Number((precipMm * 0.9).toFixed(1)) : 0);
-      if (snowfallCm > 0) {
-        accumulatedSnowDepth += Math.round(snowfallCm);
-      } else if (tMax > 3 && accumulatedSnowDepth > 0) {
-        const meltRate = Math.min(accumulatedSnowDepth, Math.round(tMax * 0.8 + (alt < 1000 ? 2 : 0)));
-        accumulatedSnowDepth -= meltRate;
+      snowfallCm = typeof realDay.snowfallCm === 'number'
+        ? Number(realDay.snowfallCm.toFixed(1))
+        : ((precipMm >= 0.5 && alt >= snowRainLimitMeters - 80 && tMean <= 1.2) ? Number((precipMm * 0.75).toFixed(1)) : 0);
+      const prevSnowDepth = accumulatedSnowDepth;
+      if (snowfallCm >= 0.2) {
+        const settledGain = Math.max(0, Math.round(snowfallCm * 0.8));
+        const meltOffset = tMax > 2.5 ? Math.round((tMax - 2.0) * 0.45) : 0;
+        accumulatedSnowDepth = Math.max(0, prevSnowDepth + settledGain - meltOffset);
+      } else {
+        // Sans chute de neige : la hauteur de neige ne doit JAMAIS augmenter (tassement léger / fonte douce)
+        if (tMax > 1.5 && accumulatedSnowDepth > 0) {
+          const meltRate = Math.min(accumulatedSnowDepth, Math.max(1, Math.round((tMax - 1.0) * 0.65 + (alt < 1000 ? 1 : 0))));
+          accumulatedSnowDepth = Math.max(0, prevSnowDepth - meltRate);
+        } else if (accumulatedSnowDepth > 15) {
+          // Tassement naturel lent (~1% par jour) sans jamais remonter
+          const settle = Math.min(1, Math.floor(accumulatedSnowDepth * 0.01));
+          accumulatedSnowDepth = Math.max(0, prevSnowDepth - settle);
+        }
+        accumulatedSnowDepth = Math.min(accumulatedSnowDepth, prevSnowDepth);
       }
     } else {
       // Progressive anomaly decay & wave oscillations (Rossby planetary waves)
@@ -272,11 +285,18 @@ export function generateThirtyDayForecast(
         alt
       );
       
-      const canSnow = alt >= snowRainLimitMeters || tMean <= 1.5;
-      if (precipMm > 0 && canSnow) {
-        const snowMultiplier = tMean < -4 ? 1.4 : tMean < 0 ? 1.1 : 0.8;
+      const canSnow = alt >= snowRainLimitMeters || tMean <= 1.2;
+      const prevSnowDepth = accumulatedSnowDepth;
+      if (precipMm >= 0.5 && canSnow) {
+        const snowMultiplier = tMean < -4 ? 1.0 : tMean < 0 ? 0.85 : 0.65;
         snowfallCm = Number((precipMm * snowMultiplier).toFixed(1));
-        accumulatedSnowDepth += Math.round(snowfallCm);
+        if (snowfallCm >= 0.2) {
+          const settledGain = Math.max(0, Math.round(snowfallCm * 0.75));
+          const meltOffset = tMax > 2.5 ? Math.round((tMax - 2.0) * 0.45) : 0;
+          accumulatedSnowDepth = Math.max(0, prevSnowDepth + settledGain - meltOffset);
+        } else {
+          accumulatedSnowDepth = prevSnowDepth;
+        }
         if (snowfallCm >= 10) weatherCode = 75;
         else if (snowfallCm >= 3) weatherCode = 73;
         else weatherCode = 71;
@@ -298,10 +318,15 @@ export function generateThirtyDayForecast(
         weatherLabel = wInfo.label;
         weatherIcon = getWeatherEmojiForCode(weatherCode);
 
-        if (tMax > 3 && accumulatedSnowDepth > 0) {
-          const meltRate = Math.min(accumulatedSnowDepth, Math.round(tMax * 0.8 + (alt < 1000 ? 2 : 0)));
-          accumulatedSnowDepth -= meltRate;
+        // Sans chute de neige : stabilisation stricte ou fonte douce (jamais d'augmentation)
+        if (tMax > 1.5 && accumulatedSnowDepth > 0) {
+          const meltRate = Math.min(accumulatedSnowDepth, Math.max(1, Math.round((tMax - 1.0) * 0.65 + (alt < 1000 ? 1 : 0))));
+          accumulatedSnowDepth = Math.max(0, prevSnowDepth - meltRate);
+        } else if (accumulatedSnowDepth > 15) {
+          const settle = Math.min(1, Math.floor(accumulatedSnowDepth * 0.01));
+          accumulatedSnowDepth = Math.max(0, prevSnowDepth - settle);
         }
+        accumulatedSnowDepth = Math.min(accumulatedSnowDepth, prevSnowDepth);
       }
 
       windGustKmh = Math.round(windSpeedKmh * (1.35 + r3 * 0.45));

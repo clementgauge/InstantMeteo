@@ -2540,10 +2540,27 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         const rawSnowM = typeof cur.snow_depth === 'number'
           ? cur.snow_depth
           : (hourlyData.snow_depth?.[currentHourIndexInHourly] ?? 0);
-        const rawCm = Math.round(Math.max(0, rawSnowM) * 100);
+        let stableSnowM = Math.max(0, rawSnowM);
+        // Si aucune chute de neige sur les 6 dernières heures, éviter toute hausse parasite de snow_depth
+        const lookbackStart = Math.max(0, currentHourIndexInHourly - 6);
+        const recentSnowfall = (hourlyData.snowfall || [])
+          .slice(lookbackStart, currentHourIndexInHourly + 1)
+          .reduce((acc: number, v: number) => acc + (typeof v === 'number' ? Math.max(0, v) : 0), 0);
+        if (recentSnowfall < 0.2) {
+          const prevDepths = (hourlyData.snow_depth || [])
+            .slice(lookbackStart, currentHourIndexInHourly)
+            .filter((v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+          if (prevDepths.length > 0) {
+            const minRecentM = Math.min(...prevDepths);
+            if (stableSnowM > minRecentM) {
+              stableSnowM = minRecentM;
+            }
+          }
+        }
+        const rawCm = Math.round(stableSnowM * 100);
         if (rawCm > 0 && alt >= 1000) {
-          // Légère correction orographique sub-maille pour stations d'altitude
-          const oroMult = 1 + Math.min(0.45, Math.max(0, (alt - 1000) * 0.00025));
+          // Légère correction orographique sub-maille plafonnée pour stations d'altitude
+          const oroMult = 1 + Math.min(0.30, Math.max(0, (alt - 1000) * 0.0002));
           return Math.round(rawCm * oroMult);
         }
         return rawCm;

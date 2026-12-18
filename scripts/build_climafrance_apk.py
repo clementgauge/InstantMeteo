@@ -24,7 +24,7 @@ os.makedirs(f"{PROJECT_DIR}/bin", exist_ok=True)
 manifest_content = """<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.climafrance.precision"
-    android:versionCode="4"
+    android:versionCode="5"
     android:versionName="2.5.8">
 
     <uses-sdk
@@ -205,6 +205,7 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://ais-pre-fzmulrc57tiqz44s4owlss-510191462762.europe-west2.run.app";
     private static final int REQUEST_LOCATION_PERMISSION = 1001;
     private boolean mLocationPromptInFlight = false;
+    private long mLastPausedAtMs = 0L;
 
     private static class PendingGeoRequest {
         final String origin;
@@ -263,8 +264,9 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setUserAgentString(settings.getUserAgentString() + " InstantMeteoFranceNativeAndroid/1.0");
+        mWebView.clearCache(true);
 
         mWebView.setBackgroundColor(0xFF020617);
 
@@ -335,10 +337,25 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             mWebView.restoreState(savedInstanceState);
         } else {
-            mWebView.loadUrl(APP_URL);
+            mWebView.loadUrl(APP_URL + "/?apk=1&_v=" + System.currentTimeMillis());
         }
 
         requestLocationPermissionIfNeeded();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        mLastPausedAtMs = System.currentTimeMillis();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mWebView != null && mLastPausedAtMs > 0 && (System.currentTimeMillis() - mLastPausedAtMs) > 600000L) {
+            mWebView.clearCache(true);
+            mWebView.reload();
+        }
     }
 
     @Override

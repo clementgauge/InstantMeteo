@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v38';
+const CACHE_NAME = 'instant-meteo-v39';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -132,6 +132,23 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
+  if (data.type === 'CLEAR_CACHES_AND_SKIP_WAITING') {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((cacheNames) => Promise.all(cacheNames.map((name) => caches.delete(name))))
+        .then(() => self.skipWaiting())
+    );
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
@@ -152,7 +169,15 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     if (url.origin !== self.location.origin || url.pathname.endsWith('.apk')) return;
     event.respondWith(
-      fetch(event.request).catch(async () => {
+      fetch(event.request, { cache: 'no-store' })
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(async () => {
         if (url.pathname.includes('skymap-embed')) {
           const cachedEmbed =
             (await caches.match('/skymap-embed')) ||
@@ -274,9 +299,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 3b. Ne jamais servir version.json depuis le cache HTTP WebView/navigateur
+  if (url.pathname.endsWith('/version.json') || url.pathname === '/api/version') {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
   // 4. Stratégie Réseau avec repli Cache pour les ressources statiques de l'application (JS, CSS, images)
+  const isUnversionedDoc =
+    url.pathname.endsWith('.html') ||
+    url.pathname === '/skymap' ||
+    url.pathname === '/transports-3d';
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isUnversionedDoc ? { cache: 'no-store' } : undefined)
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const responseToCache = response.clone();

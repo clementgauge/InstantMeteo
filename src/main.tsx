@@ -90,11 +90,25 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 // Register Service Worker for PWA installability and static asset caching across all environments
 if ('serviceWorker' in navigator) {
+  const SW_RELOAD_GUARD_KEY = 'instant_meteo_sw_controller_reloaded';
+  const hadControllerInitially = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadControllerInitially) return;
+    try {
+      if (sessionStorage.getItem(SW_RELOAD_GUARD_KEY) === '1') return;
+      sessionStorage.setItem(SW_RELOAD_GUARD_KEY, '1');
+    } catch (_) {
+      return;
+    }
+    window.location.reload();
+  });
+
   const registerSW = () => {
     navigator.serviceWorker
-      .register('/service-worker.js', { scope: '/' })
+      .register('/service-worker.js', { scope: '/', updateViaCache: 'none' })
       .then((reg) => {
         console.log('Instant Météo ServiceWorker registered successfully:', reg.scope);
+        reg.update().catch(() => {});
       })
       .catch((err) => {
         console.warn('Instant Météo ServiceWorker registration failed:', err);

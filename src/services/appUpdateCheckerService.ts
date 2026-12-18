@@ -4,6 +4,8 @@
  * affiche précisément ce qui a été mis à jour (fonctionnalités, correctifs et composants).
  */
 
+import { isLaunchedFromAndroidApk } from '../utils/apkDetection';
+
 export interface AppVersionRelease {
   version: string;
   buildId: string;
@@ -29,10 +31,80 @@ const VERSION_URL = '/version.json';
 const LAST_SEEN_BUILD_KEY = 'instant_meteo_last_seen_build_id';
 const LAST_SEEN_SIGNATURE_KEY = 'instant_meteo_dismissed_update_signature';
 const PENDING_UPDATE_SESSION_KEY = 'instant_meteo_pending_update';
+const ACTIVE_BUILD_KEY = 'instant_meteo_active_loaded_build_id';
+const AUTO_RELOAD_GUARD_KEY = 'instant_meteo_auto_reloaded_build_id';
 
 let currentVersionInfo: AppVersionInfo | null = null;
 let updateListeners: ((info: AppVersionInfo) => void)[] = [];
 let lastNotifiedSignature: string | null = null;
+let autoUpdateInFlight = false;
+
+function hasVersionChanged(a: AppVersionInfo | null, b: AppVersionInfo | null): boolean {
+  if (!a || !b) return false;
+  return (
+    a.buildId !== b.buildId ||
+    a.version !== b.version ||
+    a.changelog !== b.changelog
+  );
+}
+
+/**
+ * Applique automatiquement la mise à jour (purge CacheStorage + mise à jour SW + rechargement)
+ * avec protection anti-boucle infinie par buildId dans sessionStorage.
+ */
+async function triggerAutoUpdateIfNeeded(latest: AppVersionInfo, forceForApk = false): Promise<boolean> {
+  if (autoUpdateInFlight) return false;
+  const targetBuild = latest.buildId || latest.version;
+  if (!targetBuild) return false;
+
+  try {
+    const alreadyReloadedFor = sessionStorage.getItem(AUTO_RELOAD_GUARD_KEY);
+    if (alreadyReloadedFor === targetBuild) {
+      return false;
+    }
+    const lastActiveBuild = localStorage.getItem(ACTIVE_BUILD_KEY);
+    const shouldAutoReload =
+      forceForApk ||
+      (isLaunchedFromAndroidApk() && !!lastActiveBuild && lastActiveBuild !== targetBuild) ||
+      (!!currentVersionInfo && hasVersionChanged(currentVersionInfo, latest));
+
+    if (!shouldAutoReload) {
+      localStorage.setItem(ACTIVE_BUILD_KEY, targetBuild);
+      return false;
+    }
+
+    autoUpdateInFlight = true;
+    sessionStorage.setItem(AUTO_RELOAD_GUARD_KEY, targetBuild);
+    localStorage.setItem(ACTIVE_BUILD_KEY, targetBuild);
+
+    if ('caches' in window) {
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map((name) => caches.delete(name)));
+    }
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'CLEAR_CACHES_AND_SKIP_WAITING' });
+          } else if (reg.active) {
+            reg.active.postMessage({ type: 'CLEAR_CACHES_AND_SKIP_WAITING' });
+          }
+          await reg.update();
+        }
+      } catch (_) {}
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('_u', String(Date.now()));
+    window.location.replace(url.toString());
+    return true;
+  } catch (e) {
+    autoUpdateInFlight = false;
+    console.warn('[AppUpdateChecker] Auto-update impossible:', e);
+    return false;
+  }
+}
 
 export function getUpdateSignature(info: AppVersionInfo): string {
   return `${info.version || ''}::${info.buildId || ''}::${info.title || ''}::${info.changelog || ''}`;
@@ -186,9 +258,36 @@ export async function initAppUpdateChecker(): Promise<void> {
     }
   } catch (_) {}
 
+  // Nettoyer le paramètre _u de rafraîchissement forcé après auto-update pour garder une URL propre
+  try {
+    const cleanUrl = new URL(window.location.href);
+    if (cleanUrl.searchParams.has('_u')) {
+      cleanUrl.searchParams.delete('_u');
+      window.history.replaceState({}, document.title, cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+  } catch (_) {}
+
   // 1. Charger la version initiale du serveur
   const initial = await fetchServerVersion();
   if (initial) {
+    const isApk = isLaunchedFromAndroidApk();
+    let previousActiveBuild: string | null = null;
+    try {
+      previousActiveBuild = localStorage.getItem(ACTIVE_BUILD_KEY);
+    } catch (_) {}
+
+    // Dans l'APK Android, si le build serveur a changé depuis le dernier lancement, purger & recharger immédiatement
+    if (isApk && previousActiveBuild && initial.buildId && previousActiveBuild !== initial.buildId) {
+      const reloaded = await triggerAutoUpdateIfNeeded(initial, true);
+      if (reloaded) return;
+    }
+
+    try {
+      if (initial.buildId || initial.version) {
+        localStorage.setItem(ACTIVE_BUILD_KEY, initial.buildId || initial.version);
+      }
+    } catch (_) {}
+
     currentVersionInfo = initial;
     if (!isUpdateAlreadyDismissed(initial)) {
       notifyUpdateAvailable(initial);
@@ -198,14 +297,20 @@ export async function initAppUpdateChecker(): Promise<void> {
   // 2. Écouter les mises à jour Service Worker s'il est actif
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready.then(registration => {
+      registration.update().catch(() => {});
       registration.addEventListener('updatefound', () => {
         const newWorker = registration.installing;
         if (newWorker) {
           newWorker.addEventListener('statechange', () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              console.log('[AppUpdateChecker] Nouveau Service Worker installé, récupération des nouveautés...');
-              fetchServerVersion().then(info => {
-                if (info && !isUpdateAlreadyDismissed(info)) {
+              console.log('[AppUpdateChecker] Nouveau Service Worker installé, vérification version...');
+              fetchServerVersion().then(async (info) => {
+                if (!info) return;
+                if (isLaunchedFromAndroidApk()) {
+                  const reloaded = await triggerAutoUpdateIfNeeded(info, true);
+                  if (reloaded) return;
+                }
+                if (!isUpdateAlreadyDismissed(info)) {
                   notifyUpdateAvailable(info);
                 }
               });
@@ -216,8 +321,7 @@ export async function initAppUpdateChecker(): Promise<void> {
     }).catch(() => {});
   }
 
-  // 3. Boucle périodique de vérification (toutes les 20s)
-  setInterval(async () => {
+  const checkAndSyncUpdate = async () => {
     const latest = await fetchServerVersion();
     if (!latest) return;
 
@@ -226,41 +330,31 @@ export async function initAppUpdateChecker(): Promise<void> {
       return;
     }
 
-    if (
-      latest.buildId !== currentVersionInfo.buildId ||
-      latest.version !== currentVersionInfo.version ||
-      latest.changelog !== currentVersionInfo.changelog
-    ) {
-      console.log('[AppUpdateChecker] 🚀 Nouvelle mise à jour différente détectée :', latest.title || latest.changelog);
-      notifyUpdateAvailable(latest);
+    if (hasVersionChanged(currentVersionInfo, latest)) {
+      console.log('[AppUpdateChecker] 🚀 Nouvelle mise à jour détectée :', latest.title || latest.changelog);
+      const reloaded = await triggerAutoUpdateIfNeeded(latest);
+      if (!reloaded) {
+        notifyUpdateAvailable(latest);
+      }
     }
-  }, CHECK_INTERVAL_MS);
+  };
 
-  // 4. Vérification immédiate lors du retour sur l'onglet
-  window.addEventListener('focus', async () => {
-    const latest = await fetchServerVersion();
-    if (
-      latest &&
-      currentVersionInfo &&
-      (latest.buildId !== currentVersionInfo.buildId ||
-        latest.version !== currentVersionInfo.version ||
-        latest.changelog !== currentVersionInfo.changelog)
-    ) {
-      notifyUpdateAvailable(latest);
+  // 3. Boucle périodique de vérification (toutes les 20s)
+  setInterval(checkAndSyncUpdate, CHECK_INTERVAL_MS);
+
+  // 4. Vérification immédiate lors du retour sur l'onglet ou au premier plan de l'APK
+  window.addEventListener('focus', () => {
+    checkAndSyncUpdate();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
     }
   });
 
-  document.addEventListener('visibilitychange', async () => {
+  document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      const latest = await fetchServerVersion();
-      if (
-        latest &&
-        currentVersionInfo &&
-        (latest.buildId !== currentVersionInfo.buildId ||
-          latest.version !== currentVersionInfo.version ||
-          latest.changelog !== currentVersionInfo.changelog)
-      ) {
-        notifyUpdateAvailable(latest);
+      checkAndSyncUpdate();
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
       }
     }
   });
@@ -293,16 +387,33 @@ export function onAppUpdateDetected(callback: (info: AppVersionInfo) => void): (
 export async function applyAppUpdate(infoOrBuildId?: AppVersionInfo | string): Promise<void> {
   try {
     markUpdateAsSeen(infoOrBuildId);
+    const targetInfo =
+      typeof infoOrBuildId === 'object' && infoOrBuildId !== null
+        ? infoOrBuildId
+        : currentVersionInfo;
+    if (targetInfo?.buildId) {
+      localStorage.setItem(ACTIVE_BUILD_KEY, targetInfo.buildId);
+      sessionStorage.setItem(AUTO_RELOAD_GUARD_KEY, targetInfo.buildId);
+    }
     // Vider les caches du Service Worker
     if ('caches' in window) {
       const cacheNames = await caches.keys();
       await Promise.all(cacheNames.map(name => caches.delete(name)));
     }
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.waiting) {
+        reg.waiting.postMessage({ type: 'CLEAR_CACHES_AND_SKIP_WAITING' });
+      }
+      await reg?.update();
+    }
   } catch (e) {
     console.warn('[AppUpdateChecker] Erreur purge cache:', e);
   }
   // Forcer rechargement sans cache
-  window.location.reload();
+  const url = new URL(window.location.href);
+  url.searchParams.set('_u', String(Date.now()));
+  window.location.replace(url.toString());
 }
 
 /**

@@ -751,9 +751,10 @@
 .rg-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:10px;color:#b8d4ea;padding-top:2px}
 .rg-leg-item{display:inline-flex;align-items:center;gap:4px}
 .rg-dot{width:8px;height:8px;border-radius:99px;display:inline-block}
-.rg-dot.ok{background:#00b4ff;box-shadow:0 0 6px rgba(0,180,255,.65)}
-.rg-dot.warn{background:#f97316;box-shadow:0 0 6px rgba(249,115,22,.65)}
-.rg-dot.bad{background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.75)}
+.rg-dot.ok{background:#2563eb;box-shadow:0 0 6px rgba(37,99,235,.7)}
+.rg-dot.dense{background:#eab308;box-shadow:0 0 6px rgba(234,179,8,.7)}
+.rg-dot.warn{background:#f97316;box-shadow:0 0 6px rgba(249,115,22,.7)}
+.rg-dot.bad{background:#ef4444;box-shadow:0 0 6px rgba(239,68,68,.78)}
 .rg-report-btn{border:1px solid rgba(251,191,36,.42);background:rgba(245,158,11,.15);color:#fde68a;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:700;cursor:pointer;white-space:nowrap}
 .rg-report-btn:hover{background:rgba(245,158,11,.26)}
 .route-inc-form{margin:0 0 10px;padding:10px 11px;border-radius:12px;background:rgba(17,33,54,.88);border:1px solid rgba(251,191,36,.35);display:flex;flex-direction:column;gap:8px}
@@ -2079,10 +2080,10 @@ function initMapLayers(){
   // Tracé routier lumineux cyan-bleu au-dessus des routes, ponts et zones météo.
   putLayer({id:'sky-route-alt',type:'line',source:'sky-route-alt',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#7da0bd','line-width':['interpolate',['linear'],['zoom'],5,2.5,12,4,17,6],'line-opacity':.65,'line-dasharray':[2,2]}},beforePlaceLabels);
   putLayer({id:'sky-route-past',type:'line',source:'sky-route-past',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':'#567996','line-width':['interpolate',['linear'],['zoom'],5,3.5,12,5.5,17,8],'line-opacity':.5}},beforePlaceLabels);
-  putLayer({id:'sky-route-glow',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','glowColor'],'#00e5ff'],'line-width':['interpolate',['linear'],['zoom'],5,11,12,18,17,28],'line-blur':5,'line-opacity':.56}},beforePlaceLabels);
-  putLayer({id:'sky-route-halo',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','haloColor'],'#0284c7'],'line-width':['interpolate',['linear'],['zoom'],5,7,12,11.5,17,17],'line-opacity':.95}},beforePlaceLabels);
-  putLayer({id:'sky-route-line',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','lineColor'],'#00b4ff'],'line-width':['interpolate',['linear'],['zoom'],5,4.5,12,8,17,12],'line-opacity':1}},beforePlaceLabels);
-  putLayer({id:'sky-route-core',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','coreColor'],'#d8fbff'],'line-width':['interpolate',['linear'],['zoom'],5,1.2,12,2.6,17,4.2],'line-opacity':.94}},beforePlaceLabels);
+  putLayer({id:'sky-route-glow',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','glowColor'],'#38bdf8'],'line-width':['interpolate',['linear'],['zoom'],5,11,12,18,17,28],'line-blur':5,'line-opacity':.52}},beforePlaceLabels);
+  putLayer({id:'sky-route-halo',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','haloColor'],'#1d4ed8'],'line-width':['interpolate',['linear'],['zoom'],5,7,12,11.5,17,17],'line-opacity':.95}},beforePlaceLabels);
+  putLayer({id:'sky-route-line',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','lineColor'],'#2563eb'],'line-width':['interpolate',['linear'],['zoom'],5,4.5,12,8,17,12],'line-opacity':1}},beforePlaceLabels);
+  putLayer({id:'sky-route-core',type:'line',source:'sky-route',layout:{'line-join':'round','line-cap':'round'},paint:{'line-color':['coalesce',['get','coreColor'],'#bfdbfe'],'line-width':['interpolate',['linear'],['zoom'],5,1.2,12,2.6,17,4.2],'line-opacity':.92}},beforePlaceLabels);
   if(typeof CAR3D!=='undefined'){try{CAR3D.ensureLayer(beforePlaceLabels);}catch(e){console.warn('CAR3D :',e);}}
   try{setSelMarker();}catch(e){console.warn('setSelMarker :',e);}
   if(GPS.fix){try{drawGPS();}catch(e){console.warn('drawGPS :',e);}}
@@ -3602,29 +3603,29 @@ async function setDepartAt(ms,{recompute=true}={}){
 }
 function historicalProfileForTime(hour,dayOfWeek){
   const isWeekend=dayOfWeek===0||dayOfWeek===6;
-  let motorwayFactor=1.0,trunkPrimaryFactor=1.0,urbanFactor=1.05,label='Fluide (profil normal)';
+  let motorwayFactor=1.0,trunkPrimaryFactor=1.0,urbanFactor=1.02,label='Fluide (profil normal)';
   if(!isWeekend){
     if(hour>=7&&hour<=9){
-      motorwayFactor=dayOfWeek===1?1.24:1.18;
-      trunkPrimaryFactor=dayOfWeek===1?1.32:1.25;
-      urbanFactor=1.38;
-      label=dayOfWeek===1?'Pointe du lundi matin':'Pointe matinale';
+      motorwayFactor=dayOfWeek===1?1.06:1.04;
+      trunkPrimaryFactor=dayOfWeek===1?1.09:1.07;
+      urbanFactor=1.11;
+      label=dayOfWeek===1?'Pointe modérée du lundi':'Pointe matinale modérée';
     }else if(hour>=16&&hour<=19){
-      motorwayFactor=dayOfWeek===5?1.34:1.22;
-      trunkPrimaryFactor=dayOfWeek===5?1.40:1.28;
-      urbanFactor=dayOfWeek===5?1.45:1.36;
-      label=dayOfWeek===5?'Départs vendredi soir':'Pointe du soir';
+      motorwayFactor=dayOfWeek===5?1.09:1.05;
+      trunkPrimaryFactor=dayOfWeek===5?1.12:1.08;
+      urbanFactor=dayOfWeek===5?1.14:1.11;
+      label=dayOfWeek===5?'Départs vendredi soir':'Pointe du soir modérée';
     }else if(hour>=12&&hour<=14){
-      motorwayFactor=1.04;trunkPrimaryFactor=1.09;urbanFactor=1.14;
+      motorwayFactor=1.01;trunkPrimaryFactor=1.03;urbanFactor=1.05;
       label='Circulation modérée (midi)';
     }else if(hour>=22||hour<=5){
-      motorwayFactor=0.96;trunkPrimaryFactor=0.97;urbanFactor=0.96;
+      motorwayFactor=0.98;trunkPrimaryFactor=0.98;urbanFactor=0.98;
       label='Voies dégagées (nuit)';
     }
   }else if(dayOfWeek===6&&hour>=10&&hour<=13){
-    motorwayFactor=1.12;trunkPrimaryFactor=1.18;urbanFactor=1.22;label='Activité samedi matin';
+    motorwayFactor=1.03;trunkPrimaryFactor=1.05;urbanFactor=1.07;label='Activité samedi matin';
   }else if(dayOfWeek===0&&hour>=17&&hour<=21){
-    motorwayFactor=1.26;trunkPrimaryFactor=1.22;urbanFactor=1.16;label='Retours dimanche soir';
+    motorwayFactor=1.07;trunkPrimaryFactor=1.06;urbanFactor=1.05;label='Retours dimanche soir';
   }
   return {hour,dayOfWeek,motorwayFactor,trunkPrimaryFactor,urbanFactor,label};
 }
@@ -4267,6 +4268,7 @@ const GRAPH_ROUTER=(function(){
       const steps=(route.legs||[]).flatMap(l=>l.steps||[]);
       const safeSteps=steps.length?steps:[{distance:route.distance,duration:route.duration,name:'Itinéraire',maneuver:{type:'depart',location:polyMeta.coords[0]},isToll:!!route.hasToll}];
       let cursorDist=0,elapsedS=0;
+      const routeIncidentUsed=new Map();
       const ratioScale=polyMeta.total/Math.max(1,safeSteps.reduce((s,st)=>s+(Number(st.distance)||0),0)||polyMeta.total);
       let prevNodeId=ensureNode(polyMeta.coords[0][0],polyMeta.coords[0][1],'endpoint',startKey);
 
@@ -4295,20 +4297,26 @@ const GRAPH_ROUTER=(function(){
           const segHist=historicalProfileForTime(segEtaDate.getHours(),segEtaDate.getDay());
           let histFactor=1.0;
           if(mode==='car'){
-            histFactor=roadClass==='motorway'?(segHist.motorwayFactor||1):(roadClass==='trunk'||roadClass==='primary')?(segHist.trunkPrimaryFactor||1):(segHist.urbanFactor||1.04);
+            histFactor=roadClass==='motorway'?(segHist.motorwayFactor||1):(roadClass==='trunk'||roadClass==='primary')?(segHist.trunkPrimaryFactor||1):(segHist.urbanFactor||1.02);
           }
           const mid=subCoords[Math.floor(subCoords.length/2)];
-          let liveRatio=1.0;
+          let liveRatio=1.0,hasLiveCell=false;
           if(mode==='car'&&liveCells.length&&(isNowDepart||elapsedS<3600)){
-            const liveDecay=isNowDepart?Math.max(0.25,1-(elapsedS/5400)):0.35;
+            const liveDecay=isNowDepart?Math.max(0.2,1-(elapsedS/5400)):0.3;
             let bestCell=null,bestD=650;
             for(const cell of liveCells){
               if(cell.mode&&cell.mode!==mode)continue;
               const dc=C.distance({lat:mid[1],lon:mid[0]},cell);
               if(dc<bestD){bestD=dc;bestCell=cell;}
             }
-            if(bestCell&&Number.isFinite(bestCell.ratio))liveRatio=1+Math.max(0,bestCell.ratio-1)*liveDecay;
+            if(bestCell&&Number.isFinite(bestCell.ratio)&&bestCell.ratio>1.05){
+              hasLiveCell=true;
+              // Modération réaliste : on évite les surestimations brutales de +20/+40 min
+              liveRatio=1+Math.min(0.65,Math.max(0,bestCell.ratio-1)*0.45)*liveDecay;
+            }
           }
+          // Ne jamais cumuler multiplicativement profil historique et relevé GPS en direct sur le même tronçon
+          const combinedFactor=hasLiveCell?Math.max(1.0,liveRatio):histFactor;
           let incidentDelayS=0,blocked=false,incidentHit=null;
           for(const inc of allIncidents){
             // Aucun bouchon ni ralentissement routier en mode piéton
@@ -4320,14 +4328,26 @@ const GRAPH_ROUTER=(function(){
                 blocked=true;
                 incidentHit=inc;
               }else if(isNowDepart||inc.source==='osm'||elapsedS<5400){
-                const edgeShare=Math.min(1,Math.max(0.35,subDist/Math.max(400,rad*2)));
-                incidentDelayS+=Math.round((Number(inc.delaySec)||240)*edgeShare);
+                // Déduplication : un même signalement ne peut pas être comptabilisé intégralement sur chaque arête traversée
+                const incKey=inc.id||(inc.type+':'+Number(inc.lat).toFixed(3)+':'+Number(inc.lon).toFixed(3));
+                const maxIncDelay=Math.min(420,Math.max(60,Number(inc.delaySec)||150));
+                const alreadyUsed=routeIncidentUsed.get(incKey)||0;
+                const remaining=Math.max(0,maxIncDelay-alreadyUsed);
+                if(remaining>0){
+                  const edgeShare=Math.min(0.5,Math.max(0.15,subDist/Math.max(500,rad*2.2)));
+                  const addS=Math.min(remaining,Math.round(maxIncDelay*edgeShare));
+                  if(addS>0){
+                    routeIncidentUsed.set(incKey,alreadyUsed+addS);
+                    incidentDelayS+=addS;
+                  }
+                }
                 incidentHit=inc;
               }
             }
           }
-          const weightS=Math.max(0.5,baseTimeS*histFactor*liveRatio+incidentDelayS+(blocked?28800:0));
-          elapsedS+=Math.min(weightS,baseTimeS*2.5);
+          const trafficFactor=Math.min(1.65,combinedFactor);
+          const weightS=Math.max(0.5,baseTimeS*trafficFactor+incidentDelayS+(blocked?28800:0));
+          elapsedS+=Math.min(weightS,baseTimeS*1.85);
           const edge={
             id:edges.length,
             from:prevNodeId,
@@ -6627,10 +6647,10 @@ async function checkDynamicReroute(force=false,triggerIncident=null){
   finally{TRAFFIC_STATE.dynBusy=false;}
 }
 const ROUTE_TRAFFIC_PALETTE={
-  0:{level:0,lineColor:'#00b4ff',haloColor:'#0284c7',glowColor:'#00e5ff',coreColor:'#d8fbff'},
-  1:{level:1,lineColor:'#f97316',haloColor:'#c2410c',glowColor:'#fb923c',coreColor:'#fb923c'},
-  2:{level:2,lineColor:'#ef4444',haloColor:'#7f1d1d',glowColor:'#ef4444',coreColor:'#dc2626'},
-  3:{level:3,lineColor:'#dc2626',haloColor:'#450a0a',glowColor:'#ef4444',coreColor:'#b91c1c'}
+  0:{level:0,lineColor:'#2563eb',haloColor:'#1d4ed8',glowColor:'#38bdf8',coreColor:'#bfdbfe'},
+  1:{level:1,lineColor:'#eab308',haloColor:'#a16207',glowColor:'#facc15',coreColor:'#fef08a'},
+  2:{level:2,lineColor:'#f97316',haloColor:'#c2410c',glowColor:'#fb923c',coreColor:'#fed7aa'},
+  3:{level:3,lineColor:'#ef4444',haloColor:'#991b1b',glowColor:'#f87171',coreColor:'#fecaca'}
 };
 function pointToPairDistM(pt,a,b){
   const rad=Math.PI/180,scaleX=111320*Math.max(.1,Math.cos(pt.lat*rad)),scaleY=111195;
@@ -6678,30 +6698,34 @@ function renderTrafficJamsLayer(){
     const mode=TR.mode||'car';
     if(!isTrafficVisible()||mode==='foot'){src.setData(empty());return;}
     const incidents=[...mergeCorridorIncidents(TRAFFIC_STATE.corridor?.incidents||[]),...(TRAFFIC_STATE.osmHazards||[])].filter(x=>x&&Number.isFinite(x.lat)&&Number.isFinite(x.lon));
-    const slowCells=(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.35&&(!c.mode||c.mode===mode));
+    const slowCells=(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.25&&(!c.mode||c.mode===mode));
     if(!incidents.length&&!slowCells.length){src.setData(empty());return;}
 
     const spots=[];
     for(const inc of incidents){
-      const isMinor=(inc.type==='roadworks'||inc.type==='weather')&&!(Number(inc.delaySec)>=420||Number(inc.confirmations)>=3);
+      const delaySec=Number(inc.delaySec)||0;
+      const isClosure=inc.type==='closure'||delaySec>=50000;
+      const isSevere=isClosure||((inc.type==='jam'||inc.type==='accident')&&delaySec>=360);
+      const isModerate=!isSevere&&(inc.type==='jam'||inc.type==='accident'||delaySec>=240||Number(inc.confirmations)>=3);
       spots.push({
         lat:inc.lat,
         lon:inc.lon,
-        radiusM:clamp(Number(inc.radiusM)||480,260,650),
-        lineColor:isMinor?'#f97316':'#ef4444',
-        haloColor:isMinor?'#9a3412':'#7f1d1d',
-        level:inc.type==='closure'?3:(isMinor?1:2)
+        radiusM:clamp(Number(inc.radiusM)||460,260,650),
+        lineColor:isSevere?'#ef4444':(isModerate?'#f97316':'#eab308'),
+        haloColor:isSevere?'#991b1b':(isModerate?'#c2410c':'#a16207'),
+        level:isSevere?3:(isModerate?2:1)
       });
     }
     for(const cell of slowCells){
-      const isHeavy=Number(cell.ratio)>=1.85;
+      const ratio=Number(cell.ratio)||1;
+      const level=ratio>=2.25?3:(ratio>=1.65?2:1);
       spots.push({
         lat:cell.lat,
         lon:cell.lon,
         radiusM:440,
-        lineColor:isHeavy?'#ef4444':'#f97316',
-        haloColor:isHeavy?'#7f1d1d':'#9a3412',
-        level:Number(cell.ratio)>=2.6?3:(isHeavy?2:1)
+        lineColor:level===3?'#ef4444':(level===2?'#f97316':'#eab308'),
+        haloColor:level===3?'#991b1b':(level===2?'#c2410c':'#a16207'),
+        level
       });
     }
 
@@ -6779,7 +6803,7 @@ function buildRouteTrafficFeatures(coords){
   const wxSegs=(isMapWeatherOn()&&Array.isArray(activeRoute?.weatherSegments))?activeRoute.weatherSegments.filter(s=>s.level>=1):[];
   const allIncidents=isTrafficVisible()?[...mergeCorridorIncidents(TRAFFIC_STATE.corridor?.incidents||[]),...(TRAFFIC_STATE.osmHazards||[])].filter(x=>x&&Number.isFinite(x.lat)&&Number.isFinite(x.lon)):[];
   const mode=TR.mode||'car';
-  const slowCells=isTrafficVisible()?(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.35&&(!c.mode||c.mode===mode)):[];
+  const slowCells=isTrafficVisible()?(TRAFFIC_STATE.corridor?.liveCells||[]).filter(c=>c&&Number(c.ratio)>=1.25&&(!c.mode||c.mode===mode)):[];
   if(!allIncidents.length&&!slowCells.length&&!wxSegs.length){
     return [C.feature({type:'LineString',coordinates:coords},{...ROUTE_TRAFFIC_PALETTE[0]})];
   }
@@ -6801,13 +6825,17 @@ function buildRouteTrafficFeatures(coords){
       const rad=Math.max(220,Number(inc.radiusM)||450);
       const d=pointToPairDistM(inc,p0,p1);
       if(d<=rad){
+        const frac=d/rad;
         if(inc.type==='closure'||Number(inc.delaySec)>=50000){
           lvl=Math.max(lvl,3);
         }else if(inc.type==='jam'||inc.type==='accident'){
-          lvl=Math.max(lvl,d<=rad*0.64?2:1);
+          // Gradient proportionnel bleu -> jaune -> orange -> rouge
+          const segLvl=frac<=0.42?3:(frac<=0.72?2:1);
+          lvl=Math.max(lvl,segLvl);
         }else{
-          const isHeavy=(Number(inc.delaySec)>=420||Number(inc.confirmations)>=3)&&d<=rad*0.55;
-          lvl=Math.max(lvl,isHeavy?2:1);
+          const isHeavy=(Number(inc.delaySec)>=300||Number(inc.confirmations)>=3);
+          const segLvl=isHeavy?(frac<=0.55?2:1):1;
+          lvl=Math.max(lvl,segLvl);
         }
       }
     }
@@ -6815,8 +6843,10 @@ function buildRouteTrafficFeatures(coords){
       const cellRad=440;
       const d=pointToPairDistM(cell,p0,p1);
       if(d<=cellRad){
-        if(cell.ratio>=2.6)lvl=Math.max(lvl,d<=cellRad*0.65?3:2);
-        else if(cell.ratio>=1.85)lvl=Math.max(lvl,d<=cellRad*0.65?2:1);
+        const frac=d/cellRad;
+        const r=Number(cell.ratio)||1;
+        if(r>=2.25)lvl=Math.max(lvl,frac<=0.5?3:(frac<=0.78?2:1));
+        else if(r>=1.65)lvl=Math.max(lvl,frac<=0.62?2:1);
         else lvl=Math.max(lvl,1);
       }
     }
@@ -7035,8 +7065,8 @@ function renderRouteGraphSummary(route){
     '<div class="rg-legend" aria-label="Légende du tracé">'+
       '<span class="rg-leg-item"><i class="rg-dot ok"></i>Fluide</span>'+
       (foot
-        ?'<span class="rg-leg-item"><i class="rg-dot warn"></i>Alerte météo</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Passage fermé / Danger</span>'
-        :'<span class="rg-leg-item"><i class="rg-dot warn"></i>Ralenti / Travaux</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Bouchon / Accident</span>')+
+        ?'<span class="rg-leg-item"><i class="rg-dot dense"></i>Vigilance météo</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Passage fermé / Danger</span>'
+        :'<span class="rg-leg-item"><i class="rg-dot dense"></i>Dense</span><span class="rg-leg-item"><i class="rg-dot warn"></i>Ralenti</span><span class="rg-leg-item"><i class="rg-dot bad"></i>Bouchon</span>')+
     '</div>';
   box.querySelectorAll('[data-algo]').forEach(btn=>{
     btn.onclick=async()=>{
