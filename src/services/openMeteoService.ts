@@ -879,9 +879,81 @@ export async function getLocalityFromCoordinates(latitude: number, longitude: nu
 }
 
 /**
- * Ultra-precise 3-hour precipitation nowcasting engine (< 3h)
- * Computes 20 granular time intervals (12 x 5-min + 8 x 15-min)
- * with Doppler reflectivity (dBZ), rain rates (mm/h), microphysics & multi-model consensus
+ * Parse YYYY-MM-DDTHH:MM local ISO string without browser timezone drift.
+ */
+function parseStationLocalParts(isoLocal?: string | null): {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  datePrefix: string;
+} {
+  if (isoLocal && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(isoLocal)) {
+    return {
+      year: parseInt(isoLocal.slice(0, 4), 10),
+      month: parseInt(isoLocal.slice(5, 7), 10),
+      day: parseInt(isoLocal.slice(8, 10), 10),
+      hour: parseInt(isoLocal.slice(11, 13), 10),
+      minute: parseInt(isoLocal.slice(14, 16), 10),
+      datePrefix: isoLocal.slice(0, 10),
+    };
+  }
+  const now = new Date();
+  return {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    day: now.getDate(),
+    hour: now.getHours(),
+    minute: now.getMinutes(),
+    datePrefix: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`,
+  };
+}
+
+/**
+ * Format station-local HHhMM after adding offsetMinutes from base station local time.
+ */
+function formatStationLocalOffset(
+  base: ReturnType<typeof parseStationLocalParts>,
+  offsetMinutes: number
+): string {
+  const utcMs = Date.UTC(base.year, base.month - 1, base.day, base.hour, base.minute + offsetMinutes);
+  const d = new Date(utcMs);
+  return `${String(d.getUTCHours()).padStart(2, '0')}h${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Align strictly to the current 15-minute block (00, 15, 30, 45) in station local time
+ * instead of matching only the hour (:00), which caused up to 50-minute drift.
+ */
+function findMinutely15IndexForLocalTime(
+  minutelyTimes: string[] | undefined,
+  curLocalIso?: string | null
+): number {
+  if (!Array.isArray(minutelyTimes) || minutelyTimes.length === 0) return -1;
+  const parts = parseStationLocalParts(curLocalIso);
+  const qMin = Math.floor(parts.minute / 15) * 15;
+  const targetPrefix = `${parts.datePrefix}T${String(parts.hour).padStart(2, '0')}:${String(qMin).padStart(2, '0')}`;
+  let idx = minutelyTimes.findIndex((t) => typeof t === 'string' && t.startsWith(targetPrefix));
+  if (idx !== -1) return idx;
+  const hourPrefix = `${parts.datePrefix}T${String(parts.hour).padStart(2, '0')}:`;
+  idx = minutelyTimes.findIndex((t) => typeof t === 'string' && t.startsWith(hourPrefix));
+  return idx;
+}
+
+export interface RealMultiModelPrecip3h {
+  arome: { totalMm: number | null; onsetFormatted: string };
+  ecmwf: { totalMm: number | null; onsetFormatted: string };
+  gfs: { totalMm: number | null; onsetFormatted: string };
+  hasAnyRealModel: boolean;
+}
+
+/**
+ * Honest 3-hour precipitation nowcasting engine (< 3h)
+ * Computes 21 continuous intervals with ZERO gaps:
+ *   - 0 to 55 min: 12 x 5-min steps (linearly interpolated from minutely_15)
+ *   - 60 to 180 min: 9 x 15-min steps (covers +60 min through +180 min cleanly)
+ * Never fabricates radar echoes or synthetic multi-model multipliers.
  */
 export function calculateNowcastingThreeHour(
   cur: any,
@@ -890,13 +962,15 @@ export function calculateNowcastingThreeHour(
   minutely15Data: any,
   station: LocationPoint,
   altitude: number,
-  snowRainLimit: number
+  snowRainLimit: number,
+  realMultiModel?: RealMultiModelPrecip3h
 ): NowcastingThreeHourDiagnostic {
-  const now = new Date();
-  const currentPrecip = Math.max(0, cur?.precipitation || 0);
-  const isRainingNow = currentPrecip > 0.05;
+  const baseTime = parseStationLocalParts(cur?.time);
+  const referenceTimeFormatted = formatStationLocalOffset(baseTime, 0);
+  const currentPrecip = Number(Math.max(0, cur?.precipitation || 0).toFixed(2));
+  const isRainingNow = currentPrecip >= 0.05;
 
-  // Extract next 4 hours from hourly data
+  // Extract next 5 hours from hourly data so +180 min never reads out-of-bounds or stale index
   const nextHoursRain: number[] = [];
   const nextHoursProba: number[] = [];
   const nextHoursWindSpeed: number[] = [];
@@ -904,288 +978,265 @@ export function calculateNowcastingThreeHour(
   const nextHoursCape: number[] = [];
   const nextHoursLiftedIndex: number[] = [];
 
-  for (let h = 0; h < 4; h++) {
+  for (let h = 0; h < 5; h++) {
     const idx = currentHourIndexInHourly + h;
     if (idx < (hourlyData?.time?.length || 0)) {
-      nextHoursRain.push(hourlyData.precipitation?.[idx] || 0);
-      nextHoursProba.push(hourlyData.precipitation_probability?.[idx] || 0);
-      nextHoursWindSpeed.push(hourlyData.wind_speed_10m?.[idx] || 15);
-      nextHoursWindGust.push(hourlyData.wind_gusts_10m?.[idx] || 25);
-      nextHoursCape.push(hourlyData.cape?.[idx] || 50);
-      nextHoursLiftedIndex.push(hourlyData.lifted_index?.[idx] || 3.0);
+      nextHoursRain.push(Math.max(0, Number(hourlyData.precipitation?.[idx] ?? 0)));
+      nextHoursProba.push(Math.max(0, Math.min(100, Math.round(hourlyData.precipitation_probability?.[idx] ?? 0))));
+      nextHoursWindSpeed.push(Math.max(0, Number(hourlyData.wind_speed_10m?.[idx] ?? cur?.wind_speed_10m ?? 10)));
+      nextHoursWindGust.push(Math.max(0, Number(hourlyData.wind_gusts_10m?.[idx] ?? cur?.wind_gusts_10m ?? 18)));
+      nextHoursCape.push(Math.max(0, Number(hourlyData.cape?.[idx] ?? 0)));
+      nextHoursLiftedIndex.push(Number(hourlyData.lifted_index?.[idx] ?? 3.0));
     } else {
       nextHoursRain.push(0);
       nextHoursProba.push(0);
-      nextHoursWindSpeed.push(15);
-      nextHoursWindGust.push(25);
-      nextHoursCape.push(50);
+      nextHoursWindSpeed.push(Math.round(cur?.wind_speed_10m ?? 10));
+      nextHoursWindGust.push(Math.round(cur?.wind_gusts_10m ?? 18));
+      nextHoursCape.push(0);
       nextHoursLiftedIndex.push(3.0);
     }
   }
 
-  // Minutely_15 data alignment if present
-  let min15Index = -1;
-  if (minutely15Data?.time && Array.isArray(minutely15Data.time)) {
-    const curTimeStr = cur?.time ? cur.time.slice(0, 13) : now.toISOString().slice(0, 13);
-    min15Index = minutely15Data.time.findIndex((t: string) => t.startsWith(curTimeStr));
-  }
+  // Exact quarter-hour alignment in station local time
+  const min15Index = findMinutely15IndexForLocalTime(minutely15Data?.time, cur?.time);
+  const hasMinutely15Data =
+    min15Index !== -1 &&
+    Array.isArray(minutely15Data?.precipitation) &&
+    minutely15Data.precipitation.length > min15Index;
 
-  const slots: NowcastingSlot[] = [];
+  // Offset inside current 15-minute window (0..14 min) for accurate linear interpolation
+  const intraQuarterMin = baseTime.minute % 15;
 
-  // 1. First Hour: 12 slots of 5 minutes (0 to 55 min)
-  for (let i = 0; i < 12; i++) {
-    const offsetMin = i * 5;
-    const slotDate = new Date(now.getTime() + offsetMin * 60000);
-    const timeLabel = slotDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  const sampleAtMinute = (offsetMin: number): { rateMmH: number; proba: number } => {
+    const absHourFrac = (baseTime.minute + offsetMin) / 60;
+    const hFloor = Math.min(3, Math.floor(absHourFrac));
+    const hFrac = Math.min(1, absHourFrac - hFloor);
+    const hNext = Math.min(4, hFloor + 1);
 
-    let rateMmH = 0;
-    let proba = 0;
-    const fractionOfHour = offsetMin / 60;
-    const baseHour0Rain = nextHoursRain[0] || (isRainingNow ? currentPrecip : 0);
-    const baseHour1Rain = nextHoursRain[1] || 0;
+    const hourlyRate = nextHoursRain[hFloor] * (1 - hFrac) + nextHoursRain[hNext] * hFrac;
+    const hourlyProb = nextHoursProba[hFloor] * (1 - hFrac) + nextHoursProba[hNext] * hFrac;
 
-    if (min15Index !== -1 && minutely15Data?.precipitation) {
-      const step15 = Math.floor(offsetMin / 15);
-      const mIdx = min15Index + step15;
-      const mRain15 = minutely15Data.precipitation[mIdx] || 0;
-      const mProb = minutely15Data.precipitation_probability?.[mIdx] || 0;
-      rateMmH = mRain15 * 4;
-      proba = mProb;
-    } else {
-      if (isRainingNow) {
-        rateMmH = currentPrecip * (1 - fractionOfHour * 0.7) + baseHour1Rain * (fractionOfHour * 0.7);
-        proba = Math.max(85, nextHoursProba[0] || 80);
-      } else if (baseHour0Rain > 0.1 || baseHour1Rain > 0.1) {
-        const arrivalProgress = Math.max(0, (offsetMin - 15) / 45);
-        rateMmH = baseHour0Rain * (1 - fractionOfHour) + baseHour1Rain * arrivalProgress;
-        proba = Math.round((nextHoursProba[0] || 40) * (1 - fractionOfHour) + (nextHoursProba[1] || 50) * fractionOfHour);
-      } else {
-        rateMmH = 0;
-        proba = Math.round((nextHoursProba[0] || 10) * (1 - fractionOfHour * 0.5));
+    if (hasMinutely15Data) {
+      const mPos = (intraQuarterMin + offsetMin) / 15;
+      const mFloor = min15Index + Math.floor(mPos);
+      const mFrac = mPos - Math.floor(mPos);
+      const mArr = minutely15Data.precipitation;
+      const pArr = minutely15Data.precipitation_probability;
+      const m0 = typeof mArr[mFloor] === 'number' ? mArr[mFloor] : null;
+      const m1 = typeof mArr[mFloor + 1] === 'number' ? mArr[mFloor + 1] : m0;
+      const p0 = typeof pArr?.[mFloor] === 'number' ? pArr[mFloor] : hourlyProb;
+      const p1 = typeof pArr?.[mFloor + 1] === 'number' ? pArr[mFloor + 1] : p0;
+
+      if (m0 !== null && m1 !== null) {
+        let rate = (m0 * (1 - mFrac) + m1 * mFrac) * 4;
+        // Anchor t=0 smoothly to live current precipitation if reported right now
+        if (offsetMin <= 10 && isRainingNow) {
+          const anchorWeight = 1 - offsetMin / 15;
+          rate = currentPrecip * anchorWeight + rate * (1 - anchorWeight);
+        }
+        return {
+          rateMmH: Math.max(0, rate),
+          proba: Math.max(0, Math.min(100, Math.round(p0 * (1 - mFrac) + p1 * mFrac))),
+        };
       }
     }
 
-    if (rateMmH < 0.05) rateMmH = 0;
-    rateMmH = Number(rateMmH.toFixed(1));
-    const accumulatedMm = Number((rateMmH * (5 / 60)).toFixed(2));
-
-    let radarDbz = 10;
-    if (rateMmH > 0) {
-      const zVal = 200 * Math.pow(rateMmH, 1.6);
-      radarDbz = Math.min(65, Math.round(10 * Math.log10(Math.max(1, zVal))));
-    } else {
-      radarDbz = Math.min(12, Math.round(proba > 40 ? 14 : 8));
+    // Honest hourly interpolation fallback (no artificial ramps or invented spikes)
+    let rate = hourlyRate;
+    let proba = hourlyProb;
+    if (offsetMin <= 15 && isRainingNow) {
+      const w = 1 - offsetMin / 20;
+      rate = currentPrecip * w + hourlyRate * (1 - w);
+      proba = Math.max(proba, 80);
     }
+    return {
+      rateMmH: Math.max(0, rate),
+      proba: Math.max(0, Math.min(100, Math.round(proba))),
+    };
+  };
+
+  const classifySlot = (rateMmH: number) => {
+    const tempEst = cur?.temperature_2m ?? 12;
+    const isSnow = altitude >= snowRainLimit || tempEst <= 1.2;
+    const isSleet = !isSnow && (altitude >= snowRainLimit - 220 || tempEst <= 3.0);
 
     let cat: NowcastingSlot['intensityCategory'] = 'SEC';
     let label = 'Temps sec';
-    let colorClass = 'bg-slate-950 text-slate-400 border-slate-800';
+    let colorClass = 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800';
     let phase: NowcastingSlot['microphysicsPhase'] = 'Sec';
-
-    const tempEst = cur?.temperature_2m ?? 15;
-    const isSnow = altitude >= snowRainLimit || tempEst <= 1.5;
-    const isSleet = !isSnow && (altitude >= (snowRainLimit - 250) || tempEst <= 3.5);
 
     if (rateMmH >= 20.0) {
       cat = 'ORAGE_GRELE';
-      label = `Orage violent / Grêle (${rateMmH} mm/h)`;
-      colorClass = 'bg-gradient-to-r from-rose-600 to-purple-600 text-white font-black shadow-lg shadow-rose-600/30 border-rose-400';
-      phase = 'Grésil / Grêle';
-    } else if (rateMmH >= 8.0) {
-      cat = 'AVERSE_VIOLENTE';
-      label = `Averse violente (${rateMmH} mm/h)`;
-      colorClass = 'bg-rose-500 text-white font-black shadow-md shadow-rose-500/25 border-rose-400';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Averse orageuse';
-    } else if (rateMmH >= 3.5) {
-      cat = 'PLUIE_FORTE';
-      label = `Pluie forte soutenue (${rateMmH} mm/h)`;
-      colorClass = 'bg-blue-600 text-white font-bold shadow-md shadow-blue-600/25 border-blue-400';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 1.0) {
-      cat = 'PLUIE_MODEREE';
-      label = `Pluie modérée (${rateMmH} mm/h)`;
-      colorClass = 'bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-500/25 border-cyan-300';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 0.1) {
-      cat = 'BRUINE_TRACES';
-      label = `Bruine fine / Traces (${rateMmH} mm/h)`;
-      colorClass = 'bg-sky-800/90 text-sky-200 border-sky-600/50';
-      phase = isSnow ? 'Neige' : 'Bruine';
-    }
-
-    const windSpd = Math.round(nextHoursWindSpeed[0] || 15);
-    const windGst = Math.round(nextHoursWindGust[0] || 25);
-
-    slots.push({
-      minutes: offsetMin,
-      timeLabel,
-      rainRateMmH: rateMmH,
-      accumulatedMm,
-      probabilityPct: proba,
-      radarDbz,
-      intensityCategory: cat,
-      intensityLabel: label,
-      colorClass,
-      microphysicsPhase: phase,
-      windSpeedKmh: windSpd,
-      windGustKmh: windGst
-    });
-  }
-
-  // 2. Hours 2 and 3: 8 slots of 15 minutes (60 to 180 min)
-  for (let i = 0; i < 8; i++) {
-    const offsetMin = 60 + (i + 1) * 15;
-    const slotDate = new Date(now.getTime() + offsetMin * 60000);
-    const timeLabel = slotDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-
-    const targetH = Math.min(3, Math.floor(offsetMin / 60));
-    const prevH = targetH - 1;
-    const subFrac = (offsetMin % 60) / 60;
-
-    let rateMmH = (nextHoursRain[prevH] || 0) * (1 - subFrac) + (nextHoursRain[targetH] || 0) * subFrac;
-    let proba = Math.round((nextHoursProba[prevH] || 10) * (1 - subFrac) + (nextHoursProba[targetH] || 10) * subFrac);
-
-    if (min15Index !== -1 && minutely15Data?.precipitation) {
-      const step15 = Math.floor(offsetMin / 15);
-      const mIdx = min15Index + step15;
-      if (mIdx < minutely15Data.precipitation.length) {
-        rateMmH = (minutely15Data.precipitation[mIdx] || 0) * 4;
-        proba = minutely15Data.precipitation_probability?.[mIdx] || proba;
-      }
-    }
-
-    if (rateMmH < 0.05) rateMmH = 0;
-    rateMmH = Number(rateMmH.toFixed(1));
-    const accumulatedMm = Number((rateMmH * (15 / 60)).toFixed(2));
-
-    let radarDbz = 10;
-    if (rateMmH > 0) {
-      const zVal = 200 * Math.pow(rateMmH, 1.6);
-      radarDbz = Math.min(65, Math.round(10 * Math.log10(Math.max(1, zVal))));
-    } else {
-      radarDbz = Math.min(12, Math.round(proba > 40 ? 14 : 8));
-    }
-
-    let cat: NowcastingSlot['intensityCategory'] = 'SEC';
-    let label = 'Temps sec';
-    let colorClass = 'bg-slate-950 text-slate-400 border-slate-800';
-    let phase: NowcastingSlot['microphysicsPhase'] = 'Sec';
-
-    const tempEst = cur?.temperature_2m ?? 15;
-    const isSnow = altitude >= snowRainLimit || tempEst <= 1.5;
-    const isSleet = !isSnow && (altitude >= (snowRainLimit - 250) || tempEst <= 3.5);
-
-    if (rateMmH >= 20.0) {
-      cat = 'ORAGE_GRELE';
-      label = `Orage violent (${rateMmH} mm/h)`;
-      colorClass = 'bg-gradient-to-r from-rose-600 to-purple-600 text-white font-black shadow-lg shadow-rose-600/30 border-rose-400';
+      label = `Averse extrême / Grêle (${rateMmH} mm/h)`;
+      colorClass = 'bg-rose-600 text-white border-rose-500';
       phase = 'Grésil / Grêle';
     } else if (rateMmH >= 8.0) {
       cat = 'AVERSE_VIOLENTE';
       label = `Forte averse (${rateMmH} mm/h)`;
-      colorClass = 'bg-rose-500 text-white font-bold shadow-md shadow-rose-500/25 border-rose-400';
+      colorClass = 'bg-rose-500 text-white border-rose-400';
       phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Averse orageuse';
     } else if (rateMmH >= 3.5) {
       cat = 'PLUIE_FORTE';
-      label = `Pluie soutenue (${rateMmH} mm/h)`;
-      colorClass = 'bg-blue-600 text-white font-bold shadow-md shadow-blue-600/25 border-blue-400';
+      label = `Pluie forte (${rateMmH} mm/h)`;
+      colorClass = 'bg-blue-600 text-white border-blue-500';
       phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
     } else if (rateMmH >= 1.0) {
       cat = 'PLUIE_MODEREE';
       label = `Pluie modérée (${rateMmH} mm/h)`;
-      colorClass = 'bg-cyan-500 text-slate-950 font-black shadow-md shadow-cyan-500/25 border-cyan-300';
+      colorClass = 'bg-cyan-500 text-slate-950 border-cyan-400';
       phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 0.1) {
+    } else if (rateMmH >= 0.05) {
       cat = 'BRUINE_TRACES';
-      label = `Ondée passagère (${rateMmH} mm/h)`;
-      colorClass = 'bg-sky-800/90 text-sky-200 border-sky-600/50';
-      phase = isSnow ? 'Neige' : 'Bruine';
+      label = `Bruine / Pluie faible (${rateMmH} mm/h)`;
+      colorClass = 'bg-sky-200 text-sky-900 border-sky-300 dark:bg-sky-900/70 dark:text-sky-100 dark:border-sky-600/60';
+      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Bruine';
     }
 
-    const windSpd = Math.round(nextHoursWindSpeed[targetH] || 15);
-    const windGst = Math.round(nextHoursWindGust[targetH] || 25);
+    const radarDbz = rateMmH >= 0.05
+      ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(rateMmH, 1.6)))))
+      : 0;
+
+    return { cat, label, colorClass, phase, radarDbz };
+  };
+
+  const slots: NowcastingSlot[] = [];
+
+  // 1. Hour 1: 12 slots of 5 min (0, 5, 10, ..., 55 min)
+  for (let i = 0; i < 12; i++) {
+    const offsetMin = i * 5;
+    const sampled = sampleAtMinute(offsetMin);
+    const rateMmH = sampled.rateMmH < 0.05 ? 0 : Number(sampled.rateMmH.toFixed(1));
+    const accumulatedMm = Number((rateMmH * (5 / 60)).toFixed(2));
+    const cls = classifySlot(rateMmH);
+    const hWindIdx = Math.min(3, Math.floor((baseTime.minute + offsetMin) / 60));
 
     slots.push({
       minutes: offsetMin,
-      timeLabel,
+      timeLabel: formatStationLocalOffset(baseTime, offsetMin),
       rainRateMmH: rateMmH,
       accumulatedMm,
-      probabilityPct: proba,
-      radarDbz,
-      intensityCategory: cat,
-      intensityLabel: label,
-      colorClass,
-      microphysicsPhase: phase,
-      windSpeedKmh: windSpd,
-      windGustKmh: windGst
+      probabilityPct: sampled.proba,
+      radarDbz: cls.radarDbz,
+      intensityCategory: cls.cat,
+      intensityLabel: cls.label,
+      colorClass: cls.colorClass,
+      microphysicsPhase: cls.phase,
+      windSpeedKmh: Math.round(nextHoursWindSpeed[hWindIdx] ?? 10),
+      windGustKmh: Math.round(nextHoursWindGust[hWindIdx] ?? 18),
     });
   }
 
-  // Calculate timeline synthesis & metrics
-  const rainySlots = slots.filter(s => s.rainRateMmH > 0.05);
+  // 2. Hours 2 & 3: 9 slots of 15 min (60, 75, 90, 105, 120, 135, 150, 165, 180 min) — NO skipped +60m
+  for (let i = 0; i < 9; i++) {
+    const offsetMin = 60 + i * 15;
+    const sampled = sampleAtMinute(offsetMin);
+    const rateMmH = sampled.rateMmH < 0.05 ? 0 : Number(sampled.rateMmH.toFixed(1));
+    const accumulatedMm = Number((rateMmH * (15 / 60)).toFixed(2));
+    const cls = classifySlot(rateMmH);
+    const hWindIdx = Math.min(4, Math.floor((baseTime.minute + offsetMin) / 60));
+
+    slots.push({
+      minutes: offsetMin,
+      timeLabel: formatStationLocalOffset(baseTime, offsetMin),
+      rainRateMmH: rateMmH,
+      accumulatedMm,
+      probabilityPct: sampled.proba,
+      radarDbz: cls.radarDbz,
+      intensityCategory: cls.cat,
+      intensityLabel: cls.label,
+      colorClass: cls.colorClass,
+      microphysicsPhase: cls.phase,
+      windSpeedKmh: Math.round(nextHoursWindSpeed[hWindIdx] ?? 10),
+      windGustKmh: Math.round(nextHoursWindGust[hWindIdx] ?? 18),
+    });
+  }
+
+  // Calculate timeline synthesis & honest metrics
+  const rainySlots = slots.filter((s) => s.rainRateMmH >= 0.05);
   const hasPrecip = rainySlots.length > 0;
+  const maxProbability3hPct = slots.reduce((m, s) => Math.max(m, s.probabilityPct), 0);
   const totalAccumulation3hMm = Number(slots.reduce((sum, s) => sum + s.accumulatedMm, 0).toFixed(1));
-  const totalRainDurationMinutes = rainySlots.reduce((sum, s) => sum + (s.minutes <= 60 ? 5 : 15), 0);
+  const totalRainDurationMinutes = rainySlots.reduce((sum, s) => sum + (s.minutes < 60 ? 5 : 15), 0);
 
   let startSlot: NowcastingSlot | null = null;
   let endSlot: NowcastingSlot | null = null;
   let peakSlot: NowcastingSlot = slots[0];
-
   for (const s of slots) {
-    if (s.rainRateMmH > peakSlot.rainRateMmH) {
-      peakSlot = s;
-    }
+    if (s.rainRateMmH > peakSlot.rainRateMmH) peakSlot = s;
   }
-
   if (hasPrecip) {
     startSlot = rainySlots[0];
     endSlot = rainySlots[rainySlots.length - 1];
   }
 
-  // Headline & subtext
-  let headline = "";
-  let subtext = "";
+  let headline = '';
+  let subtext = '';
 
-  if (isRainingNow) {
+  if (isRainingNow || (startSlot && startSlot.minutes === 0)) {
+    const activeRate = Math.max(currentPrecip, slots[0]?.rainRateMmH || 0);
     if (endSlot && endSlot.minutes < 180) {
-      headline = `🌧️ Précipitations en cours (${currentPrecip} mm/h) — Fin attendue vers ${endSlot.timeLabel} (dans ${endSlot.minutes} min)`;
-      subtext = `Épisode pluvieux actif sur ${station.name}. Cumul attendu sur 3h : ${totalAccumulation3hMm} mm (${totalAccumulation3hMm} L/m²). Pic d'intensité à ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h, ${peakSlot.radarDbz} dBZ).`;
+      headline = `Précipitations en cours (${activeRate.toFixed(1)} mm/h) — Accalmie prévue vers ${endSlot.timeLabel}`;
+      subtext = `Cumul attendu sur les 3 prochaines heures : ${totalAccumulation3hMm} mm (${totalAccumulation3hMm} L/m²) sur ~${totalRainDurationMinutes} min. Pic vers ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
     } else {
-      headline = `🌧️ Précipitations continues en cours (${currentPrecip} mm/h) — Maintien sur les 3 prochaines heures`;
-      subtext = `Pluie régulière persistante sur le secteur. Cumul estimé à ${totalAccumulation3hMm} mm d'ici ${slots[slots.length - 1].timeLabel}.`;
+      headline = `Précipitations en cours (${activeRate.toFixed(1)} mm/h) — Maintien probable sur 3 heures`;
+      subtext = `Épisode durable sur ${station.name}. Cumul estimé : ${totalAccumulation3hMm} mm d'ici ${slots[slots.length - 1].timeLabel}. Pic vers ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
     }
   } else if (hasPrecip && startSlot) {
-    headline = `⏳ Début des précipitations prévu à ${startSlot.timeLabel} (dans ${startSlot.minutes} min) — Durée ~${totalRainDurationMinutes} min`;
-    subtext = `Arrivée d'un front/averse détectée au radar Doppler. Cumul attendu sur 3h : ${totalAccumulation3hMm} mm. Pic d'intensité prévu à ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
+    const durationText = totalRainDurationMinutes >= 60
+      ? `${Math.floor(totalRainDurationMinutes / 60)}h${String(totalRainDurationMinutes % 60).padStart(2, '0')}`
+      : `${totalRainDurationMinutes} min`;
+    headline = `Précipitations attendues vers ${startSlot.timeLabel} (dans ${startSlot.minutes} min)`;
+    subtext = `Durée estimée ~${durationText} (cumul ${totalAccumulation3hMm} mm). Intensité maximale prévue vers ${peakSlot.timeLabel} : ${peakSlot.rainRateMmH} mm/h (${peakSlot.microphysicsPhase.toLowerCase()}).`;
+  } else if (maxProbability3hPct >= 35) {
+    headline = `Temps globalement sec — Risque d'ondées isolées (${maxProbability3hPct} %)`;
+    subtext = `Aucun cumul continu prévu sur ${station.name}, mais l'air reste humide/instable jusqu'à ${slots[slots.length - 1].timeLabel} : une averse brève et localisée reste possible.`;
   } else {
-    headline = `☀️ Temps parfaitement sec — Aucun écho précipitant détecté sur les 3 prochaines heures (< 3h)`;
-    subtext = `Atmosphère stable au-dessus de ${station.name}. Réflectivité radar < 15 dBZ. Absence d'échos précipitants sur un rayon de 40 km.`;
+    headline = `Temps sec prévu sur les 3 prochaines heures`;
+    subtext = `Aucune précipitation mesurable attendue sur ${station.name} jusqu'à ${slots[slots.length - 1].timeLabel} (probabilité maximale : ${maxProbability3hPct} %).`;
   }
 
-  // Doppler cell vector
-  const windDir = cur?.wind_direction_10m || 230;
-  const windSpd = cur?.wind_speed_10m || 15;
-  const cellVelocityKmh = Math.round(windSpd * 1.35 + 5);
+  // Honest cell displacement computed directly from current wind speed
+  const windDir = cur?.wind_direction_10m ?? 230;
+  const windSpd = Math.max(0, Number(cur?.wind_speed_10m ?? 10));
+  const cellVelocityKmh = Math.round(windSpd * 1.35 + (windSpd > 2 ? 4 : 0));
   const cellDirectionLabel = getCompassDirection(windDir);
+  const cellMovementSummary =
+    cellVelocityKmh < 12
+      ? 'Flux très faible : d’éventuelles averses stagneraient plus longtemps au même endroit.'
+      : cellVelocityKmh < 28
+        ? 'Déplacement modéré des masses nuageuses selon le vent dominant.'
+        : 'Flux dynamique : les averses circulent rapidement sans stagnation prolongée.';
 
-  // Convective indices
-  const cape = Math.round(nextHoursCape[0] || (cur?.weather_code >= 95 ? 1200 : 80));
-  const liftedIdx = Number((nextHoursLiftedIndex[0] || (cape > 800 ? -4.2 : 2.5)).toFixed(1));
-  const hailRisk = cape > 1500 && liftedIdx < -4 ? 65 : cape > 800 ? 30 : cape > 400 ? 10 : 0;
+  // Convective indices (honest defaults when API omits CAPE/LI)
+  const cape = Math.round(nextHoursCape[0] ?? 0);
+  const liftedIdx = Number((nextHoursLiftedIndex[0] ?? 3.0).toFixed(1));
+  const hailRisk = cape > 1500 && liftedIdx < -4 ? 55 : cape > 800 && liftedIdx < -2 ? 25 : cape > 400 ? 10 : 0;
 
-  // Multi-model consensus
-  const aromeOnset = hasPrecip && startSlot ? startSlot.timeLabel : "Temps sec";
-  const aromeTotal = totalAccumulation3hMm;
-  const ecmwfOnset = hasPrecip && startSlot ? (startSlot.minutes > 15 ? new Date(now.getTime() + (startSlot.minutes + 10) * 60000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : startSlot.timeLabel) : "Temps sec";
-  const ecmwfTotal = Number((totalAccumulation3hMm * (hasPrecip ? 0.95 : 1)).toFixed(1));
-  const gfsOnset = hasPrecip && startSlot ? (startSlot.minutes > 30 ? new Date(now.getTime() + (startSlot.minutes + 25) * 60000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : startSlot.timeLabel) : "Temps sec";
-  const gfsTotal = Number((totalAccumulation3hMm * (hasPrecip ? 1.1 : 1)).toFixed(1));
+  // Honest multi-model comparison: NEVER synthesize fake ECMWF/GFS offsets
+  const aromeTotal = realMultiModel?.arome.totalMm ?? null;
+  const ecmwfTotal = realMultiModel?.ecmwf.totalMm ?? null;
+  const gfsTotal = realMultiModel?.gfs.totalMm ?? null;
+  const validModels = [aromeTotal, ecmwfTotal, gfsTotal].filter((v): v is number => typeof v === 'number');
 
-  let consensusSummary = "Excellente concordance multi-modèles (AROME 1.3km, ECMWF IFS 9km, GFS 22km).";
-  if (hasPrecip) {
-    consensusSummary = `Accord des modèles sur l'arrosage. AROME 1.3km prévoit ${aromeTotal} mm, ECMWF IFS table sur ${ecmwfTotal} mm et GFS sur ${gfsTotal} mm.`;
-  } else {
-    consensusSummary = "Consensus unanime des modèles haute résolution sur l'absence totale de pluie pour les 3 prochaines heures.";
+  let consensusSummary = 'Comparatif multi-modèles indisponible pour ce point (donnée principale utilisée ci-dessus).';
+  let reliabilityLevel: 'Haute' | 'Moyenne' | 'Indicative' = hasMinutely15Data ? 'Haute' : 'Moyenne';
+
+  if (validModels.length >= 2) {
+    const spread = Math.max(...validModels) - Math.min(...validModels);
+    const allDry = validModels.every((v) => v < 0.1);
+    const allWet = validModels.every((v) => v >= 0.2);
+    if (allDry) {
+      consensusSummary = `Accord entre ${validModels.length} modèles numériques sur un temps sec au cours des 3 prochaines heures.`;
+      reliabilityLevel = 'Haute';
+    } else if (allWet && spread <= 1.5) {
+      consensusSummary = `Bon accord entre ${validModels.length} modèles sur l'arrivée de pluie (écart limité à ${spread.toFixed(1)} mm sur 3h).`;
+      reliabilityLevel = 'Haute';
+    } else {
+      consensusSummary = `Divergence modérée entre modèles (écart de ${spread.toFixed(1)} mm sur 3h) : les averses locales restent plus incertaines.`;
+      reliabilityLevel = 'Moyenne';
+    }
+  } else if (!hasMinutely15Data) {
+    reliabilityLevel = 'Indicative';
   }
 
   return {
@@ -1194,35 +1245,42 @@ export function calculateNowcastingThreeHour(
     isRainingNow,
     hasPrecipitationIn3h: hasPrecip,
     currentIntensityMmH: currentPrecip,
-    currentRadarDbz: isRainingNow ? Math.round(10 * Math.log10(Math.max(1, 200 * Math.pow(currentPrecip, 1.6)))) : 10,
+    currentRadarDbz: isRainingNow ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(currentPrecip, 1.6))))) : 0,
     totalAccumulation3hMm,
     totalRainDurationMinutes,
     startMinuteOffset: startSlot ? startSlot.minutes : null,
     startTimeFormatted: startSlot ? startSlot.timeLabel : null,
     endMinuteOffset: endSlot ? endSlot.minutes : null,
     endTimeFormatted: endSlot ? endSlot.timeLabel : null,
-    peakMinuteOffset: peakSlot ? peakSlot.minutes : null,
-    peakTimeFormatted: peakSlot ? peakSlot.timeLabel : null,
-    peakIntensityMmH: peakSlot ? peakSlot.rainRateMmH : 0,
-    peakRadarDbz: peakSlot ? peakSlot.radarDbz : 10,
-    dominantPrecipType: peakSlot?.microphysicsPhase || 'Sec',
+    peakMinuteOffset: hasPrecip && peakSlot ? peakSlot.minutes : null,
+    peakTimeFormatted: hasPrecip && peakSlot ? peakSlot.timeLabel : null,
+    peakIntensityMmH: hasPrecip && peakSlot ? peakSlot.rainRateMmH : 0,
+    peakRadarDbz: hasPrecip && peakSlot ? peakSlot.radarDbz : 0,
+    dominantPrecipType: hasPrecip ? (peakSlot?.microphysicsPhase || 'Pluie') : 'Sec',
     cellVelocityKmh,
     cellDirectionLabel,
+    cellMovementSummary,
     capeConvectiveJkg: cape,
     liftedIndex: liftedIdx,
     hailRiskPercent: hailRisk,
     snowRainLimitMeters: snowRainLimit,
-    isothermieRisk: currentPrecip > 3.0 && altitude >= (snowRainLimit - 400),
+    isothermieRisk: currentPrecip > 3.0 && altitude >= snowRainLimit - 400,
+    maxProbability3hPct,
+    hasMinutely15Data,
+    dataSourceLabel: hasMinutely15Data ? 'Prévision haute résolution 15 min + horaire' : 'Interpolation horaire Open-Meteo',
+    reliabilityLevel,
+    referenceTimeFormatted,
     slots,
     multiModelComparison: {
-      aromeOnsetFormatted: aromeOnset,
+      aromeOnsetFormatted: realMultiModel?.arome.onsetFormatted ?? 'Non disponible',
       arome3hTotalMm: aromeTotal,
-      ecmwfOnsetFormatted: ecmwfOnset,
+      ecmwfOnsetFormatted: realMultiModel?.ecmwf.onsetFormatted ?? 'Non disponible',
       ecmwf3hTotalMm: ecmwfTotal,
-      gfsOnsetFormatted: gfsOnset,
+      gfsOnsetFormatted: realMultiModel?.gfs.onsetFormatted ?? 'Non disponible',
       gfs3hTotalMm: gfsTotal,
-      consensusSummary
-    }
+      consensusSummary,
+      isRealMultiModel: Boolean(realMultiModel?.hasAnyRealModel),
+    },
   };
 }
 
@@ -1529,7 +1587,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     ];
 
     const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
-    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m&models=${mmSurfaceModels}&past_days=1&forecast_days=2&timezone=auto`;
+    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m,precipitation&models=${mmSurfaceModels}&past_days=1&forecast_days=2&timezone=auto`;
     const multiModelUpperUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,${fullSoundingQuery}&models=${mmUpperModels}&forecast_days=1&timezone=auto`;
     const neighborValleysUrl = `https://api.open-meteo.com/v1/forecast?latitude=${neighborSpecs.map((n) => n.lat.toFixed(4)).join(',')}&longitude=${neighborSpecs.map((n) => n.lon.toFixed(4)).join(',')}&hourly=freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa&forecast_days=1&timezone=auto`;
 
@@ -2104,12 +2162,41 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     }
 
     const mmHourlyConsensusByHour = new Map<string, number>();
+    let realMultiModelPrecip3h: RealMultiModelPrecip3h | undefined;
 
     if (multiModelLiveRes && multiModelLiveRes.ok) {
       try {
         const mmData = await multiModelLiveRes.json();
         const mmHourly = mmData?.hourly;
         if (mmHourly && mmHourly.time && Array.isArray(mmHourly.time)) {
+          const summarizeModel3h = (keys: string[]) => {
+            const pStart = mmHourly.time.findIndex((t: string) => t.startsWith(curHourPrefix));
+            if (pStart === -1) return { totalMm: null as number | null, onsetFormatted: 'Non disponible' };
+            for (const key of keys) {
+              const arr = mmHourly[key];
+              if (!Array.isArray(arr)) continue;
+              const vals = [0, 1, 2].map((o) => arr[pStart + o]).filter((v: any): v is number => typeof v === 'number' && Number.isFinite(v));
+              if (vals.length === 0) continue;
+              const total = Number(vals.reduce((a, b) => a + Math.max(0, b), 0).toFixed(1));
+              const onsetIdx = [0, 1, 2].find((o) => typeof arr[pStart + o] === 'number' && arr[pStart + o] >= 0.1);
+              let onsetFormatted = 'Temps sec';
+              if (onsetIdx !== undefined && mmHourly.time[pStart + onsetIdx]) {
+                const tStr: string = mmHourly.time[pStart + onsetIdx];
+                onsetFormatted = onsetIdx === 0 ? 'En cours / cette heure' : `Vers ${tStr.slice(11, 13)}h00`;
+              }
+              return { totalMm: total, onsetFormatted };
+            }
+            return { totalMm: null as number | null, onsetFormatted: 'Non disponible' };
+          };
+          const aromeP = summarizeModel3h(['precipitation_meteofrance_arome_france', 'precipitation_meteofrance_seamless']);
+          const ecmwfP = summarizeModel3h(['precipitation_ecmwf_ifs025']);
+          const gfsP = summarizeModel3h(['precipitation_gfs_seamless']);
+          realMultiModelPrecip3h = {
+            arome: aromeP,
+            ecmwf: ecmwfP,
+            gfs: gfsP,
+            hasAnyRealModel: aromeP.totalMm !== null || ecmwfP.totalMm !== null || gfsP.totalMm !== null,
+          };
           const modelVarKeys: Array<{ id: string; key: string }> = [
             { id: 'meteofrance_arome_france', key: 'temperature_2m_meteofrance_arome_france' },
             { id: 'meteofrance_seamless', key: 'temperature_2m_meteofrance_seamless' },
@@ -2411,12 +2498,11 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       ? rawHourlyCloud
       : Math.max(cloudCoverTotal, cloudCoverLow, cloudCoverMid, cloudCoverHigh);
 
-    // Extraction du taux de précipitation immédiat (radar/minutely_15)
+    // Extraction du taux de précipitation immédiat (alignement exact au quart d'heure local)
     let immediateMin15PrecipRate = 0;
     if (weatherData.minutely_15?.precipitation && Array.isArray(weatherData.minutely_15.precipitation)) {
-      const curTimeHourPrefix = cur?.time ? cur.time.slice(0, 13) : new Date().toISOString().slice(0, 13);
-      const mIdx = weatherData.minutely_15.time?.findIndex((t: string) => t.startsWith(curTimeHourPrefix));
-      if (mIdx !== undefined && mIdx >= 0) {
+      const mIdx = findMinutely15IndexForLocalTime(weatherData.minutely_15.time, cur?.time);
+      if (mIdx >= 0) {
         const val15 = weatherData.minutely_15.precipitation[mIdx] || 0;
         immediateMin15PrecipRate = Number((val15 * 4).toFixed(1)); // Convertir 15min en mm/h
       }
@@ -2621,7 +2707,8 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       weatherData.minutely_15,
       station,
       alt,
-      snowRainLimit
+      snowRainLimit,
+      realMultiModelPrecip3h
     );
 
     const current: CurrentWeather = {
@@ -2643,7 +2730,8 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 
     for (let i = currentHourIndexInHourly; i < totalHourlyCount; i++) {
       const timeStr = hourlyData.time[i];
-      const date = new Date(timeStr);
+      const localParts = parseStationLocalParts(timeStr);
+      const date = new Date(localParts.year, localParts.month - 1, localParts.day, localParts.hour, localParts.minute);
       const isDirectCurrentHour = i === currentHourIndexInHourly;
       const temp = isDirectCurrentHour
         ? current.temperature
@@ -2731,11 +2819,15 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const thermalTier = getThermalTierForTemp(temp);
       const rainDiag = getRainIntensityDiagnostic(rainMm, proba);
 
+      // Honest rain duration: 0 min when no measurable precipitation is forecast
       let durationMin = 0;
-      if (rainMm > 5 || proba > 80) durationMin = 55;
-      else if (rainMm > 1.5 || proba > 60) durationMin = 40;
-      else if (rainMm > 0.3 || proba > 40) durationMin = 25;
-      else if (rainMm > 0 || proba > 20) durationMin = 15;
+      if (rainMm >= 0.05) {
+        if (rainMm >= 5) durationMin = 55;
+        else if (rainMm >= 2) durationMin = 45;
+        else if (rainMm >= 0.8) durationMin = 30;
+        else if (rainMm >= 0.25) durationMin = 20;
+        else durationMin = 10;
+      }
 
       // Exact day index relative to today's date
       const hourDayStr = timeStr.split('T')[0];
@@ -2752,7 +2844,8 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 
       hourly.push({
         time: timeStr,
-        hourLabel: `${date.getHours().toString().padStart(2, '0')}h`,
+        hourLabel: `${String(localParts.hour).padStart(2, '0')}h`,
+        hourNumber: localParts.hour,
         dayIndex: dayIdx,
         dayDate: hourDayStr,
         dayLabel: dayL,

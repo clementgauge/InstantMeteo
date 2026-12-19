@@ -35,60 +35,73 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
   };
 
   // -------------------------------------------------------------
-  // 1. PLUIE DANS L'HEURE (MÉTÉO-FRANCE STYLE)
+  // 1. PLUIE DANS L'HEURE (BRANCHÉ SUR LES CRÉNEAUX RÉELS 5 MIN)
   // -------------------------------------------------------------
-  // Format current start time and end time (+60 min)
   const timeLabels = useMemo(() => {
+    const slots = weather.nowcasting3h?.slots || [];
+    const hourSlots = slots.filter((s) => s.minutes <= 55);
+    if (hourSlots.length >= 2) {
+      return {
+        startTime: hourSlots[0].timeLabel.replace('h', ' : '),
+        endTime: hourSlots[hourSlots.length - 1].timeLabel.replace('h', ' : '),
+      };
+    }
     const start = lastRefreshedTime;
     const end = new Date(start.getTime() + 60 * 60 * 1000);
-
     const pad = (n: number) => n.toString().padStart(2, '0');
     return {
       startTime: `${pad(start.getHours())} : ${pad(start.getMinutes())}`,
-      endTime: `${pad(end.getHours())} : ${pad(end.getMinutes())}`
+      endTime: `${pad(end.getHours())} : ${pad(end.getMinutes())}`,
     };
-  }, [lastRefreshedTime]);
+  }, [lastRefreshedTime, weather.nowcasting3h]);
 
-  // Determine precipitation profile for the 6 slots (5, 10, 20, 30, 40, 50 min)
   const rainSlots = useMemo(() => {
-    const currentRain = weather.precipitation || 0;
-    const currentCondition = (weather.weatherDescription || '').toLowerCase();
-    const nextHourRain = hourly[0]?.precipitationMm || hourly[1]?.precipitationMm || 0;
-    const pop = hourly[0]?.precipitationProbability || 0;
+    const targetMinutes = [5, 10, 20, 30, 40, 50];
+    const nowSlots = weather.nowcasting3h?.slots || [];
 
-    const hasRainNow = currentRain > 0.1 || currentCondition.includes('pluie') || currentCondition.includes('averse');
-    const hasRainSoon = nextHourRain > 0.2 || pop >= 60;
+    return targetMinutes.map((targetMin) => {
+      const matched = nowSlots.reduce<(typeof nowSlots)[number] | null>((best, s) => {
+        if (!best) return s;
+        return Math.abs(s.minutes - targetMin) < Math.abs(best.minutes - targetMin) ? s : best;
+      }, null);
 
-    // Slot intervals in minutes
-    const slots = [
-      { label: '5 min', key: 5 },
-      { label: '10 min', key: 10 },
-      { label: '20 min', key: 20 },
-      { label: '30 min', key: 30 },
-      { label: '40 min', key: 40 },
-      { label: '50 min', key: 50 },
-    ];
+      const rate = matched?.rainRateMmH ?? (weather.precipitation || 0);
+      const proba = matched?.probabilityPct ?? (hourly[0]?.precipitationProbability || 0);
 
-    return slots.map((s, idx) => {
       let level: 'none' | 'light' | 'moderate' | 'heavy' = 'none';
-      if (hasRainNow) {
-        if (currentRain > 3) level = 'heavy';
-        else if (currentRain > 1) level = 'moderate';
-        else level = 'light';
-      } else if (hasRainSoon && idx >= 2) {
-        level = 'light';
-      }
+      if (rate >= 3.5) level = 'heavy';
+      else if (rate >= 1.0) level = 'moderate';
+      else if (rate >= 0.05) level = 'light';
+
       return {
-        ...s,
-        level
+        label: matched ? matched.timeLabel : `${targetMin} min`,
+        offsetLabel: `+${targetMin} min`,
+        key: targetMin,
+        level,
+        rate,
+        proba,
       };
     });
-  }, [weather.precipitation, weather.weatherDescription, hourly]);
+  }, [weather.nowcasting3h, weather.precipitation, hourly]);
 
-  const hasAnyPrecipitation = rainSlots.some(s => s.level !== 'none');
-  const rainSummaryText = hasAnyPrecipitation 
-    ? 'Risque d’ondées dans l’heure' 
-    : 'Pas de précipitations';
+  const hasAnyPrecipitation = rainSlots.some((s) => s.level !== 'none');
+  const maxHourProba = Math.max(0, ...rainSlots.map((s) => s.proba));
+  const rainSummaryText = useMemo(() => {
+    if (hasAnyPrecipitation) {
+      const firstWet = rainSlots.find((s) => s.level !== 'none');
+      if (firstWet && firstWet.key <= 10) {
+        return `Précipitations en cours (${firstWet.rate.toFixed(1)} mm/h)`;
+      }
+      if (firstWet) {
+        return `Pluie attendue vers ${firstWet.label} (${firstWet.rate.toFixed(1)} mm/h)`;
+      }
+      return 'Précipitations prévues dans l’heure';
+    }
+    if (maxHourProba >= 35) {
+      return `Globalement sec · Ondée possible (${maxHourProba} %)`;
+    }
+    return `Temps sec prévu (${maxHourProba} %)`;
+  }, [hasAnyPrecipitation, rainSlots, maxHourProba]);
 
   // -------------------------------------------------------------
   // 2. COMPARAISON AUX NORMALES DE SAISON
@@ -199,37 +212,72 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
 
           {/* 6 Interval Icons Row */}
           <div className="grid grid-cols-6 gap-1.5 sm:gap-2 mt-2">
-            {rainSlots.map((slot) => (
-              <div 
-                key={slot.key} 
-                className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 transition shadow-inner"
-              >
-                {/* Diagonal slashed droplet for 'none', blue droplets for rain */}
-                {slot.level === 'none' ? (
-                  <div className="relative w-6 h-6 flex items-center justify-center text-slate-400 dark:text-slate-500">
-                    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-slate-300 dark:fill-slate-700/60 stroke-slate-400 dark:stroke-slate-500 stroke-1">
-                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-                    </svg>
-                    <div className="absolute w-5 h-0.5 bg-slate-400 rotate-45 rounded-full" />
-                  </div>
-                ) : (
-                  <div className="relative w-6 h-6 flex items-center justify-center">
-                    <svg viewBox="0 0 24 24" className="w-5 h-5 fill-sky-500 stroke-sky-400 stroke-1 drop-shadow-sm">
-                      <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-            ))}
+            {rainSlots.map((slot) => {
+              const isHeavy = slot.level === 'heavy';
+              const isModerate = slot.level === 'moderate';
+              const isLight = slot.level === 'light';
+              const tileClass = isHeavy
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-500/60'
+                : isModerate
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-500/50'
+                  : isLight
+                    ? 'bg-sky-50 dark:bg-sky-950/50 border-sky-200 dark:border-sky-500/40'
+                    : 'bg-slate-50 dark:bg-slate-900/90 border-slate-200 dark:border-slate-800';
+              const dropClass = isHeavy
+                ? 'fill-indigo-600 stroke-indigo-500 dark:fill-indigo-400 dark:stroke-indigo-300'
+                : isModerate
+                  ? 'fill-blue-600 stroke-blue-500 dark:fill-blue-400 dark:stroke-blue-300'
+                  : 'fill-sky-500 stroke-sky-400';
+
+              return (
+                <div
+                  key={slot.key}
+                  title={`${slot.label} (${slot.offsetLabel}) · ${slot.rate.toFixed(1)} mm/h · ${slot.proba} %`}
+                  className={`flex flex-col items-center justify-center p-2 rounded-xl border transition ${tileClass}`}
+                >
+                  {slot.level === 'none' ? (
+                    <div className="relative w-6 h-6 flex items-center justify-center text-slate-400 dark:text-slate-500">
+                      <svg viewBox="0 0 24 24" className="w-5 h-5 fill-slate-300 dark:fill-slate-700/60 stroke-slate-400 dark:stroke-slate-500 stroke-1">
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                      </svg>
+                      <div className="absolute w-5 h-0.5 bg-slate-400 rotate-45 rounded-full" />
+                    </div>
+                  ) : (
+                    <div className="relative w-6 h-6 flex items-center justify-center">
+                      <svg viewBox="0 0 24 24" className={`w-5 h-5 stroke-1 drop-shadow-sm ${dropClass}`}>
+                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+                      </svg>
+                    </div>
+                  )}
+                  <span className={`mt-1 text-[10px] font-bold tabular-nums leading-none ${
+                    slot.level === 'none'
+                      ? slot.proba >= 35
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-slate-400 dark:text-slate-500'
+                      : isHeavy
+                        ? 'text-indigo-700 dark:text-indigo-300'
+                        : isModerate
+                          ? 'text-blue-700 dark:text-blue-300'
+                          : 'text-sky-700 dark:text-sky-300'
+                  }`}>
+                    {slot.level === 'none' ? `${slot.proba}%` : `${slot.rate.toFixed(1)}`}
+                  </span>
+                </div>
+              );
+            })}
           </div>
 
-          {/* 6 Interval Time Labels (5 min, 10 min, 20 min, 30 min, 40 min, 50 min) */}
+          {/* 6 Interval Time Labels + legend */}
           <div className="grid grid-cols-6 gap-1.5 sm:gap-2 mt-2 text-center">
             {rainSlots.map((slot) => (
-              <span key={slot.key} className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-tight">
+              <span key={slot.key} className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 leading-tight tabular-nums">
                 {slot.label}
               </span>
             ))}
+          </div>
+          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/60 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+            <span>Sec : probabilité (%) · Pluie : intensité (mm/h)</span>
+            <span className="tabular-nums">Source : {weather.nowcasting3h?.dataSourceLabel || '15 min'}</span>
           </div>
         </div>
       </div>
@@ -308,8 +356,8 @@ export const MeteoFrancePluieEtNormalesWidget: React.FC<MeteoFrancePluieEtNormal
           {/* Subtitle Explanatory Text */}
           <div className="mt-4 pt-2 text-center text-xs text-slate-500 dark:text-slate-400 leading-relaxed font-medium border-t border-slate-200 dark:border-slate-800/60">
             Écarts avec les moyennes de températures minimales et maximales du mois de{' '}
-            <strong className="font-bold text-slate-200">{currentMonthName}</strong> sur{' '}
-            <strong className="font-bold text-slate-200">{cityName}</strong>
+            <strong className="font-bold text-slate-800 dark:text-slate-200">{currentMonthName}</strong> sur{' '}
+            <strong className="font-bold text-slate-800 dark:text-slate-200">{cityName}</strong>
           </div>
         </div>
       </div>

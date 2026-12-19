@@ -171,13 +171,20 @@ export interface NowcastingThreeHourDiagnostic {
   slots: NowcastingSlot[];
   multiModelComparison: {
     aromeOnsetFormatted: string;
-    arome3hTotalMm: number;
+    arome3hTotalMm: number | null;
     ecmwfOnsetFormatted: string;
-    ecmwf3hTotalMm: number;
+    ecmwf3hTotalMm: number | null;
     gfsOnsetFormatted: string;
-    gfs3hTotalMm: number;
+    gfs3hTotalMm: number | null;
     consensusSummary: string;
+    isRealMultiModel?: boolean;
   };
+  maxProbability3hPct?: number;
+  hasMinutely15Data?: boolean;
+  dataSourceLabel?: string;
+  reliabilityLevel?: 'Haute' | 'Moyenne' | 'Indicative';
+  referenceTimeFormatted?: string;
+  cellMovementSummary?: string;
 }
 
 export interface HourlyPrecipitationSlot {

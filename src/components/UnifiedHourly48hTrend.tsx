@@ -79,6 +79,30 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
   const tempRange = Math.max(1, maxTemp - minTemp);
   const maxRain = Math.max(1, ...all48Slots.map(s => s.rainMm || 0));
 
+  // Real dynamic trend series for the next 24h (temp vs feelsLike)
+  const trendSlots = today24Slots.length >= 2 ? today24Slots : all48Slots;
+  const trendTemps = trendSlots.map(s => s.temperature);
+  const trendFeels = trendSlots.map(s => s.feelsLike ?? s.temperature);
+  const trendMin = trendSlots.length > 0 ? Math.min(...trendTemps, ...trendFeels, currentWeather.temperature, currentWeather.feelsLike) : currentWeather.temperature - 2;
+  const trendMax = trendSlots.length > 0 ? Math.max(...trendTemps, ...trendFeels, currentWeather.temperature, currentWeather.feelsLike) : currentWeather.temperature + 2;
+  const trendRange = Math.max(1, trendMax - trendMin);
+  const buildTrendPath = (values: number[]) => {
+    if (values.length === 0) return '';
+    const denom = Math.max(1, values.length - 1);
+    return values
+      .map((val, idx) => {
+        const x = (idx / denom) * 200;
+        const y = 78 - ((val - trendMin) / trendRange) * 66;
+        return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+  };
+  const trendTempPath = buildTrendPath(trendTemps);
+  const trendFeelsPath = buildTrendPath(trendFeels);
+  const trendFirstYTemp = trendTemps.length > 0 ? 78 - ((trendTemps[0] - trendMin) / trendRange) * 66 : 45;
+  const trendFirstYFeels = trendFeels.length > 0 ? 78 - ((trendFeels[0] - trendMin) / trendRange) * 66 : 50;
+  const trendAxisLabels = trendSlots.filter((_, idx) => idx % 4 === 0 || idx === trendSlots.length - 1);
+
   return (
     <div id="unified-48h-hourly-trend" className="rounded-[24px] border border-slate-800/90 bg-[#0c1424]/95 p-4 sm:p-5 shadow-xl space-y-4">
       {/* Header with Title and Mode Toggles */}
@@ -206,41 +230,39 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
 
           <div className="grid grid-cols-12 gap-4 items-center">
             <div className="col-span-12 sm:col-span-8 relative h-36 flex flex-col justify-between">
-              <div className="absolute left-0 top-0 bottom-6 flex flex-col justify-between text-[9px] text-slate-500 font-mono">
-                <span>{formatTempSimple(todayMax + 2)}</span>
-                <span>{formatTempSimple((todayMax + todayMin) / 2 + 2)}</span>
-                <span>{formatTempSimple((todayMax + todayMin) / 2)}</span>
-                <span>{formatTempSimple((todayMax + todayMin) / 2 - 2)}</span>
-                <span>{formatTempSimple(todayMin - 2)}</span>
+              <div className="absolute left-0 top-0 bottom-6 flex flex-col justify-between text-[9px] text-slate-500 font-mono tabular-nums">
+                <span>{formatTempSimple(trendMax)}</span>
+                <span>{formatTempSimple((trendMax + trendMin) / 2)}</span>
+                <span>{formatTempSimple(trendMin)}</span>
               </div>
 
-              <div className="ml-7 mr-1 h-28 relative">
-                <svg viewBox="0 0 200 90" className="w-full h-full overflow-visible" preserveAspectRatio="none">
-                  <line x1="0" y1="10" x2="200" y2="10" stroke="#1e293b" strokeDasharray="3 3" />
-                  <line x1="0" y1="30" x2="200" y2="30" stroke="#1e293b" strokeDasharray="3 3" />
-                  <line x1="0" y1="50" x2="200" y2="50" stroke="#1e293b" strokeDasharray="3 3" />
-                  <line x1="0" y1="70" x2="200" y2="70" stroke="#1e293b" strokeDasharray="3 3" />
-                  <line x1="140" y1="0" x2="140" y2="85" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="2 2" />
-                  <path d="M 0 65 Q 40 60 70 45 T 140 25 T 200 40" fill="none" stroke="#f59e0b" strokeWidth="2.5" />
-                  <path d="M 0 75 Q 40 70 70 55 T 140 35 T 200 50" fill="none" stroke="#0284c7" strokeWidth="2" />
-                  <circle cx="140" cy="25" r="4" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
-                  <circle cx="140" cy="35" r="3.5" fill="#0284c7" stroke="#ffffff" strokeWidth="1" />
-                </svg>
+              <div className="ml-8 mr-1 h-28 relative">
+                {trendSlots.length >= 2 ? (
+                  <svg viewBox="0 0 200 90" className="w-full h-full overflow-visible" preserveAspectRatio="none">
+                    <line x1="0" y1="12" x2="200" y2="12" stroke="#1e293b" strokeDasharray="3 3" />
+                    <line x1="0" y1="45" x2="200" y2="45" stroke="#1e293b" strokeDasharray="3 3" />
+                    <line x1="0" y1="78" x2="200" y2="78" stroke="#1e293b" strokeDasharray="3 3" />
+                    <line x1="0" y1="4" x2="0" y2="85" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="2 2" />
+                    <path d={trendTempPath} fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d={trendFeelsPath} fill="none" stroke="#0284c7" strokeWidth="2" strokeDasharray="4 2" strokeLinecap="round" strokeLinejoin="round" />
+                    <circle cx="0" cy={trendFirstYTemp} r="3.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
+                    <circle cx="0" cy={trendFirstYFeels} r="3" fill="#0284c7" stroke="#ffffff" strokeWidth="1" />
+                  </svg>
+                ) : (
+                  <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                    Données horaires insuffisantes
+                  </div>
+                )}
 
-                <div className="absolute -top-3 left-[68%] -translate-x-1/2 px-2 py-0.5 rounded-full bg-blue-600 text-white text-[9px] font-bold shadow">
-                  Maintenant
+                <div className="absolute -top-2 left-0 px-1.5 py-0.5 rounded bg-blue-600 text-white text-[9px] font-bold shadow">
+                  Départ
                 </div>
               </div>
 
-              <div className="ml-7 flex items-center justify-between text-[9px] text-slate-400 font-mono">
-                <span>00h</span>
-                <span>03h</span>
-                <span>06h</span>
-                <span>09h</span>
-                <span>12h</span>
-                <span>15h</span>
-                <span>18h</span>
-                <span>21h</span>
+              <div className="ml-8 flex items-center justify-between text-[9px] text-slate-400 font-mono tabular-nums">
+                {trendAxisLabels.map((slot, i) => (
+                  <span key={`axis-${i}`}>{slot.hourLabel}</span>
+                ))}
               </div>
             </div>
 
@@ -374,22 +396,26 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
             <div className="grid grid-cols-12 gap-3 items-center">
               <div className="col-span-8 relative h-28 flex flex-col justify-between">
                 <div className="ml-1 mr-1 h-20 relative">
-                  <svg viewBox="0 0 200 90" className="w-full h-full overflow-visible" preserveAspectRatio="none">
-                    <line x1="0" y1="20" x2="200" y2="20" stroke="#1e293b" strokeDasharray="3 3" />
-                    <line x1="0" y1="50" x2="200" y2="50" stroke="#1e293b" strokeDasharray="3 3" />
-                    <line x1="140" y1="0" x2="140" y2="85" stroke="#38bdf8" strokeWidth="1.5" strokeDasharray="2 2" />
-                    <path d="M 0 65 Q 40 60 70 45 T 140 25 T 200 40" fill="none" stroke="#f59e0b" strokeWidth="2.5" />
-                    <path d="M 0 75 Q 40 70 70 55 T 140 35 T 200 50" fill="none" stroke="#0284c7" strokeWidth="2" />
-                    <circle cx="140" cy="25" r="3.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
-                    <circle cx="140" cy="35" r="3" fill="#0284c7" stroke="#ffffff" strokeWidth="1" />
-                  </svg>
+                  {trendSlots.length >= 2 ? (
+                    <svg viewBox="0 0 200 90" className="w-full h-full overflow-visible" preserveAspectRatio="none">
+                      <line x1="0" y1="12" x2="200" y2="12" stroke="#1e293b" strokeDasharray="3 3" />
+                      <line x1="0" y1="45" x2="200" y2="45" stroke="#1e293b" strokeDasharray="3 3" />
+                      <line x1="0" y1="78" x2="200" y2="78" stroke="#1e293b" strokeDasharray="3 3" />
+                      <path d={trendTempPath} fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d={trendFeelsPath} fill="none" stroke="#0284c7" strokeWidth="2" strokeDasharray="4 2" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="0" cy={trendFirstYTemp} r="3.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
+                      <circle cx="0" cy={trendFirstYFeels} r="3" fill="#0284c7" stroke="#ffffff" strokeWidth="1" />
+                    </svg>
+                  ) : (
+                    <div className="h-full flex items-center justify-center text-xs text-slate-500">
+                      Données insuffisantes
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono px-1">
-                  <span>00h</span>
-                  <span>06h</span>
-                  <span>12h</span>
-                  <span>18h</span>
-                  <span>21h</span>
+                <div className="flex items-center justify-between text-[9px] text-slate-400 font-mono tabular-nums px-1">
+                  {trendAxisLabels.map((slot, i) => (
+                    <span key={`curve-axis-${i}`}>{slot.hourLabel}</span>
+                  ))}
                 </div>
               </div>
               <div className="col-span-4 space-y-1.5 border-l border-slate-800/80 pl-3 text-xs">

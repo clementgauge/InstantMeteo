@@ -14,6 +14,15 @@ export default defineConfig({
     strictPort: true,
     hmr: false,
     ws: false,
+    watch: {
+      ignored: [
+        '**/node_modules/**',
+        '**/.git/**',
+        '**/.bun/**',
+        '/root/.bun/**',
+        /[\\/]\.bun[\\/]/,
+      ],
+    },
   },
   build: {
     sourcemap: false,
