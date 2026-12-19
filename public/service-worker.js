@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA & Offline Resilience)
-const CACHE_NAME = 'instant-meteo-v39';
+const CACHE_NAME = 'instant-meteo-v40';
 const DB_NAME = 'instant-meteo-offline-db';
 const DB_VERSION = 2;
 const STORE_RAW_API = 'raw_api_responses';
@@ -302,6 +302,16 @@ self.addEventListener('fetch', (event) => {
   // 3b. Ne jamais servir version.json depuis le cache HTTP WebView/navigateur
   if (url.pathname.endsWith('/version.json') || url.pathname === '/api/version') {
     event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
+  // 3c. Ne jamais intercepter ni mettre en cache les modules Vite de dev (évite les doublons React)
+  if (
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/__vite')
+  ) {
     return;
   }
 

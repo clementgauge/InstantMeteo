@@ -8,6 +8,23 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'recharts',
+      'lucide-react',
+      'leaflet',
+      'maplibre-gl',
+      'qrcode.react',
+    ],
+  },
   server: {
     port: 3000,
     host: '0.0.0.0',
