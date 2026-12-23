@@ -26,6 +26,7 @@ import {
   RecordedAltitudeEntry,
 } from './src/services/worldAltitudeService';
 import { registerMountainProxyRoutes } from './src/server/mountainProxyRoutes';
+import { registerBeachProxyRoutes } from './src/server/beachProxyRoutes';
 import {
   loadSncfGtfsRtAlerts,
   loadSncfGtfsRtTripUpdates,
@@ -4994,6 +4995,7 @@ async function startServer() {
   // API MONTAGNE FIABILISÉE (PROFIL MULTI-ALTITUDE, BRA, SLF, DPOBS, MNT, GIBS, WEBCAMS)
   // =============================================================
   registerMountainProxyRoutes(app);
+  registerBeachProxyRoutes(app);
 
   // =============================================================
   // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)

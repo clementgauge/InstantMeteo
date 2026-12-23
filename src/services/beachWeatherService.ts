@@ -1554,3 +1554,680 @@ export function findNearestCoastalSpot(station: LocationPoint): { spot: BeachSpo
   }
   return { spot: nearest, distanceKm: minKm };
 }
+
+export interface BeachHourlyPoint {
+  time: string;
+  hourLabel: string;
+  dayLabel: string;
+  isNow: boolean;
+  waveHeightM: number;
+  swellHeightM: number;
+  windWaveHeightM: number;
+  wavePeriodSec: number;
+  waveDirectionDeg: number;
+  swellDirectionDeg: number;
+  waterTempC: number;
+  oceanCurrentKnots: number;
+  oceanCurrentDirectionDeg: number;
+  airTempC: number;
+  feelsLikeC: number;
+  windSpeedKnots: number;
+  windGustKnots: number;
+  windDirectionDeg: number;
+  windDirectionCompass: string;
+  uvIndex: number;
+  precipProbabilityPct: number;
+  precipMm: number;
+  cloudCoverPct: number;
+  visibilityKm: number | null;
+  pressureHpa: number | null;
+  tideHeightM: number;
+  waveEnergyKwM: number;
+}
+
+export interface BeachDailyPoint {
+  date: string;
+  dayLabel: string;
+  waveHeightMaxM: number;
+  swellHeightMaxM: number;
+  wavePeriodMaxSec: number;
+  waveDirectionCompass: string;
+  airTempMinC: number;
+  airTempMaxC: number;
+  waterTempAvgC: number;
+  windMaxKnots: number;
+  windGustMaxKnots: number;
+  uvMax: number;
+  precipSumMm: number;
+  precipProbMaxPct: number;
+  sunrise: string | null;
+  sunset: string | null;
+  waveEnergyMaxKwM: number;
+  comfortScore: number;
+}
+
+export interface BeachWebcamItem {
+  id: string;
+  title: string;
+  provider: string;
+  orientation: string | null;
+  spotLabel: string | null;
+  distanceKm?: number | null;
+  previewUrl: string | null;
+  fullUrl: string | null;
+  playerUrl: string | null;
+  embedUrl: string | null;
+  updatedAt: string | null;
+  ageMinutes: number | null;
+  licenseCredit: string;
+  nature: 'WEBCAM_LIVE' | 'PANORAMA_EMBED';
+}
+
+export interface BeachWebcamsPayload {
+  available: boolean;
+  status: string;
+  radiusKm?: number;
+  withinRadiusCount?: number;
+  totalCatalogCount?: number;
+  providerCounts?: Record<string, number>;
+  reason: string;
+  officialPortalUrl: string | null;
+  officialPortalLabel: string | null;
+  windyMapUrl: string;
+  windyApiConfigured: boolean;
+  nearestFallback?: {
+    spotId: string;
+    name: string;
+    distanceKm: number;
+  } | null;
+  webcams: BeachWebcamItem[];
+}
+
+export async function fetchBeachWebcamsOnly(
+  spot: Pick<BeachSpot, 'id' | 'name' | 'latitude' | 'longitude'>,
+  radiusKm = 30,
+  force = false
+): Promise<BeachWebcamsPayload | null> {
+  try {
+    const webcamUrl =
+      `/api/beach/webcams?lat=${encodeURIComponent(String(spot.latitude))}&lon=${encodeURIComponent(String(spot.longitude))}` +
+      `&spotId=${encodeURIComponent(spot.id)}&name=${encodeURIComponent(spot.name)}&radiusKm=${encodeURIComponent(String(radiusKm))}${force ? '&force=1' : ''}`;
+    const res = await fetch(webcamUrl, { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export interface BeachWetsuitAdvice {
+  label: string;
+  thickness: string;
+  detail: string;
+}
+
+export interface BeachBestWindow {
+  activity: string;
+  windowLabel: string;
+  reason: string;
+  score: number;
+}
+
+export interface BeachFullSnapshot {
+  spot: BeachSpot;
+  tides: CompleteShomTides;
+  hourly48h: BeachHourlyPoint[];
+  daily7d: BeachDailyPoint[];
+  webcams: BeachWebcamsPayload | null;
+  waveEnergyKwM: number;
+  wavePowerLabel: string;
+  surfSizeLabel: string;
+  wetsuit: BeachWetsuitAdvice;
+  bestWindows: BeachBestWindow[];
+  currentGustKnots: number;
+  currentFeelsLikeC: number;
+  currentHumidityPct: number | null;
+  currentPressureHpa: number | null;
+  currentVisibilityKm: number | null;
+  currentCloudCoverPct: number | null;
+  currentPrecipMm: number;
+  sunriseToday: string | null;
+  sunsetToday: string | null;
+  timezone: string;
+  fetchedAtIso: string;
+  sources: Array<{
+    name: string;
+    role: string;
+    resolution: string;
+    status: 'OK' | 'PARTIAL' | 'FALLBACK';
+    note: string;
+  }>;
+}
+
+export function computeWaveEnergyKwM(waveHeightM: number, wavePeriodSec: number): number {
+  const hs = Math.max(0, waveHeightM);
+  const tp = Math.max(1, wavePeriodSec);
+  return Number((0.49 * hs * hs * tp).toFixed(1));
+}
+
+export function classifyWavePower(kwPerM: number): string {
+  if (kwPerM >= 60) return 'Puissante / Critique';
+  if (kwPerM >= 25) return 'Soutenue / Énergique';
+  if (kwPerM >= 10) return 'Modérée / Surfable';
+  if (kwPerM >= 3) return 'Douce / Accessible';
+  return 'Très faible / Calme';
+}
+
+export function classifySurfFaceHeight(waveHeightM: number, wavePeriodSec: number): string {
+  const shoaling = wavePeriodSec >= 13 ? 1.25 : wavePeriodSec >= 10 ? 1.1 : 0.95;
+  const est = waveHeightM * shoaling;
+  if (est < 0.4) return 'Flat (< 0,4 m)';
+  if (est < 0.8) return '0,4 – 0,8 m (Genou / Taille basse)';
+  if (est < 1.3) return '0,8 – 1,3 m (Taille)';
+  if (est < 2.0) return '1,3 – 2,0 m (Épaule / Tête)';
+  if (est < 3.0) return '2,0 – 3,0 m (Overhead)';
+  return `> ${est.toFixed(1)} m (Grosse houle)`;
+}
+
+export function getWetsuitRecommendation(waterTempC: number): BeachWetsuitAdvice {
+  if (waterTempC >= 24) {
+    return {
+      label: 'Maillot / Lycra UV',
+      thickness: '0 – 1 mm',
+      detail: 'Eau chaude : protection solaire anti-UV prioritaire pour les longues sessions.',
+    };
+  }
+  if (waterTempC >= 20) {
+    return {
+      label: 'Shorty ou top néoprène',
+      thickness: '2/2 mm',
+      detail: 'Eau agréable en été ; un top coupe-vent suffit si la brise thermique se lève.',
+    };
+  }
+  if (waterTempC >= 16) {
+    return {
+      label: 'Intégrale légère',
+      thickness: '3/2 mm',
+      detail: 'Idéale pour une session de surf ou nage prolongée sans refroidissement.',
+    };
+  }
+  if (waterTempC >= 12) {
+    return {
+      label: 'Intégrale mi-saison',
+      thickness: '4/3 mm',
+      detail: 'Chaussons fins conseillés par vent soutenu ou session matinale.',
+    };
+  }
+  if (waterTempC >= 8) {
+    return {
+      label: 'Intégrale hiver + cagoule',
+      thickness: '5/4 mm',
+      detail: 'Chaussons 5 mm et gants recommandés pour limiter l’hypothermie.',
+    };
+  }
+  return {
+    label: 'Équipement grand froid',
+    thickness: '6/5/4 mm',
+    detail: 'Cagoule, gants et chaussons épais obligatoires. Sessions courtes uniquement.',
+  };
+}
+
+export function estimateTideHeightAtDate(tides: CompleteShomTides, targetDate: Date): number {
+  if (tides.isMicroTide) return 0.3;
+  const parseHHMM = (s: string) => {
+    const m = s.match(/^(\d{2}):(\d{2})$/);
+    if (!m) return 0;
+    return Number(m[1]) * 60 + Number(m[2]);
+  };
+  const nowMin = targetDate.getHours() * 60 + targetDate.getMinutes();
+  const events = tides.allEvents
+    .map((ev) => ({ min: parseHHMM(ev.time), heightM: ev.heightM }))
+    .sort((a, b) => a.min - b.min);
+  if (events.length < 2) return Number(((tides.pm1.heightM + tides.bm1.heightM) / 2).toFixed(2));
+
+  const extended = [
+    { min: events[events.length - 1].min - 1440, heightM: events[events.length - 1].heightM },
+    ...events,
+    { min: events[0].min + 1440, heightM: events[0].heightM },
+  ];
+
+  for (let i = 0; i < extended.length - 1; i++) {
+    const a = extended[i];
+    const b = extended[i + 1];
+    if (nowMin >= a.min && nowMin <= b.min) {
+      const span = Math.max(1, b.min - a.min);
+      const frac = (nowMin - a.min) / span;
+      const smooth = (1 - Math.cos(Math.PI * frac)) / 2;
+      return Number((a.heightM + (b.heightM - a.heightM) * smooth).toFixed(2));
+    }
+  }
+  return events[0].heightM;
+}
+
+const formatLocalHourLabel = (isoTime: string): { hourLabel: string; dayLabel: string } => {
+  const datePart = isoTime.slice(0, 10);
+  const hourPart = isoTime.slice(11, 13);
+  const hourLabel = `${hourPart}h`;
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const tom = new Date(now.getTime() + 86400000);
+  const tomorrowIso = `${tom.getFullYear()}-${String(tom.getMonth() + 1).padStart(2, '0')}-${String(tom.getDate()).padStart(2, '0')}`;
+  if (datePart === todayIso) return { hourLabel, dayLabel: 'Auj.' };
+  if (datePart === tomorrowIso) return { hourLabel, dayLabel: 'Dem.' };
+  const parts = datePart.split('-');
+  if (parts.length === 3) {
+    const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    const dayLabel = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric' }).format(dt);
+    return { hourLabel, dayLabel };
+  }
+  return { hourLabel, dayLabel: datePart };
+};
+
+const formatDailyLabel = (dateIso: string): string => {
+  const parts = dateIso.split('-');
+  if (parts.length !== 3) return dateIso;
+  const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (dateIso === todayIso) return "Aujourd'hui";
+  const label = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(dt);
+  return label.charAt(0).toUpperCase() + label.slice(1);
+};
+
+const computeBestWindows = (hourly: BeachHourlyPoint[], tides: CompleteShomTides): BeachBestWindow[] => {
+  const next24 = hourly.slice(0, 24);
+  if (next24.length === 0) return [];
+
+  const findBestRange = (
+    scorer: (p: BeachHourlyPoint) => number,
+    activity: string,
+    reasonBuilder: (p: BeachHourlyPoint) => string
+  ): BeachBestWindow => {
+    let bestIdx = 0;
+    let bestScore = -999;
+    for (let i = 0; i < next24.length; i++) {
+      const s = scorer(next24[i]);
+      if (s > bestScore) {
+        bestScore = s;
+        bestIdx = i;
+      }
+    }
+    const endIdx = Math.min(next24.length - 1, bestIdx + 2);
+    const p = next24[bestIdx];
+    const clampedScore = Math.max(1, Math.min(10, Math.round(bestScore)));
+    return {
+      activity,
+      windowLabel: `${p.dayLabel} ${p.hourLabel} – ${next24[endIdx].hourLabel}`,
+      reason: reasonBuilder(p),
+      score: clampedScore,
+    };
+  };
+
+  const windows: BeachBestWindow[] = [
+    findBestRange(
+      (p) => 8.5 + (p.airTempC - 20) * 0.15 + (p.waterTempC - 18) * 0.18 - p.waveHeightM * 1.4 - p.windSpeedKnots * 0.12 - p.precipProbabilityPct * 0.04,
+      'Baignade & Plage',
+      (p) => `Air ${p.airTempC}°C · Eau ${p.waterTempC}°C · Vagues ${p.waveHeightM} m · Vent ${p.windSpeedKnots} nds`
+    ),
+    findBestRange(
+      (p) => {
+        const wavePts = p.waveHeightM >= 0.7 && p.waveHeightM <= 2.6 ? 6.5 : 3.5;
+        const periodPts = p.wavePeriodSec >= 10 ? 2.5 : p.wavePeriodSec >= 7 ? 1.2 : 0.2;
+        const windPenalty = p.windSpeedKnots > 18 ? 2.0 : p.windSpeedKnots > 12 ? 0.8 : -0.8;
+        return wavePts + periodPts - windPenalty - p.precipProbabilityPct * 0.02;
+      },
+      'Surf & Bodyboard',
+      (p) => `Houle ${p.swellHeightM} m (${p.wavePeriodSec} s) · ${p.waveEnergyKwM} kW/m · Vent ${p.windSpeedKnots} nds`
+    ),
+    findBestRange(
+      (p) => {
+        const windPts = p.windSpeedKnots >= 12 && p.windSpeedKnots <= 26 ? 9.2 : p.windSpeedKnots >= 8 ? 6.8 : 3.5;
+        return windPts - p.precipProbabilityPct * 0.03 - (p.windGustKnots > 34 ? 2.0 : 0);
+      },
+      'Voile, Kite & Wing',
+      (p) => `Vent ${p.windSpeedKnots} nds (${p.windDirectionCompass}) · Rafales ${p.windGustKnots} nds`
+    ),
+    findBestRange(
+      (p) => 9.8 - p.waveHeightM * 3.0 - p.windSpeedKnots * 0.25 - p.precipProbabilityPct * 0.03,
+      'Paddle, Kayak & Plongée',
+      (p) => `Plan d'eau ${p.waveHeightM} m · Vent ${p.windSpeedKnots} nds · Courant ${p.oceanCurrentKnots} nds`
+    ),
+  ];
+
+  if (!tides.isMicroTide) {
+    windows.push({
+      activity: 'Pêche à pied & Estran',
+      windowLabel: `${tides.fishingWindow.start} – ${tides.fishingWindow.end}`,
+      reason: `Basse mer prévue à ${tides.fishingWindow.bestTime} · Coeff. ${tides.tideCoefficient}`,
+      score: tides.isGrandeMaree ? 9 : 7,
+    });
+  }
+
+  return windows;
+};
+
+export async function fetchBeachFullSnapshot(
+  baseSpot: BeachSpot,
+  force = false,
+  webcamRadiusKm = 30
+): Promise<BeachFullSnapshot> {
+  const lat = baseSpot.latitude;
+  const lon = baseSpot.longitude;
+  const ts = Date.now();
+  const isMed =
+    baseSpot.coastline === 'Mer Méditerranée & Corse' ||
+    baseSpot.coastline === 'Europe — Italie, Grèce & Adriatique' ||
+    (lat >= 30 && lat <= 45.8 && lon >= 0 && lon <= 36 && !(lat >= 43.2 && lon < 0));
+
+  const marineUrl =
+    `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
+    `&current=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,swell_wave_direction,swell_wave_period,ocean_current_velocity,ocean_current_direction,sea_surface_temperature` +
+    `&hourly=wave_height,wave_direction,wave_period,wind_wave_height,swell_wave_height,swell_wave_period,swell_wave_direction,sea_surface_temperature,ocean_current_velocity,ocean_current_direction` +
+    `&daily=wave_height_max,wave_direction_dominant,wave_period_max,swell_wave_height_max,swell_wave_period_max` +
+    `&forecast_days=7&timezone=auto&_ts=${ts}`;
+
+  const wxUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index` +
+    `&hourly=temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index,precipitation_probability,precipitation,cloud_cover,visibility,pressure_msl` +
+    `&daily=temperature_2m_max,temperature_2m_min,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,sunrise,sunset` +
+    `&forecast_days=7&timezone=auto&_ts=${ts}`;
+
+  const webcamUrl =
+    `/api/beach/webcams?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(String(lon))}` +
+    `&spotId=${encodeURIComponent(baseSpot.id)}&name=${encodeURIComponent(baseSpot.name)}&radiusKm=${encodeURIComponent(String(webcamRadiusKm))}${force ? '&force=1' : ''}`;
+
+  const [marineRes, wxRes, webcamRes] = await Promise.all([
+    fetch(marineUrl).catch(() => null),
+    fetch(wxUrl).catch(() => null),
+    fetch(webcamUrl, { cache: 'no-store' }).catch(() => null),
+  ]);
+
+  const marineData = marineRes && marineRes.ok ? await marineRes.json() : null;
+  const wxData = wxRes && wxRes.ok ? await wxRes.json() : null;
+  const webcamsPayload: BeachWebcamsPayload | null =
+    webcamRes && webcamRes.ok ? await webcamRes.json() : null;
+
+  const mCur = marineData?.current || {};
+  const wCur = wxData?.current || {};
+
+  const realisticSst = calculateRealisticSeaSurfaceTemperature(lat, lon, new Date());
+  const validMarineSst =
+    typeof mCur.sea_surface_temperature === 'number' &&
+    mCur.sea_surface_temperature > -2.5 &&
+    mCur.sea_surface_temperature < 36.0;
+  const waterTempC = Number((validMarineSst ? mCur.sea_surface_temperature : baseSpot.waterTempC ?? realisticSst).toFixed(1));
+  const airTempC = Number((typeof wCur.temperature_2m === 'number' ? wCur.temperature_2m : baseSpot.airTempC).toFixed(1));
+  const waveHeightM = Number((typeof mCur.wave_height === 'number' ? mCur.wave_height : baseSpot.waveHeightM).toFixed(1));
+  const wavePeriodSec = Math.round(
+    typeof mCur.wave_period === 'number'
+      ? mCur.wave_period
+      : typeof mCur.swell_wave_period === 'number'
+        ? mCur.swell_wave_period
+        : baseSpot.wavePeriodSec
+  );
+  const swellHeightM = Number((typeof mCur.swell_wave_height === 'number' ? mCur.swell_wave_height : baseSpot.swellHeightM ?? waveHeightM * 0.8).toFixed(1));
+  const windWaveHeightM = Number((typeof mCur.wind_wave_height === 'number' ? mCur.wind_wave_height : baseSpot.windWaveHeightM ?? waveHeightM * 0.45).toFixed(1));
+  const waveDirectionDeg = Math.round(typeof mCur.wave_direction === 'number' ? mCur.wave_direction : baseSpot.waveDirectionDeg ?? 270);
+  const rawCurrent = typeof mCur.ocean_current_velocity === 'number' ? mCur.ocean_current_velocity : (baseSpot.oceanCurrentKnots ?? 1.1) / 0.54;
+  const oceanCurrentKnots = Number(Math.max(0.2, Math.min(5.0, rawCurrent * 0.54)).toFixed(1));
+
+  const windKmh = typeof wCur.wind_speed_10m === 'number' ? wCur.wind_speed_10m : baseSpot.windSpeedKnots * 1.852;
+  const windGustKmh = typeof wCur.wind_gusts_10m === 'number' ? wCur.wind_gusts_10m : windKmh * 1.3;
+  const windSpeedKnots = Math.round(windKmh / 1.852);
+  const currentGustKnots = Math.round(windGustKmh / 1.852);
+  const windDirDeg = typeof wCur.wind_direction_10m === 'number' ? wCur.wind_direction_10m : 260;
+  const windDirectionCompass = typeof wCur.wind_direction_10m === 'number' ? degToCompass(windDirDeg) : baseSpot.windDirectionCompass;
+  const beachUvIndex = Math.max(0, Math.round((typeof wCur.uv_index === 'number' ? wCur.uv_index : baseSpot.beachUvIndex) * 1.15));
+
+  let seaStateDouglas = baseSpot.seaStateDouglas;
+  if (typeof mCur.wave_height === 'number') {
+    if (waveHeightM >= 4.0) seaStateDouglas = '6 — Très forte';
+    else if (waveHeightM >= 2.5) seaStateDouglas = '5 — Forte';
+    else if (waveHeightM >= 1.25) seaStateDouglas = '4 — Agitée';
+    else if (waveHeightM >= 0.5) seaStateDouglas = '3 — Peu agitée';
+    else if (waveHeightM >= 0.1) seaStateDouglas = '2 — Belle';
+    else seaStateDouglas = '1 — Calme / Ridée';
+  }
+
+  let swimFlag: BeachSpot['swimFlag'] = baseSpot.swimFlag;
+  let swimFlagReason = baseSpot.swimFlagReason;
+  if (waveHeightM >= 2.5 || windSpeedKnots >= 28 || currentGustKnots >= 38) {
+    swimFlag = 'ROUGE';
+    swimFlagReason = `Danger en mer : forte houle (${waveHeightM} m) ou rafales soutenues (${currentGustKnots} nds). Baignade déconseillée.`;
+  } else if (waveHeightM >= 1.4 || windSpeedKnots >= 18) {
+    swimFlag = 'JAUNE';
+    swimFlagReason = `Vigilance requise : plan d'eau agité (${waveHeightM} m, période ${wavePeriodSec} s) et courants côtiers actifs.`;
+  } else if (typeof mCur.wave_height === 'number') {
+    swimFlag = 'VERT';
+    swimFlagReason = `Conditions maritimes calmes à modérées (${waveHeightM} m, vent ${windSpeedKnots} nds). Baignade favorable dans les zones surveillées.`;
+  }
+
+  const comfortRaw = 8.6 - Math.max(0, (22 - waterTempC) * 0.18) - (waveHeightM > 1.8 ? 1.2 : waveHeightM > 1.2 ? 0.5 : 0) - (windSpeedKnots > 20 ? 1.0 : windSpeedKnots > 14 ? 0.4 : 0);
+  const bathingComfortScore = Number(Math.max(2.5, Math.min(9.9, comfortRaw)).toFixed(1));
+
+  const updatedSpot: BeachSpot = {
+    ...baseSpot,
+    waterTempC,
+    airTempC,
+    waveHeightM,
+    wavePeriodSec,
+    swellHeightM,
+    windWaveHeightM,
+    waveDirectionDeg,
+    oceanCurrentKnots,
+    windSpeedKnots,
+    windDirectionCompass,
+    seaStateDouglas,
+    swimFlag,
+    swimFlagReason,
+    beachUvIndex,
+    bathingComfortScore,
+    windThermalBreeze: `Flux marin ${windDirectionCompass} (${windSpeedKnots} nds · rafales ${currentGustKnots} nds)`,
+  };
+
+  const tides = calculateAstronomicalShomTides(updatedSpot, new Date());
+
+  const hourly48h: BeachHourlyPoint[] = [];
+  const wxTimes: string[] = Array.isArray(wxData?.hourly?.time) ? wxData.hourly.time : [];
+  const mTimes: string[] = Array.isArray(marineData?.hourly?.time) ? marineData.hourly.time : [];
+  const marineIndexByTime = new Map<string, number>();
+  mTimes.forEach((t, idx) => marineIndexByTime.set(t, idx));
+
+  const refTimeStr: string | undefined = wxData?.current?.time || marineData?.current?.time;
+  const refHourPrefix = refTimeStr ? refTimeStr.slice(0, 13) : '';
+  let startIdx = wxTimes.findIndex((t) => refHourPrefix && t.startsWith(refHourPrefix));
+  if (startIdx < 0) startIdx = 0;
+
+  for (let i = startIdx; i < Math.min(wxTimes.length, startIdx + 48); i++) {
+    const tStr = wxTimes[i];
+    const mIdx = marineIndexByTime.get(tStr) ?? i;
+    const { hourLabel, dayLabel } = formatLocalHourLabel(tStr);
+
+    const hWave = Number((marineData?.hourly?.wave_height?.[mIdx] ?? waveHeightM).toFixed(1));
+    const hSwell = Number((marineData?.hourly?.swell_wave_height?.[mIdx] ?? hWave * 0.8).toFixed(1));
+    const hWindWave = Number((marineData?.hourly?.wind_wave_height?.[mIdx] ?? hWave * 0.45).toFixed(1));
+    const hPeriod = Math.round(marineData?.hourly?.wave_period?.[mIdx] ?? marineData?.hourly?.swell_wave_period?.[mIdx] ?? wavePeriodSec);
+    const hWaveDir = Math.round(marineData?.hourly?.wave_direction?.[mIdx] ?? waveDirectionDeg);
+    const hSwellDir = Math.round(marineData?.hourly?.swell_wave_direction?.[mIdx] ?? hWaveDir);
+    const rawHSst = marineData?.hourly?.sea_surface_temperature?.[mIdx];
+    const hSst = Number((typeof rawHSst === 'number' && rawHSst > -2.5 && rawHSst < 36 ? rawHSst : waterTempC).toFixed(1));
+    const hCurRaw = marineData?.hourly?.ocean_current_velocity?.[mIdx];
+    const hCurKnots = Number(Math.max(0.2, Math.min(5.0, (typeof hCurRaw === 'number' ? hCurRaw : rawCurrent) * 0.54)).toFixed(1));
+    const hCurDir = Math.round(marineData?.hourly?.ocean_current_direction?.[mIdx] ?? 0);
+
+    const hAir = Number((wxData?.hourly?.temperature_2m?.[i] ?? airTempC).toFixed(1));
+    const hFeels = Number((wxData?.hourly?.apparent_temperature?.[i] ?? hAir).toFixed(1));
+    const hWindKts = Math.round((wxData?.hourly?.wind_speed_10m?.[i] ?? windKmh) / 1.852);
+    const hGustKts = Math.round((wxData?.hourly?.wind_gusts_10m?.[i] ?? windGustKmh) / 1.852);
+    const hWindDirDeg = Math.round(wxData?.hourly?.wind_direction_10m?.[i] ?? windDirDeg);
+    const hUv = Number(((wxData?.hourly?.uv_index?.[i] ?? 0) * 1.15).toFixed(1));
+    const hProb = Math.round(wxData?.hourly?.precipitation_probability?.[i] ?? 0);
+    const hPrecip = Number((wxData?.hourly?.precipitation?.[i] ?? 0).toFixed(1));
+    const hCloud = Math.round(wxData?.hourly?.cloud_cover?.[i] ?? 0);
+    const hVisRaw = wxData?.hourly?.visibility?.[i];
+    const hVisKm = typeof hVisRaw === 'number' ? Number((hVisRaw / 1000).toFixed(1)) : null;
+    const hPressRaw = wxData?.hourly?.pressure_msl?.[i];
+    const hPress = typeof hPressRaw === 'number' ? Math.round(hPressRaw) : null;
+
+    const dtParts = tStr.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+    const localDt = dtParts
+      ? new Date(Number(dtParts[1]), Number(dtParts[2]) - 1, Number(dtParts[3]), Number(dtParts[4]), Number(dtParts[5]))
+      : new Date(Date.now() + (i - startIdx) * 3600000);
+    const hTide = estimateTideHeightAtDate(tides, localDt);
+
+    hourly48h.push({
+      time: tStr,
+      hourLabel,
+      dayLabel,
+      isNow: i === startIdx,
+      waveHeightM: hWave,
+      swellHeightM: hSwell,
+      windWaveHeightM: hWindWave,
+      wavePeriodSec: hPeriod,
+      waveDirectionDeg: hWaveDir,
+      swellDirectionDeg: hSwellDir,
+      waterTempC: hSst,
+      oceanCurrentKnots: hCurKnots,
+      oceanCurrentDirectionDeg: hCurDir,
+      airTempC: hAir,
+      feelsLikeC: hFeels,
+      windSpeedKnots: hWindKts,
+      windGustKnots: hGustKts,
+      windDirectionDeg: hWindDirDeg,
+      windDirectionCompass: degToCompass(hWindDirDeg),
+      uvIndex: hUv,
+      precipProbabilityPct: hProb,
+      precipMm: hPrecip,
+      cloudCoverPct: hCloud,
+      visibilityKm: hVisKm,
+      pressureHpa: hPress,
+      tideHeightM: hTide,
+      waveEnergyKwM: computeWaveEnergyKwM(hWave, hPeriod),
+    });
+  }
+
+  const daily7d: BeachDailyPoint[] = [];
+  const dTimes: string[] = Array.isArray(wxData?.daily?.time) ? wxData.daily.time : [];
+  const mdTimes: string[] = Array.isArray(marineData?.daily?.time) ? marineData.daily.time : [];
+  const mdIndexByDate = new Map<string, number>();
+  mdTimes.forEach((d, idx) => mdIndexByDate.set(d, idx));
+
+  for (let i = 0; i < Math.min(7, dTimes.length); i++) {
+    const dStr = dTimes[i];
+    const mIdx = mdIndexByDate.get(dStr) ?? i;
+    const dWaveMax = Number((marineData?.daily?.wave_height_max?.[mIdx] ?? waveHeightM).toFixed(1));
+    const dSwellMax = Number((marineData?.daily?.swell_wave_height_max?.[mIdx] ?? dWaveMax * 0.85).toFixed(1));
+    const dPeriodMax = Math.round(marineData?.daily?.wave_period_max?.[mIdx] ?? marineData?.daily?.swell_wave_period_max?.[mIdx] ?? wavePeriodSec);
+    const dWaveDir = Math.round(marineData?.daily?.wave_direction_dominant?.[mIdx] ?? waveDirectionDeg);
+    const dAirMin = Number((wxData?.daily?.temperature_2m_min?.[i] ?? airTempC - 3).toFixed(1));
+    const dAirMax = Number((wxData?.daily?.temperature_2m_max?.[i] ?? airTempC + 2).toFixed(1));
+    const dWindMax = Math.round((wxData?.daily?.wind_speed_10m_max?.[i] ?? windKmh) / 1.852);
+    const dGustMax = Math.round((wxData?.daily?.wind_gusts_10m_max?.[i] ?? windGustKmh) / 1.852);
+    const dUvMax = Math.round((wxData?.daily?.uv_index_max?.[i] ?? beachUvIndex) * 1.15);
+    const dPrecip = Number((wxData?.daily?.precipitation_sum?.[i] ?? 0).toFixed(1));
+    const dPrecipProb = Math.round(wxData?.daily?.precipitation_probability_max?.[i] ?? 0);
+    const srRaw: string | undefined = wxData?.daily?.sunrise?.[i];
+    const ssRaw: string | undefined = wxData?.daily?.sunset?.[i];
+    const dEnergy = computeWaveEnergyKwM(dWaveMax, dPeriodMax);
+    const dComfort = Number(
+      Math.max(
+        2.0,
+        Math.min(
+          9.9,
+          8.6 -
+            Math.max(0, (22 - waterTempC) * 0.16) -
+            (dWaveMax > 2.2 ? 1.5 : dWaveMax > 1.4 ? 0.6 : 0) -
+            (dWindMax > 22 ? 1.1 : dWindMax > 15 ? 0.4 : 0) -
+            (dPrecip > 4 ? 1.2 : dPrecip > 0.5 ? 0.5 : 0)
+        )
+      ).toFixed(1)
+    );
+
+    daily7d.push({
+      date: dStr,
+      dayLabel: formatDailyLabel(dStr),
+      waveHeightMaxM: dWaveMax,
+      swellHeightMaxM: dSwellMax,
+      wavePeriodMaxSec: dPeriodMax,
+      waveDirectionCompass: degToCompass(dWaveDir),
+      airTempMinC: dAirMin,
+      airTempMaxC: dAirMax,
+      waterTempAvgC: waterTempC,
+      windMaxKnots: dWindMax,
+      windGustMaxKnots: dGustMax,
+      uvMax: dUvMax,
+      precipSumMm: dPrecip,
+      precipProbMaxPct: dPrecipProb,
+      sunrise: srRaw ? srRaw.slice(11, 16) : null,
+      sunset: ssRaw ? ssRaw.slice(11, 16) : null,
+      waveEnergyMaxKwM: dEnergy,
+      comfortScore: dComfort,
+    });
+  }
+
+  const waveEnergyKwM = computeWaveEnergyKwM(waveHeightM, wavePeriodSec);
+  const currentPress = typeof wCur.pressure_msl === 'number' ? Math.round(wCur.pressure_msl) : null;
+  const currentHumidity = typeof wCur.relative_humidity_2m === 'number' ? Math.round(wCur.relative_humidity_2m) : null;
+  const currentCloud = typeof wCur.cloud_cover === 'number' ? Math.round(wCur.cloud_cover) : null;
+  const currentFeels = Number((typeof wCur.apparent_temperature === 'number' ? wCur.apparent_temperature : airTempC).toFixed(1));
+  const currentPrecip = Number((typeof wCur.precipitation === 'number' ? wCur.precipitation : 0).toFixed(1));
+  const currentVis = hourly48h[0]?.visibilityKm ?? null;
+
+  return {
+    spot: updatedSpot,
+    tides,
+    hourly48h,
+    daily7d,
+    webcams: webcamsPayload,
+    waveEnergyKwM,
+    wavePowerLabel: classifyWavePower(waveEnergyKwM),
+    surfSizeLabel: classifySurfFaceHeight(waveHeightM, wavePeriodSec),
+    wetsuit: getWetsuitRecommendation(waterTempC),
+    bestWindows: computeBestWindows(hourly48h, tides),
+    currentGustKnots,
+    currentFeelsLikeC: currentFeels,
+    currentHumidityPct: currentHumidity,
+    currentPressureHpa: currentPress,
+    currentVisibilityKm: currentVis,
+    currentCloudCoverPct: currentCloud,
+    currentPrecipMm: currentPrecip,
+    sunriseToday: daily7d[0]?.sunrise ?? null,
+    sunsetToday: daily7d[0]?.sunset ?? null,
+    timezone: wxData?.timezone || marineData?.timezone || 'Europe/Paris',
+    fetchedAtIso: new Date().toISOString(),
+    sources: [
+      {
+        name: 'Open-Meteo Marine (MFWAM / CMEMS)',
+        role: 'Houle, mer du vent, période, courants & SST',
+        resolution: 'Horaire 48h · Quotidien 7j · ~8 km',
+        status: marineData ? 'OK' : 'FALLBACK',
+        note: marineData ? 'Séries temps réel et prévisions synchronisées' : 'Valeurs climatologiques de secours appliquées',
+      },
+      {
+        name: 'Open-Meteo Atmosphere',
+        role: 'Air littoral, ressenti, vent/rafales, UV, pluie & pression',
+        resolution: 'Horaire 48h · Quotidien 7j',
+        status: wxData ? 'OK' : 'FALLBACK',
+        note: wxData ? 'Données atmosphériques locales synchronisées' : 'Données station utilisées en repli',
+      },
+      {
+        name: 'Modèle astronomique des marées (SHOM)',
+        role: 'PM1/BM1/PM2/BM2, coefficients, marnage & pêche à pied',
+        resolution: 'Courbe continue 24h–48h',
+        status: 'OK',
+        note: isMed ? 'Régime micro-tidal méditerranéen détecté (< 25 cm)' : 'Calcul synodique lunaire + déphasage portuaire',
+      },
+      {
+        name: 'Webcams côtières officielles & Windy',
+        role: 'Flux publics légaux (Skaping, Viewsurf, OT, Windy API)',
+        resolution: 'Actualisation toutes les 45 s',
+        status: webcamsPayload?.available ? 'OK' : 'PARTIAL',
+        note: webcamsPayload?.available
+          ? `${webcamsPayload.webcams.length} caméra(s) active(s) chargée(s)`
+          : 'Portail officiel et carte webcams Windy disponibles',
+      },
+    ],
+  };
+}
+
