@@ -325,6 +325,7 @@ interface DatabaseSchema {
   adminAnnouncement: any | null;
   bannedUsers: any[];
   weatherContradictions?: any[];
+  liftWaitReports?: any[];
   adminAuth?: AdminCredentialRecord | null;
 }
 
@@ -349,6 +350,7 @@ function getInitialDatabase(): DatabaseSchema {
     discussionMessages: [],
     adminAnnouncement: null,
     bannedUsers: [],
+    liftWaitReports: [],
     adminAuth: null
   };
 }
@@ -416,6 +418,7 @@ function loadDatabase(): DatabaseSchema {
   let announcement: any | null = null;
   let banned: any[] = [];
   let weatherContradictions: any[] = [];
+  let liftWaitReports: any[] = [];
   let adminAuth: AdminCredentialRecord | null = null;
   let mostRecentUpdate = '';
 
@@ -449,6 +452,12 @@ function loadDatabase(): DatabaseSchema {
           if (Array.isArray(parsed.weatherContradictions) && parsed.weatherContradictions.length > 0 && weatherContradictions.length === 0) {
             weatherContradictions = parsed.weatherContradictions;
           }
+          if (Array.isArray(parsed.liftWaitReports) && parsed.liftWaitReports.length > 0) {
+            const existingWaitIds = new Set(liftWaitReports.map((w: any) => w.id));
+            parsed.liftWaitReports.forEach((w: any) => {
+              if (w && w.id && !existingWaitIds.has(w.id)) liftWaitReports.push(w);
+            });
+          }
           if (parsed.adminAuth && parsed.adminAuth.hash && parsed.adminAuth.salt && !adminAuth) {
             adminAuth = parsed.adminAuth;
           }
@@ -470,6 +479,7 @@ function loadDatabase(): DatabaseSchema {
     adminAnnouncement: announcement,
     bannedUsers: banned,
     weatherContradictions,
+    liftWaitReports,
     adminAuth
   };
 }
@@ -4391,17 +4401,40 @@ async function startServer() {
       };
 
       for (const rawChunk of chunks) {
-        const chunk = rawChunk.slice(0, 1200);
+        const chunk = rawChunk.slice(0, 1400);
         const typeCode = chunk.match(/image\/type\/([A-Z0-9_-]+)\.svg/i)?.[1]?.toUpperCase() || '';
         const nameRaw = chunk.match(/<span[^>]*class=["']nom["'][^>]*>([\s\S]*?)<\/span>/i)?.[1] || '';
         const name = decodeHtmlEntitiesBasic(nameRaw);
         const etatCode = chunk.match(/image\/etats\/([a-z0-9_-]+)\.svg/i)?.[1]?.toLowerCase() || '';
         if (!name || !etatCode) continue;
 
-        const status: 'open' | 'closed' | 'unknown' =
+        const hoursRaw = chunk.match(/<div[^>]*class=["']heure["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] || '';
+        const hourTokens = hoursRaw.match(/\b\d{1,2}:\d{2}\b/g) || [];
+        const hours = hourTokens.length >= 2 ? `${hourTokens[0]}–${hourTokens[1]}` : hourTokens.length === 1 ? hourTokens[0] : null;
+
+        const waitMatch = chunk.match(/(?:attente|wait|queue)[^0-9]{0,20}(\d{1,3})\s*(?:min|mn|m)\b/i);
+        const parsedWait = waitMatch ? Number(waitMatch[1]) : NaN;
+        const officialWaitMin = Number.isFinite(parsedWait) && parsedWait >= 0 && parsedWait <= 120 ? Math.round(parsedWait) : null;
+
+        const statusDetail: 'open' | 'scheduled' | 'delayed' | 'on_hold' | 'closed' | 'out_period' | 'unknown' =
           etatCode === 'lp_runway_trail_opened'
             ? 'open'
-            : /closed|out_period|on_hold|delayed/.test(etatCode)
+            : etatCode.includes('scheduled')
+            ? 'scheduled'
+            : etatCode.includes('delayed')
+            ? 'delayed'
+            : etatCode.includes('on_hold')
+            ? 'on_hold'
+            : etatCode.includes('out_period')
+            ? 'out_period'
+            : etatCode.includes('closed')
+            ? 'closed'
+            : 'unknown';
+
+        const status: 'open' | 'closed' | 'unknown' =
+          statusDetail === 'open'
+            ? 'open'
+            : statusDetail === 'closed' || statusDetail === 'out_period' || statusDetail === 'on_hold' || statusDetail === 'delayed'
             ? 'closed'
             : 'unknown';
 
@@ -4413,6 +4446,8 @@ async function startServer() {
             difficulty: slopeMeta.difficulty,
             colour: slopeMeta.colour,
             status,
+            hours,
+            statusDetail,
             lengthM: null,
             bottomM: null,
             topM: null,
@@ -4426,6 +4461,9 @@ async function startServer() {
             name,
             type: liftType,
             status,
+            hours,
+            statusDetail,
+            officialWaitMin,
             lengthM: null,
             bottomM: null,
             topM: null,
@@ -4534,7 +4572,41 @@ async function startServer() {
   ) {
     const sr = extractSkiradarBulletinFields(srEntry);
     const hasDetails = Boolean(base.details && (base.details.slopes?.length > 0 || base.details.lifts?.length > 0));
-    const effectiveDetails = hasDetails ? base.details! : lumiplanDetails;
+    const normLiftKeyForMerge = (s: string) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\b(tc|tsd|tsd4|tsd6|tsd8|tsf|ts|tk|tph|tp|tm|tf|telecabine|telesiege|teleski|telepherique|telemix|funiculaire|train)\b/g, ' ')
+        .replace(/[^a-z0-9]+/g, '');
+    let effectiveDetails = hasDetails ? base.details! : lumiplanDetails;
+    if (hasDetails && lumiplanDetails && Array.isArray(lumiplanDetails.lifts) && lumiplanDetails.lifts.length > 0) {
+      const lpByKey = new Map<string, any>();
+      for (const lpLift of lumiplanDetails.lifts) {
+        const k = normLiftKeyForMerge(lpLift?.name || '');
+        if (k) lpByKey.set(k, lpLift);
+      }
+      const enrichedLifts = (base.details!.lifts || []).map((lrLift: any) => {
+        const k = normLiftKeyForMerge(lrLift?.name || '');
+        const match = k ? lpByKey.get(k) : null;
+        if (!match) return lrLift;
+        return {
+          ...lrLift,
+          hours: lrLift.hours || match.hours || null,
+          statusDetail: lrLift.statusDetail || match.statusDetail || null,
+          officialWaitMin:
+            typeof lrLift.officialWaitMin === 'number'
+              ? lrLift.officialWaitMin
+              : typeof match.officialWaitMin === 'number'
+              ? match.officialWaitMin
+              : null,
+        };
+      });
+      effectiveDetails = {
+        slopes: base.details!.slopes || [],
+        lifts: enrichedLifts,
+      };
+    }
 
     const lpSlopesOpen = lumiplanDetails ? lumiplanDetails.slopes.filter((s) => s.status === 'open').length : null;
     const lpSlopesTot = lumiplanDetails && lumiplanDetails.slopes.length > 0 ? lumiplanDetails.slopes.length : null;
@@ -4734,6 +4806,172 @@ async function startServer() {
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Temps d'attente aux remontées mécaniques (signalements skieurs réels · 90 min)
+  // ---------------------------------------------------------------------------
+  const LIFT_WAIT_MAX_AGE_MS = 90 * 60 * 1000;
+  const LIFT_WAIT_ALLOWED_STATES = new Set(['fluid', 'moderate', 'busy', 'stopped']);
+  const liftWaitRateLimit = new Map<string, number>();
+
+  const normalizeLiftWaitKeyServer = (raw: string): string =>
+    String(raw || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\b(tc|tsd|tsd4|tsd6|tsd8|tsf|ts|tk|tph|tp|tm|tf|telecabine|telesiege|teleski|telepherique|telemix|funiculaire)\b/g, ' ')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim()
+      .replace(/\s+/g, '-');
+
+  const aggregateResortLiftWaits = (allReports: any[], resortId: string) => {
+    const now = Date.now();
+    const fresh = (Array.isArray(allReports) ? allReports : []).filter((r: any) => {
+      if (!r || r.resortId !== resortId) return false;
+      const ts = new Date(r.reportedAt).getTime();
+      return Number.isFinite(ts) && now - ts <= LIFT_WAIT_MAX_AGE_MS;
+    });
+
+    const groups = new Map<string, any[]>();
+    for (const rep of fresh) {
+      const key = String(rep.liftKey || normalizeLiftWaitKeyServer(rep.liftName || ''));
+      if (!key) continue;
+      const arr = groups.get(key) || [];
+      arr.push(rep);
+      groups.set(key, arr);
+    }
+
+    const byLift: Record<string, any> = {};
+    for (const [key, list] of groups.entries()) {
+      list.sort((a, b) => new Date(b.reportedAt).getTime() - new Date(a.reportedAt).getTime());
+      const mins = list
+        .map((r) => (typeof r.waitMinutes === 'number' && Number.isFinite(r.waitMinutes) ? r.waitMinutes : null))
+        .filter((v): v is number => v !== null)
+        .sort((a, b) => a - b);
+      const mid = mins.length > 0 ? Math.floor(mins.length / 2) : null;
+      const medianMinutes =
+        mins.length === 0
+          ? null
+          : mins.length % 2 === 1
+          ? mins[mid!]
+          : Math.round((mins[mid! - 1] + mins[mid!]) / 2);
+
+      const stateCounts: Record<string, number> = {};
+      for (const r of list) {
+        const st = LIFT_WAIT_ALLOWED_STATES.has(r.crowdState) ? r.crowdState : 'fluid';
+        stateCounts[st] = (stateCounts[st] || 0) + 1;
+      }
+      const dominantState =
+        Object.entries(stateCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+        (medianMinutes === null
+          ? 'fluid'
+          : medianMinutes >= 15
+          ? 'busy'
+          : medianMinutes >= 6
+          ? 'moderate'
+          : 'fluid');
+
+      const latest = list[0];
+      byLift[key] = {
+        liftKey: key,
+        liftName: String(latest.liftName || key),
+        waitMinutes: medianMinutes,
+        minMinutes: mins.length > 0 ? mins[0] : null,
+        maxMinutes: mins.length > 0 ? mins[mins.length - 1] : null,
+        crowdState: dominantState,
+        reportCount: list.length,
+        latestAt: latest.reportedAt,
+        latestReporter: latest.reporterPseudo || 'Skieur',
+        source: 'community',
+      };
+    }
+
+    return {
+      resortId,
+      windowMinutes: Math.round(LIFT_WAIT_MAX_AGE_MS / 60000),
+      updatedAt: new Date(now).toISOString(),
+      totalReports: fresh.length,
+      byLift,
+    };
+  };
+
+  app.get('/api/mountain/lift-waits', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    const resortId = String(req.query.resortId || '').trim().toLowerCase().slice(0, 80);
+    if (!resortId || !/^[a-z0-9_-]{2,80}$/.test(resortId)) {
+      return res.status(400).json({ error: 'Identifiant station invalide' });
+    }
+    const db = loadDatabase();
+    return res.json(aggregateResortLiftWaits(db.liftWaitReports || [], resortId));
+  });
+
+  app.post('/api/mountain/lift-waits', (req, res) => {
+    const body = req.body || {};
+    const resortId = String(body.resortId || '').trim().toLowerCase().slice(0, 80);
+    const liftName = String(body.liftName || '').trim().slice(0, 120);
+    if (!resortId || !/^[a-z0-9_-]{2,80}$/.test(resortId) || liftName.length < 2) {
+      return res.status(400).json({ error: 'Station ou remontée invalide' });
+    }
+
+    const ip = String(req.ip || req.headers['x-forwarded-for'] || 'anon').split(',')[0].trim();
+    const rateKey = `${ip}:${resortId}:${normalizeLiftWaitKeyServer(liftName)}`;
+    const now = Date.now();
+    const lastTs = liftWaitRateLimit.get(rateKey) || 0;
+    if (now - lastTs < 15_000) {
+      return res.status(429).json({ error: 'Signalement déjà envoyé à l’instant pour cette remontée.' });
+    }
+
+    const rawState = typeof body.crowdState === 'string' ? body.crowdState.trim().toLowerCase() : '';
+    const rawWait = Number(body.waitMinutes);
+    const safeState = LIFT_WAIT_ALLOWED_STATES.has(rawState)
+      ? rawState
+      : Number.isFinite(rawWait)
+      ? rawWait >= 15
+        ? 'busy'
+        : rawWait >= 6
+        ? 'moderate'
+        : 'fluid'
+      : 'fluid';
+
+    const safeWaitMinutes =
+      safeState === 'stopped'
+        ? null
+        : Number.isFinite(rawWait) && rawWait >= 0 && rawWait <= 120
+        ? Math.round(rawWait)
+        : null;
+
+    if (safeState !== 'stopped' && safeWaitMinutes === null) {
+      return res.status(400).json({ error: 'Temps d’attente invalide (0 à 120 min).' });
+    }
+
+    const liftKey = normalizeLiftWaitKeyServer(body.liftKey || liftName);
+    const entry = {
+      id: `lw-${now}-${Math.random().toString(36).slice(2, 7)}`,
+      resortId,
+      liftKey,
+      liftName,
+      waitMinutes: safeWaitMinutes,
+      crowdState: safeState,
+      reporterPseudo: (typeof body.reporterPseudo === 'string' ? body.reporterPseudo.trim() : '').slice(0, 32) || 'Skieur',
+      reportedAt: new Date(now).toISOString(),
+    };
+
+    const db = loadDatabase();
+    const cutoff = now - 24 * 60 * 60 * 1000;
+    const retained = (Array.isArray(db.liftWaitReports) ? db.liftWaitReports : []).filter((r: any) => {
+      const ts = new Date(r?.reportedAt || 0).getTime();
+      return Number.isFinite(ts) && ts >= cutoff;
+    });
+    db.liftWaitReports = [entry, ...retained].slice(0, 1200);
+    saveDatabase(db);
+    liftWaitRateLimit.set(rateKey, now);
+
+    return res.json({
+      success: true,
+      report: entry,
+      summary: aggregateResortLiftWaits(db.liftWaitReports, resortId),
+    });
+  });
+
   app.get('/api/ski-status/detail', async (req, res) => {
     const force = req.query.force === '1' || req.query.force === 'true';
     res.setHeader('Cache-Control', 'no-store, max-age=0');
@@ -4928,11 +5166,13 @@ async function startServer() {
         }
       }
 
-      const lumiplanDetails =
-        (!detailedLists || (detailedLists.slopes.length === 0 && detailedLists.lifts.length === 0)) &&
-        skiradarEntry?.neige?.sourceUrl
-          ? await fetchLumiplanBulletinDetails(skiradarEntry.neige.sourceUrl, force)
-          : null;
+      let lumiplanDetails = skiradarEntry?.neige?.sourceUrl
+        ? await fetchLumiplanBulletinDetails(skiradarEntry.neige.sourceUrl, force)
+        : null;
+      if (!lumiplanDetails && country === 'fr' && /^[a-z0-9-]{2,64}$/.test(id)) {
+        const fallbackLpUrl = `https://bulletinv3.lumiplan.pro/bulletin.php?station=${encodeURIComponent(id)}&lang=fr&isSoir=false`;
+        lumiplanDetails = await fetchLumiplanBulletinDetails(fallbackLpUrl, force);
+      }
 
       const baseWebsite =
         (Array.isArray(detail?.sources) && typeof detail.sources[0] === 'string' && detail.sources[0]) ||

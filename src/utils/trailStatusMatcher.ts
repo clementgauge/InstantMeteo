@@ -196,12 +196,26 @@ export function matchTrailToLiveRecord<T extends { name: string }>(
   return bestScore >= 0.6 ? best : null;
 }
 
+export function normalizeLiftWaitKey(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b(tc|tsd|tsd4|tsd6|tsd8|tsf|ts|tk|tph|tp|tm|tf|telecabine|telesiege|teleski|telepherique|telemix|funiculaire)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-');
+}
+
 export interface ResolvedOsmTrailStatus {
   status: 'open' | 'closed' | 'unknown';
   matchedName?: string;
   bottomM?: number | null;
   topM?: number | null;
   lengthM?: number | null;
+  hours?: string | null;
+  statusDetail?: 'open' | 'scheduled' | 'delayed' | 'on_hold' | 'closed' | 'out_period' | 'unknown' | null;
+  officialWaitMin?: number | null;
 }
 
 export function resolveOsmTrailStatus(
@@ -215,13 +229,22 @@ export function resolveOsmTrailStatus(
 
   if (kind === 'lift') {
     const matched = matchTrailToLiveRecord(osmName, ops.individualLifts || [], osmRef);
-    if (matched && (matched.status === 'open' || matched.status === 'closed')) {
+    if (matched) {
+      const normalizedStatus: 'open' | 'closed' | 'unknown' =
+        matched.status === 'open' || matched.status === 'closed'
+          ? matched.status
+          : ops.status === 'closed'
+          ? 'closed'
+          : 'unknown';
       return {
-        status: matched.status,
+        status: normalizedStatus,
         matchedName: matched.name,
         bottomM: matched.bottomM ?? null,
         topM: matched.topM ?? null,
         lengthM: matched.lengthM ?? null,
+        hours: matched.hours ?? null,
+        statusDetail: matched.statusDetail ?? null,
+        officialWaitMin: typeof matched.officialWaitMin === 'number' ? matched.officialWaitMin : null,
       };
     }
     if (ops.status === 'closed') return { status: 'closed' };

@@ -41,6 +41,20 @@ import {
   distanceToFeatureMeters,
   extractFeatureCoordRings,
 } from '../utils/pisteInspector';
+import {
+  fetchResortLiftWaits,
+  formatLiftStatusDetailFr,
+  formatLiftWaitAgeFr,
+  LiftWaitAggregate,
+  LiftWaitCrowdState,
+  resolveLiftWaitForDisplay,
+  submitLiftWaitReport,
+} from '../services/liftWaitService';
+import {
+  LiftDirectoryRow,
+  LiftWaitQuickReporter,
+  MountainLiftWaitBoard,
+} from './MountainLiftWaitBoard';
 
 if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function') {
   maplibregl.setWorkerUrl(new URL(maplibreWorkerUrl, window.location.href).href);
@@ -900,6 +914,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   const [zoneMode, setZoneMode] = useState<ZoneOverlayMode>('snow_depth_aspect');
   const [showPistes, setShowPistes] = useState<boolean>(true);
   const [showLifts, setShowLifts] = useState<boolean>(true);
+  const [showLiftLabels, setShowLiftLabels] = useState<boolean>(true);
   const [pisteActivityFilter, setPisteActivityFilter] = useState<PisteActivityFilter>('all');
   const [pisteStatusFilter, setPisteStatusFilter] = useState<PisteStatusFilter>('all');
   const [activeSlotIdx, setActiveSlotIdx] = useState<number>(-1); // -1 = Actuel
@@ -909,6 +924,15 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   const [webglSupported] = useState<boolean>(() => checkWebGLAvailable());
   const [styleReady, setStyleReady] = useState<boolean>(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [waitsByLift, setWaitsByLift] = useState<Record<string, LiftWaitAggregate>>({});
+  const [waitWindowMinutes, setWaitWindowMinutes] = useState<number>(90);
+  const [loadingLiftWaits, setLoadingLiftWaits] = useState<boolean>(false);
+  const [submittingLift, setSubmittingLift] = useState<string | null>(null);
+  const [waitReportFeedback, setWaitReportFeedback] = useState<{
+    liftName: string;
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
 
   const slots = snapshot.timeline24h || [];
   const selectedSlot = activeSlotIdx >= 0 && activeSlotIdx < slots.length ? slots[activeSlotIdx] : null;
@@ -922,7 +946,78 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
   // Reset slot to current when changing resort
   useEffect(() => {
     setActiveSlotIdx(-1);
+    setWaitReportFeedback(null);
   }, [resort.id]);
+
+  // Fetch & refresh real skier lift wait reports for the active resort
+  const refreshLiftWaits = async () => {
+    setLoadingLiftWaits(true);
+    const data = await fetchResortLiftWaits(resort.id);
+    if (data) {
+      setWaitsByLift(data.byLift || {});
+      setWaitWindowMinutes(data.windowMinutes || 90);
+    }
+    setLoadingLiftWaits(false);
+  };
+
+  useEffect(() => {
+    let active = true;
+    setWaitsByLift({});
+    setLoadingLiftWaits(true);
+    fetchResortLiftWaits(resort.id).then((data) => {
+      if (!active) return;
+      if (data) {
+        setWaitsByLift(data.byLift || {});
+        setWaitWindowMinutes(data.windowMinutes || 90);
+      }
+      setLoadingLiftWaits(false);
+    });
+    const interval = window.setInterval(() => {
+      fetchResortLiftWaits(resort.id).then((data) => {
+        if (!active || !data) return;
+        setWaitsByLift(data.byLift || {});
+        setWaitWindowMinutes(data.windowMinutes || 90);
+      });
+    }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [resort.id]);
+
+  const handleSubmitLiftWait = async (
+    liftName: string,
+    minutes: number | null,
+    state: LiftWaitCrowdState
+  ) => {
+    setSubmittingLift(liftName);
+    setWaitReportFeedback(null);
+    const res = await submitLiftWaitReport({
+      resortId: resort.id,
+      liftName,
+      waitMinutes: minutes,
+      crowdState: state,
+    });
+    setSubmittingLift(null);
+    if (res.ok && res.summary) {
+      setWaitsByLift(res.summary.byLift || {});
+      setWaitWindowMinutes(res.summary.windowMinutes || 90);
+      setWaitReportFeedback({
+        liftName,
+        type: 'ok',
+        text:
+          state === 'stopped'
+            ? `Arrêt signalé sur ${liftName}. Merci !`
+            : `Attente enregistrée (${minutes} min) sur ${liftName}. Merci !`,
+      });
+    } else {
+      setWaitReportFeedback({
+        liftName,
+        type: 'err',
+        text: res.error || 'Signalement impossible pour le moment.',
+      });
+    }
+  };
 
   // Keep shared spatial lookup tables synchronized with store + active timeline slot
   const activeIso0 = selectedSlot?.isoZeroM ?? snapshot.isotherm0.value ?? resort.altitudePeak;
@@ -956,6 +1051,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
 
     const style: maplibregl.StyleSpecification = {
       version: 8,
+      glyphs: 'https://fonts.openmaptiles.org/{fontstack}/{range}.pbf',
       sources: {
         'osm-topo': {
           type: 'raster',
@@ -1002,6 +1098,14 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           data: { type: 'FeatureCollection', features: [] },
         },
         'resort-lifts': {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
+        'resort-lift-terminals': {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] },
+        },
+        'resort-lift-labels': {
           type: 'geojson',
           data: { type: 'FeatureCollection', features: [] },
         },
@@ -1199,17 +1303,17 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           source: 'resort-lifts',
           layout: {
             visibility: showLifts ? 'visible' : 'none',
-            'line-cap': 'butt',
+            'line-cap': 'round',
             'line-join': 'round',
           },
           paint: {
-            'line-color': '#0f172a',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.2, 14, 4.2],
+            'line-color': '#020617',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3.6, 13, 5.4, 15, 7],
             'line-opacity': [
               'case',
               ['==', ['get', 'liveStatus'], 'closed'],
-              0.35,
-              0.78,
+              0.42,
+              0.88,
             ],
           },
         },
@@ -1224,7 +1328,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           },
           paint: {
             'line-color': '#ffffff',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 14, 14, 22],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 16, 14, 24],
             'line-opacity': 0.01,
           },
         },
@@ -1234,24 +1338,87 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           source: 'resort-lifts',
           layout: {
             visibility: showLifts ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': ['coalesce', ['get', 'liftColor'], '#f59e0b'],
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.1, 13, 3.3, 15, 4.4],
+            'line-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.55,
+              0.98,
+            ],
+          },
+        },
+        {
+          id: 'layer-lifts-dash',
+          type: 'line',
+          source: 'resort-lifts',
+          layout: {
+            visibility: showLifts ? 'visible' : 'none',
             'line-cap': 'butt',
             'line-join': 'round',
           },
           paint: {
-            'line-color': [
-              'case',
-              ['==', ['get', 'liveStatus'], 'closed'],
-              '#94a3b8',
-              '#f59e0b',
-            ],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 14, 2.5],
-            'line-dasharray': [5, 2.5],
+            'line-color': '#0f172a',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.9, 14, 1.6],
+            'line-dasharray': [2.2, 4.2],
             'line-opacity': [
               'case',
               ['==', ['get', 'liveStatus'], 'closed'],
+              0.7,
               0.42,
-              0.96,
             ],
+          },
+        },
+        {
+          id: 'layer-lift-terminals',
+          type: 'circle',
+          source: 'resort-lift-terminals',
+          layout: {
+            visibility: showLifts ? 'visible' : 'none',
+          },
+          paint: {
+            'circle-radius': [
+              'case',
+              ['==', ['get', 'terminalRole'], 'base'],
+              ['interpolate', ['linear'], ['zoom'], 10, 3.8, 13, 5.8, 15, 7.5],
+              ['interpolate', ['linear'], ['zoom'], 10, 2.6, 13, 3.8, 15, 5],
+            ],
+            'circle-color': ['coalesce', ['get', 'liftColor'], '#f59e0b'],
+            'circle-stroke-color': '#020617',
+            'circle-stroke-width': 1.8,
+            'circle-opacity': [
+              'case',
+              ['==', ['get', 'liveStatus'], 'closed'],
+              0.6,
+              1,
+            ],
+          },
+        },
+        {
+          id: 'layer-lift-labels',
+          type: 'symbol',
+          source: 'resort-lift-labels',
+          minzoom: 11.4,
+          layout: {
+            visibility: showLifts && showLiftLabels ? 'visible' : 'none',
+            'text-field': ['get', 'mapLabel'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 10.5, 13.5, 11.8, 15, 13],
+            'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+            'text-offset': [0, -1.1],
+            'text-anchor': 'bottom',
+            'text-max-width': 16,
+            'text-allow-overlap': false,
+            'text-padding': 4,
+          },
+          paint: {
+            'text-color': ['coalesce', ['get', 'labelColor'], '#fef3c7'],
+            'text-halo-color': '#020617',
+            'text-halo-width': 2.2,
+            'text-halo-blur': 0.3,
           },
         },
         {
@@ -1342,6 +1509,9 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       'layer-pistes-backcountry',
       'layer-lifts-hit',
       'layer-lifts-line',
+      'layer-lifts-dash',
+      'layer-lift-terminals',
+      'layer-lift-labels',
     ];
     for (const lid of interactiveTrailLayers) {
       map.on('mouseenter', lid, () => {
@@ -1380,7 +1550,11 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
               const scored = hitFeatures
                 .map((feat) => {
                   const isLift =
-                    feat.layer?.id === 'layer-lifts-line' || feat.layer?.id === 'layer-lifts-hit';
+                    feat.layer?.id === 'layer-lifts-line' ||
+                    feat.layer?.id === 'layer-lifts-hit' ||
+                    feat.layer?.id === 'layer-lifts-dash' ||
+                    feat.layer?.id === 'layer-lift-terminals' ||
+                    feat.layer?.id === 'layer-lift-labels';
                   const fId = feat.properties?.id;
                   const fullFeat =
                     (isLift ? allLifts : allPistes).find((rf: any) => String(rf?.properties?.id) === String(fId)) ||
@@ -1638,10 +1812,19 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
     ]) {
       if (map.getLayer(pid)) map.setLayoutProperty(pid, 'visibility', showPistes ? 'visible' : 'none');
     }
-    for (const lid of ['layer-lifts-hit', 'layer-lifts-casing', 'layer-lifts-line']) {
+    for (const lid of [
+      'layer-lifts-hit',
+      'layer-lifts-casing',
+      'layer-lifts-line',
+      'layer-lifts-dash',
+      'layer-lift-terminals',
+    ]) {
       if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', showLifts ? 'visible' : 'none');
     }
-  }, [baseLayer, zoneMode, showPistes, showLifts, styleReady]);
+    if (map.getLayer('layer-lift-labels')) {
+      map.setLayoutProperty('layer-lift-labels', 'visibility', showLifts && showLiftLabels ? 'visible' : 'none');
+    }
+  }, [baseLayer, zoneMode, showPistes, showLifts, showLiftLabels, styleReady]);
 
   // Push OSM GeoJSON pistes & lifts enriched with live open/closed status from domainOperations
   useEffect(() => {
@@ -1683,6 +1866,9 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       return true;
     });
 
+    const liftsTermSrc = map.getSource('resort-lift-terminals') as maplibregl.GeoJSONSource | undefined;
+    const liftsLblSrc = map.getSource('resort-lift-labels') as maplibregl.GeoJSONSource | undefined;
+
     const rawLifts = snapshot.pistesData?.liftsGeoJson?.features || [];
     const enrichedLifts = rawLifts.map((f: any) => {
       const props = f?.properties || {};
@@ -1693,11 +1879,27 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
         undefined,
         props.ref ? String(props.ref) : null
       );
+      const liftName = String(resolved.matchedName || props.name || 'Remontée');
+      const waitDisplay = resolveLiftWaitForDisplay({
+        liftName,
+        liveStatus: resolved.status,
+        statusDetail: resolved.statusDetail,
+        officialWaitMin: resolved.officialWaitMin,
+        waitsByLift,
+        aerialway: props.aerialway ? String(props.aerialway) : null,
+      });
       return {
         ...f,
         properties: {
           ...props,
           liveStatus: resolved.status,
+          statusDetail: resolved.statusDetail ?? null,
+          hours: resolved.hours ?? props.openingHours ?? null,
+          officialWaitMin: resolved.officialWaitMin ?? null,
+          liftColor: waitDisplay.colorHex,
+          waitShortLabel: waitDisplay.shortLabel,
+          waitSource: waitDisplay.source,
+          waitReportCount: waitDisplay.reportCount,
         },
       };
     });
@@ -1706,13 +1908,148 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
         ? enrichedLifts
         : enrichedLifts.filter((f: any) => f?.properties?.liveStatus === pisteStatusFilter);
 
+    const terminalFeatures: any[] = [];
+    const labelFeatures: any[] = [];
+    const seenLabelNames = new Set<string>();
+    for (const lf of filteredLifts) {
+      const p = lf?.properties || {};
+      const coords = lf?.geometry?.type === 'LineString' ? (lf.geometry.coordinates as Array<[number, number]>) : [];
+      if (coords.length < 2) continue;
+      const startPt = coords[0];
+      const endPt = coords[coords.length - 1];
+      const midPt = coords[Math.floor(coords.length / 2)];
+      const commonProps = {
+        id: p.id,
+        name: p.name,
+        liveStatus: p.liveStatus,
+        liftColor: p.liftColor,
+      };
+      terminalFeatures.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: startPt },
+        properties: { ...commonProps, terminalRole: 'base' },
+      });
+      terminalFeatures.push({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: endPt },
+        properties: { ...commonProps, terminalRole: 'top' },
+      });
+      if (p.isNamed !== false && p.name) {
+        const lk = String(p.name).trim().toLowerCase();
+        if (!seenLabelNames.has(lk)) {
+          seenLabelNames.add(lk);
+          const shortName = String(p.name).length > 22 ? `${String(p.name).slice(0, 20)}…` : String(p.name);
+          const waitPart =
+            p.waitSource !== 'none'
+              ? p.waitShortLabel
+              : p.liveStatus === 'closed'
+              ? p.statusDetail === 'scheduled'
+                ? 'Prévue'
+                : 'Fermée'
+              : 'Att. N/C';
+          labelFeatures.push({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: midPt },
+            properties: {
+              ...commonProps,
+              mapLabel: `${shortName} · ${waitPart}`,
+              labelColor: p.waitSource !== 'none' ? p.liftColor : p.liveStatus === 'closed' ? '#cbd5e1' : '#fef3c7',
+            },
+          });
+        }
+      }
+    }
+
     if (pistesSrc) {
       pistesSrc.setData({ type: 'FeatureCollection', features: filteredPistes });
     }
     if (liftsSrc) {
       liftsSrc.setData({ type: 'FeatureCollection', features: filteredLifts });
     }
-  }, [snapshot.pistesData, snapshot.domainOperations, pisteActivityFilter, pisteStatusFilter, styleReady]);
+    if (liftsTermSrc) {
+      liftsTermSrc.setData({ type: 'FeatureCollection', features: terminalFeatures });
+    }
+    if (liftsLblSrc) {
+      liftsLblSrc.setData({ type: 'FeatureCollection', features: labelFeatures });
+    }
+  }, [snapshot.pistesData, snapshot.domainOperations, pisteActivityFilter, pisteStatusFilter, waitsByLift, styleReady]);
+
+  // Build consolidated lift directory rows for the live Lift Lines & Wait-Times board
+  const liftDirectoryRows = useMemo<LiftDirectoryRow[]>(() => {
+    const rawLifts = snapshot.pistesData?.liftsGeoJson?.features || [];
+    const byKey = new Map<string, LiftDirectoryRow>();
+    for (const f of rawLifts) {
+      const props = f?.properties || {};
+      const isNamed = props.isNamed !== false && Boolean(props.name);
+      if (!isNamed) continue;
+      const resolved = resolveOsmTrailStatus(
+        String(props.name || ''),
+        'lift',
+        snapshot.domainOperations,
+        undefined,
+        props.ref ? String(props.ref) : null
+      );
+      const liftName = String(resolved.matchedName || props.name || 'Remontée');
+      const dedupeKey = liftName.trim().toLowerCase();
+      if (byKey.has(dedupeKey)) {
+        const existing = byKey.get(dedupeKey)!;
+        if (typeof props.lengthKm === 'number' && props.lengthKm > 0) {
+          existing.lengthKm = Number(((existing.lengthKm || 0) + props.lengthKm).toFixed(2));
+        }
+        continue;
+      }
+      const waitDisplay = resolveLiftWaitForDisplay({
+        liftName,
+        liveStatus: resolved.status,
+        statusDetail: resolved.statusDetail,
+        officialWaitMin: resolved.officialWaitMin,
+        waitsByLift,
+        aerialway: props.aerialway ? String(props.aerialway) : null,
+      });
+      byKey.set(dedupeKey, {
+        id: String(props.id || dedupeKey),
+        name: liftName,
+        ref: props.ref ? String(props.ref) : null,
+        typeLabel: String(props.typeLabel || props.aerialway || 'Remontée'),
+        aerialway: String(props.aerialway || 'lift'),
+        liveStatus: resolved.status,
+        statusDetail: resolved.statusDetail ?? null,
+        hours: resolved.hours ?? (props.openingHours ? String(props.openingHours) : null),
+        lengthKm: typeof props.lengthKm === 'number' && props.lengthKm > 0 ? props.lengthKm : null,
+        capacity: typeof props.capacity === 'number' && props.capacity > 0 ? props.capacity : null,
+        occupancy: typeof props.occupancy === 'number' && props.occupancy > 0 ? props.occupancy : null,
+        durationMin: typeof props.durationMin === 'number' && props.durationMin > 0 ? props.durationMin : null,
+        officialWaitMin: typeof resolved.officialWaitMin === 'number' ? resolved.officialWaitMin : null,
+        bubble: Boolean(props.bubble),
+        heating: Boolean(props.heating),
+        feature: f,
+        waitDisplay,
+      });
+    }
+    return Array.from(byKey.values());
+  }, [snapshot.pistesData, snapshot.domainOperations, waitsByLift]);
+
+  const handleFocusLiftRow = (row: LiftDirectoryRow) => {
+    const map = mapRef.current;
+    if (!map || !row.feature) return;
+    if (!showLifts) setShowLifts(true);
+    const rings = extractFeatureCoordRings(row.feature);
+    const ring = rings[0] || [];
+    if (ring.length === 0) return;
+    const midPt = ring[Math.floor(ring.length / 2)];
+    map.flyTo({
+      center: [midPt[0], midPt[1]],
+      zoom: 13.7,
+      pitch: 58,
+      duration: 700,
+    });
+    window.setTimeout(() => {
+      const inspectFn = (map as any).__inspectPointAndTrail;
+      if (typeof inspectFn === 'function') {
+        inspectFn({ lng: midPt[0], lat: midPt[1] }, { feature: row.feature, kind: 'lift' });
+      }
+    }, 760);
+  };
 
   // Reload zoning raster tiles whenever mode, time slot, LPN, Iso0, resort, or wind updates
   useEffect(() => {
@@ -2024,6 +2361,25 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                   : ''}
               </span>
             </button>
+            {showLifts && (
+              <button
+                type="button"
+                onClick={() => setShowLiftLabels((v) => !v)}
+                className={`px-2.5 py-1.5 font-medium flex items-center gap-1.5 transition cursor-pointer border-l ${borderCls} ${
+                  showLiftLabels
+                    ? isLightMode
+                      ? 'bg-amber-50 text-amber-800'
+                      : 'bg-amber-500/20 text-amber-300'
+                    : isLightMode
+                    ? 'hover:bg-slate-100 text-slate-600'
+                    : 'hover:bg-slate-800 text-slate-400'
+                }`}
+                title="Afficher ou masquer les noms et temps d'attente sur chaque ligne de remontée"
+              >
+                <Clock className="h-3.5 w-3.5" />
+                <span>Attente</span>
+              </button>
+            )}
           </div>
 
           {showPistes && (
@@ -2555,8 +2911,22 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                 </>
               )}
               {showLifts && (
-                <span className="flex items-center gap-1 text-amber-300">
-                  <span className="inline-block h-1 w-3 border-b-2 border-dashed border-amber-400" /> Remontées
+                <span className="flex flex-wrap items-center gap-2 text-amber-300">
+                  <span className="flex items-center gap-1">
+                    <span className="inline-block h-1.5 w-3.5 rounded-full bg-amber-400 border border-slate-900" /> Télésiège/Téléski
+                  </span>
+                  <span className="flex items-center gap-1 text-sky-300">
+                    <span className="inline-block h-1.5 w-3.5 rounded-full bg-sky-400 border border-slate-900" /> Télécabine/TPH
+                  </span>
+                  <span className="flex items-center gap-1 text-emerald-300">
+                    <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" /> 0–5 min
+                  </span>
+                  <span className="flex items-center gap-1 text-orange-300">
+                    <span className="inline-block h-2 w-2 rounded-full bg-orange-500" /> 6–14 min
+                  </span>
+                  <span className="flex items-center gap-1 text-rose-300">
+                    <span className="inline-block h-2 w-2 rounded-full bg-rose-500" /> 15+ min
+                  </span>
                 </span>
               )}
               {(snapshot.domainOperations.status === 'open' || snapshot.domainOperations.status === 'closed') && (
@@ -2566,6 +2936,22 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           )}
         </div>
       </div>
+
+      {/* Interactive Lift Lines & Real Wait-Times Board */}
+      {showLifts && liftDirectoryRows.length > 0 && (
+        <MountainLiftWaitBoard
+          rows={liftDirectoryRows}
+          waitsByLift={waitsByLift}
+          windowMinutes={waitWindowMinutes}
+          isLightMode={isLightMode}
+          loadingWaits={loadingLiftWaits}
+          submittingLift={submittingLift}
+          reportFeedback={waitReportFeedback}
+          onRefreshWaits={refreshLiftWaits}
+          onFocusLift={handleFocusLiftRow}
+          onReportWait={handleSubmitLiftWait}
+        />
+      )}
 
       {/* Full Consolidated Confirmed Piste / Lift Telemetry Panel */}
       {probePoint?.trailAnalysis && (() => {
@@ -2801,39 +3187,115 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
                       : 'Appareil & desserte du secteur'}
                   </span>
                 </div>
-                {trail.servingLifts.length > 0 ? (
-                  <div className="space-y-1 tabular-nums">
-                    {trail.servingLifts.map((sl) => (
-                      <div
-                        key={sl.name}
-                        className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${subSurfaceCls}`}
-                      >
-                        <div className="min-w-0 truncate">
-                          <span className="font-semibold">{sl.name}</span>
-                          <span className={`ml-1.5 ${mutedCls}`}>
-                            · {sl.typeLabel} · {sl.role}
-                          </span>
+                {trail.kind === 'lift' && (() => {
+                  const liftWait = resolveLiftWaitForDisplay({
+                    liftName: trail.name,
+                    liveStatus: trail.liveStatus,
+                    statusDetail: trail.statusDetail,
+                    officialWaitMin: trail.officialWaitMin,
+                    waitsByLift,
+                  });
+                  const liftSpecs = [
+                    trail.hours ? `Horaires : ${trail.hours}` : null,
+                    trail.durationMin !== null ? `Trajet : ~${trail.durationMin} min` : null,
+                    trail.capacity !== null ? `Débit : ${trail.capacity.toLocaleString('fr-FR')} p/h` : null,
+                    trail.occupancy !== null ? `${trail.occupancy} places` : null,
+                    trail.bubble ? 'Bulle' : null,
+                    trail.heating ? 'Chauffé' : null,
+                    trail.operator ? trail.operator : null,
+                  ].filter(Boolean);
+                  return (
+                    <div className={`rounded-lg border p-3 space-y-2.5 ${subSurfaceCls}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-amber-400" />
+                            <span>Temps d’attente en file</span>
+                          </div>
+                          <div className={`text-[11px] ${mutedCls}`}>
+                            {formatLiftStatusDetailFr(trail.liveStatus, trail.statusDetail)}
+                            {liftWait.source === 'official'
+                              ? ' · Capteur officiel'
+                              : liftWait.source === 'community' && liftWait.latestAt
+                              ? ` · Signalé ${formatLiftWaitAgeFr(liftWait.latestAt)} (${liftWait.reportCount} avis)`
+                              : ' · Aucune attente signalée (< 90 min)'}
+                          </div>
                         </div>
                         <span
-                          className={`shrink-0 font-semibold ${
-                            sl.status === 'open'
-                              ? 'text-emerald-500'
-                              : sl.status === 'closed'
-                              ? 'text-rose-500'
-                              : mutedCls
-                          }`}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-sm font-bold tabular-nums ${liftWait.badgeTextCls}`}
                         >
-                          {sl.status === 'open' ? 'Ouverte' : sl.status === 'closed' ? 'Fermée' : 'Statut N/P'}
+                          <Clock className="h-3.5 w-3.5" />
+                          <span>{liftWait.shortLabel}</span>
                         </span>
                       </div>
-                    ))}
+                      {liftSpecs.length > 0 && (
+                        <div className={`text-[11px] font-medium ${mutedCls}`}>{liftSpecs.join(' · ')}</div>
+                      )}
+                      <LiftWaitQuickReporter
+                        liftName={trail.name}
+                        isLightMode={isLightMode}
+                        submitting={submittingLift === trail.name}
+                        feedback={
+                          waitReportFeedback && waitReportFeedback.liftName === trail.name
+                            ? { type: waitReportFeedback.type, text: waitReportFeedback.text }
+                            : null
+                        }
+                        onReport={handleSubmitLiftWait}
+                      />
+                    </div>
+                  );
+                })()}
+                {trail.servingLifts.length > 0 ? (
+                  <div className="space-y-1 tabular-nums">
+                    {trail.servingLifts.map((sl) => {
+                      const slWait = resolveLiftWaitForDisplay({
+                        liftName: sl.name,
+                        liveStatus: sl.status,
+                        statusDetail: sl.statusDetail,
+                        officialWaitMin: sl.officialWaitMin,
+                        waitsByLift,
+                      });
+                      return (
+                        <div
+                          key={sl.name}
+                          className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 ${subSurfaceCls}`}
+                        >
+                          <div className="min-w-0 truncate">
+                            <span className="font-semibold">{sl.name}</span>
+                            <span className={`ml-1.5 ${mutedCls}`}>
+                              · {sl.typeLabel} · {sl.role}
+                              {sl.hours ? ` · ${sl.hours}` : ''}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10.5px] font-bold ${slWait.badgeTextCls}`}
+                            >
+                              <Clock className="h-2.5 w-2.5" />
+                              {slWait.shortLabel}
+                            </span>
+                            <span
+                              className={`font-semibold ${
+                                sl.status === 'open'
+                                  ? 'text-emerald-500'
+                                  : sl.status === 'closed'
+                                  ? 'text-rose-500'
+                                  : mutedCls
+                              }`}
+                            >
+                              {formatLiftStatusDetailFr(sl.status, sl.statusDetail)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
-                  <p className={mutedCls}>
-                    {trail.kind === 'lift'
-                      ? `Appareil reliant le secteur ${trail.bottomM ?? 'bas'} m → ${trail.topM ?? 'haut'} m. Cliquez sur les tracés adjacents pour analyser chaque piste.`
-                      : 'Aucune remontée nommée cartographiée à moins de 420 m du tracé. Cliquez sur une autre zone de la piste pour mettre à jour ce sondage.'}
-                  </p>
+                  trail.kind !== 'lift' && (
+                    <p className={mutedCls}>
+                      Aucune remontée nommée cartographiée à moins de 420 m du tracé. Cliquez sur une autre zone de la piste pour mettre à jour ce sondage.
+                    </p>
+                  )
                 )}
               </div>
             </div>

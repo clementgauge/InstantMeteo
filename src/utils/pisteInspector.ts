@@ -11,6 +11,10 @@ export interface ServingLiftInfo {
   name: string;
   typeLabel: string;
   status: 'open' | 'closed' | 'unknown';
+  statusDetail?: string | null;
+  hours?: string | null;
+  officialWaitMin?: number | null;
+  durationMin?: number | null;
   role: 'départ (haut)' | 'retour (bas)' | 'accès';
   distanceM: number;
 }
@@ -63,6 +67,13 @@ export interface ConsolidatedTrailAnalysis {
   operator: string | null;
   description: string | null;
   capacity: number | null; // for lifts
+  occupancy: number | null; // seats/passengers per carrier
+  durationMin: number | null; // OSM aerialway:duration
+  bubble: boolean;
+  heating: boolean;
+  hours: string | null;
+  statusDetail: string | null;
+  officialWaitMin: number | null;
   // Thermal & snow zones along the piste (Top vs Clicked vs Bottom)
   topMetrics: ZoneMetricSummary | null;
   bottomMetrics: ZoneMetricSummary | null;
@@ -233,6 +244,11 @@ export function buildConsolidatedTrailAnalysis(params: {
   let operator: string | null = props.operator ? String(props.operator) : null;
   let description: string | null = props.description ? String(props.description) : null;
   let capacity: number | null = typeof props.capacity === 'number' ? props.capacity : null;
+  let occupancy: number | null = typeof props.occupancy === 'number' ? props.occupancy : null;
+  let durationMin: number | null = typeof props.durationMin === 'number' ? props.durationMin : null;
+  let bubble = Boolean(props.bubble);
+  let heating = Boolean(props.heating);
+  let osmHours: string | null = props.openingHours ? String(props.openingHours) : null;
   let ref: string | null = props.ref ? String(props.ref) : null;
   let minLng = Infinity;
   let minLat = Infinity;
@@ -264,6 +280,11 @@ export function buildConsolidatedTrailAnalysis(params: {
     if (!operator && fp.operator) operator = String(fp.operator);
     if (!description && fp.description) description = String(fp.description);
     if (capacity === null && typeof fp.capacity === 'number') capacity = fp.capacity;
+    if (occupancy === null && typeof fp.occupancy === 'number') occupancy = fp.occupancy;
+    if (durationMin === null && typeof fp.durationMin === 'number') durationMin = fp.durationMin;
+    bubble = bubble || Boolean(fp.bubble);
+    heating = heating || Boolean(fp.heating);
+    if (!osmHours && fp.openingHours) osmHours = String(fp.openingHours);
     if (!ref && fp.ref) ref = String(fp.ref);
 
     const rings = extractFeatureCoordRings(feat);
@@ -480,6 +501,10 @@ export function buildConsolidatedTrailAnalysis(params: {
         name: lName,
         typeLabel: String(lp.typeLabel || lp.aerialway || 'Remontée'),
         status: lStatus.status,
+        statusDetail: lStatus.statusDetail ?? null,
+        hours: lStatus.hours ?? (lp.openingHours ? String(lp.openingHours) : null),
+        officialWaitMin: typeof lStatus.officialWaitMin === 'number' ? lStatus.officialWaitMin : null,
+        durationMin: typeof lp.durationMin === 'number' ? lp.durationMin : null,
         role,
         distanceM: Math.round(minDist),
       });
@@ -570,6 +595,13 @@ export function buildConsolidatedTrailAnalysis(params: {
     operator,
     description,
     capacity,
+    occupancy,
+    durationMin,
+    bubble,
+    heating,
+    hours: resolved.hours || osmHours || null,
+    statusDetail: resolved.statusDetail || null,
+    officialWaitMin: typeof resolved.officialWaitMin === 'number' ? resolved.officialWaitMin : null,
     topMetrics,
     bottomMetrics,
     lpnDiagnostic,

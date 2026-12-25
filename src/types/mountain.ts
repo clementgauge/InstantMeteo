@@ -478,6 +478,9 @@ export interface MountainTelemetrySnapshot {
       name: string;
       type: string | null;
       status: 'open' | 'closed' | 'unknown';
+      hours?: string | null;
+      statusDetail?: 'open' | 'scheduled' | 'delayed' | 'on_hold' | 'closed' | 'out_period' | 'unknown' | null;
+      officialWaitMin?: number | null;
       lengthM: number | null;
       bottomM: number | null;
       topM: number | null;

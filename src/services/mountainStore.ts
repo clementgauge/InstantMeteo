@@ -1840,6 +1840,15 @@ export async function fetchMountainTelemetrySnapshot(
       name: String(l.name || `Remontée ${idx + 1}`),
       type: l.type ? String(l.type) : null,
       status: rawStatus,
+      hours: typeof l.hours === 'string' && l.hours.trim() ? l.hours.trim() : null,
+      statusDetail:
+        typeof l.statusDetail === 'string'
+          ? (l.statusDetail as any)
+          : null,
+      officialWaitMin:
+        typeof l.officialWaitMin === 'number' && Number.isFinite(l.officialWaitMin)
+          ? Math.round(l.officialWaitMin)
+          : null,
       lengthM: rawLength !== null ? Math.round(rawLength) : null,
       bottomM: rawBottom !== null ? Math.round(rawBottom) : null,
       topM: rawTop !== null ? Math.round(rawTop) : null,

@@ -2442,6 +2442,35 @@ export function registerMountainProxyRoutes(app: express.Application) {
         delete p.nodeIds;
       }
 
+      const parseOsmDurationMin = (raw: unknown): number | null => {
+        if (!raw) return null;
+        const s = String(raw).trim();
+        if (!s) return null;
+        if (/^\d+(\.\d+)?$/.test(s)) {
+          const n = Number(s);
+          return Number.isFinite(n) && n > 0 && n <= 120 ? Math.round(n) : null;
+        }
+        const iso = s.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+        if (iso) {
+          const mins = (Number(iso[1] || 0) * 60) + Number(iso[2] || 0) + (Number(iso[3] || 0) >= 30 ? 1 : 0);
+          return mins > 0 && mins <= 120 ? mins : null;
+        }
+        const hm = s.match(/^(\d{1,2}):(\d{2})$/);
+        if (hm) {
+          const a = Number(hm[1]);
+          const b = Number(hm[2]);
+          // Most aerialway:duration values like "06:30" are MM:SS
+          const mins = a >= 1 ? a + (b >= 30 ? 1 : 0) : b >= 30 ? 1 : 0;
+          return mins > 0 && mins <= 120 ? mins : null;
+        }
+        const mTxt = s.match(/(\d+(?:[.,]\d+)?)\s*(?:min|mn|m)\b/i);
+        if (mTxt) {
+          const n = Number(mTxt[1].replace(',', '.'));
+          return Number.isFinite(n) && n > 0 && n <= 120 ? Math.round(n) : null;
+        }
+        return null;
+      };
+
       const liftFeatures: any[] = [];
       const liftCountsByType: Record<string, number> = {};
       for (const way of liftWays.values()) {
@@ -2457,6 +2486,8 @@ export function registerMountainProxyRoutes(app: express.Application) {
         const typeLabel = LIFT_LABELS[aType] || aType;
         liftCountsByType[aType] = (liftCountsByType[aType] || 0) + 1;
         const explicitLiftName = tags.name || tags['aerialway:name'] || tags.ref || null;
+        const rawCap = tags['aerialway:capacity'] ? Number(tags['aerialway:capacity']) : NaN;
+        const rawOcc = tags['aerialway:occupancy'] ? Number(tags['aerialway:occupancy']) : NaN;
 
         liftFeatures.push({
           type: 'Feature',
@@ -2469,7 +2500,15 @@ export function registerMountainProxyRoutes(app: express.Application) {
             aerialway: aType,
             typeLabel,
             lengthKm: wayLengthKm(coords),
-            capacity: tags['aerialway:capacity'] ? Number(tags['aerialway:capacity']) : null,
+            capacity: Number.isFinite(rawCap) && rawCap > 0 ? Math.round(rawCap) : null,
+            occupancy: Number.isFinite(rawOcc) && rawOcc > 0 ? Math.round(rawOcc) : null,
+            durationMin: parseOsmDurationMin(tags['aerialway:duration'] || tags.duration),
+            bubble: tags['aerialway:bubble'] === 'yes',
+            heating: tags['aerialway:heating'] === 'yes',
+            openingHours: tags.opening_hours ? String(tags.opening_hours).slice(0, 64) : null,
+            operator: tags.operator ? String(tags.operator).slice(0, 80) : null,
+            startCoord: coords[0],
+            endCoord: coords[coords.length - 1],
           },
         });
       }
