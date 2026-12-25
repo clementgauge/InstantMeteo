@@ -75,3 +75,35 @@ CREATE TABLE IF NOT EXISTS traffic_cells (
 
 CREATE INDEX IF NOT EXISTS idx_traffic_cells_updated ON traffic_cells(updated_at);
 
+-- 4. Tables Télémétrie & Fréquentation Temps Réel (/api/stats/*)
+CREATE TABLE IF NOT EXISTS site_live_sessions (
+  session_id TEXT PRIMARY KEY,
+  device_type TEXT NOT NULL DEFAULT 'desktop',
+  first_seen INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_live_sessions_last_seen ON site_live_sessions(last_seen);
+
+CREATE TABLE IF NOT EXISTS site_visits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT NOT NULL,
+  device_type TEXT NOT NULL DEFAULT 'desktop',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_created ON site_visits(created_at);
+
+-- 5. Table Temps d'attente aux remontées mécaniques (signalements skieurs réels)
+CREATE TABLE IF NOT EXISTS lift_wait_reports (
+  id TEXT PRIMARY KEY,
+  resort_id TEXT NOT NULL,
+  lift_key TEXT NOT NULL,
+  lift_name TEXT NOT NULL,
+  wait_minutes INTEGER,
+  crowd_state TEXT NOT NULL DEFAULT 'fluid',
+  reporter_pseudo TEXT NOT NULL DEFAULT 'Skieur',
+  reported_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_lift_waits_resort_time ON lift_wait_reports(resort_id, reported_at DESC);
