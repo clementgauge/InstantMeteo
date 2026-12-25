@@ -262,11 +262,72 @@ function rebuildElevationLookupTables(
   terrainZoneState.activeSnowfallCm = Number(activeSnowfallCm.toFixed(1));
   terrainZoneState.isPrecipitating = activePrecipMm >= 0.08 || activeSnowfallCm >= 0.05;
 
-  // Model snow depth series across real 100 m Open-Meteo steps
-  const modelSnowPts = snapshot.verticalProfile
+  // Helper de fonte réaliste sous le point d'ancrage bas (selon température/LPN/épaisseur, sans neige bleue dans les vallées chaudes)
+  const cal = snapshot.calibratedSnow;
+  const activeLpn = selectedSlot?.lpnM ?? snapshot.rainSnowLimit.value ?? snapshot.resort.altitudeMid;
+  const computeRealisticFadeBelow = (refAlt: number, refVal: number, targetZ: number, aspectCosN: number): number => {
+    if (refVal <= 1) return 0;
+    const dz = refAlt - targetZ;
+    if (dz <= 0) return refVal;
+    const snowlineRef = cal?.snowlineEstM;
+    if (snowlineRef !== null && snowlineRef !== undefined && snowlineRef < refAlt - 40) {
+      // Décalage naturel ubac (plus bas) vs adret (plus haut)
+      const aspectShiftM = aspectCosN * Math.min(180, (refAlt - snowlineRef) * 0.25);
+      const effectiveSnowline = snowlineRef - aspectShiftM;
+      const span = Math.max(80, refAlt - effectiveSnowline);
+      if (targetZ <= effectiveSnowline) return 0;
+      const frac = (targetZ - effectiveSnowline) / span;
+      return Math.max(0, refVal * Math.pow(frac, 1.15));
+    }
+    const baseTAtRef = sampleTable10m(terrainZoneState.tempBy10m, refAlt);
+    const coldBonus = baseTAtRef <= -2 ? 120 : baseTAtRef >= 2 ? -130 : 0;
+    const lpnBonus = Math.max(-100, Math.min(160, (refAlt - activeLpn) * 0.35));
+    const aspectBonus = aspectCosN * 95;
+    const fadeSpan = Math.max(150, Math.min(580, 290 + coldBonus + lpnBonus + aspectBonus));
+    if (dz >= fadeSpan) return 0;
+    const frac = 1 - dz / fadeSpan;
+    return Math.max(0, refVal * Math.pow(frac, 1.1));
+  };
+
+  // Gain d'altitude au-dessus du sommet ancré (limité et nul par douceur)
+  const computeRealisticGainAbove = (refAlt: number, refVal: number, targetZ: number, aspectCosN: number): number => {
+    const dz = targetZ - refAlt;
+    if (dz <= 0) return refVal;
+    const tAtTarget = sampleTable10m(terrainZoneState.tempBy10m, targetZ);
+    const slopeGain = tAtTarget <= -1 ? 0.038 : tAtTarget <= 1 ? 0.02 : 0.006;
+    const rawGain = dz * slopeGain * (1 + aspectCosN * 0.22);
+    return Math.max(0, refVal + Math.min(48, rawGain));
+  };
+
+  // Build calibrated vertical anchor points from snapshot.calibratedSnow + real verticalProfile snow
+  const altBase = snapshot.resort.altitudeBase;
+  const altMid = snapshot.resort.altitudeMid;
+  const altPeak = snapshot.resort.altitudePeak;
+  const modelSnowPtsRaw = snapshot.verticalProfile
     .filter((p) => p.snowDepthModelCm !== null && p.snowDepthModelCm !== undefined)
     .map((p) => ({ alt: p.altitudeM, val: Math.max(0, p.snowDepthModelCm as number) }))
     .sort((a, b) => a.alt - b.alt);
+
+  const calibratedAnchorPts = cal
+    ? [
+        { alt: altBase, val: Math.max(0, cal.baseCm) },
+        { alt: altMid, val: Math.max(0, cal.midCm) },
+        { alt: altPeak, val: Math.max(0, cal.peakCm) },
+      ].sort((a, b) => a.alt - b.alt)
+    : [];
+
+  // Ajouter les nivôses réels intermédiaires à leur altitude exacte s'ils ne doublonnent pas bas/milieu/haut
+  if (cal && Array.isArray(snapshot.stationSnowGauges)) {
+    for (const g of snapshot.stationSnowGauges) {
+      if (g.elevationM === null || g.depthCm === null) continue;
+      if (calibratedAnchorPts.some((pt) => Math.abs(pt.alt - g.elevationM!) < 90)) continue;
+      calibratedAnchorPts.push({ alt: Math.round(g.elevationM), val: Math.max(0, g.depthCm) });
+    }
+    calibratedAnchorPts.sort((a, b) => a.alt - b.alt);
+  }
+
+  const effectiveBaseModelPts =
+    calibratedAnchorPts.length >= 2 ? calibratedAnchorPts : modelSnowPtsRaw;
 
   // Official Météo-France BRA North/South snow thickness series
   const braNs = (snapshot.avalancheBulletin.northSouthSnowByAltitude || [])
@@ -282,6 +343,10 @@ function rebuildElevationLookupTables(
   const hasNS = northPts.length > 0 || southPts.length > 0;
   terrainZoneState.hasOfficialNorthSouth = hasNS;
 
+  const hasLocalMeasureAnchor = Boolean(
+    cal && (cal.baseNature === 'MESURE' || cal.midNature === 'MESURE' || cal.peakNature === 'MESURE')
+  );
+
   for (let idx = 0; idx < ALT_COUNT; idx++) {
     const z = idx * ALT_STEP_M;
     const interp = interpolateProfileAtAltitude(snapshot.verticalProfile, z);
@@ -292,64 +357,63 @@ function rebuildElevationLookupTables(
 
     terrainZoneState.tempBy10m[idx] = tShifted;
     terrainZoneState.twBy10m[idx] = twShifted;
+  }
 
-    // Model snow depth lookup
-    const mSnow = interpolateBandSeries(modelSnowPts, z, (refAlt, refVal, targetZ) => {
-      if (targetZ < refAlt) {
-        const dz = refAlt - targetZ;
-        return Math.max(0, refVal * Math.max(0, 1 - dz / 450));
-      }
-      return refVal;
-    });
+  // Remplir les tables de neige (après calcul des températures pour le fade réaliste sous la limite de neige)
+  for (let idx = 0; idx < ALT_COUNT; idx++) {
+    const z = idx * ALT_STEP_M;
+    const mSnow = interpolateBandSeries(effectiveBaseModelPts, z, (refAlt, refVal, targetZ) =>
+      targetZ < refAlt
+        ? computeRealisticFadeBelow(refAlt, refVal, targetZ, 0)
+        : computeRealisticGainAbove(refAlt, refVal, targetZ, 0)
+    );
     terrainZoneState.modelSnowBy10m[idx] = mSnow;
 
-    // Official North / South BRA snow depth lookup
     if (hasNS) {
-      const mAt = (altRef: number) =>
-        interpolateBandSeries(modelSnowPts, altRef, (refAlt, refVal, targetZ) =>
-          targetZ < refAlt ? Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 450)) : refVal
-        );
-
-      terrainZoneState.northSnowBy10m[idx] =
+      const rawNorth =
         northPts.length > 0
-          ? interpolateBandSeries(northPts, z, (refAlt, refVal, targetZ) => {
-              const mRef = mAt(refAlt);
-              if (targetZ < refAlt) {
-                if (mRef > 4) return (refVal * mSnow) / mRef;
-                return Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 500));
-              }
-              return refVal + Math.max(0, mSnow - mRef);
-            })
+          ? interpolateBandSeries(northPts, z, (refAlt, refVal, targetZ) =>
+              targetZ < refAlt
+                ? computeRealisticFadeBelow(refAlt, refVal, targetZ, 1)
+                : computeRealisticGainAbove(refAlt, refVal, targetZ, 1)
+            )
+          : -1;
+      const rawSouth =
+        southPts.length > 0
+          ? interpolateBandSeries(southPts, z, (refAlt, refVal, targetZ) =>
+              targetZ < refAlt
+                ? computeRealisticFadeBelow(refAlt, refVal, targetZ, -1)
+                : computeRealisticGainAbove(refAlt, refVal, targetZ, -1)
+            )
           : -1;
 
-      terrainZoneState.southSnowBy10m[idx] =
-        southPts.length > 0
-          ? interpolateBandSeries(southPts, z, (refAlt, refVal, targetZ) => {
-              const mRef = mAt(refAlt);
-              if (targetZ < refAlt) {
-                if (mRef > 4) return (refVal * mSnow) / mRef;
-                return Math.max(0, refVal * Math.max(0, 1 - (refAlt - targetZ) / 420));
-              }
-              return refVal + Math.max(0, mSnow - mRef);
-            })
-          : -1;
+      if (hasLocalMeasureAnchor && rawNorth >= 0 && rawSouth >= 0) {
+        // Préserver le contraste officiel N/S du massif tout en calant la moyenne sur les capteurs locaux réels
+        const braAvg = (rawNorth + rawSouth) * 0.5;
+        if (braAvg > 3 && mSnow >= 0) {
+          const nRatio = Math.max(0.7, Math.min(1.4, rawNorth / braAvg));
+          const sRatio = Math.max(0.55, Math.min(1.3, rawSouth / braAvg));
+          terrainZoneState.northSnowBy10m[idx] = Math.max(0, mSnow * nRatio);
+          terrainZoneState.southSnowBy10m[idx] = Math.max(0, mSnow * sRatio);
+        } else {
+          terrainZoneState.northSnowBy10m[idx] = rawNorth;
+          terrainZoneState.southSnowBy10m[idx] = rawSouth;
+        }
+      } else {
+        terrainZoneState.northSnowBy10m[idx] = rawNorth;
+        terrainZoneState.southSnowBy10m[idx] = rawSouth;
+      }
     } else {
       terrainZoneState.northSnowBy10m[idx] = -1;
       terrainZoneState.southSnowBy10m[idx] = -1;
     }
   }
 
-  // 8-orientation aspect snow lookup (driven by aspectSnowProfiles: BRA ou Synthèse physique 60j)
+  // 8-orientation aspect snow lookup (strictly anchored on aspectSnowProfiles + intermediate gauges)
   const aspectProfiles = snapshot.aspectSnowProfiles || [];
   if (!hasNS && aspectProfiles.length === 8) {
     terrainZoneState.hasAspectSynthesis = true;
     terrainZoneState.aspectSourceKind = 'SYNTHESE_PHYSIQUE';
-    const altBase = snapshot.resort.altitudeBase;
-    const altMid = snapshot.resort.altitudeMid;
-    const altPeak = snapshot.resort.altitudePeak;
-    const mAt = (altRef: number) => sampleTable10m(terrainZoneState.modelSnowBy10m, altRef);
-    const mBase = mAt(altBase);
-    const mPeak = mAt(altPeak);
 
     for (let k = 0; k < 8; k++) {
       const prof = aspectProfiles[k];
@@ -363,22 +427,11 @@ function rebuildElevationLookupTables(
       const table = terrainZoneState.aspectSnowBy10m[k];
       for (let idx = 0; idx < ALT_COUNT; idx++) {
         const z = idx * ALT_STEP_M;
-        const mSnow = terrainZoneState.modelSnowBy10m[idx];
-        table[idx] = interpolateBandSeries(pts, z, (refAlt, refVal, targetZ) => {
-          if (targetZ < refAlt) {
-            const dz = refAlt - targetZ;
-            if (mBase > 6 && refVal > 0) {
-              const aspectReachBias = 1 + cosN * 0.14;
-              return Math.max(0, refVal * (mSnow / mBase) * aspectReachBias);
-            }
-            const fadeSpan = Math.max(220, 400 + cosN * 110);
-            return Math.max(0, refVal * Math.max(0, 1 - dz / fadeSpan));
-          }
-          const dzAbove = targetZ - refAlt;
-          const extraModel = Math.max(0, mSnow - mPeak);
-          const ridgeGain = Math.min(40, dzAbove * 0.032 * (1 + cosN * 0.25));
-          return refVal + extraModel + ridgeGain;
-        });
+        table[idx] = interpolateBandSeries(pts, z, (refAlt, refVal, targetZ) =>
+          targetZ < refAlt
+            ? computeRealisticFadeBelow(refAlt, refVal, targetZ, cosN)
+            : computeRealisticGainAbove(refAlt, refVal, targetZ, cosN)
+        );
       }
     }
   } else {
@@ -2033,6 +2086,89 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Bandeau synthétique du nivellement neige calibré (Haut / Milieu / Bas) synchronisé avec la carte 3D */}
+      {(() => {
+        const levels = [
+          {
+            key: 'base',
+            label: 'Bas de station',
+            alt: resort.altitudeBase,
+            src: snapshot.calibratedSnow?.baseSource || (terrainZoneState.hasOfficialNorthSouth ? 'BRA massif' : 'Modèle + 60 j'),
+          },
+          {
+            key: 'mid',
+            label: 'Milieu de station',
+            alt: resort.altitudeMid,
+            src: snapshot.calibratedSnow?.midSource || (terrainZoneState.hasOfficialNorthSouth ? 'BRA massif' : 'Interpolé'),
+          },
+          {
+            key: 'peak',
+            label: 'Haut / Sommet',
+            alt: resort.altitudePeak,
+            src: snapshot.calibratedSnow?.peakSource || (terrainZoneState.hasOfficialNorthSouth ? 'BRA massif' : 'Modèle + 60 j'),
+          },
+        ];
+        const snowlineM = snapshot.calibratedSnow?.snowlineEstM;
+        return (
+          <div
+            className={`px-4 sm:px-5 py-2.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2.5 text-xs tabular-nums ${
+              isLightMode ? 'bg-sky-50/70' : 'bg-slate-900/75'
+            }`}
+          >
+            <div className="grid grid-cols-3 gap-2 sm:gap-3 flex-1 min-w-[260px]">
+              {levels.map((lv) => {
+                const flatCm = computeLocalPixelSnowDepth(lv.alt, null, null).depthCm;
+                const northCm = computeLocalPixelSnowDepth(lv.alt, 0, 28).depthCm;
+                const southCm = computeLocalPixelSnowDepth(lv.alt, 180, 28).depthCm;
+                const minAsp = Math.min(northCm, southCm);
+                const maxAsp = Math.max(northCm, southCm);
+                return (
+                  <button
+                    key={lv.key}
+                    type="button"
+                    onClick={() => onProbeAltitude?.(lv.alt)}
+                    title={`Repérer l’altitude ${lv.alt} m (${lv.src})`}
+                    className={`rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
+                      isLightMode
+                        ? 'bg-white border-sky-200/80 hover:border-sky-400'
+                        : 'bg-slate-950/70 border-slate-800 hover:border-sky-500/60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className={`text-[10px] font-semibold uppercase tracking-wide ${mutedCls} truncate`}>
+                        {lv.label}
+                      </span>
+                      <span className={`text-[10px] font-mono ${mutedCls}`}>{lv.alt} m</span>
+                    </div>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className={`text-sm sm:text-base font-extrabold font-mono ${flatCm > 0 ? 'text-sky-400' : mutedCls}`}>
+                        {flatCm} cm
+                      </span>
+                      {maxAsp - minAsp >= 4 && (
+                        <span className={`text-[10px] ${mutedCls} truncate hidden sm:inline`}>
+                          S {southCm}–N {northCm}
+                        </span>
+                      )}
+                    </div>
+                    <div className={`text-[10px] ${mutedCls} truncate`}>{lv.src}</div>
+                  </button>
+                );
+              })}
+            </div>
+            {snowlineM !== null && snowlineM !== undefined && (
+              <div className={`text-[11px] ${mutedCls} shrink-0 flex flex-col items-end`}>
+                <span className="font-semibold text-sky-400">
+                  Limite neige continue ≈ {snowlineM} m
+                </span>
+                <span className="text-[10px]">
+                  {snapshot.calibratedSnow?.anchorSummary || 'Synchronisé carte 3D'}
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* 24h Snowfall & Temperature Time Scrubber */}
       {slots.length > 0 && (zoneMode === 'lpn_zones' || zoneMode === 'snow_depth_aspect') && (

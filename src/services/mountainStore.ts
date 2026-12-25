@@ -2321,6 +2321,64 @@ export async function fetchMountainTelemetrySnapshot(
   const rawModelPeakCm =
     typeof peakProfile?.current?.snow_depth === 'number' ? Math.round(peakProfile.current.snow_depth * 100) : 0;
 
+  // Profils d'épaisseur de neige sur les 8 orientations (ancrés sur relevés station / BRA N-S / synthèse physique)
+  const hasBraNS = (braData.northSouthSnowByAltitude?.length ?? 0) > 0;
+  const flatSolarNow = computeSlopeSolarHours(
+    resort.latitude,
+    resort.longitude,
+    new Date(),
+    180,
+    0,
+    rawPeakCloud
+  );
+  const flatSunRef = Math.max(2.0, flatSolarNow.directSunHours);
+
+  const interpBraAt = (altM: number): { n: number; s: number } | null => {
+    const bands = [...(braData.northSouthSnowByAltitude || [])]
+      .filter((b) => b.northCm !== null || b.southCm !== null)
+      .sort((a, b) => a.altitudeM - b.altitudeM);
+    if (bands.length === 0) return null;
+    const getN = (b: typeof bands[0]) => b.northCm ?? b.southCm ?? 0;
+    const getS = (b: typeof bands[0]) => b.southCm ?? b.northCm ?? 0;
+    if (altM <= bands[0].altitudeM) return { n: getN(bands[0]), s: getS(bands[0]) };
+    const lastB = bands[bands.length - 1];
+    if (altM >= lastB.altitudeM) return { n: getN(lastB), s: getS(lastB) };
+    for (let bi = 1; bi < bands.length; bi++) {
+      if (altM >= bands[bi - 1].altitudeM && altM <= bands[bi].altitudeM) {
+        const t = (altM - bands[bi - 1].altitudeM) / Math.max(1, bands[bi].altitudeM - bands[bi - 1].altitudeM);
+        return {
+          n: getN(bands[bi - 1]) + t * (getN(bands[bi]) - getN(bands[bi - 1])),
+          s: getS(bands[bi - 1]) + t * (getS(bands[bi]) - getS(bands[bi - 1])),
+        };
+      }
+    }
+    return null;
+  };
+
+  // Recherche d'un relevé réel mi-pente (nivôse sectoriel ou balise SLF proche de altitudeMid)
+  const midGauge = stationSnowGauges
+    .filter((g) => g.depthCm !== null && g.elevationM !== null)
+    .sort((a, b) => Math.abs((a.elevationM ?? 0) - resort.altitudeMid) - Math.abs((b.elevationM ?? 0) - resort.altitudeMid))
+    .find((g) => Math.abs((g.elevationM ?? 0) - resort.altitudeMid) <= 280);
+  const slfMidMatch =
+    slfObs && slfObs.snowDepthCm !== null && Math.abs(slfObs.elevationM - resort.altitudeMid) <= 280
+      ? slfObs
+      : null;
+  const bestMidCm: number | null =
+    midGauge?.depthCm ?? (slfMidMatch ? slfMidMatch.snowDepthCm : null);
+  const bestMidSource: string | null = midGauge
+    ? `${midGauge.name}${midGauge.elevationM ? ` (${midGauge.elevationM} m)` : ''} · LiftRadar`
+    : slfMidMatch
+    ? `SLF IMIS (${slfMidMatch.stationCode} · ${slfMidMatch.elevationM} m)`
+    : null;
+
+  const braBaseBand = hasBraNS ? interpBraAt(resort.altitudeBase) : null;
+  const braMidBand = hasBraNS ? interpBraAt(resort.altitudeMid) : null;
+  const braPeakBand = hasBraNS ? interpBraAt(resort.altitudePeak) : null;
+  const braBaseAvgCm = braBaseBand ? Math.round((braBaseBand.n + braBaseBand.s) * 0.5) : null;
+  const braMidAvgCm = braMidBand ? Math.round((braMidBand.n + braMidBand.s) * 0.5) : null;
+  const braPeakAvgCm = braPeakBand ? Math.round((braPeakBand.n + braPeakBand.s) * 0.5) : null;
+
   let snowReliability: SnowDepthReliabilityAnalysis | null = null;
   if (rawPeakTempC !== null) {
     snowReliability = reconcileMountainSnowAndReliability({
@@ -2347,51 +2405,109 @@ export async function fetchMountainTelemetrySnapshot(
       sim60dBase: sim60dBaseRes,
       sim60dNivose: sim60dMidRes,
       sim60dPeak: sim60dPeakRes,
+      observedBaseCm: bestBaseCm,
+      observedMidCm: bestMidCm,
+      observedPeakCm: bestPeakCm,
+      braBaseCm: braBaseAvgCm,
+      braMidCm: braMidAvgCm,
+      braPeakCm: braPeakAvgCm,
     });
   }
 
-  // Profils d'épaisseur de neige sur les 8 orientations (BRA officiel Nord/Sud si dispo, sinon bilan physique solaire & vent)
-  const hasBraNS = (braData.northSouthSnowByAltitude?.length ?? 0) > 0;
-  const flatSolarNow = computeSlopeSolarHours(
-    resort.latitude,
-    resort.longitude,
-    new Date(),
-    180,
-    0,
-    rawPeakCloud
-  );
-  const flatSunRef = Math.max(2.0, flatSolarNow.directSunHours);
-
   const consensusBase =
-    bestBaseCm !== null && snowReliability
-      ? Math.round(bestBaseCm * 0.5 + snowReliability.correctedBottomCm * 0.5)
-      : snowReliability?.correctedBottomCm ?? bestBaseCm ?? rawModelBaseCm;
-  const consensusMid = snowReliability?.correctedNivoseCm ?? physicalMidVal ?? rawModelMidCm;
+    bestBaseCm !== null
+      ? bestBaseCm
+      : snowReliability?.correctedBottomCm ?? braBaseAvgCm ?? rawModelBaseCm;
+  const consensusMid =
+    bestMidCm !== null
+      ? bestMidCm
+      : snowReliability?.correctedNivoseCm ?? braMidAvgCm ?? physicalMidVal ?? rawModelMidCm;
   const consensusPeak =
-    bestPeakCm !== null && snowReliability
-      ? Math.max(snowReliability.correctedTopCm, bestPeakCm)
-      : snowReliability?.correctedTopCm ?? bestPeakCm ?? rawModelPeakCm;
+    bestPeakCm !== null
+      ? bestPeakCm
+      : snowReliability?.correctedTopCm ?? braPeakAvgCm ?? rawModelPeakCm;
 
-  const interpBraAt = (altM: number): { n: number; s: number } | null => {
-    const bands = [...(braData.northSouthSnowByAltitude || [])]
-      .filter((b) => b.northCm !== null || b.southCm !== null)
-      .sort((a, b) => a.altitudeM - b.altitudeM);
-    if (bands.length === 0) return null;
-    const getN = (b: typeof bands[0]) => b.northCm ?? b.southCm ?? 0;
-    const getS = (b: typeof bands[0]) => b.southCm ?? b.northCm ?? 0;
-    if (altM <= bands[0].altitudeM) return { n: getN(bands[0]), s: getS(bands[0]) };
-    const lastB = bands[bands.length - 1];
-    if (altM >= lastB.altitudeM) return { n: getN(lastB), s: getS(lastB) };
-    for (let bi = 1; bi < bands.length; bi++) {
-      if (altM >= bands[bi - 1].altitudeM && altM <= bands[bi].altitudeM) {
-        const t = (altM - bands[bi - 1].altitudeM) / Math.max(1, bands[bi].altitudeM - bands[bi - 1].altitudeM);
-        return {
-          n: getN(bands[bi - 1]) + t * (getN(bands[bi]) - getN(bands[bi - 1])),
-          s: getS(bands[bi - 1]) + t * (getS(bands[bi]) - getS(bands[bi - 1])),
-        };
-      }
+  // Altitude estimée de la limite d'enneigement continu (0 cm)
+  const snowlineEstM: number | null = (() => {
+    if (consensusBase >= 8) {
+      const gradPerM = Math.max(0.05, (consensusPeak - consensusBase) / Math.max(200, resort.altitudePeak - resort.altitudeBase));
+      const baseDrop = Math.min(600, consensusBase / Math.max(0.14, gradPerM * 1.4));
+      return Math.max(0, Math.round((resort.altitudeBase - baseDrop) / 50) * 50);
     }
-    return null;
+    if (consensusMid >= 8) {
+      const t = (8 - consensusBase) / Math.max(1, consensusMid - consensusBase);
+      return Math.round((resort.altitudeBase + t * (resort.altitudeMid - resort.altitudeBase)) / 50) * 50;
+    }
+    if (consensusPeak >= 8) {
+      const t = (8 - consensusMid) / Math.max(1, consensusPeak - consensusMid);
+      return Math.round((resort.altitudeMid + t * (resort.altitudePeak - resort.altitudeMid)) / 50) * 50;
+    }
+    return lpnVal ?? null;
+  })();
+
+  const baseNatureResolved: DataNature =
+    bestBaseCm !== null ? 'MESURE' : braBaseAvgCm !== null ? 'BULLETIN_OFFICIEL' : 'DÉRIVÉ_PHYSIQUE';
+  const midNatureResolved: DataNature =
+    bestMidCm !== null ? 'MESURE' : braMidAvgCm !== null ? 'BULLETIN_OFFICIEL' : 'DÉRIVÉ_PHYSIQUE';
+  const peakNatureResolved: DataNature =
+    bestPeakCm !== null ? 'MESURE' : braPeakAvgCm !== null ? 'BULLETIN_OFFICIEL' : 'DÉRIVÉ_PHYSIQUE';
+
+  const calibratedSnow = {
+    baseCm: Math.max(0, Math.round(consensusBase)),
+    midCm: Math.max(0, Math.round(consensusMid)),
+    peakCm: Math.max(0, Math.round(consensusPeak)),
+    baseSource:
+      bestBaseCm !== null
+        ? liftBaseCm !== null
+          ? 'Mesure station'
+          : sortedGauges[0]?.name || 'Capteur station'
+        : braBaseAvgCm !== null
+        ? 'BRA massif'
+        : 'NWP + bilan 60 j',
+    midSource:
+      bestMidCm !== null
+        ? bestMidSource || 'Capteur mi-pente'
+        : bestBaseCm !== null || bestPeakCm !== null
+        ? 'Interpolé bas–sommet + 60 j'
+        : braMidAvgCm !== null
+        ? 'BRA massif'
+        : 'NWP + bilan 60 j',
+    peakSource:
+      bestPeakCm !== null
+        ? liftPeakCm !== null
+          ? 'Mesure station'
+          : slfObs?.snowDepthCm !== null
+          ? `SLF ${slfObs?.stationCode || ''}`.trim()
+          : 'Capteur sommet'
+        : braPeakAvgCm !== null
+        ? 'BRA massif'
+        : 'NWP + bilan 60 j',
+    baseNature: baseNatureResolved,
+    midNature: midNatureResolved,
+    peakNature: peakNatureResolved,
+    snowlineEstM,
+    anchorSummary:
+      bestBaseCm !== null || bestPeakCm !== null || bestMidCm !== null
+        ? `Ancré mesures station${hasBraNS ? ' + contraste N/S BRA' : ''}`
+        : hasBraNS
+        ? 'Recalé sur BRA officiel Nord/Sud'
+        : 'Synthèse multi-modèles + bilan 60 j',
+  };
+
+  // Helper qui preserve le ratio officiel N/S du BRA autour de la valeur locale calibrée
+  const applyBraAspectAroundAnchor = (
+    anchorCm: number,
+    band: { n: number; s: number } | null,
+    northShare: number,
+    hasLocalMeasure: boolean
+  ): number => {
+    if (!band) return Math.max(0, Math.round(anchorCm));
+    const rawAsp = band.s + (band.n - band.s) * northShare;
+    if (!hasLocalMeasure) return Math.max(0, Math.round(rawAsp));
+    const bandAvg = (band.n + band.s) * 0.5;
+    if (bandAvg <= 3 || anchorCm <= 0) return Math.max(0, Math.round(anchorCm));
+    const ratio = Math.max(0.65, Math.min(1.4, rawAsp / bandAvg));
+    return Math.max(0, Math.round(anchorCm * ratio));
   };
 
   const aspectSnowProfiles: AspectSnowProfile[] = ASPECT_DEFS.map((asp) => {
@@ -2412,16 +2528,13 @@ export async function fetchMountainTelemetrySnapshot(
 
     if (hasBraNS) {
       const northShare = 0.5 + 0.5 * Math.cos((asp.azimuthDeg * Math.PI) / 180);
-      const bBand = interpBraAt(resort.altitudeBase);
-      const mBand = interpBraAt(resort.altitudeMid);
-      const pBand = interpBraAt(resort.altitudePeak);
       return {
         dir: asp.dir,
         label: asp.label,
         azimuthDeg: asp.azimuthDeg,
-        baseCm: bBand ? Math.round(bBand.s + (bBand.n - bBand.s) * northShare) : consensusBase,
-        midCm: mBand ? Math.round(mBand.s + (mBand.n - mBand.s) * northShare) : consensusMid,
-        peakCm: pBand ? Math.round(pBand.s + (pBand.n - pBand.s) * northShare) : consensusPeak,
+        baseCm: applyBraAspectAroundAnchor(consensusBase, braBaseBand, northShare, bestBaseCm !== null),
+        midCm: applyBraAspectAroundAnchor(consensusMid, braMidBand, northShare, bestMidCm !== null || bestBaseCm !== null || bestPeakCm !== null),
+        peakCm: applyBraAspectAroundAnchor(consensusPeak, braPeakBand, northShare, bestPeakCm !== null),
         solarHours: solar.directSunHours,
         windRelation: windRel.relation,
         source: 'BRA_OFFICIEL',
@@ -2470,7 +2583,7 @@ export async function fetchMountainTelemetrySnapshot(
       const scaleByRatio = (anchor: number, simAsp: number, simFlat: number) => {
         if (anchor <= 0) return simAsp;
         if (simFlat <= 2) return Math.max(0, Math.round(anchor * (1 + windDriftBias + (1 - aspectSolarRatio) * 0.14)));
-        const ratio = Math.max(0.45, Math.min(1.55, simAsp / simFlat));
+        const ratio = Math.max(0.55, Math.min(1.45, simAsp / simFlat));
         return Math.max(0, Math.round(anchor * ratio));
       };
 
@@ -2892,6 +3005,16 @@ export async function fetchMountainTelemetrySnapshot(
       ageMinutes: computeAgeMinutes(liftCheckedAt),
       note: bestBaseCm === null ? 'Non mesuré / non publié' : undefined,
     },
+    snowStationMid: {
+      value: bestMidCm,
+      unit: 'cm',
+      source: bestMidSource || 'Nivôse mi-pente',
+      nature: bestMidCm !== null ? 'MESURE' : 'N/D',
+      observedAt: midGauge ? liftCheckedAt : slfMidMatch?.measureDate || null,
+      validFor: midGauge ? liftCheckedAt : slfMidMatch?.measureDate || null,
+      ageMinutes: midGauge ? computeAgeMinutes(liftCheckedAt) : slfMidMatch?.ageMinutes ?? null,
+      note: bestMidCm === null ? 'Interpolé bas–sommet' : undefined,
+    },
     snowStationPeak: {
       value: bestPeakCm,
       unit: 'cm',
@@ -2909,6 +3032,7 @@ export async function fetchMountainTelemetrySnapshot(
       ageMinutes: liftPeakCm !== null ? computeAgeMinutes(liftCheckedAt) : slfObs?.ageMinutes ?? computeAgeMinutes(liftCheckedAt),
       note: bestPeakCm === null ? 'Non mesuré / non publié' : undefined,
     },
+    calibratedSnow,
     snowFresh24h:
       liftFreshCm !== null
         ? {

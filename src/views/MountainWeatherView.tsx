@@ -4,6 +4,8 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Clock,
   Cloud,
   CloudRain,
@@ -54,6 +56,7 @@ import { MountainAdaptivePhysicsCard } from '../components/MountainAdaptivePhysi
 import { MountainLpnTimeline24h } from '../components/MountainLpnTimeline24h';
 import { MountainPistesAnalysisCard } from '../components/MountainPistesAnalysisCard';
 import { IsothermMultiAnalysisPanel } from '../components/IsothermMultiAnalysisPanel';
+import { CollapsibleMountainSection } from '../components/CollapsibleMountainSection';
 import { updateDocumentSeoForSkiResort } from '../utils/seoVerification';
 
 interface MountainWeatherViewProps {
@@ -224,8 +227,38 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
   const [webcamLiveTick, setWebcamLiveTick] = useState<number>(() => Date.now());
   const [brokenWebcamIds, setBrokenWebcamIds] = useState<Record<string, boolean>>({});
   const [focusedTrailRequest, setFocusedTrailRequest] = useState<FocusedTrailRequest | null>(null);
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const terrainSectionRef = useRef<HTMLDivElement | null>(null);
   const requestSeqRef = useRef<number>(0);
+
+  const COLLAPSIBLE_SECTION_IDS = [
+    'bulletin',
+    'flash',
+    'isotherm',
+    'pistes',
+    'snow_parallel',
+    'cross_section',
+    'lpn24h',
+    'aspects',
+    'forecast7d',
+    'adaptive_physics',
+  ] as const;
+
+  const toggleSection = (id: string) => {
+    setExpandedSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const anySectionExpanded = COLLAPSIBLE_SECTION_IDS.some((id) => Boolean(expandedSections[id]));
+
+  const toggleAllSections = () => {
+    if (anySectionExpanded) {
+      setExpandedSections({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const id of COLLAPSIBLE_SECTION_IDS) next[id] = true;
+      setExpandedSections(next);
+    }
+  };
 
   const toggleFavorite = (resortId: string) => {
     setFavoriteIds((prev) => {
@@ -755,20 +788,25 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
           </div>
         </div>
 
-        {/* Neige Station / Nivôse */}
+        {/* Neige calibrée (Haut / Milieu / Bas) */}
         <div className={`rounded-xl border ${cardCls} p-4 space-y-1.5`}>
-          <div className={`text-xs font-medium ${mutedCls}`}>Hauteur de neige</div>
-          <div className="text-2xl sm:text-3xl font-bold tracking-tight">
-            {snapshot.snowStationPeak.value !== null ? `${snapshot.snowStationPeak.value} cm` : 'N/D'}
+          <div className={`text-xs font-medium ${mutedCls}`}>Neige · Haut / Mil. / Bas</div>
+          <div className="text-2xl sm:text-3xl font-bold tracking-tight text-sky-400">
+            {snapshot.calibratedSnow
+              ? `${snapshot.calibratedSnow.peakCm} cm`
+              : snapshot.snowStationPeak.value !== null
+              ? `${snapshot.snowStationPeak.value} cm`
+              : 'N/D'}
           </div>
           <div className={`text-[11px] ${mutedCls} truncate`}>
-            Bas : {snapshot.snowStationBase.value !== null ? `${snapshot.snowStationBase.value} cm` : 'N/D'}
-            {snapshot.lastSnowfallDate
-              ? ` · Dern. chute ${safeFormatDate(snapshot.lastSnowfallDate)}`
-              : ` · ${formatAgeLabel(snapshot.snowStationPeak.ageMinutes)}`}
+            {snapshot.calibratedSnow
+              ? `Mil. ${snapshot.calibratedSnow.midCm} cm · Bas ${snapshot.calibratedSnow.baseCm} cm`
+              : `Bas : ${snapshot.snowStationBase.value !== null ? `${snapshot.snowStationBase.value} cm` : 'N/D'}`}
           </div>
           <div className={`text-[10px] ${mutedCls} opacity-80 truncate`}>
-            {formatHumanNature(snapshot.snowStationPeak.nature)} · {snapshot.snowStationPeak.source}
+            {snapshot.calibratedSnow
+              ? snapshot.calibratedSnow.anchorSummary
+              : `${formatHumanNature(snapshot.snowStationPeak.nature)} · ${snapshot.snowStationPeak.source}`}
           </div>
         </div>
 
@@ -937,23 +975,69 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         );
       })()}
 
-      {/* 2b. Bulletin Montagne du Jour (écrit, précis, évolution de l'isotherme 0 °C & attendu du jour) */}
+      {/* 2b. Relief 3D Réel MapLibre + Zonages Physiques (priorité visuelle immédiate) */}
+      <div ref={terrainSectionRef}>
+        <MountainTerrain3D
+          snapshot={snapshot}
+          isLightMode={isLightMode}
+          onProbeAltitude={(altM) => {
+            setProbedAltitudeM(altM);
+          }}
+          focusedTrailRequest={focusedTrailRequest}
+        />
+      </div>
+
+      {/* Barre compacte pour déplier / replier d'un clic les analyses secondaires */}
+      <div className={`flex flex-wrap items-center justify-between gap-2 px-1 text-xs ${mutedCls}`}>
+        <span>
+          Essentiel affiché · <strong className={pageText}>{COLLAPSIBLE_SECTION_IDS.length}</strong> panneaux détaillés repliables
+        </span>
+        <button
+          type="button"
+          onClick={toggleAllSections}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-semibold transition cursor-pointer ${borderCls} ${
+            isLightMode ? 'bg-white text-slate-700 hover:border-sky-400' : 'bg-[#0b1324] text-slate-200 hover:border-sky-500'
+          }`}
+        >
+          {anySectionExpanded ? (
+            <>
+              <ChevronsDownUp className="h-3.5 w-3.5 text-sky-400" />
+              <span>Tout replier</span>
+            </>
+          ) : (
+            <>
+              <ChevronsUpDown className="h-3.5 w-3.5 text-sky-400" />
+              <span>Tout déplier</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* 2c. Bulletin Montagne Écrit du Jour (replié par défaut) */}
       {snapshot.snowBulletinBrief && (
-        <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
+        <CollapsibleMountainSection
+          id="bulletin"
+          title={`Bulletin Montagne Écrit du Jour · ${selectedResort.name}`}
+          subtitle={snapshot.snowBulletinBrief.headline}
+          icon={<FileText className="h-4 w-4" />}
+          summary={
+            <span>
+              {snapshot.isotherm0.value !== null ? `Iso 0 °C ${snapshot.isotherm0.value} m` : 'Iso N/D'}
+              {snapshot.rainSnowLimit.value !== null ? ` · LPN ${snapshot.rainSnowLimit.value} m` : ''}
+            </span>
+          }
+          expanded={Boolean(expandedSections.bulletin)}
+          onToggle={toggleSection}
+          isLightMode={isLightMode}
+        >
           <div
             className={`px-5 py-3.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2 ${
               isLightMode ? 'bg-sky-50/70' : 'bg-sky-950/25'
             }`}
           >
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-400">
-                <FileText className="h-4 w-4" />
-                <span>Bulletin Montagne Écrit du Jour · {selectedResort.name}</span>
-              </div>
-              <h3 className="text-base sm:text-lg font-bold mt-0.5">
-                {snapshot.snowBulletinBrief.headline}
-              </h3>
-            </div>
+            <h3 className="text-base sm:text-lg font-bold">
+              {snapshot.snowBulletinBrief.headline}
+            </h3>
             <div className={`flex flex-wrap items-center gap-3 text-xs ${mutedCls} tabular-nums`}>
               {snapshot.sunEvents?.sunriseIso && snapshot.sunEvents?.sunsetIso && (
                 <span className="inline-flex items-center gap-1.5">
@@ -1119,7 +1203,7 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               </ul>
             </div>
           )}
-        </section>
+        </CollapsibleMountainSection>
       )}
 
       {/* 3. Bulletin Avalanche Officiel + Ouverture Domaine & Capteurs Réels */}
@@ -1352,75 +1436,119 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         </div>
       </section>
 
-      {/* 4. DONNÉES ÉCLAIRS & SONDEUR ALTIMÉTRIQUE INTERACTIF (Synchronisé Carte 3D <-> Coupe) */}
-      <MountainFlashDiagnostics
-        snapshot={snapshot}
+      {/* 4. Sondeur altimétrique interactif (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="flash"
+        title="Sondeur altimétrique interactif & diagnostics rapides"
+        subtitle="Testez n’importe quelle altitude entre vallée et sommet"
+        icon={<TrendingUp className="h-4 w-4" />}
+        summary={
+          <span>
+            {probedAltitudeM !== null ? `Sondé ${probedAltitudeM} m` : `${selectedResort.altitudeBase}–${selectedResort.altitudePeak} m`}
+            {snapshot.rainSnowLimit.value !== null ? ` · LPN ${snapshot.rainSnowLimit.value} m` : ''}
+          </span>
+        }
+        expanded={Boolean(expandedSections.flash)}
+        onToggle={toggleSection}
         isLightMode={isLightMode}
-        probedAltitudeM={probedAltitudeM}
-        onChangeProbeAltitude={setProbedAltitudeM}
-      />
-
-      {/* 4b. Multi-analyses mondiales de l'isotherme 0 °C (Radiosondages, NWP & hypsométrie) */}
-      {snapshot.isothermAnalysis && (
-        <IsothermMultiAnalysisPanel
-          report={snapshot.isothermAnalysis}
-          locationLabel={selectedResort.name}
-          altitudeMeters={selectedResort.altitudePeak}
-          isLightMode={isLightMode}
-        />
-      )}
-
-      {/* 5. Relief 3D Réel MapLibre + Zonages Physiques + NASA MODIS */}
-      <div ref={terrainSectionRef}>
-        <MountainTerrain3D
+        bodyClassName="p-3 sm:p-4"
+      >
+        <MountainFlashDiagnostics
           snapshot={snapshot}
           isLightMode={isLightMode}
-          onProbeAltitude={setProbedAltitudeM}
-          focusedTrailRequest={focusedTrailRequest}
+          probedAltitudeM={probedAltitudeM}
+          onChangeProbeAltitude={setProbedAltitudeM}
         />
-      </div>
+      </CollapsibleMountainSection>
 
-      {/* 5b. Pistes en direct, activités d'hiver & répertoire des pistes/remontées */}
-      <MountainPistesAnalysisCard
-        snapshot={snapshot}
+      {/* 4b. Multi-analyses mondiales de l'isotherme 0 °C (replié par défaut) */}
+      {snapshot.isothermAnalysis && (
+        <CollapsibleMountainSection
+          id="isotherm"
+          title="Multi-analyses de l’isotherme 0 °C (radiosondages & NWP)"
+          subtitle="Comparaison mondiale entre modèles, hypsométrie et vallées voisines"
+          icon={<Thermometer className="h-4 w-4" />}
+          summary={
+            <span>
+              {snapshot.isothermAnalysis.finalIso0M} m · Confiance {snapshot.isothermAnalysis.confidencePct}%
+            </span>
+          }
+          expanded={Boolean(expandedSections.isotherm)}
+          onToggle={toggleSection}
+          isLightMode={isLightMode}
+          bodyClassName="p-3 sm:p-4"
+        >
+          <IsothermMultiAnalysisPanel
+            report={snapshot.isothermAnalysis}
+            locationLabel={selectedResort.name}
+            altitudeMeters={selectedResort.altitudePeak}
+            isLightMode={isLightMode}
+          />
+        </CollapsibleMountainSection>
+      )}
+
+      {/* 5b. Pistes en direct, activités d'hiver & répertoire (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="pistes"
+        title="Détail des pistes, remontées & activités d’hiver"
+        subtitle="Répertoire complet et clic direct pour centrer la carte 3D sur une piste"
+        icon={<Layers className="h-4 w-4" />}
+        summary={
+          <span>
+            {snapshot.domainOperations.slopesOpen !== null
+              ? `${snapshot.domainOperations.slopesOpen}/${snapshot.domainOperations.slopesTotal ?? '—'} pistes`
+              : `${snapshot.pistesData?.summary?.pistesCount ?? 0} pistes tracées`}
+            {snapshot.domainOperations.liftsOpen !== null
+              ? ` · ${snapshot.domainOperations.liftsOpen}/${snapshot.domainOperations.liftsTotal ?? '—'} rem.`
+              : ''}
+          </span>
+        }
+        expanded={Boolean(expandedSections.pistes)}
+        onToggle={toggleSection}
         isLightMode={isLightMode}
-        onRefreshOperations={() => loadResortSnapshot(selectedResort, true)}
-        isRefreshing={isLoading}
-        onSelectTrail={(name, kind) => {
-          setFocusedTrailRequest({ name, kind, nonce: Date.now() });
-          terrainSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-      />
+        bodyClassName="p-3 sm:p-4"
+      >
+        <MountainPistesAnalysisCard
+          snapshot={snapshot}
+          isLightMode={isLightMode}
+          onRefreshOperations={() => loadResortSnapshot(selectedResort, true)}
+          isRefreshing={isLoading}
+          onSelectTrail={(name, kind) => {
+            setFocusedTrailRequest({ name, kind, nonce: Date.now() });
+            terrainSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+        />
+      </CollapsibleMountainSection>
 
-      {/* 6. Analyses parallèles : Synthèse fiabilisée + 8 orientations + Comparatif 3 sources */}
-      <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
-        <div className={`px-5 py-3.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2`}>
-          <div>
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <Snowflake className="h-4 w-4 text-sky-400" />
-              <span>Analyses parallèles du manteau neigeux &amp; hauteurs par orientation</span>
-            </div>
-            <p className={`text-xs ${mutedCls} mt-0.5`}>
-              Croisement parallèle des relevés terrain/BRA, de 4 modèles météo (AROME, ECMWF, ICON, GFS) et du bilan massique 60 jours.
-            </p>
-          </div>
-          {snapshot.snowReliability && (
-            <div className="flex items-center gap-2 text-xs tabular-nums">
-              <CheckCircle2
-                className={`h-4 w-4 ${
-                  snapshot.snowReliability.reliabilityPct >= 75
-                    ? 'text-emerald-400'
-                    : snapshot.snowReliability.reliabilityPct >= 55
-                    ? 'text-sky-400'
-                    : 'text-amber-400'
-                }`}
-              />
-              <span className="font-bold">
-                Convergence {snapshot.snowReliability.reliabilityPct}% · {snapshot.snowReliability.reliabilityLabel}
-              </span>
-            </div>
-          )}
-        </div>
+      {/* 6. Analyses parallèles : Synthèse fiabilisée + 8 orientations + Comparatif 3 sources (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="snow_parallel"
+        title="Analyses parallèles de la neige & hauteurs par orientation"
+        subtitle="Croisement relevés terrain/BRA, 4 modèles météo et bilan massique 60 jours"
+        icon={<Snowflake className="h-4 w-4" />}
+        badge={
+          snapshot.snowReliability ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 tabular-nums">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {snapshot.snowReliability.reliabilityPct}%
+            </span>
+          ) : null
+        }
+        summary={
+          snapshot.calibratedSnow ? (
+            <span>
+              Bas {snapshot.calibratedSnow.baseCm} · Mil. {snapshot.calibratedSnow.midCm} · Sommet {snapshot.calibratedSnow.peakCm} cm
+            </span>
+          ) : snapshot.snowReliability ? (
+            <span>
+              Bas {snapshot.snowReliability.correctedBottomCm} · Mil. {snapshot.snowReliability.correctedNivoseCm} · Sommet {snapshot.snowReliability.correctedTopCm} cm
+            </span>
+          ) : null
+        }
+        expanded={Boolean(expandedSections.snow_parallel)}
+        onToggle={toggleSection}
+        isLightMode={isLightMode}
+      >
 
         <div className="p-4 sm:p-5 space-y-5">
           {/* Bandeau synthèse multi-analyses */}
@@ -1765,32 +1893,70 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             </div>
           </div>
         </div>
-      </section>
+      </CollapsibleMountainSection>
 
-      {/* 7. Coupe verticale interactive 100 m */}
-      <MountainVerticalCrossSection
-        snapshot={snapshot}
+      {/* 7. Coupe verticale interactive 100 m (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="cross_section"
+        title="Coupe verticale altimétrique (paliers de 100 m)"
+        subtitle="Température, vent, humidité et enneigement palier par palier"
+        icon={<Mountain className="h-4 w-4" />}
+        summary={
+          <span>
+            {selectedResort.altitudeBase}–{selectedResort.altitudePeak} m
+            {probedAltitudeM !== null ? ` · Focus ${probedAltitudeM} m` : ''}
+          </span>
+        }
+        expanded={Boolean(expandedSections.cross_section)}
+        onToggle={toggleSection}
         isLightMode={isLightMode}
-        highlightedAltitudeM={probedAltitudeM}
-      />
+        bodyClassName="p-3 sm:p-4"
+      >
+        <MountainVerticalCrossSection
+          snapshot={snapshot}
+          isLightMode={isLightMode}
+          highlightedAltitudeM={probedAltitudeM}
+        />
+      </CollapsibleMountainSection>
 
-      {/* 8. Évolution horaire 24 h complète LPN & Iso 0 °C */}
-      <MountainLpnTimeline24h snapshot={snapshot} isLightMode={isLightMode} />
+      {/* 8. Évolution horaire 24 h complète LPN & Iso 0 °C (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="lpn24h"
+        title="Évolution horaire 24 h · LPN & Isotherme 0 °C"
+        subtitle="Suivi heure par heure des chutes et de la limite pluie-neige"
+        icon={<Clock className="h-4 w-4" />}
+        summary={
+          <span>
+            {snapshot.rainSnowLimit.value !== null ? `LPN ${snapshot.rainSnowLimit.value} m` : 'LPN N/D'}
+            {snapshot.isotherm0.value !== null ? ` · Iso ${snapshot.isotherm0.value} m` : ''}
+          </span>
+        }
+        expanded={Boolean(expandedSections.lpn24h)}
+        onToggle={toggleSection}
+        isLightMode={isLightMode}
+        bodyClassName="p-3 sm:p-4"
+      >
+        <MountainLpnTimeline24h snapshot={snapshot} isLightMode={isLightMode} />
+      </CollapsibleMountainSection>
 
-      {/* 8b. Matrice des 8 orientations (vent, soleil & tenue au sol) */}
-      <section className="space-y-4">
-        <div className={`rounded-xl border ${cardCls} p-5 space-y-3.5`}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <Compass className="h-4 w-4 text-sky-400" />
-              <span>Expositions : vent, soleil &amp; tenue au sol</span>
-            </div>
-            {selectedAspectInsight && (
-              <span className="text-xs font-semibold text-sky-400 tabular-nums">
-                {selectedAspectInsight.label} · {selectedAspectInsight.directSunHours} h soleil
-              </span>
-            )}
-          </div>
+      {/* 8b. Matrice des 8 orientations (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="aspects"
+        title="Expositions : vent, soleil & tenue au sol (8 faces)"
+        subtitle="Analyse adret/ubac, transport de neige par le vent et problèmes BRA"
+        icon={<Compass className="h-4 w-4" />}
+        summary={
+          selectedAspectInsight ? (
+            <span>
+              {selectedAspectInsight.label} · {selectedAspectInsight.directSunHours} h soleil
+            </span>
+          ) : null
+        }
+        expanded={Boolean(expandedSections.aspects)}
+        onToggle={toggleSection}
+        isLightMode={isLightMode}
+      >
+        <div className="p-5 space-y-3.5">
 
           <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5 text-xs">
             {(snapshot.aspectInsights || []).map((a) => {
@@ -1877,20 +2043,28 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
             Informations indicatives, elles ne remplacent ni le bulletin officiel complet ni l’avis d’un professionnel.
           </p>
         </div>
-      </section>
+      </CollapsibleMountainSection>
 
-      {/* 9. Prévisions ski 7 jours */}
-      {snapshot.forecast7d && snapshot.forecast7d.length > 0 && (
-        <section className={`rounded-xl border ${cardCls} overflow-hidden`}>
-          <div className={`px-5 py-3.5 border-b ${borderCls} flex flex-wrap items-center justify-between gap-2`}>
-            <div className="flex items-center gap-2 text-sm font-bold">
-              <Calendar className="h-4 w-4 text-sky-400" />
-              <span>Prévisions 7 jours · Neige, températures, vent crête, soleil &amp; LPN</span>
-            </div>
-            <span className={`text-xs ${mutedCls}`}>
-              Modèle Open-Meteo · Bas ({selectedResort.altitudeBase} m) &amp; Sommet ({selectedResort.altitudePeak} m)
-            </span>
-          </div>
+      {/* 9. Prévisions ski 7 jours (replié par défaut) */}
+      {snapshot.forecast7d && snapshot.forecast7d.length > 0 && (() => {
+        const total7dSnowPeak = Number(
+          snapshot.forecast7d.reduce((acc, d) => acc + (d.snowfallPeakCm ?? 0), 0).toFixed(0)
+        );
+        return (
+          <CollapsibleMountainSection
+            id="forecast7d"
+            title="Prévisions détaillées 7 jours (Haut / Mil. / Bas)"
+            subtitle={`Modèle Open-Meteo · Bas (${selectedResort.altitudeBase} m) & Sommet (${selectedResort.altitudePeak} m)`}
+            icon={<Calendar className="h-4 w-4" />}
+            summary={
+              <span>
+                {total7dSnowPeak >= 1 ? `+${total7dSnowPeak} cm sommet / 7 j` : 'Tendance sèche / 7 j'}
+              </span>
+            }
+            expanded={Boolean(expandedSections.forecast7d)}
+            onToggle={toggleSection}
+            isLightMode={isLightMode}
+          >
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 divide-y sm:divide-y-0 sm:divide-x divide-slate-800/30">
             {snapshot.forecast7d.map((day) => {
@@ -1968,8 +2142,9 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
               );
             })}
           </div>
-        </section>
-      )}
+          </CollapsibleMountainSection>
+        );
+      })()}
 
       {/* 10. Webcams station en direct (affichage direct & légal avec attribution officielle) */}
       {(snapshot.webcams.length > 0 || snapshot.resolvedWebcamsPageUrl || selectedResort.officialWebcamsUrl) && (
@@ -2188,8 +2363,26 @@ export const MountainWeatherView: React.FC<MountainWeatherViewProps> = ({
         </section>
       )}
 
-      {/* 11. Synthèse physique synchronisée sur le store unique */}
-      <MountainAdaptivePhysicsCard snapshot={snapshot} isLightMode={isLightMode} />
+      {/* 11. Synthèse physique synchronisée sur le store unique (replié par défaut) */}
+      <CollapsibleMountainSection
+        id="adaptive_physics"
+        title="Synthèse physique & qualité du manteau neigeux"
+        subtitle="Diagnostic cristallin, densité, humidité et risque de fonte par étage"
+        icon={<Info className="h-4 w-4" />}
+        summary={
+          snapshot.snowPhysicsPeak ? (
+            <span>{snapshot.snowPhysicsPeak.title}</span>
+          ) : (
+            <span>Analyse physique</span>
+          )
+        }
+        expanded={Boolean(expandedSections.adaptive_physics)}
+        onToggle={toggleSection}
+        isLightMode={isLightMode}
+        bodyClassName="p-3 sm:p-4"
+      >
+        <MountainAdaptivePhysicsCard snapshot={snapshot} isLightMode={isLightMode} />
+      </CollapsibleMountainSection>
 
       {/* Modales */}
       <MountainSourcesModal

@@ -206,28 +206,29 @@ export function simulateAltitudeSnowpack60d(params: Snowpack60dParams): Snowpack
       sweMm = Math.max(0, sweMm - 1.8);
     }
 
-    // Fonte degré-jour + pluie sur neige (jamais de mise à zéro instantanée)
+    // Fonte degré-jour + pluie sur neige (sensibilité accrue en journée douce/pluvieuse)
     if (sweMm > 0 && (tMaxZ > 0.2 || tMeanZ > 0)) {
       const positiveDegreeDays = Math.max(0, tMeanZ) + Math.max(0, tMaxZ - 0.3) * 0.28;
       if (positiveDegreeDays > 0.12) {
         meltDaysCount++;
-        const ddf = 3.2 * seasonalSolarFactor;
-        const rainMelt = liquidRainMm * 0.14 * Math.max(0, tMeanZ);
+        const rainMeltBoost = liquidRainMm >= 2 && tMeanZ > 0.8 ? 1.28 : 1.0;
+        const ddf = 3.35 * seasonalSolarFactor * rainMeltBoost;
+        const rainMelt = liquidRainMm * 0.17 * Math.max(0, tMeanZ);
         const meltSwe = positiveDegreeDays * ddf + rainMelt;
         sweMm = Math.max(0, sweMm - meltSwe);
       }
     }
   }
 
-  // Continuité glaciaire / haute montagne > 2900m hors coeur d'été si les températures récentes restent froides
+  // Continuité glaciaire / très haute montagne > 3050m uniquement par froid soutenu
   const meanTempAtAltC = Number((sumTempZ / dailyHistory.length).toFixed(1));
   if (
-    targetAltitudeM >= 2950 &&
-    (effectiveMonth >= 10 || effectiveMonth <= 5) &&
-    meanTempAtAltC <= -1.0 &&
-    sweMm < 60
+    targetAltitudeM >= 3050 &&
+    (effectiveMonth >= 10 || effectiveMonth <= 4) &&
+    meanTempAtAltC <= -2.0 &&
+    sweMm < 50
   ) {
-    sweMm = Math.max(sweMm, Math.round((targetAltitudeM - 2850) * 0.12));
+    sweMm = Math.max(sweMm, Math.round((targetAltitudeM - 2950) * 0.1));
   }
 
   const rawDepthCm = sweMm > 0.5 ? Math.round((sweMm / Math.max(90, bulkDensityKgM3)) * 100) : 0;
@@ -266,6 +267,13 @@ export interface ReconcileMountainSnowParams {
   // Fallback catalog hints (when offline)
   catalogBottomCm?: number;
   catalogTopCm?: number;
+  // Real ground-truth anchors (strict priority over simulations/NWP)
+  observedBaseCm?: number | null;
+  observedMidCm?: number | null;
+  observedPeakCm?: number | null;
+  braBaseCm?: number | null;
+  braMidCm?: number | null;
+  braPeakCm?: number | null;
 }
 
 /**
@@ -280,6 +288,12 @@ export function reconcileMountainSnowAndReliability(
     .filter((v): v is number => typeof v === 'number' && !isNaN(v) && v >= 0);
 
   const rawNwpPeakVals = validModelDepths.length > 0 ? validModelDepths : [p.rawBestMatchPeakCm];
+  const sortedPeakVals = [...rawNwpPeakVals].sort((a, b) => a - b);
+  const midIdx = Math.floor(sortedPeakVals.length / 2);
+  const rawNwpMedianCm =
+    sortedPeakVals.length % 2 === 1
+      ? sortedPeakVals[midIdx]
+      : Math.round((sortedPeakVals[midIdx - 1] + sortedPeakVals[midIdx]) / 2);
   const rawNwpMeanCm = Math.round(
     rawNwpPeakVals.reduce((a, b) => a + b, 0) / rawNwpPeakVals.length
   );
@@ -287,8 +301,8 @@ export function reconcileMountainSnowAndReliability(
   const rawNwpMinCm = Math.min(p.rawBestMatchPeakCm, ...rawNwpPeakVals);
   const modelSpreadCm = Math.max(0, rawNwpMaxCm - rawNwpMinCm);
 
-  // Réconciliation à chaque niveau : jamais de mise à zéro brutale sur un simple redoux diurne !
-  const reconcileLevel = (
+  // Réconciliation physique neutre (sans biais haussier artificiel)
+  const reconcileModelLevel = (
     rawNwpCm: number,
     sim60d: Snowpack60dResult | null | undefined,
     levelAlt: number,
@@ -298,35 +312,37 @@ export function reconcileMountainSnowAndReliability(
   ): number => {
     const simCm = sim60d?.depthCm ?? 0;
     const hasRecentPrecip = p.precip24hMm >= 0.3;
-    // Sans précipitation récente, éviter de sauter vers la valeur max isolée d'un seul modèle bruité
-    const stablePeakAnchor = hasRecentPrecip
-      ? Math.max(rawNwpCm, Math.round((rawNwpMeanCm + rawNwpMaxCm) / 2))
-      : Math.max(rawNwpCm, rawNwpMeanCm);
-    const rawAnchor = isPeak ? stablePeakAnchor : rawNwpCm;
+    const nwpCenter = isPeak
+      ? hasRecentPrecip
+        ? Math.round(rawNwpMedianCm * 0.55 + rawNwpMeanCm * 0.45)
+        : rawNwpMedianCm
+      : rawNwpCm;
+    const rawAnchor = isPeak ? Math.round(rawNwpCm * 0.45 + nwpCenter * 0.55) : rawNwpCm;
 
-    // Si on n'a ni mesure API > 0 ni simulation > 0
     if (rawAnchor === 0 && simCm === 0) {
       return levelTemp <= 0.5 && levelAlt >= p.liveLpnM ? catalogFallbackCm : 0;
     }
 
-    // Correction de sous-estimation NWP :
-    // Quand la simulation 60j à l'altitude exacte montre un manteau nettement plus épais que la maille NWP lissée
-    if (simCm > rawAnchor * 1.25 && simCm >= 8) {
-      const nwpRef = hasRecentPrecip
-        ? Math.max(rawAnchor, isPeak ? rawNwpMaxCm : Math.round(rawNwpMaxCm * 0.75))
-        : Math.max(rawAnchor, isPeak ? rawNwpMeanCm : Math.round(rawNwpMeanCm * 0.8));
-      const blended = Math.round(simCm * 0.45 + nwpRef * 0.55);
-      return Math.max(rawAnchor, blended);
+    // Quand le modèle NWP est lissé par la maille kilométrique en haute altitude (> 2000 m),
+    // recaler modérément vers le bilan 60j sans gonfler artificiellement les altitudes douces
+    if (simCm > rawAnchor * 1.3 && simCm >= 12) {
+      const weightSim = levelAlt >= 2100 ? 0.42 : 0.28;
+      return Math.round(simCm * weightSim + rawAnchor * (1 - weightSim));
+    }
+
+    // Si le bilan 60j montre nettement moins de neige (fonte récente / douceur) que la grille NWP
+    if (rawAnchor > 0 && simCm < rawAnchor * 0.65 && levelTemp > -1.0) {
+      return Math.round(simCm * 0.35 + rawAnchor * 0.65);
     }
 
     if (simCm > 0 && rawAnchor > 0) {
-      return Math.round(simCm * 0.38 + rawAnchor * 0.62);
+      return Math.round(simCm * 0.32 + rawAnchor * 0.68);
     }
 
     return Math.max(rawAnchor, simCm);
   };
 
-  let correctedTopCm = reconcileLevel(
+  let physTopCm = reconcileModelLevel(
     p.rawBestMatchPeakCm,
     p.sim60dPeak,
     p.altitudePeakM,
@@ -335,7 +351,7 @@ export function reconcileMountainSnowAndReliability(
     true
   );
 
-  let correctedNivoseCm = reconcileLevel(
+  let physMidCm = reconcileModelLevel(
     p.rawBestMatchNivoseCm,
     p.sim60dNivose,
     p.altitudeNivoseM,
@@ -344,7 +360,7 @@ export function reconcileMountainSnowAndReliability(
     false
   );
 
-  let correctedBottomCm = reconcileLevel(
+  let physBottomCm = reconcileModelLevel(
     p.rawBestMatchBaseCm,
     p.sim60dBase,
     p.altitudeBaseM,
@@ -353,15 +369,62 @@ export function reconcileMountainSnowAndReliability(
     false
   );
 
-  // Cohérence verticale hypsométrique stricte : Sommet >= Nivôse >= Pied de station
-  if (p.altitudeNivoseM >= p.altitudeBaseM && correctedNivoseCm < correctedBottomCm) {
-    correctedNivoseCm = correctedBottomCm;
-  }
-  if (correctedTopCm < correctedNivoseCm) {
-    correctedTopCm = correctedNivoseCm;
+  // Ancrage strict par hiérarchie de vérité terrain :
+  // 1) Mesure directe capteur/station (LiftRadar / nivôse / SLF)
+  // 2) Courbe officielle BRA massif (pondération 85 % BRA / 15 % bilan physique)
+  // 3) Modèle NWP + bilan physique 60 j
+  const hasObsBase = typeof p.observedBaseCm === 'number' && Number.isFinite(p.observedBaseCm);
+  const hasObsMid = typeof p.observedMidCm === 'number' && Number.isFinite(p.observedMidCm);
+  const hasObsPeak = typeof p.observedPeakCm === 'number' && Number.isFinite(p.observedPeakCm);
+  const hasBraBase = typeof p.braBaseCm === 'number' && Number.isFinite(p.braBaseCm);
+  const hasBraMid = typeof p.braMidCm === 'number' && Number.isFinite(p.braMidCm);
+  const hasBraPeak = typeof p.braPeakCm === 'number' && Number.isFinite(p.braPeakCm);
+
+  let correctedBottomCm = hasObsBase
+    ? Math.max(0, Math.round(p.observedBaseCm!))
+    : hasBraBase
+    ? Math.max(0, Math.round(p.braBaseCm! * 0.85 + physBottomCm * 0.15))
+    : physBottomCm;
+
+  let correctedTopCm = hasObsPeak
+    ? Math.max(0, Math.round(p.observedPeakCm!))
+    : hasBraPeak
+    ? Math.max(0, Math.round(p.braPeakCm! * 0.85 + physTopCm * 0.15))
+    : physTopCm;
+
+  const elevSpan = Math.max(1, p.altitudePeakM - p.altitudeBaseM);
+  const midFrac = Math.max(0, Math.min(1, (p.altitudeNivoseM - p.altitudeBaseM) / elevSpan));
+
+  let correctedNivoseCm: number;
+  if (hasObsMid) {
+    correctedNivoseCm = Math.max(0, Math.round(p.observedMidCm!));
+  } else if (hasBraMid && !hasObsBase && !hasObsPeak) {
+    correctedNivoseCm = Math.max(0, Math.round(p.braMidCm! * 0.85 + physMidCm * 0.15));
+  } else if (hasObsBase || hasObsPeak) {
+    // Interpoler la mi-pente sur la courbe station réelle + courbure physique du profil 60 j
+    const linMid = correctedBottomCm + (correctedTopCm - correctedBottomCm) * midFrac;
+    const physLin = physBottomCm + (physTopCm - physBottomCm) * midFrac;
+    const curvatureDelta = Math.max(-22, Math.min(22, physMidCm - physLin));
+    const braNudge = hasBraMid ? (p.braMidCm! - linMid) * 0.25 : 0;
+    correctedNivoseCm = Math.max(0, Math.round(linMid + curvatureDelta * 0.45 + braNudge));
+  } else if (hasBraMid) {
+    correctedNivoseCm = Math.max(0, Math.round(p.braMidCm! * 0.85 + physMidCm * 0.15));
+  } else {
+    correctedNivoseCm = physMidCm;
   }
 
-  const baselineRawTop = Math.max(p.rawBestMatchPeakCm, rawNwpMeanCm);
+  // Cohérence verticale hypsométrique uniquement sur les niveaux non directement mesurés
+  if (!hasObsMid && p.altitudeNivoseM >= p.altitudeBaseM && correctedNivoseCm < correctedBottomCm) {
+    correctedNivoseCm = correctedBottomCm;
+  }
+  if (!hasObsPeak && correctedTopCm < correctedNivoseCm) {
+    correctedTopCm = correctedNivoseCm;
+  }
+  if (!hasObsMid && !hasObsPeak && correctedNivoseCm > correctedTopCm) {
+    correctedNivoseCm = correctedTopCm;
+  }
+
+  const baselineRawTop = Math.max(p.rawBestMatchPeakCm, rawNwpMedianCm);
   const underestimationCorrectedCm = Math.max(0, correctedTopCm - baselineRawTop);
   const underestimationPct =
     baselineRawTop > 0
@@ -370,27 +433,42 @@ export function reconcileMountainSnowAndReliability(
       ? 100
       : 0;
 
-  // Calcul dynamique du score de fiabilité nivologique (35% à 93%)
-  let relScore = 88;
+  // Calcul dynamique du score de fiabilité nivologique (35% à 98%)
+  let relScore = hasObsBase && hasObsPeak ? 90 : hasObsBase || hasObsPeak ? 86 : hasBraPeak ? 84 : 80;
   const uncertaintyDrivers: string[] = [];
 
-  // 1. Biais sous-maille DEM / écart entre brut NWP et bilan altimétrique
+  if (hasObsBase || hasObsPeak || hasObsMid) {
+    const anchoredLabels = [
+      hasObsBase ? 'bas' : null,
+      hasObsMid ? 'milieu' : null,
+      hasObsPeak ? 'sommet' : null,
+    ].filter(Boolean);
+    uncertaintyDrivers.push(
+      `Manteau ancré sur les relevés station réels (${anchoredLabels.join(', ')}).`
+    );
+  } else if (hasBraBase || hasBraMid || hasBraPeak) {
+    uncertaintyDrivers.push(
+      `Manteau recalé sur les épaisseurs officielles du bulletin massif (BRA).`
+    );
+  }
+
+  // 1. Biais sous-maille DEM / écart entre brut NWP et valeur recalée
   let demBiasLevel: SnowDepthReliabilityAnalysis['demBiasLevel'] = 'FAIBLE';
   if (underestimationCorrectedCm >= 35 || underestimationPct >= 65) {
     demBiasLevel = 'FORT';
-    relScore -= 14;
+    relScore -= hasObsPeak ? 4 : 12;
     uncertaintyDrivers.push(
-      `Sous-estimation forte des modèles bruts (${baselineRawTop} cm bruts vs ${correctedTopCm} cm corrigés au sommet) liée au lissage d'altitude de leurs mailles.`
+      `Écart marqué avec les modèles bruts (${baselineRawTop} cm bruts vs ${correctedTopCm} cm retenus au sommet) lié au lissage d'altitude de leurs mailles.`
     );
   } else if (underestimationCorrectedCm >= 12 || underestimationPct >= 25) {
     demBiasLevel = 'MODÉRÉ';
-    relScore -= 7;
+    relScore -= hasObsPeak ? 2 : 6;
     uncertaintyDrivers.push(
-      `Correction orographique appliquée (+${underestimationCorrectedCm} cm) pour compenser la résolution kilométrique des modèles.`
+      `Correction altimétrique appliquée (+${underestimationCorrectedCm} cm) pour compenser la maille kilométrique des modèles.`
     );
   } else {
     uncertaintyDrivers.push(
-      `Bonne cohérence entre la maille NWP et le bilan physique d'altitude sur 60 jours.`
+      `Bonne cohérence entre la maille NWP et le nivellement d'altitude (${correctedTopCm} cm sommet).`
     );
   }
 

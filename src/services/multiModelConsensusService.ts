@@ -11,6 +11,7 @@ import {
   computeHtmlModelRawWeight,
   computeHtmlModelWeightAtDay,
   computeWeightedMean,
+  computeWeightedStd,
   TerrainMeta
 } from '../utils/unifiedWeatherEngine';
 import { calculateDynamicReliability } from '../utils/dynamicReliabilityCalculator';
@@ -240,6 +241,110 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     category: 'GLOBAL_WORLD',
     asiaOnly: true,
     hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'meteofrance_arome_france_hd',
+    appModelId: 'arome_hd',
+    consensusWeightKey: 'meteofrance',
+    name: 'Météo-France AROME HD',
+    shortName: 'AROME HD',
+    fullName: 'AROME Haute Définition Météo-France (1.3 km)',
+    countryOrOrg: 'France',
+    flag: '🇫🇷',
+    resolutionKm: '1.3 km (HD)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'meteofrance_arpege_world',
+    appModelId: 'arpege_world',
+    consensusWeightKey: 'meteofrance',
+    name: 'ARPEGE Monde',
+    shortName: 'ARPEGE W',
+    fullName: 'Modèle Global Météo-France ARPEGE Monde (25 km)',
+    countryOrOrg: 'France',
+    flag: '🇫🇷',
+    resolutionKm: '25 km',
+    category: 'GLOBAL_WORLD',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'icon_d2',
+    appModelId: 'icon_d2',
+    consensusWeightKey: 'icon',
+    name: 'DWD ICON-D2',
+    shortName: 'ICON-D2',
+    fullName: 'Modèle non-hydrostatique haute résolution DWD (2.2 km)',
+    countryOrOrg: 'Allemagne',
+    flag: '🇩🇪',
+    resolutionKm: '2.2 km (HD)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'meteoswiss_icon_ch2',
+    appModelId: 'icon_ch2',
+    consensusWeightKey: 'icon',
+    name: 'MétéoSuisse ICON-CH2',
+    shortName: 'ICON-CH2',
+    fullName: 'Modèle Alpin Haute Résolution MétéoSuisse (2 km)',
+    countryOrOrg: 'Suisse / Alpes',
+    flag: '🇨🇭',
+    resolutionKm: '2 km (Alpes)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'meteoswiss_icon_ch1',
+    appModelId: 'icon_ch1',
+    consensusWeightKey: 'icon',
+    name: 'MétéoSuisse ICON-CH1',
+    shortName: 'ICON-CH1',
+    fullName: 'Modèle Alpin Ultra-HD MétéoSuisse (1 km)',
+    countryOrOrg: 'Suisse / Alpes',
+    flag: '🇨🇭',
+    resolutionKm: '1 km (Ultra-HD)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'italia_meteo_arpae_icon_2i',
+    appModelId: 'italia_icon2i',
+    consensusWeightKey: 'icon',
+    name: 'ItaliaMeteo ICON-2I',
+    shortName: 'ICON-2I',
+    fullName: 'Modèle Haute Résolution ItaliaMeteo / ARPAE (2.2 km)',
+    countryOrOrg: 'Italie / Alpes',
+    flag: '🇮🇹',
+    resolutionKm: '2.2 km (HD)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'ukmo_uk_deterministic_2km',
+    appModelId: 'ukmo_ukv',
+    consensusWeightKey: 'ukmo',
+    name: 'UKMO UKV 2 km',
+    shortName: 'UKV 2k',
+    fullName: 'Met Office High-Resolution UKV (2 km Manche / UK)',
+    countryOrOrg: 'Royaume-Uni',
+    flag: '🇬🇧',
+    resolutionKm: '2 km (HD)',
+    category: 'REGIONAL_FINE',
+    hasPrevRuns: false
+  },
+  {
+    openMeteoId: 'ncep_aigfs025',
+    appModelId: 'noaa_aigfs',
+    consensusWeightKey: 'ai_models',
+    name: 'NOAA AI-GFS (IA)',
+    shortName: 'AI-GFS IA',
+    fullName: 'NOAA Artificial Intelligence Global Forecast System (25 km)',
+    countryOrOrg: 'États-Unis',
+    flag: '🤖',
+    resolutionKm: '25 km (IA)',
+    category: 'GLOBAL_WORLD',
+    hasPrevRuns: false
   }
 ];
 
@@ -335,6 +440,32 @@ const ENSEMBLE_SYSTEMS: EnsembleSystemMeta[] = [
     resolutionKm: '20 km (18m)',
     category: 'GLOBAL_EUROPE',
     weight: 1.0
+  },
+  {
+    prefixKey: 'icon_eu_eps',
+    parentDetModelId: 'icon_eu',
+    appModelId: 'icon_eu_eps',
+    name: 'DWD ICON-EU-EPS (40 scénarios)',
+    shortName: 'ICON-EU 40m',
+    fullName: 'DWD Regional Ensemble Europe (40 membres haute résolution)',
+    countryOrOrg: 'Allemagne / UE',
+    flag: '🇩🇪',
+    resolutionKm: '6.5 km (40m)',
+    category: 'GLOBAL_EUROPE',
+    weight: 0.72
+  },
+  {
+    prefixKey: 'icon_d2_eps',
+    parentDetModelId: 'icon_d2',
+    appModelId: 'icon_d2_eps',
+    name: 'DWD ICON-D2-EPS (20 scénarios)',
+    shortName: 'ICON-D2 20m',
+    fullName: 'DWD Regional Ensemble Haute Résolution (20 membres 2.2 km)',
+    countryOrOrg: 'Europe centrale',
+    flag: '🇩🇪',
+    resolutionKm: '2.2 km (20m)',
+    category: 'GLOBAL_EUROPE',
+    weight: 0.55
   }
 ];
 
@@ -375,6 +506,19 @@ export interface ConsensusDaySummary {
   consensusSunHours?: number;
   consensusConfidencePct?: number;
   terrainMeta?: TerrainMeta;
+  // Extended transparent weighting & probabilistic fields
+  detBlendWeightPct?: number;
+  ensBlendWeightPct?: number;
+  rainP10Mm?: number;
+  rainP50Mm?: number;
+  rainP90Mm?: number;
+  modelsWetCount?: number;
+  modelsWithRainTotal?: number;
+  weightedStdTMax?: number;
+  weightedStdTMin?: number;
+  activeWeightCoveragePct?: number;
+  confidenceLabelPlain?: string;
+  terrainSummary?: string;
 }
 
 export interface StationMultiModelConsensusResult {
@@ -458,25 +602,199 @@ function isStationInAsia(lat: number, lon: number): boolean {
   return lat >= 5 && lat <= 55 && lon >= 65 && lon <= 155;
 }
 
+function getDeterministicFamily(openMeteoId: string): { id: string; label: string } {
+  switch (openMeteoId) {
+    case 'ecmwf_ifs025':
+      return { id: 'ecmwf_ifs', label: 'ECMWF (Europe)' };
+    case 'ecmwf_aifs025_single':
+      return { id: 'ecmwf_ai', label: 'ECMWF AIFS (IA)' };
+    case 'meteofrance_arome_france':
+    case 'meteofrance_arome_france_hd':
+    case 'meteofrance_seamless':
+    case 'meteofrance_arpege_europe':
+    case 'meteofrance_arpege_world':
+      return { id: 'meteofrance', label: 'Météo-France' };
+    case 'icon_eu':
+    case 'icon_d2':
+    case 'icon_seamless':
+      return { id: 'dwd_icon', label: 'DWD ICON' };
+    case 'meteoswiss_icon_ch1':
+    case 'meteoswiss_icon_ch2':
+      return { id: 'meteoswiss', label: 'MétéoSuisse (Alpes)' };
+    case 'italia_meteo_arpae_icon_2i':
+      return { id: 'italia_meteo', label: 'ItaliaMeteo' };
+    case 'gfs_seamless':
+      return { id: 'noaa_gfs', label: 'NOAA GFS' };
+    case 'gfs_graphcast025':
+    case 'ncep_aigfs025':
+      return { id: 'noaa_ai', label: 'NOAA IA (GraphCast / AI-GFS)' };
+    case 'ukmo_seamless':
+    case 'ukmo_uk_deterministic_2km':
+      return { id: 'ukmo', label: 'UK Met Office' };
+    case 'gem_seamless':
+      return { id: 'gem', label: 'CMC GEM' };
+    case 'knmi_seamless':
+    case 'dmi_seamless':
+    case 'metno_seamless':
+      return { id: 'harmonie_north', label: 'Harmonie Nord-Europe' };
+    case 'jma_seamless':
+      return { id: 'jma', label: 'JMA Japon' };
+    case 'cma_grapes_global':
+      return { id: 'cma', label: 'CMA Chine' };
+    default:
+      return { id: openMeteoId, label: openMeteoId };
+  }
+}
+
+function isNorthEuropeHarmonieModel(openMeteoId: string): boolean {
+  return openMeteoId === 'knmi_seamless' || openMeteoId === 'dmi_seamless' || openMeteoId === 'metno_seamless';
+}
+
+function buildPlainWeightReason(
+  openMeteoId: string,
+  meta: TerrainMeta,
+  leadDay: number,
+  regionFlags: ReturnType<typeof regionForLocation>,
+  outsideNativeDomain: boolean,
+  siblingCount: number
+): string {
+  const parts: string[] = [];
+  if (outsideNativeDomain) {
+    parts.push('Hors zone native (allégé)');
+  } else if (
+    ((openMeteoId === 'meteofrance_arome_france' || openMeteoId === 'meteofrance_arome_france_hd') && regionFlags.fr) ||
+    openMeteoId === 'meteoswiss_icon_ch1' ||
+    openMeteoId === 'meteoswiss_icon_ch2' ||
+    openMeteoId === 'italia_meteo_arpae_icon_2i' ||
+    openMeteoId === 'ukmo_uk_deterministic_2km' ||
+    openMeteoId === 'icon_d2' ||
+    (openMeteoId === 'icon_eu' && regionFlags.eu)
+  ) {
+    parts.push('Maille très fine locale');
+  } else if (
+    (openMeteoId === 'meteofrance_seamless' || openMeteoId === 'meteofrance_arpege_europe' || openMeteoId === 'meteofrance_arpege_world') &&
+    regionFlags.fr
+  ) {
+    parts.push('Référence France');
+  } else if (openMeteoId === 'ecmwf_ifs025') {
+    parts.push('Référence mondiale');
+  } else if (openMeteoId.includes('aifs') || openMeteoId.includes('graphcast') || openMeteoId.includes('aigfs')) {
+    parts.push('Modèle IA global');
+  } else {
+    parts.push('Modèle indépendant');
+  }
+
+  if (!outsideNativeDomain && meta.alt >= 600) {
+    parts.push('relief');
+  } else if (!outsideNativeDomain && meta.coastal >= 0.4) {
+    parts.push('littoral');
+  }
+
+  if (leadDay >= 7) {
+    parts.push(
+      openMeteoId === 'ecmwf_ifs025' ||
+        openMeteoId === 'ecmwf_aifs025_single' ||
+        openMeteoId === 'gfs_seamless' ||
+        openMeteoId === 'gfs_graphcast025' ||
+        openMeteoId === 'ncep_aigfs025'
+        ? 'solide à long terme'
+        : 'portée limitée'
+    );
+  }
+  if (siblingCount >= 2 && !outsideNativeDomain) {
+    parts.push('famille partagée');
+  }
+  return parts.join(' · ');
+}
+
+function computePlainConfidenceLabel(scorePct: number): string {
+  if (scorePct >= 82) return 'Très fiable';
+  if (scorePct >= 68) return 'Fiable';
+  if (scorePct >= 52) return 'À confirmer';
+  return 'Tendance large';
+}
+
+function pickWeightedWeatherCode(
+  entries: Array<{ code: number; weight: number }>,
+  consensusRainMm: number,
+  consensusSnowCm: number,
+  consensusTMax: number
+): number {
+  if (entries.length === 0) return consensusRainMm >= 2 ? 61 : consensusRainMm >= 0.4 ? 80 : 2;
+  const totalW = entries.reduce((s, e) => s + e.weight, 0) || 1;
+  const bucketWeight = (codes: number[]) =>
+    entries.filter(e => codes.includes(e.code)).reduce((s, e) => s + e.weight, 0) / totalW;
+
+  const thunderW = bucketWeight([95, 96, 99]);
+  const snowW = bucketWeight([71, 73, 75, 77, 85, 86]);
+  const heavyRainW = bucketWeight([63, 65, 82]);
+  const wetW = bucketWeight([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 80, 81, 82, 95, 96, 99]);
+
+  // Physical consistency overrides noisy single-model codes while preserving nuance
+  if (consensusSnowCm >= 0.5 && consensusTMax <= 2.5) {
+    if (consensusSnowCm >= 10) return 75;
+    if (consensusSnowCm >= 3) return 73;
+    return 71;
+  }
+  if (thunderW >= 0.30 && consensusRainMm >= 1.5) return 95;
+  if (consensusRainMm >= 10 || (heavyRainW >= 0.42 && consensusRainMm >= 5)) return 65;
+  if (consensusRainMm >= 3.2) return 63;
+  if (consensusRainMm >= 1.2) return 61;
+  if (consensusRainMm >= 0.45) {
+    const drizzleW = bucketWeight([51, 53, 55]);
+    return drizzleW > wetW * 0.45 ? 51 : 80;
+  }
+  if (snowW >= 0.45 && consensusTMax <= 2.0) return 71;
+
+  // Dry / trace-rain regime: keep full sky gradation (0, 1, 2, 3, 45)
+  const fogW = bucketWeight([45, 48]);
+  if (fogW >= 0.40 && consensusRainMm < 0.3) return 45;
+
+  const dryCounts = new Map<number, number>();
+  for (const e of entries) {
+    const normalized =
+      e.code >= 51 && e.code <= 57
+        ? 3
+        : e.code >= 60
+        ? 2
+        : e.code === 45 || e.code === 48
+        ? 3
+        : Math.min(3, Math.max(0, e.code));
+    dryCounts.set(normalized, (dryCounts.get(normalized) ?? 0) + e.weight);
+  }
+  let bestCode = 2;
+  let bestWeight = -1;
+  dryCounts.forEach((w, code) => {
+    if (w > bestWeight) {
+      bestWeight = w;
+      bestCode = code;
+    }
+  });
+  return bestCode;
+}
+
 /**
  * Fetches 16 deterministic/AI NWP models + their last 3 operational runs (Run N, Run N-1, Run N-2)
  * + 212 real probabilistic ensemble scenarios across 6 global ensemble centers.
- * Computes ONE canonical 3-run-averaged consensus temperature (Tmin, Tmax) per calendar day.
+ * Computes ONE canonical terrain-weighted, family-balanced, 3-run-averaged consensus per calendar day.
  */
 export async function fetchMultiModelConsensusForStation(
-  station: LocationPoint
+  station: LocationPoint,
+  forceRefresh = false
 ): Promise<StationMultiModelConsensusResult> {
   const stationKey = `${station.id}_${station.latitude.toFixed(2)}_${station.longitude.toFixed(2)}`;
   const now = Date.now();
 
-  const cached = MEMORY_CACHE.get(stationKey);
-  if (cached && now - cached.timestamp < CACHE_TTL_MS) {
-    return cached.data;
-  }
+  if (!forceRefresh) {
+    const cached = MEMORY_CACHE.get(stationKey);
+    if (cached && now - cached.timestamp < CACHE_TTL_MS) {
+      return cached.data;
+    }
 
-  const existingFlight = IN_FLIGHT_CACHE.get(stationKey);
-  if (existingFlight) {
-    return existingFlight;
+    const existingFlight = IN_FLIGHT_CACHE.get(stationKey);
+    if (existingFlight) {
+      return existingFlight;
+    }
   }
 
   const runPromise = (async (): Promise<StationMultiModelConsensusResult> => {
@@ -506,7 +824,7 @@ export async function fetchMultiModelConsensusForStation(
 
     const detModelsParam = DETERMINISTIC_MODELS_CATALOG.map(m => m.openMeteoId).join(',');
     const prevRunModelsParam = DETERMINISTIC_MODELS_CATALOG.filter(m => m.hasPrevRuns).map(m => m.openMeteoId).join(',');
-    const ensModelsParam = 'ecmwf_ifs025,ecmwf_aifs025,gfs_seamless,icon_seamless,gem_global,ukmo_global_ensemble_20km';
+    const ensModelsParam = 'ecmwf_ifs025,ecmwf_aifs025,gfs_seamless,icon_seamless,icon_eu,icon_d2,gem_global,ukmo_global_ensemble_20km';
 
     const dailyUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,uv_index_max,sunshine_duration,weather_code&models=${detModelsParam}&forecast_days=16&timezone=auto`;
     const prevRunsUrl = `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m,temperature_2m_previous_day1,temperature_2m_previous_day2,precipitation,precipitation_previous_day1,precipitation_previous_day2,snowfall,snowfall_previous_day1,snowfall_previous_day2,wind_speed_10m,wind_speed_10m_previous_day1,wind_speed_10m_previous_day2,wind_gusts_10m,wind_gusts_10m_previous_day1,wind_gusts_10m_previous_day2&models=${prevRunModelsParam}&forecast_days=16&timezone=auto`;
@@ -736,9 +1054,42 @@ export async function fetchMultiModelConsensusForStation(
       const detWeightedUvWeights: number[] = [];
       const detWeightedSun: number[] = [];
       const detWeightedSunWeights: number[] = [];
+      const detWeightedCodes: Array<{ code: number; weight: number }> = [];
+      const detCandidates: Array<{
+        meta: DeterministicModelMeta;
+        rawDayWeight: number;
+        adjustedWeight: number;
+        familyId: string;
+        familyLabel: string;
+        outsideNativeDomain: boolean;
+        avg3Tx: number;
+        avg3Tn: number;
+        smoothedRain: number | null;
+        smoothedSnow: number | null;
+        rawProb: number | null;
+        smoothedWind: number | null;
+        smoothedGust: number | null;
+        rawUv: number | null;
+        rawSun: number | null;
+        sanitizedCode: number | null;
+        modelSwing: number;
+        runsCount: number;
+      }> = [];
+      let totalExpectedWeight = 0;
 
-      // A. Compute 3-run smoothed values & terrain weights for each deterministic / AI model
+      // A. Compute 3-run smoothed values & raw terrain weights for each deterministic / AI model
       for (const meta of DETERMINISTIC_MODELS_CATALOG) {
+        const isAsianExcluded = Boolean(meta.asiaOnly && !inAsia);
+        if (!isAsianExcluded) {
+          const baseExpectedW = computeHtmlModelWeightAtDay(
+            meta.openMeteoId,
+            computeHtmlModelRawWeight(meta.openMeteoId, terrainMeta, htmlRegion),
+            dIdx
+          );
+          if (!isNorthEuropeHarmonieModel(meta.openMeteoId) || lat >= 49.0 || htmlRegion.nordic || htmlRegion.dk) {
+            totalExpectedWeight += baseExpectedW;
+          }
+        }
         const rawTxArr = detDaily[`temperature_2m_max_${meta.openMeteoId}`];
         const rawTnArr = detDaily[`temperature_2m_min_${meta.openMeteoId}`];
         const rawRainArr = detDaily[`precipitation_sum_${meta.openMeteoId}`];
@@ -836,6 +1187,22 @@ export async function fetchMultiModelConsensusForStation(
           sanitizedCode = (smoothedRain ?? 0) >= 5 ? 63 : (smoothedRain ?? 0) > 0 ? 61 : 2;
         }
 
+        const fam = getDeterministicFamily(meta.openMeteoId);
+        const outsideAlpine =
+          (meta.openMeteoId === 'meteoswiss_icon_ch1' || meta.openMeteoId === 'meteoswiss_icon_ch2') &&
+          !(lat >= 44.3 && lat <= 48.6 && lon >= 4.5 && lon <= 12.6);
+        const outsideItaly =
+          meta.openMeteoId === 'italia_meteo_arpae_icon_2i' &&
+          !(lat >= 36.0 && lat <= 47.6 && lon >= 5.5 && lon <= 19.2);
+        const outsideUk =
+          meta.openMeteoId === 'ukmo_uk_deterministic_2km' &&
+          !(lat >= 47.5 && lat <= 61.5 && lon >= -11.0 && lon <= 3.5);
+        const outsideNorthNative =
+          (isNorthEuropeHarmonieModel(meta.openMeteoId) && !htmlRegion.nordic && !htmlRegion.dk && lat < 49.5) ||
+          outsideAlpine ||
+          outsideItaly ||
+          outsideUk;
+
         modelsMap[meta.appModelId] = {
           modelId: meta.appModelId,
           name: isExcluded ? `${meta.name} (Exclu hors Asie)` : meta.name,
@@ -861,60 +1228,123 @@ export async function fetchMultiModelConsensusForStation(
             : undefined,
           runsAveragedCount: runsCount,
           runSwingC: modelSwing,
-          rawLatestTempMax: rawTx
+          rawLatestTempMax: rawTx,
+          familyId: fam.id,
+          familyLabel: fam.label
         };
 
         if (isAvailable && avg3Tx !== null && avg3Tn !== null) {
           const rawW = computeHtmlModelRawWeight(meta.openMeteoId, terrainMeta, htmlRegion);
           const dayW = computeHtmlModelWeightAtDay(meta.openMeteoId, rawW, dIdx);
+          // Damp Benelux/Nordic Harmonie models outside their high-resolution neighborhood
+          const domainDampedW = outsideNorthNative ? dayW * 0.30 : dayW;
 
-          detMaxDataForConsensus.push({ modelId: meta.consensusWeightKey, value: avg3Tx });
-          detMinDataForConsensus.push({ modelId: meta.consensusWeightKey, value: avg3Tn });
-          detWeightedTx.push(avg3Tx);
-          detWeightedTn.push(avg3Tn);
-          detWeightedTempWeights.push(dayW);
-
-          if (smoothedRain !== null) {
-            detRainVals.push(smoothedRain);
-            detWeightedRain.push(smoothedRain);
-            detWeightedRainWeights.push(dayW);
-          }
-          if (smoothedSnow !== null) {
-            detWeightedSnow.push(smoothedSnow);
-            detWeightedSnowWeights.push(dayW);
-          }
-          if (rawProb !== null) {
-            detWeightedProb.push(rawProb);
-            detWeightedProbWeights.push(dayW);
-          }
-          if (smoothedWind !== null) {
-            detWeightedWind.push(smoothedWind);
-            detWeightedWindWeights.push(dayW);
-          }
-          if (smoothedGust !== null) {
-            detWeightedGust.push(smoothedGust);
-            detWeightedGustWeights.push(dayW);
-          }
-          if (rawUv !== null) {
-            detWeightedUv.push(rawUv);
-            detWeightedUvWeights.push(dayW);
-          }
-          if (rawSun !== null) {
-            detWeightedSun.push(rawSun);
-            detWeightedSunWeights.push(dayW);
-          }
-          if (sanitizedCode !== null) detWeatherCodes.push(sanitizedCode);
-          if (modelSwing > 0) allRunSwings.push(modelSwing);
-          if (runsCount > maxRunsUsedOnDay) maxRunsUsedOnDay = runsCount;
+          detCandidates.push({
+            meta,
+            rawDayWeight: dayW,
+            adjustedWeight: domainDampedW,
+            familyId: fam.id,
+            familyLabel: fam.label,
+            outsideNativeDomain: outsideNorthNative,
+            avg3Tx,
+            avg3Tn,
+            smoothedRain,
+            smoothedSnow,
+            rawProb,
+            smoothedWind,
+            smoothedGust,
+            rawUv,
+            rawSun,
+            sanitizedCode,
+            modelSwing,
+            runsCount
+          });
         }
+      }
+
+      // A2. Family-balanced weighting (prevents triple-counting Météo-France or double-counting ICON/Harmonie siblings)
+      const familySiblingCounts = new Map<string, number>();
+      for (const cand of detCandidates) {
+        familySiblingCounts.set(cand.familyId, (familySiblingCounts.get(cand.familyId) ?? 0) + 1);
+      }
+
+      let activeDetWeightSum = 0;
+      let activeDetRawCoverageSum = 0;
+      for (const cand of detCandidates) {
+        const siblingCount = familySiblingCounts.get(cand.familyId) ?? 1;
+        const familyDamping = siblingCount > 1 ? 1 / Math.pow(siblingCount, 0.52) : 1;
+        const finalDetW = cand.adjustedWeight * familyDamping;
+        cand.adjustedWeight = finalDetW;
+        activeDetWeightSum += finalDetW;
+        if (!cand.outsideNativeDomain) {
+          activeDetRawCoverageSum += cand.rawDayWeight;
+        }
+
+        const reason = buildPlainWeightReason(
+          cand.meta.openMeteoId,
+          terrainMeta,
+          dIdx,
+          htmlRegion,
+          cand.outsideNativeDomain,
+          siblingCount
+        );
+        const existingModel = modelsMap[cand.meta.appModelId];
+        if (existingModel) {
+          existingModel.rawTerrainWeight = Number(cand.rawDayWeight.toFixed(2));
+          existingModel.weightReason = reason;
+        }
+
+        detMaxDataForConsensus.push({ modelId: cand.meta.consensusWeightKey, value: cand.avg3Tx });
+        detMinDataForConsensus.push({ modelId: cand.meta.consensusWeightKey, value: cand.avg3Tn });
+        detWeightedTx.push(cand.avg3Tx);
+        detWeightedTn.push(cand.avg3Tn);
+        detWeightedTempWeights.push(finalDetW);
+
+        if (cand.smoothedRain !== null) {
+          detRainVals.push(cand.smoothedRain);
+          detWeightedRain.push(cand.smoothedRain);
+          detWeightedRainWeights.push(finalDetW);
+        }
+        if (cand.smoothedSnow !== null) {
+          detWeightedSnow.push(cand.smoothedSnow);
+          detWeightedSnowWeights.push(finalDetW);
+        }
+        if (cand.rawProb !== null) {
+          detWeightedProb.push(cand.rawProb);
+          detWeightedProbWeights.push(finalDetW);
+        }
+        if (cand.smoothedWind !== null) {
+          detWeightedWind.push(cand.smoothedWind);
+          detWeightedWindWeights.push(finalDetW);
+        }
+        if (cand.smoothedGust !== null) {
+          detWeightedGust.push(cand.smoothedGust);
+          detWeightedGustWeights.push(finalDetW);
+        }
+        if (cand.rawUv !== null) {
+          detWeightedUv.push(cand.rawUv);
+          detWeightedUvWeights.push(finalDetW);
+        }
+        if (cand.rawSun !== null) {
+          detWeightedSun.push(cand.rawSun);
+          detWeightedSunWeights.push(finalDetW);
+        }
+        if (cand.sanitizedCode !== null) {
+          detWeatherCodes.push(cand.sanitizedCode);
+          detWeightedCodes.push({ code: cand.sanitizedCode, weight: finalDetW });
+        }
+        if (cand.modelSwing > 0) allRunSwings.push(cand.modelSwing);
+        if (cand.runsCount > maxRunsUsedOnDay) maxRunsUsedOnDay = cand.runsCount;
       }
 
       // B. Extract & 3-run-stabilize all 212 Ensemble Scenarios across 6 ensemble systems
       const eIdx = ensDateIdx.get(dateStr);
       const allEnsembleMaxValues3Run: number[] = [];
       const allEnsembleMinValues3Run: number[] = [];
+      const allEnsembleRainValues: number[] = [];
       const ensembleSystemMediansMax: { weight: number; val: number }[] = [];
       const ensembleSystemMediansMin: { weight: number; val: number }[] = [];
+      const ensembleSystemMediansRain: { weight: number; val: number }[] = [];
       let ensembleMembersTotalCount = 0;
 
       if (eIdx !== undefined) {
@@ -990,7 +1420,10 @@ export async function fetchMultiModelConsensusForStation(
 
           for (const rk of sysKeys.rainKeys) {
             const rv = ensDaily[rk]?.[eIdx];
-            if (typeof rv === 'number' && !isNaN(rv)) sysRainVals.push(rv);
+            if (typeof rv === 'number' && !isNaN(rv)) {
+              sysRainVals.push(rv);
+              allEnsembleRainValues.push(Math.max(0, rv));
+            }
           }
 
           if (sysMaxVals.length > 0 && sysMinVals.length > 0) {
@@ -1004,6 +1437,9 @@ export async function fetchMultiModelConsensusForStation(
             ensembleMembersTotalCount += sysMaxVals.length;
             ensembleSystemMediansMax.push({ weight: sys.weight, val: medMax });
             ensembleSystemMediansMin.push({ weight: sys.weight, val: medMin });
+            if (medRain !== null) {
+              ensembleSystemMediansRain.push({ weight: sys.weight, val: medRain });
+            }
 
             const runsCountForEns = Math.max(
               storedEnsCycles.length,
@@ -1028,7 +1464,11 @@ export async function fetchMultiModelConsensusForStation(
               runStatus: 'ENSEMBLE_TREND',
               ensembleMembersCount: sysMaxVals.length,
               runsAveragedCount: Math.min(3, runsCountForEns),
-              runSwingC: parentMaxShift ? Number(parentMaxShift.swing.toFixed(1)) : 0
+              runSwingC: parentMaxShift ? Number(parentMaxShift.swing.toFixed(1)) : 0,
+              rawTerrainWeight: sys.weight,
+              weightReason: `Médiane de ${sysMaxVals.length} scénarios`,
+              familyId: `ens_${sys.appModelId}`,
+              familyLabel: 'Ensembles probabilistes'
             };
           }
         }
@@ -1046,20 +1486,32 @@ export async function fetchMultiModelConsensusForStation(
       const sortedAllEnsMax = [...allEnsembleMaxValues3Run].sort((a, b) => a - b);
       const sortedAllEnsMin = [...allEnsembleMinValues3Run].sort((a, b) => a - b);
 
-      const weightedEnsMax = ensembleSystemMediansMax.length > 0
+      const activeIconEnsCountForAvg = ENSEMBLE_SYSTEMS.filter(
+        s => s.prefixKey.startsWith('icon_') && modelsMap[s.appModelId]?.isAvailable
+      ).length;
+      const getBalEnsW = (sys: EnsembleSystemMeta) =>
+        sys.prefixKey.startsWith('icon_') && activeIconEnsCountForAvg > 1
+          ? sys.weight / Math.pow(activeIconEnsCountForAvg, 0.55)
+          : sys.weight;
+      const activeEnsSys = ENSEMBLE_SYSTEMS.filter(
+        s => modelsMap[s.appModelId]?.isAvailable && modelsMap[s.appModelId]?.tempMax !== null
+      );
+      const sumBalEnsW = activeEnsSys.reduce((s, sys) => s + getBalEnsW(sys), 0);
+
+      const weightedEnsMax = activeEnsSys.length > 0 && sumBalEnsW > 0
         ? Number(
             (
-              ensembleSystemMediansMax.reduce((s, x) => s + x.val * x.weight, 0) /
-              ensembleSystemMediansMax.reduce((s, x) => s + x.weight, 0)
+              activeEnsSys.reduce((s, sys) => s + (modelsMap[sys.appModelId].tempMax as number) * getBalEnsW(sys), 0) /
+              sumBalEnsW
             ).toFixed(1)
           )
         : effectiveDetTx;
 
-      const weightedEnsMin = ensembleSystemMediansMin.length > 0
+      const weightedEnsMin = activeEnsSys.length > 0 && sumBalEnsW > 0
         ? Number(
             (
-              ensembleSystemMediansMin.reduce((s, x) => s + x.val * x.weight, 0) /
-              ensembleSystemMediansMin.reduce((s, x) => s + x.weight, 0)
+              activeEnsSys.reduce((s, sys) => s + (modelsMap[sys.appModelId].tempMin as number) * getBalEnsW(sys), 0) /
+              sumBalEnsW
             ).toFixed(1)
           )
         : effectiveDetTn;
@@ -1113,19 +1565,43 @@ export async function fetchMultiModelConsensusForStation(
 
       const weightedRain = computeWeightedMean(detWeightedRain, detWeightedRainWeights);
       const sortedDetRain = [...detRainVals].sort((a, b) => a - b);
-      const consensusRainMm = weightedRain !== null
-        ? Number(Math.max(0, weightedRain).toFixed(1))
+      const sortedAllEnsRain = [...allEnsembleRainValues].sort((a, b) => a - b);
+
+      const detRainConsensus = weightedRain !== null
+        ? Math.max(0, weightedRain)
         : sortedDetRain.length > 0
-        ? Number(quantile(sortedDetRain, 0.5).toFixed(1))
+        ? quantile(sortedDetRain, 0.5)
         : 0;
+
+      const ensRainMedian = ensembleSystemMediansRain.length > 0
+        ? ensembleSystemMediansRain.reduce((s, x) => s + x.val * x.weight, 0) /
+          ensembleSystemMediansRain.reduce((s, x) => s + x.weight, 0)
+        : sortedAllEnsRain.length >= 5
+        ? quantile(sortedAllEnsRain, 0.5)
+        : detRainConsensus;
+
+      const rainBlendWeight = sortedAllEnsRain.length >= 5 ? ensBlendWeight : 0;
+      const consensusRainMm = Number(
+        Math.max(0, detRainConsensus * (1 - rainBlendWeight) + ensRainMedian * rainBlendWeight).toFixed(1)
+      );
+      const rainP10Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.1) : Math.max(0, Number((consensusRainMm * 0.4).toFixed(1)));
+      const rainP50Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.5) : consensusRainMm;
+      const rainP90Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.9) : Number((consensusRainMm * 1.6).toFixed(1));
+      const modelsWithRainTotal = detRainVals.length;
+      const modelsWetCount = detRainVals.filter(v => v >= 0.5).length;
 
       const weightedSnow = computeWeightedMean(detWeightedSnow, detWeightedSnowWeights);
       const consensusSnowCm = weightedSnow !== null ? Number(Math.max(0, weightedSnow).toFixed(1)) : undefined;
 
       const weightedProb = computeWeightedMean(detWeightedProb, detWeightedProbWeights);
-      const consensusProbPct = weightedProb !== null
+      const ensWetProbPct = sortedAllEnsRain.length >= 5
+        ? Math.round((sortedAllEnsRain.filter(v => v >= 0.5).length / sortedAllEnsRain.length) * 100)
+        : null;
+      const consensusProbPct = weightedProb !== null && ensWetProbPct !== null
+        ? Math.min(100, Math.max(0, Math.round(weightedProb * (1 - rainBlendWeight) + ensWetProbPct * rainBlendWeight)))
+        : weightedProb !== null
         ? Math.min(100, Math.max(0, Math.round(weightedProb)))
-        : undefined;
+        : ensWetProbPct ?? undefined;
 
       const weightedWind = computeWeightedMean(detWeightedWind, detWeightedWindWeights);
       const consensusWindMaxKmh = weightedWind !== null ? Math.round(Math.max(0, weightedWind)) : undefined;
@@ -1139,11 +1615,65 @@ export async function fetchMultiModelConsensusForStation(
       const weightedSun = computeWeightedMean(detWeightedSun, detWeightedSunWeights);
       const consensusSunHours = weightedSun !== null ? Number(Math.max(0, weightedSun).toFixed(1)) : undefined;
 
-      const consensusWeatherCode = detWeatherCodes[0] ?? 2;
+      const consensusWeatherCode = pickWeightedWeatherCode(
+        detWeightedCodes,
+        consensusRainMm,
+        consensusSnowCm ?? 0,
+        consensusTMax
+      );
+
+      // Update normalized effectiveWeightPct (sums to ~100%) + outlier detection on every active model
+      const detSharePct = (1 - ensBlendWeight) * 100;
+      const ensSharePct = ensBlendWeight * 100;
+      const activeIconEnsCount = ENSEMBLE_SYSTEMS.filter(
+        s => s.prefixKey.startsWith('icon_') && modelsMap[s.appModelId]?.isAvailable
+      ).length;
+      const getEffectiveEnsWeight = (sys: EnsembleSystemMeta) =>
+        sys.prefixKey.startsWith('icon_') && activeIconEnsCount > 1
+          ? sys.weight / Math.pow(activeIconEnsCount, 0.55)
+          : sys.weight;
+      const totalEnsSysWeight = ENSEMBLE_SYSTEMS.reduce(
+        (s, sys) => s + (modelsMap[sys.appModelId]?.isAvailable ? getEffectiveEnsWeight(sys) : 0),
+        0
+      );
+
+      for (const cand of detCandidates) {
+        const m = modelsMap[cand.meta.appModelId];
+        if (!m) continue;
+        const pct = activeDetWeightSum > 0 ? (cand.adjustedWeight / activeDetWeightSum) * detSharePct : 0;
+        m.effectiveWeightPct = Number(pct.toFixed(1));
+      }
+      if (totalEnsSysWeight > 0) {
+        for (const sys of ENSEMBLE_SYSTEMS) {
+          const m = modelsMap[sys.appModelId];
+          if (!m || !m.isAvailable) continue;
+          const pct = (getEffectiveEnsWeight(sys) / totalEnsSysWeight) * ensSharePct;
+          m.effectiveWeightPct = Number(pct.toFixed(1));
+        }
+      }
+
+      const weightedStdTMax = Number(computeWeightedStd(detWeightedTx, effectiveDetTx, detWeightedTempWeights).toFixed(2));
+      const weightedStdTMin = Number(computeWeightedStd(detWeightedTn, effectiveDetTn, detWeightedTempWeights).toFixed(2));
+      const outlierThreshold = Math.max(2.3, weightedStdTMax * 2.0 + (leadDay >= 7 ? 0.8 : 0.3));
+
+      for (const m of activeModels) {
+        if (m.tempMax !== null) {
+          const dev = Number((m.tempMax - consensusTMax).toFixed(1));
+          m.deviationFromConsensusC = dev;
+          m.isOutlier = Math.abs(dev) >= outlierThreshold;
+        }
+        if (m.runStatus === 'ENSEMBLE_TREND') {
+          m.weatherCode = consensusWeatherCode;
+        }
+      }
 
       const avgRunSwingC = allRunSwings.length > 0
         ? Number((allRunSwings.reduce((a, b) => a + b, 0) / allRunSwings.length).toFixed(1))
         : 0;
+
+      const activeWeightCoveragePct = totalExpectedWeight > 0
+        ? Math.min(100, Math.round((activeDetRawCoverageSum / totalExpectedWeight) * 100))
+        : 80;
 
       const dynRel = calculateDynamicReliability({
         leadDayIndex: leadDay,
@@ -1157,6 +1687,41 @@ export async function fetchMultiModelConsensusForStation(
         altitudeM: alt,
         modelsCount: detMaxDataForConsensus.length + ensembleMembersTotalCount
       });
+
+      // Blend with multi-factor HTML-inspired confidence (inter-model sigma, rain agreement, coverage, lead + run stability)
+      const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+      const tempAgreementFactor = clamp01(1 - (weightedStdTMax - 0.85) / 3.4);
+      const rainStd = sortedAllEnsRain.length >= 5
+        ? Math.max(0, (rainP90Mm - rainP10Mm) / 2.56)
+        : sortedDetRain.length >= 2
+        ? Math.max(0, (Math.max(...sortedDetRain) - Math.min(...sortedDetRain)) / 3)
+        : 0;
+      const rainAgreementFactor = consensusRainMm < 0.4
+        ? rainStd < 0.5 ? 1 : 0.65
+        : clamp01(1 - rainStd / (consensusRainMm + 1.8));
+      const coverageFactor = clamp01(activeWeightCoveragePct / 100);
+      const leadFactor = clamp01(1.04 - 0.05 * leadDay);
+      const runStabilityFactor = clamp01(1 - avgRunSwingC / 4.2);
+      const htmlConfidenceScore = Math.round(
+        100 * (
+          0.38 * tempAgreementFactor +
+          0.14 * rainAgreementFactor +
+          0.16 * coverageFactor +
+          0.32 * (0.60 * leadFactor + 0.40 * runStabilityFactor)
+        )
+      );
+      const horizonCap = leadDay <= 1 ? 97 : leadDay <= 2 ? 93 : leadDay <= 4 ? 85 : leadDay <= 6 ? 78 : leadDay <= 9 ? 69 : 58;
+      const blendedConfidencePct = Math.min(
+        horizonCap,
+        Math.max(30, Math.round(dynRel.scorePct * 0.55 + htmlConfidenceScore * 0.45))
+      );
+
+      const terrainLabelParts: string[] = [];
+      if (alt >= 1200) terrainLabelParts.push(`Montagne (${Math.round(alt)} m)`);
+      else if (alt >= 500) terrainLabelParts.push(`Relief (${Math.round(alt)} m)`);
+      else terrainLabelParts.push(`Plaine (${Math.round(alt)} m)`);
+      if (terrainMeta.coastal >= 0.4) terrainLabelParts.push('Littoral');
+      const terrainSummary = terrainLabelParts.join(' · ');
 
       const warmestModel = [...activeModels].sort((a, b) => (b.tempMax ?? -99) - (a.tempMax ?? -99))[0];
       const coldestModel = [...activeModels].sort((a, b) => (a.tempMax ?? 99) - (b.tempMax ?? 99))[0];
@@ -1196,8 +1761,20 @@ export async function fetchMultiModelConsensusForStation(
         consensusSnowCm,
         consensusUvMax,
         consensusSunHours,
-        consensusConfidencePct: dynRel.scorePct,
-        terrainMeta
+        consensusConfidencePct: blendedConfidencePct,
+        terrainMeta,
+        detBlendWeightPct: Math.round(detSharePct),
+        ensBlendWeightPct: Math.round(ensSharePct),
+        rainP10Mm,
+        rainP50Mm,
+        rainP90Mm,
+        modelsWetCount,
+        modelsWithRainTotal,
+        weightedStdTMax,
+        weightedStdTMin,
+        activeWeightCoveragePct,
+        confidenceLabelPlain: computePlainConfidenceLabel(blendedConfidencePct),
+        terrainSummary
       };
 
       days.push(summary);

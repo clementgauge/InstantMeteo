@@ -1,17 +1,6 @@
 import React, { useState } from 'react';
 import { FourteenDayDayDetail } from '../types/weather';
-import { 
-  ShieldCheck, 
-  AlertTriangle, 
-  Info, 
-  Sparkles, 
-  TrendingUp, 
-  Layers, 
-  Activity,
-  Flame,
-  Snowflake,
-  ChevronRight
-} from 'lucide-react';
+import { CloudRain, Flame, Snowflake } from 'lucide-react';
 
 interface FourteenDayUncertaintyConeChartProps {
   days: FourteenDayDayDetail[];
@@ -19,6 +8,15 @@ interface FourteenDayUncertaintyConeChartProps {
   onSelectDay: (dayIdx: number) => void;
   formatTemp: (celsius?: number | null) => string;
   stationName: string;
+  isLightMode?: boolean;
+}
+
+function getShortXLabel(day: FourteenDayDayDetail): string {
+  if (day.dayIndex === 0) return "Auj.";
+  if (day.dayIndex === 1) return "Dem.";
+  const m = day.dayLabel.match(/([A-Za-zÀ-ÿ]{3})\.?\s*(\d{1,2})/);
+  if (m) return `${m[1]} ${m[2]}`;
+  return `J+${day.dayIndex}`;
 }
 
 export const FourteenDayUncertaintyConeChart: React.FC<FourteenDayUncertaintyConeChartProps> = ({
@@ -26,331 +24,471 @@ export const FourteenDayUncertaintyConeChart: React.FC<FourteenDayUncertaintyCon
   selectedDayIdx,
   onSelectDay,
   formatTemp,
-  stationName
+  stationName,
+  isLightMode = false
 }) => {
-  const [metric, setMetric] = useState<'tmax' | 'tmin'>('tmax');
+  const [metric, setMetric] = useState<'tmax' | 'tmin' | 'rain'>('tmax');
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (!days || days.length === 0) return null;
 
-  // Calculate SVG dimensions and scale
-  const width = 900;
-  const height = 340;
-  const padLeft = 55;
-  const padRight = 35;
-  const padTop = 40;
-  const padBottom = 55;
-
+  const width = 920;
+  const height = 315;
+  const padLeft = 52;
+  const padRight = 24;
+  const padTop = 32;
+  const padBottom = 52;
   const chartW = width - padLeft - padRight;
   const chartH = height - padTop - padBottom;
 
-  // Gather values for metric
-  const points = days.map((d, i) => {
-    const isTmax = metric === 'tmax';
-    const dominantVal = isTmax ? d.dominantScenario.tempMax : d.dominantScenario.tempMin;
-    const upperVal = isTmax 
-      ? Math.max(d.dominantScenario.tempMax, d.alternativeScenario2?.tempMax ?? d.dominantScenario.tempMax, d.probableTxRange?.max ?? d.dominantScenario.tempMax)
-      : Math.max(d.dominantScenario.tempMin, d.alternativeScenario2?.tempMin ?? d.dominantScenario.tempMin, d.probableTnRange?.max ?? d.dominantScenario.tempMin);
-    const lowerVal = isTmax
-      ? Math.min(d.dominantScenario.tempMax, d.alternativeScenario1?.tempMax ?? d.dominantScenario.tempMax, d.probableTxRange?.min ?? d.dominantScenario.tempMax)
-      : Math.min(d.dominantScenario.tempMin, d.alternativeScenario1?.tempMin ?? d.dominantScenario.tempMin, d.probableTnRange?.min ?? d.dominantScenario.tempMin);
-    const normalVal = isTmax ? d.previousYearComparison.normalTMax : d.previousYearComparison.normalTMin;
+  const getX = (idx: number) =>
+    days.length > 1 ? padLeft + (idx / (days.length - 1)) * chartW : padLeft + chartW / 2;
 
-    return {
-      dayIndex: d.dayIndex,
-      dayLabel: d.dayLabel,
-      dominantVal,
-      upperVal,
-      lowerVal,
-      normalVal,
-      uncertaintyMargin: d.uncertaintyMarginC,
-      confidenceGrade: d.confidenceGrade,
-      confidenceScore: d.modelConsensusScorePct,
-      detail: d
-    };
+  const cardCls = isLightMode
+    ? 'bg-white border-slate-200 shadow-sm text-slate-900'
+    : 'bg-[#0b1324] border-slate-800/90 text-white';
+  const mutedCls = isLightMode ? 'text-slate-600' : 'text-slate-400';
+  const subBgCls = isLightMode
+    ? 'bg-slate-50 border-slate-200'
+    : 'bg-slate-950/70 border-slate-800';
+  const segWrapCls = isLightMode
+    ? 'bg-slate-100 border-slate-200'
+    : 'bg-slate-950 border-slate-800';
+  const gridColor = isLightMode ? '#e2e8f0' : '#1e293b';
+  const axisTextColor = isLightMode ? '#64748b' : '#94a3b8';
+  const normalStroke = isLightMode ? '#94a3b8' : '#64748b';
+  const dividerColor = isLightMode ? '#cbd5e1' : '#334155';
+
+  const activeIdx =
+    hoveredIdx !== null
+      ? hoveredIdx
+      : Math.max(0, days.findIndex(d => d.dayIndex === selectedDayIdx));
+  const activeDay = days[activeIdx] || days[0];
+
+  const isRain = metric === 'rain';
+  const isTmax = metric === 'tmax';
+
+  // Temperature points
+  const tempPoints = days.map(d => {
+    const dom = isTmax ? d.dominantScenario.tempMax : d.dominantScenario.tempMin;
+    const ensLo = isTmax ? d.multiModelConsensus?.ensembleP10Max : d.multiModelConsensus?.ensembleP10Min;
+    const ensHi = isTmax ? d.multiModelConsensus?.ensembleP90Max : d.multiModelConsensus?.ensembleP90Min;
+    const rangeLo = isTmax ? d.probableTxRange?.min : d.probableTnRange?.min;
+    const rangeHi = isTmax ? d.probableTxRange?.max : d.probableTnRange?.max;
+    const lo = Math.min(dom, ensLo ?? rangeLo ?? dom, rangeLo ?? dom);
+    const hi = Math.max(dom, ensHi ?? rangeHi ?? dom, rangeHi ?? dom);
+    const normal = isTmax ? d.previousYearComparison.normalTMax : d.previousYearComparison.normalTMin;
+    return { d, dom, lo, hi, normal };
   });
 
-  const allVals = points.flatMap(p => [p.dominantVal, p.upperVal, p.lowerVal, p.normalVal]);
-  const minVal = Math.floor(Math.min(...allVals) - 2);
-  const maxVal = Math.ceil(Math.max(...allVals) + 2);
-  const valRange = maxVal - minVal || 1;
+  const allTempVals = tempPoints.flatMap(p => [p.dom, p.lo, p.hi, p.normal]);
+  const tMinScale = Math.floor(Math.min(...allTempVals) - 2);
+  const tMaxScale = Math.ceil(Math.max(...allTempVals) + 2);
+  const tSpan = Math.max(4, tMaxScale - tMinScale);
+  const getTempY = (v: number) => padTop + chartH - ((v - tMinScale) / tSpan) * chartH;
 
-  const getX = (idx: number) => padLeft + (idx / (days.length - 1)) * chartW;
-  const getY = (val: number) => padTop + chartH - ((val - minVal) / valRange) * chartH;
+  const tempTicks: number[] = [];
+  const step = tSpan > 24 ? 6 : tSpan > 14 ? 4 : 2;
+  for (let v = Math.ceil(tMinScale / step) * step; v <= tMaxScale; v += step) {
+    tempTicks.push(v);
+  }
 
-  // Build SVG polygon for the uncertainty cone
-  const upperCoords = points.map((p, i) => `${getX(i)},${getY(p.upperVal)}`);
-  const lowerCoordsReversed = [...points].reverse().map((p, i) => {
-    const origIdx = days.length - 1 - i;
-    return `${getX(origIdx)},${getY(p.lowerVal)}`;
+  const lineColor = isTmax
+    ? isLightMode ? '#e11d48' : '#fb7185'
+    : isLightMode ? '#0284c7' : '#38bdf8';
+  const bandFill = isTmax
+    ? isLightMode ? 'rgba(225, 29, 72, 0.14)' : 'rgba(251, 113, 133, 0.17)'
+    : isLightMode ? 'rgba(2, 132, 199, 0.14)' : 'rgba(56, 189, 248, 0.17)';
+  const bandStroke = isTmax
+    ? isLightMode ? 'rgba(225, 29, 72, 0.35)' : 'rgba(251, 113, 133, 0.35)'
+    : isLightMode ? 'rgba(2, 132, 199, 0.35)' : 'rgba(56, 189, 248, 0.35)';
+
+  const upperLine = tempPoints.map((p, i) => `${getX(i)},${getTempY(p.hi)}`);
+  const lowerLineRev = [...tempPoints].reverse().map((p, i) => {
+    const oi = tempPoints.length - 1 - i;
+    return `${getX(oi)},${getTempY(p.lo)}`;
   });
-  const conePolygonPath = `${upperCoords.join(' ')} ${lowerCoordsReversed.join(' ')}`;
-
-  // Line for dominant scenario
-  const dominantLinePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.dominantVal)}`)
+  const conePath = `${upperLine.join(' ')} ${lowerLineRev.join(' ')}`;
+  const domLinePath = tempPoints
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getTempY(p.dom)}`)
+    .join(' ');
+  const normalLinePath = tempPoints
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getTempY(p.normal)}`)
     .join(' ');
 
-  // Line for normal climatologique
-  const normalLinePath = points
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.normalVal)}`)
-    .join(' ');
+  // Rain points
+  const rainPoints = days.map(d => {
+    const val = d.dominantScenario.precipitationMm ?? 0;
+    const hi = Math.max(val, d.multiModelConsensus?.rainP90Mm ?? val);
+    const lo = Math.min(val, d.multiModelConsensus?.rainP10Mm ?? 0);
+    const prob = d.dominantScenario.precipitationProbPct ?? 0;
+    return { d, val, lo, hi, prob };
+  });
+  const rainMaxScale = Math.max(10, Math.ceil(Math.max(...rainPoints.map(p => Math.max(p.val, p.hi))) / 5) * 5);
+  const getRainY = (v: number) => padTop + chartH - (v / rainMaxScale) * chartH;
+  const rainTicks = [0, Math.round(rainMaxScale * 0.25), Math.round(rainMaxScale * 0.5), Math.round(rainMaxScale * 0.75), rainMaxScale];
 
-  const currentDisplayPoint = hoveredIdx !== null ? points[hoveredIdx] : points.find(p => p.dayIndex === selectedDayIdx) || points[0];
+  const j5Idx = days.findIndex(d => d.dayIndex === 5);
+
+  const activeTempPt = tempPoints[activeIdx] || tempPoints[0];
+  const activeRainPt = rainPoints[activeIdx] || rainPoints[0];
+
+  const plainConf =
+    activeDay.modelConsensusScorePct >= 82
+      ? { text: 'Très fiable', cls: isLightMode ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-emerald-300 bg-emerald-500/15 border-emerald-500/35' }
+      : activeDay.modelConsensusScorePct >= 68
+      ? { text: 'Fiable', cls: isLightMode ? 'text-sky-700 bg-sky-50 border-sky-200' : 'text-sky-300 bg-sky-500/15 border-sky-500/35' }
+      : activeDay.modelConsensusScorePct >= 52
+      ? { text: 'À confirmer', cls: isLightMode ? 'text-amber-700 bg-amber-50 border-amber-200' : 'text-amber-300 bg-amber-500/15 border-amber-500/35' }
+      : { text: 'Tendance large', cls: isLightMode ? 'text-orange-700 bg-orange-50 border-orange-200' : 'text-orange-300 bg-orange-500/15 border-orange-500/35' };
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-4">
-      {/* Header & Metric Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+    <div className={`rounded-xl border p-4 sm:p-5 space-y-3.5 ${cardCls}`}>
+      <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5" />
-              <span>Modélisation Ensembliste & Cône d'Incertitude</span>
-            </span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-950 text-sky-300 border border-slate-800">
-              212 scénarios d'ensemble + 16 modèles (Moy. 3 runs)
-            </span>
-          </div>
-          <h3 className="text-lg font-bold text-white">
-            Plume Thermique à 14 Jours — {stationName}
+          <h3 className="text-base sm:text-lg font-bold tracking-tight">
+            {isRain
+              ? `Risque et cumuls de pluie — ${stationName}`
+              : `Évolution des températures sur 14 jours — ${stationName}`}
           </h3>
-          <p className="text-xs text-slate-400 mt-0.5 max-w-2xl leading-relaxed">
-            Enveloppe P10–P90 calculée sur 6 systèmes d'ensemble (EPS, AIFS-ENS, GEFS, ICON-EPS, GEPS, UKMO-ENS) et stabilisée sur les 3 derniers runs : la fiabilité diminue nettement avec l'échéance.
+          <p className={`text-xs mt-0.5 ${mutedCls}`}>
+            {isRain
+              ? 'Barres pleines : cumul probable. Trait vertical : fourchette possible selon les scénarios météo.'
+              : 'Trait épais : valeur la plus probable. Zone colorée : fourchette possible (8 scénarios sur 10).'}
           </p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-md bg-slate-950 border border-slate-800 p-1">
+        <div className={`inline-flex items-center gap-1 rounded-lg border p-1 ${segWrapCls}`}>
           <button
+            type="button"
             onClick={() => setMetric('tmax')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-              metric === 'tmax' 
-                ? 'bg-rose-600 text-white' 
-                : 'text-slate-400 hover:text-white'
+            className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              metric === 'tmax'
+                ? 'bg-rose-600 text-white shadow-sm'
+                : `${mutedCls} hover:text-current`
             }`}
           >
             <Flame className="h-3.5 w-3.5" />
-            <span>Maximales (Tx)</span>
+            <span>Après-midi</span>
           </button>
           <button
+            type="button"
             onClick={() => setMetric('tmin')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer flex items-center gap-1.5 ${
-              metric === 'tmin' 
-                ? 'bg-sky-600 text-white' 
-                : 'text-slate-400 hover:text-white'
+            className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              metric === 'tmin'
+                ? 'bg-sky-600 text-white shadow-sm'
+                : `${mutedCls} hover:text-current`
             }`}
           >
             <Snowflake className="h-3.5 w-3.5" />
-            <span>Minimales (Tn)</span>
+            <span>Matin</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMetric('rain')}
+            className={`px-2.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+              metric === 'rain'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : `${mutedCls} hover:text-current`
+            }`}
+          >
+            <CloudRain className="h-3.5 w-3.5" />
+            <span>Pluie</span>
           </button>
         </div>
       </div>
 
-      {/* Interactive Legend & Current Point Preview Bar */}
-      <div className="rounded-md bg-slate-950 border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${metric === 'tmax' ? 'bg-rose-400' : 'bg-sky-400'}`}></span>
-            <span className="text-slate-300 font-medium">Scénario Médian</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="h-2.5 w-6 rounded-sm bg-sky-500/20 border border-sky-400/40"></span>
-            <span className="text-slate-300 font-medium">Cône d'Incertitude (80% des scénarios)</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="h-0.5 w-5 bg-slate-500 border-b border-dashed border-slate-400"></span>
-            <span className="text-slate-400 font-medium">Normale 1991-2020</span>
-          </div>
+      {/* Live readout strip */}
+      <div className={`rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs ${subBgCls}`}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-bold text-sm">{activeDay.dayLabel}</span>
+          <span className={`px-2 py-0.5 rounded-md border font-semibold ${plainConf.cls}`}>
+            {plainConf.text} · {activeDay.modelConsensusScorePct}%
+          </span>
         </div>
 
-        {currentDisplayPoint && (
-          <div className="flex items-center gap-2.5 bg-slate-900 px-2.5 py-1 rounded-md border border-slate-800 text-xs">
-            <span className="font-semibold text-white">
-              {currentDisplayPoint.dayLabel} ({currentDisplayPoint.dayIndex === 0 ? 'Auj.' : `J+${currentDisplayPoint.dayIndex}`}) :
+        {!isRain ? (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+            <span>
+              <span className={mutedCls}>Probable : </span>
+              <strong style={{ color: lineColor }}>{formatTemp(activeTempPt.dom)}</strong>
             </span>
-            <span className={`font-mono font-bold ${metric === 'tmax' ? 'text-rose-400' : 'text-sky-400'}`}>
-              Médiane {formatTemp(currentDisplayPoint.dominantVal)}
+            <span>
+              <span className={mutedCls}>Fourchette : </span>
+              <strong>{formatTemp(activeTempPt.lo)} à {formatTemp(activeTempPt.hi)}</strong>
             </span>
-            <span className="text-slate-400">
-              Fourchette : <strong className="text-slate-200 font-mono">{formatTemp(currentDisplayPoint.lowerVal)} à {formatTemp(currentDisplayPoint.upperVal)}</strong>
+            <span>
+              <span className={mutedCls}>Moyenne de saison : </span>
+              <strong>{formatTemp(activeTempPt.normal)}</strong>
             </span>
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
-              ±{currentDisplayPoint.uncertaintyMargin}°C
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+            <span>
+              <span className={mutedCls}>Cumul probable : </span>
+              <strong className={isLightMode ? 'text-blue-700' : 'text-sky-300'}>{activeRainPt.val.toFixed(1)} mm</strong>
+            </span>
+            <span>
+              <span className={mutedCls}>Fourchette : </span>
+              <strong>{activeRainPt.lo.toFixed(1)} à {activeRainPt.hi.toFixed(1)} mm</strong>
+            </span>
+            <span>
+              <span className={mutedCls}>Risque : </span>
+              <strong>{activeRainPt.prob}%</strong>
             </span>
           </div>
         )}
       </div>
 
-      {/* SVG Chart */}
-      <div className="relative w-full overflow-x-auto rounded-md bg-slate-950 border border-slate-800 p-2">
-        <svg 
-          viewBox={`0 0 ${width} ${height}`} 
-          className="w-full h-auto min-w-[700px] select-none"
+      {/* Responsive SVG */}
+      <div className="w-full overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full min-w-[600px] h-auto select-none"
+          onMouseLeave={() => setHoveredIdx(null)}
         >
-          {/* Horizontal grid lines */}
-          {Array.from({ length: 7 }).map((_, i) => {
-            const val = minVal + (i / 6) * valRange;
-            const y = getY(val);
+          {/* Grid & Y labels */}
+          {!isRain
+            ? tempTicks.map(tick => (
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    y1={getTempY(tick)}
+                    x2={width - padRight}
+                    y2={getTempY(tick)}
+                    stroke={gridColor}
+                    strokeWidth={1}
+                    strokeDasharray={tick === 0 ? '4 3' : undefined}
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={getTempY(tick) + 4}
+                    textAnchor="end"
+                    fontSize={11}
+                    fill={tick === 0 ? lineColor : axisTextColor}
+                    fontWeight={tick === 0 ? 700 : 500}
+                  >
+                    {tick}°
+                  </text>
+                </g>
+              ))
+            : rainTicks.map(tick => (
+                <g key={tick}>
+                  <line
+                    x1={padLeft}
+                    y1={getRainY(tick)}
+                    x2={width - padRight}
+                    y2={getRainY(tick)}
+                    stroke={gridColor}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={padLeft - 8}
+                    y={getRainY(tick) + 4}
+                    textAnchor="end"
+                    fontSize={11}
+                    fill={axisTextColor}
+                  >
+                    {tick} mm
+                  </text>
+                </g>
+              ))}
+
+          {/* Honest horizon transition line at J+5 */}
+          {j5Idx > 0 && (
+            <g>
+              <line
+                x1={getX(j5Idx)}
+                y1={padTop - 8}
+                x2={getX(j5Idx)}
+                y2={padTop + chartH}
+                stroke={dividerColor}
+                strokeWidth={1.2}
+                strokeDasharray="4 4"
+              />
+              <text
+                x={getX(j5Idx) + 6}
+                y={padTop - 10}
+                fontSize={10.5}
+                fontWeight={600}
+                fill={axisTextColor}
+              >
+                Tendance plus ouverte →
+              </text>
+              <text
+                x={getX(j5Idx) - 6}
+                y={padTop - 10}
+                textAnchor="end"
+                fontSize={10.5}
+                fontWeight={600}
+                fill={axisTextColor}
+              >
+                ← Prévision cadrée
+              </text>
+            </g>
+          )}
+
+          {!isRain ? (
+            <>
+              {/* Uncertainty cone */}
+              <polygon points={conePath} fill={bandFill} stroke={bandStroke} strokeWidth={1} />
+              {/* Seasonal normal */}
+              <path
+                d={normalLinePath}
+                fill="none"
+                stroke={normalStroke}
+                strokeWidth={1.6}
+                strokeDasharray="5 5"
+              />
+              {/* Main probable line */}
+              <path
+                d={domLinePath}
+                fill="none"
+                stroke={lineColor}
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              {/* Active guide line */}
+              <line
+                x1={getX(activeIdx)}
+                y1={padTop}
+                x2={getX(activeIdx)}
+                y2={padTop + chartH}
+                stroke={lineColor}
+                strokeOpacity={0.35}
+                strokeWidth={1.5}
+              />
+              {/* Data points */}
+              {tempPoints.map((p, i) => {
+                const isSelected = i === activeIdx;
+                return (
+                  <g
+                    key={p.d.date}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIdx(i)}
+                    onClick={() => onSelectDay(p.d.dayIndex)}
+                  >
+                    <circle cx={getX(i)} cy={getTempY(p.dom)} r={16} fill="transparent" />
+                    <circle
+                      cx={getX(i)}
+                      cy={getTempY(p.dom)}
+                      r={isSelected ? 5.5 : 3.5}
+                      fill={isSelected ? lineColor : isLightMode ? '#ffffff' : '#0f172a'}
+                      stroke={lineColor}
+                      strokeWidth={isSelected ? 2.5 : 2}
+                    />
+                  </g>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              {rainPoints.map((p, i) => {
+                const x = getX(i);
+                const barW = Math.min(28, (chartW / days.length) * 0.54);
+                const yVal = getRainY(p.val);
+                const yBase = getRainY(0);
+                const barH = Math.max(p.val > 0 ? 3 : 0, yBase - yVal);
+                const yHi = getRainY(p.hi);
+                const yLo = getRainY(p.lo);
+                const isSelected = i === activeIdx;
+                return (
+                  <g
+                    key={p.d.date}
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIdx(i)}
+                    onClick={() => onSelectDay(p.d.dayIndex)}
+                  >
+                    <rect
+                      x={x - barW}
+                      y={padTop}
+                      width={barW * 2}
+                      height={chartH}
+                      fill="transparent"
+                    />
+                    {/* Whisker for P10-P90 range */}
+                    {p.hi > 0.2 && (
+                      <>
+                        <line
+                          x1={x}
+                          y1={yHi}
+                          x2={x}
+                          y2={yLo}
+                          stroke={isLightMode ? '#3b82f6' : '#60a5fa'}
+                          strokeWidth={1.8}
+                          strokeOpacity={0.65}
+                        />
+                        <line
+                          x1={x - 5}
+                          y1={yHi}
+                          x2={x + 5}
+                          y2={yHi}
+                          stroke={isLightMode ? '#3b82f6' : '#60a5fa'}
+                          strokeWidth={1.8}
+                          strokeOpacity={0.75}
+                        />
+                      </>
+                    )}
+                    {/* Probable rain bar */}
+                    <rect
+                      x={x - barW / 2}
+                      y={yVal}
+                      width={barW}
+                      height={barH}
+                      rx={4}
+                      fill={isSelected ? '#2563eb' : isLightMode ? '#60a5fa' : '#3b82f6'}
+                      fillOpacity={isSelected ? 1 : 0.85}
+                    />
+                    {p.prob >= 20 && (
+                      <text
+                        x={x}
+                        y={Math.max(padTop + 10, Math.min(yVal, yHi) - 6)}
+                        textAnchor="middle"
+                        fontSize={10}
+                        fontWeight={600}
+                        fill={isLightMode ? '#1d4ed8' : '#93c5fd'}
+                      >
+                        {p.prob}%
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </>
+          )}
+
+          {/* X axis labels */}
+          {days.map((d, i) => {
+            const isSelected = i === activeIdx;
+            const showLabel = days.length <= 15 || i % 2 === 0 || isSelected;
+            if (!showLabel) return null;
             return (
-              <g key={i}>
-                <line 
-                  x1={padLeft} 
-                  y1={y} 
-                  x2={width - padRight} 
-                  y2={y} 
-                  stroke="#1e293b" 
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                />
-                <text 
-                  x={padLeft - 8} 
-                  y={y + 4} 
-                  textAnchor="end" 
-                  className="fill-slate-500 font-mono text-[10px]"
-                >
-                  {Math.round(val)}°C
-                </text>
-              </g>
-            );
-          })}
-
-          {/* 4 Horizon Zone Shading Markers */}
-          <rect x={padLeft} y={padTop} width={(chartW * 3) / 14} height={chartH} fill="#10b981" fillOpacity="0.03" />
-          <rect x={padLeft + (chartW * 3) / 14} y={padTop} width={(chartW * 4) / 14} height={chartH} fill="#0284c7" fillOpacity="0.03" />
-          <rect x={padLeft + (chartW * 7) / 14} y={padTop} width={(chartW * 3) / 14} height={chartH} fill="#f59e0b" fillOpacity="0.03" />
-          <rect x={padLeft + (chartW * 10) / 14} y={padTop} width={(chartW * 4) / 14} height={chartH} fill="#64748b" fillOpacity="0.03" />
-
-          {/* Horizon Labels at the top */}
-          <text x={padLeft + (chartW * 1.5) / 14} y={padTop - 12} textAnchor="middle" className="fill-emerald-400 font-semibold text-[9px] uppercase tracking-wider">
-            J+1 à J+3 : Déterministe
-          </text>
-          <text x={padLeft + (chartW * 5) / 14} y={padTop - 12} textAnchor="middle" className="fill-sky-400 font-semibold text-[9px] uppercase tracking-wider">
-            J+4 à J+7 : Tendance Probable
-          </text>
-          <text x={padLeft + (chartW * 8.5) / 14} y={padTop - 12} textAnchor="middle" className="fill-amber-400 font-semibold text-[9px] uppercase tracking-wider">
-            J+8 à J+10 : Bifurcation
-          </text>
-          <text x={padLeft + (chartW * 12) / 14} y={padTop - 12} textAnchor="middle" className="fill-slate-400 font-semibold text-[9px] uppercase tracking-wider">
-            J+11 à J+14 : Faisceau
-          </text>
-
-          {/* Normal climatologique line */}
-          <path 
-            d={normalLinePath} 
-            fill="none" 
-            stroke="#64748b" 
-            strokeWidth="1.5" 
-            strokeDasharray="4 4"
-            opacity="0.6"
-          />
-
-          {/* Uncertainty Cone Polygon */}
-          <polygon 
-            points={conePolygonPath} 
-            fill="#0284C7"
-            fillOpacity="0.12"
-            stroke="#0284C7"
-            strokeWidth="1"
-            strokeOpacity="0.3"
-          />
-
-          {/* Dominant Line */}
-          <path 
-            d={dominantLinePath} 
-            fill="none" 
-            stroke={metric === 'tmax' ? '#f43f5e' : '#0284c7'} 
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-
-          {/* Day Vertical lines & Interaction Points */}
-          {points.map((p, i) => {
-            const x = getX(i);
-            const yDominant = getY(p.dominantVal);
-            const yUpper = getY(p.upperVal);
-            const yLower = getY(p.lowerVal);
-            const isSelected = p.dayIndex === selectedDayIdx;
-            const isHovered = hoveredIdx === i;
-
-            return (
-              <g 
-                key={p.dayIndex} 
+              <g
+                key={`x-${d.date}`}
                 className="cursor-pointer"
                 onMouseEnter={() => setHoveredIdx(i)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => onSelectDay(p.dayIndex)}
+                onClick={() => onSelectDay(d.dayIndex)}
               >
-                {/* Vertical column highlight on hover / select */}
-                {(isSelected || isHovered) && (
-                  <rect 
-                    x={x - 14} 
-                    y={padTop} 
-                    width={28} 
-                    height={chartH} 
-                    fill="#0284c7" 
-                    fillOpacity={isSelected ? "0.12" : "0.06"}
-                    rx={4}
-                  />
-                )}
-
-                {/* Vertical spread bar connecting upper and lower */}
-                <line 
-                  x1={x} 
-                  y1={yUpper} 
-                  x2={x} 
-                  y2={yLower} 
-                  stroke={isSelected ? "#38bdf8" : "#475569"} 
-                  strokeWidth={isSelected ? "2" : "1"}
-                />
-
-                {/* Upper cap */}
-                <line x1={x - 3} y1={yUpper} x2={x + 3} y2={yUpper} stroke="#64748b" strokeWidth="1.5" />
-                {/* Lower cap */}
-                <line x1={x - 3} y1={yLower} x2={x + 3} y2={yLower} stroke="#64748b" strokeWidth="1.5" />
-
-                {/* Dominant point node */}
-                <circle 
-                  cx={x} 
-                  cy={yDominant} 
-                  r={isSelected ? 5 : isHovered ? 4.5 : 3.5} 
-                  fill={isSelected ? "#ffffff" : metric === 'tmax' ? "#f43f5e" : "#0284c7"}
-                  stroke="#0f172a"
-                  strokeWidth="2"
-                />
-
-                {/* Day label on X Axis */}
-                <text 
-                  x={x} 
-                  y={height - padBottom + 16} 
-                  textAnchor="middle" 
-                  className={`font-mono text-[9px] font-semibold ${
-                    isSelected ? 'fill-sky-400 font-bold' : isHovered ? 'fill-white' : 'fill-slate-400'
-                  }`}
+                <text
+                  x={getX(i)}
+                  y={height - 22}
+                  textAnchor="middle"
+                  fontSize={10.5}
+                  fontWeight={isSelected ? 700 : 500}
+                  fill={isSelected ? (isLightMode ? '#0f172a' : '#ffffff') : axisTextColor}
                 >
-                  {p.dayIndex === 0 ? "Auj." : `J+${p.dayIndex}`}
+                  {getShortXLabel(d)}
                 </text>
-                <text 
-                  x={x} 
-                  y={height - padBottom + 28} 
-                  textAnchor="middle" 
-                  className={`text-[8px] ${
-                    isSelected ? 'fill-white font-semibold' : 'fill-slate-500'
-                  }`}
+                <text
+                  x={getX(i)}
+                  y={height - 8}
+                  textAnchor="middle"
+                  fontSize={9.5}
+                  fill={axisTextColor}
+                  opacity={0.75}
                 >
-                  {p.dayLabel.split(' ')[0]}
-                </text>
-
-                {/* Spread tag */}
-                <text 
-                  x={x} 
-                  y={height - padBottom + 40} 
-                  textAnchor="middle" 
-                  className={`text-[8px] font-mono font-medium ${
-                    p.uncertaintyMargin <= 1.5 ? 'fill-emerald-400' : p.uncertaintyMargin <= 3 ? 'fill-sky-400' : p.uncertaintyMargin <= 4.5 ? 'fill-amber-400' : 'fill-slate-400'
-                  }`}
-                >
-                  ±{p.uncertaintyMargin}°
+                  {d.modelConsensusScorePct}%
                 </text>
               </g>
             );
@@ -358,37 +496,35 @@ export const FourteenDayUncertaintyConeChart: React.FC<FourteenDayUncertaintyCon
         </svg>
       </div>
 
-      {/* Pedagogical Explanation Box on Uncertainty & Ensemble Modeling */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-        <div className="rounded-md bg-slate-950 border border-slate-800 p-3 space-y-1">
-          <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Pourquoi ce cône s'élargit-il ?</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            L'atmosphère est un système chaotique. Une infime variation initiale amplifie les écarts entre scénarios après 7 jours.
-          </p>
-        </div>
-
-        <div className="rounded-md bg-slate-950 border border-slate-800 p-3 space-y-1">
-          <div className="flex items-center gap-2 text-amber-400 text-xs font-bold">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>Médiane plutôt que valeur unique</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            À J+12, afficher un chiffre fixe est trompeur. La médiane lissée sur 3 runs et l'enveloppe P10–P90 des 212 scénarios réels montrent l'ampleur réelle de l'incertitude.
-          </p>
-        </div>
-
-        <div className="rounded-md bg-slate-950 border border-slate-800 p-3 space-y-1">
-          <div className="flex items-center gap-2 text-sky-400 text-xs font-bold">
-            <Info className="h-3.5 w-3.5" />
-            <span>Utilisation pratique</span>
-          </div>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            Au-delà de J+8, basez vos décisions sur le type de masse d'air (douce ou fraîche) et anticipez les fourchettes haute et basse.
-          </p>
-        </div>
+      {/* Minimal clear legend */}
+      <div className={`flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] ${mutedCls}`}>
+        {!isRain ? (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0.5 w-4 rounded-full" style={{ backgroundColor: lineColor }} />
+              Température la plus probable
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-4 rounded-sm border" style={{ backgroundColor: bandFill, borderColor: bandStroke }} />
+              Fourchette possible (80 % des scénarios)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-0 w-4 border-t-2 border-dashed" style={{ borderColor: normalStroke }} />
+              Moyenne habituelle (1991–2020)
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-sm bg-blue-500" />
+              Cumul de pluie probable (mm/24 h)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3.5 w-0.5 bg-blue-400" />
+              Fourchette possible selon les scénarios
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

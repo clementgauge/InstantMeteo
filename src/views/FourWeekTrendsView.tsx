@@ -61,7 +61,7 @@ export const FourWeekTrendsView: React.FC<FourWeekTrendsViewProps> = ({
             }`}
           >
             <Split className="h-3.5 w-3.5" />
-            <span>Tendances 14 Jours (Divergences & N-1)</span>
+            <span>Tendances 14 Jours (Clair &amp; Multi-modèles)</span>
           </button>
 
           <button
@@ -126,7 +126,7 @@ export const FourWeekTrendsView: React.FC<FourWeekTrendsViewProps> = ({
         </div>
 
         <span className="text-xs text-slate-400 font-medium px-1">
-          {activeSubTab === '14DAYS' && 'Scénarios ensemblistes, divergences jour par jour & comparatif N-1'}
+          {activeSubTab === '14DAYS' && 'Synthèse claire, pondération des modèles & scénarios d’ensemble'}
           {activeSubTab === 'BULLETIN4W' && 'S1 à S4 : Scénarios probabilistes, 6 régions et bilans hydriques'}
           {activeSubTab === '30DAYS' && 'Mise à jour horaire • Horizon J+1 à J+30'}
           {activeSubTab === '8MONTHS' && '24 Décades spatialisées par Département, Région et France'}

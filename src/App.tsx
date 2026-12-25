@@ -181,14 +181,14 @@ function isStandaloneAppHtmlPath(rawPathname: string): boolean {
     lower === '/transports' ||
     lower === '/en/transports-3d.html' ||
     lower === '/en/transports-3d' ||
-    lower === '/en/transports' ||
-    lower === '/tendances-14-jours.html' ||
-    lower === '/tendances-14-jours'
+    lower === '/en/transports'
   );
 }
 
 function checkIs404Path(rawPathname: string): boolean {
   if (isStandaloneAppHtmlPath(rawPathname)) return false;
+  const lower = (rawPathname || '').toLowerCase().split('?')[0].split('#')[0];
+  if (lower === '/tendances-14-jours.html' || lower === '/tendances-14-jours') return false;
   const { path } = stripLocalePrefix(rawPathname || '/');
   if (path === '/skymap' || THEMATIC_URL_ALIASES[path]) return false;
   if (rawPathname.includes('.') && !rawPathname.endsWith('.html')) return false;
@@ -198,12 +198,13 @@ function checkIs404Path(rawPathname: string): boolean {
 function WeatherApp() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      const lower = window.location.pathname.toLowerCase();
+      if (lower === '/tendances-14-jours.html' || lower === '/tendances-14-jours') {
+        window.location.replace('/14-jours' + window.location.search + window.location.hash);
+        return;
+      }
       if (isStandaloneAppHtmlPath(window.location.pathname)) {
-        const lower = window.location.pathname.toLowerCase();
-        const target = lower.includes('transports')
-          ? '/transports-3d.html'
-          : '/tendances-14-jours.html';
-        window.location.replace(target + window.location.search + window.location.hash);
+        window.location.replace('/transports-3d.html' + window.location.search + window.location.hash);
         return;
       }
       const { locale, path } = stripLocalePrefix(window.location.pathname);
@@ -1366,6 +1367,7 @@ function WeatherApp() {
                   seniorMode={seniorMode}
                   tempUnit={tempUnit}
                   simplifiedMode={simplifiedMode}
+                  isLightMode={themeMode === 'light'}
                 />
               </Suspense>
             </div>

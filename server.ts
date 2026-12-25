@@ -7479,15 +7479,9 @@ async function startServer() {
     '/assets/aistudio/tendances-14-jours.min_aa5d51aa.html',
     '/assets/aistudio/tendances-14-jours__1__fde09a2a.html'
   ], (req, res) => {
-    const primaryPath = path.join(publicPath, 'tendances-14-jours.html');
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    if (fs.existsSync(primaryPath)) {
-      return res.sendFile(primaryPath);
-    }
-    const distFilePath = path.join(distPath, 'tendances-14-jours.html');
-    return res.sendFile(distFilePath);
+    const qsIdx = req.originalUrl.indexOf('?');
+    const qs = qsIdx !== -1 ? req.originalUrl.slice(qsIdx) : '';
+    return res.redirect(302, `/14-jours${qs}`);
   });
 
   // Servir les fichiers de public/ avant Vite et avant le routeur SPA

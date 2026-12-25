@@ -383,7 +383,21 @@ export interface MountainTelemetrySnapshot {
   precip24hMm: MeasuredDatum<number>;
   // Neige : séparation stricte Mesure/Bulletin station vs Modèles NWP vs Estimation physique
   snowStationBase: MeasuredDatum<number>;
+  snowStationMid?: MeasuredDatum<number>;
   snowStationPeak: MeasuredDatum<number>;
+  calibratedSnow?: {
+    baseCm: number;
+    midCm: number;
+    peakCm: number;
+    baseSource: string;
+    midSource: string;
+    peakSource: string;
+    baseNature: DataNature;
+    midNature: DataNature;
+    peakNature: DataNature;
+    snowlineEstM: number | null;
+    anchorSummary: string;
+  } | null;
   snowFresh24h: MeasuredDatum<number>;
   lastSnowfallDate?: string | null;
   snowPhysicsPeak?: SnowTypeDiagnostic | null;

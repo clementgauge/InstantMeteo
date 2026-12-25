@@ -199,7 +199,12 @@ export function generateFourteenDayScenarios(
     const wetBulb0Dom = realDay?.wetBulbZeroAltitude ?? calculateWetBulbZero(iso0Dom, tMeanDom, undefined, alt);
     const snowLimit = realDay?.snowRainLimitAltitude ?? calculateSnowRainLimit(iso0Dom, wetBulb0Dom, rainDom, tMeanDom, alt);
     const canSnow = alt >= snowLimit && tMeanDom <= 2.0 && tMaxDom <= 3.0;
-    let snowfallDom = rainDom > 0 && canSnow ? Number((rainDom * 0.9).toFixed(1)) : 0;
+    let snowfallDom =
+      typeof cDay?.consensusSnowCm === 'number' && canSnow
+        ? Number(cDay.consensusSnowCm.toFixed(1))
+        : rainDom > 0 && canSnow
+        ? Number((rainDom * 0.9).toFixed(1))
+        : 0;
 
     const domPhysicWeather = computePhysicWeatherCode(
       rainDom,
@@ -407,10 +412,26 @@ export function generateFourteenDayScenarios(
       modelsCount: totalScenariosAnalyzed
     });
 
-    const consensusScore = dynRel.scorePct;
+    const consensusScore =
+      typeof cDay?.consensusConfidencePct === 'number'
+        ? cDay.consensusConfidencePct
+        : dynRel.scorePct;
     const divergenceLevel: FourteenDayDayDetail['divergenceLevel'] =
-      dynRel.divergenceLevel === 'TRÈS_FAIBLE' ? 'FAIBLE_CONSENSUS' : dynRel.divergenceLevel;
-    const divergenceLevelLabel = dynRel.divergenceLabel;
+      consensusScore >= 68
+        ? 'FAIBLE_CONSENSUS'
+        : consensusScore >= 52
+        ? 'MODEREE'
+        : consensusScore >= 40
+        ? 'FORTE_DIVERGENCE'
+        : 'DIVERGENCE_MAXIMALE';
+    const divergenceLevelLabel =
+      consensusScore >= 82
+        ? 'Très bon accord entre les modèles'
+        : consensusScore >= 68
+        ? 'Accord majoritaire : tendance bien calée'
+        : consensusScore >= 52
+        ? 'Modèles partagés : timing et intensité à confirmer'
+        : 'Scénarios très ouverts : tendance indicative';
 
     // Horizon uncertainty half-width bounded by real ensemble P10-P90 envelope
     const minHorizonMargin =
@@ -484,7 +505,19 @@ export function generateFourteenDayScenarios(
       agreementLabel: agreeLabel,
       synopticDiscrepancyReason: synopticReason,
       warmestModelName: highestModel.name,
-      coldestModelName: lowestModel.name
+      coldestModelName: lowestModel.name,
+      detBlendWeightPct: cDay?.detBlendWeightPct,
+      ensBlendWeightPct: cDay?.ensBlendWeightPct,
+      rainP10Mm: cDay?.rainP10Mm,
+      rainP50Mm: cDay?.rainP50Mm,
+      rainP90Mm: cDay?.rainP90Mm,
+      modelsWetCount: cDay?.modelsWetCount,
+      modelsWithRainTotal: cDay?.modelsWithRainTotal,
+      weightedStdTMax: cDay?.weightedStdTMax,
+      weightedStdTMin: cDay?.weightedStdTMin,
+      activeWeightCoveragePct: cDay?.activeWeightCoveragePct,
+      confidenceLabelPlain: cDay?.confidenceLabelPlain,
+      terrainSummary: cDay?.terrainSummary
     };
 
     // 4. Scenarios Probabilities & Details (strictly honest by horizon)
@@ -913,18 +946,21 @@ export async function fetchAndGenerateFourteenDayMultiModelScenarios(
   currentTemp?: number,
   currentAnomaly?: number,
   realDailyForecasts?: DailyForecast[],
-  currentWeather?: CurrentWeather
+  currentWeather?: CurrentWeather,
+  forceRefresh = false
 ): Promise<FourteenDayScenariosCollection> {
   const realKey = `${realDailyForecasts?.[0]?.date ?? ''}_${realDailyForecasts?.[0]?.tempMax ?? ''}_${realDailyForecasts?.[1]?.tempMax ?? ''}`;
   const cacheKey = `${station.id}_${station.latitude.toFixed(2)}_${station.longitude.toFixed(2)}_${realKey}`;
   const nowMs = Date.now();
-  const cached = multiModelCache.get(cacheKey);
-  if (cached && nowMs - cached.timestamp < 15 * 60 * 1000) {
-    return cached.data;
+  if (!forceRefresh) {
+    const cached = multiModelCache.get(cacheKey);
+    if (cached && nowMs - cached.timestamp < 15 * 60 * 1000) {
+      return cached.data;
+    }
   }
 
   try {
-    const consensusResult = await fetchMultiModelConsensusForStation(station);
+    const consensusResult = await fetchMultiModelConsensusForStation(station, forceRefresh);
     const enrichedCollection = generateFourteenDayScenarios(
       station,
       currentTemp,

@@ -2162,6 +2162,14 @@ export interface ModelForecastValue {
   runsAveragedCount?: number;
   runSwingC?: number;
   rawLatestTempMax?: number | null;
+  // Transparent weighting & agreement metadata
+  effectiveWeightPct?: number; // Real normalized contribution % on this day (sums to ~100%)
+  rawTerrainWeight?: number; // Pre-family-damping terrain/region/lead weight
+  weightReason?: string; // Plain-French reason (e.g. "Maille fine locale · relief")
+  familyId?: string;
+  familyLabel?: string;
+  isOutlier?: boolean;
+  deviationFromConsensusC?: number | null;
 }
 
 export interface DayMultiModelConsensus {
@@ -2191,6 +2199,19 @@ export interface DayMultiModelConsensus {
   synopticDiscrepancyReason: string;
   warmestModelName?: string;
   coldestModelName?: string;
+  // Extended probabilistic & weighting transparency
+  detBlendWeightPct?: number;
+  ensBlendWeightPct?: number;
+  rainP10Mm?: number;
+  rainP50Mm?: number;
+  rainP90Mm?: number;
+  modelsWetCount?: number;
+  modelsWithRainTotal?: number;
+  weightedStdTMax?: number;
+  weightedStdTMin?: number;
+  activeWeightCoveragePct?: number;
+  confidenceLabelPlain?: string;
+  terrainSummary?: string;
 }
 
 export interface FourteenDayMilestoneSynthesis {

@@ -46,6 +46,9 @@ export const HTML_MODELS_REGISTRY: Record<string, HtmlModelSpec> = {
   ncep_nbm_conus: { id: 'ncep_nbm_conus', label: 'NOAA National Blend', org: 'USA · 2,5 km', base: 0.92, orog: 0.88, coast: 0.88, long: false, days: 11 },
   gem_hrdps_continental: { id: 'gem_hrdps_continental', label: 'CMC HRDPS', org: 'Canada · 2,5 km', base: 0.93, orog: 0.92, coast: 0.90, long: false, days: 2 },
   cma_grapes_global: { id: 'cma_grapes_global', label: 'CMA GRAPES Global', org: 'Chine · 15 km', base: 0.80, orog: 0.72, coast: 0.74, long: false, days: 10, appModelId: 'cma' },
+  italia_meteo_arpae_icon_2i: { id: 'italia_meteo_arpae_icon_2i', label: 'ItaliaMeteo ICON-2I', org: 'Italie · 2,2 km', base: 0.93, orog: 0.96, coast: 0.92, long: false, days: 3, appModelId: 'italia_icon2i' },
+  ncep_aigfs025: { id: 'ncep_aigfs025', label: 'NOAA AI-GFS (IA)', org: 'USA · IA 25 km', base: 0.90, orog: 0.70, coast: 0.74, long: true, days: 16, appModelId: 'noaa_aigfs' },
+  meteofrance_arpege_world: { id: 'meteofrance_arpege_world', label: 'Météo-France ARPEGE Monde', org: 'France · 25 km', base: 0.86, orog: 0.74, coast: 0.80, long: false, days: 4, appModelId: 'arpege_world' },
 };
 
 export interface HtmlRegionFlags {
