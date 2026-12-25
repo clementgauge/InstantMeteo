@@ -1382,10 +1382,15 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
           },
           paint: {
             'circle-radius': [
-              'case',
-              ['==', ['get', 'terminalRole'], 'base'],
-              ['interpolate', ['linear'], ['zoom'], 10, 3.8, 13, 5.8, 15, 7.5],
-              ['interpolate', ['linear'], ['zoom'], 10, 2.6, 13, 3.8, 15, 5],
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              10,
+              ['case', ['==', ['get', 'terminalRole'], 'base'], 3.8, 2.6],
+              13,
+              ['case', ['==', ['get', 'terminalRole'], 'base'], 5.8, 3.8],
+              15,
+              ['case', ['==', ['get', 'terminalRole'], 'base'], 7.5, 5.0],
             ],
             'circle-color': ['coalesce', ['get', 'liftColor'], '#f59e0b'],
             'circle-stroke-color': '#020617',
@@ -1407,7 +1412,7 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
             visibility: showLifts && showLiftLabels ? 'visible' : 'none',
             'text-field': ['get', 'mapLabel'],
             'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 10.5, 13.5, 11.8, 15, 13],
-            'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
+            'text-font': ['Open Sans Bold'],
             'text-offset': [0, -1.1],
             'text-anchor': 'bottom',
             'text-max-width': 16,
@@ -1497,8 +1502,17 @@ export const MountainTerrain3D: React.FC<MountainTerrain3DProps> = ({
       .addTo(map);
     markerRef.current = marker;
 
-    map.on('load', () => {
+    let readySet = false;
+    const markStyleReady = () => {
+      if (readySet) return;
+      readySet = true;
       setStyleReady(true);
+    };
+    map.on('load', markStyleReady);
+    map.on('style.load', markStyleReady);
+    map.on('error', (ev) => {
+      const msg = ev?.error?.message || '';
+      if (msg) console.warn('[MountainTerrain3D] MapLibre:', msg);
     });
 
     const interactiveTrailLayers = [

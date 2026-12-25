@@ -61,34 +61,41 @@ export async function sendHeartbeatAndFetchStats(): Promise<RealtimeStatsData> {
   const deviceType = detectDeviceType();
   const t0 = performance.now();
 
-  try {
-    const res = await fetch('/api/stats/heartbeat', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        sessionId,
-        deviceType,
-        screen: {
-          width: typeof window !== 'undefined' ? window.innerWidth : 1280,
-          height: typeof window !== 'undefined' ? window.innerHeight : 800
-        }
-      })
-    });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch('/api/stats/heartbeat', {
+        method: 'POST',
+        cache: 'no-store',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          sessionId,
+          deviceType,
+          screen: {
+            width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+            height: typeof window !== 'undefined' ? window.innerHeight : 800
+          }
+        })
+      });
 
-    const clientPingMs = Math.round(performance.now() - t0);
+      const clientPingMs = Math.round(performance.now() - t0);
 
-    if (res.ok) {
-      const data = await res.json();
-      return {
-        ...data,
-        clientPingMs: clientPingMs || 28
-      };
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          ...data,
+          clientPingMs: clientPingMs || 28
+        };
+      }
+      break;
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
     }
-  } catch (err) {
-    console.warn('[Stats] Heartbeat réseau local fallback:', err);
   }
 
   // Fallback si le serveur local redémarre ou timeout réseau
