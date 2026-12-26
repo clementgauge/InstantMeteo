@@ -1591,6 +1591,175 @@
       color: var(--text-main);
     }
 
+    /* Glowing Train Affluence Gauge Widget (Inspired by SkyMap Card) */
+    .affluence-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .affluence-wrap.compact {
+      gap: 5px;
+    }
+
+    .affluence-train-stage {
+      position: relative;
+      width: 100%;
+      padding: 6px 6px 3px;
+      border-radius: 12px;
+      background: radial-gradient(ellipse at 50% 82%, rgba(14, 165, 233, 0.10) 0%, rgba(2, 10, 22, 0.88) 72%);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      overflow: hidden;
+    }
+
+    body.theme-day .affluence-train-stage {
+      background: radial-gradient(ellipse at 50% 85%, rgba(14, 165, 233, 0.12) 0%, rgba(226, 232, 240, 0.92) 78%);
+      border-color: rgba(100, 116, 139, 0.25);
+    }
+
+    .affluence-wrap.compact .affluence-train-stage {
+      padding: 4px 4px 2px;
+      border-radius: 10px;
+    }
+
+    .affluence-train-stage svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .affluence-card {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 12px;
+      background: rgba(6, 20, 36, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    body.theme-day .affluence-card {
+      background: rgba(241, 245, 249, 0.92);
+      border-color: rgba(100, 116, 139, 0.25);
+    }
+
+    .affluence-wrap.compact .affluence-card {
+      padding: 6px 8px;
+      gap: 8px;
+      border-radius: 10px;
+    }
+
+    .affluence-icon-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding-right: 10px;
+      border-right: 1px solid rgba(148, 163, 184, 0.26);
+      flex-shrink: 0;
+    }
+
+    .affluence-wrap.compact .affluence-icon-box {
+      padding-right: 8px;
+    }
+
+    .affluence-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+      flex: 1.05;
+    }
+
+    .affluence-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.15;
+    }
+
+    .affluence-wrap.compact .affluence-title {
+      font-size: 11px;
+    }
+
+    .affluence-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .affluence-wrap.compact .affluence-sub {
+      font-size: 10px;
+    }
+
+    .affluence-gauge-col {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1.1;
+      min-width: 116px;
+    }
+
+    .affluence-wrap.compact .affluence-gauge-col {
+      min-width: 96px;
+      gap: 3px;
+    }
+
+    .affluence-bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.24);
+      overflow: hidden;
+    }
+
+    .affluence-wrap.compact .affluence-bar-track {
+      height: 6px;
+    }
+
+    .affluence-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .affluence-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--text-sub);
+      white-space: nowrap;
+    }
+
+    .affluence-wrap.compact .affluence-legend {
+      font-size: 8.5px;
+    }
+
+    .affluence-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .affluence-legend-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .affluence-source-note {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1.25;
+    }
+
     .right-card {
       flex: 1;
       min-height: 0;
@@ -3937,6 +4106,7 @@
               atStop: initAtStop,
               platform: j.platform || '',
               proximityText: j.proximityText || '',
+              occupancy: j.occupancy || '',
               destination: j.destination || line.shortRoute || line.name || '',
               upcomingStops: Array.isArray(j.upcomingStops) ? j.upcomingStops : [],
               sourceName: 'PRIM IDFM',
@@ -9048,10 +9218,24 @@
         ? v.upcomingStops.slice(0, 3)
         : [{ name: v.nextStopName || v.destination || 'Prochain arrêt', arrivalMs: v.arrivalMs }];
 
+      var nextStopForCrowd = v.nextStopName || (stopsPreview[0] && stopsPreview[0].name) || '';
+      var cachedCrowd = getCachedStationCrowding(nextStopForCrowd);
+      var affInfo = resolveVehicleAffluence(v.occupancy, cachedCrowd);
+      var affKey = affInfo.hasData ? (affInfo.pct + ':' + affInfo.level + ':' + affInfo.headline) : 'none';
+
       var now = Date.now();
-      var sig = [v.id, isTracked ? '1' : '0', v.nextStopName || '', stopsPreview.map(function (s) { return (s.name || '') + ':' + Math.round(((s.arrivalMs || now) - now) / 60000); }).join('|')].join('::');
+      var sig = [v.id, isTracked ? '1' : '0', v.nextStopName || '', affKey, stopsPreview.map(function (s) { return (s.name || '') + ':' + Math.round(((s.arrivalMs || now) - now) / 60000); }).join('|')].join('::');
       if (sig === lastRightVehCardSig) return;
       lastRightVehCardSig = sig;
+
+      if (!v.occupancy && nextStopForCrowd && !stationCrowdingClientCache.has(normalizeStopName(nextStopForCrowd))) {
+        fetchStationCrowdingCached(nextStopForCrowd, v.lineCode || '', function (data) {
+          if (data) {
+            lastRightVehCardSig = '';
+            renderRightVehicleCard();
+          }
+        });
+      }
 
       var tlHtml = stopsPreview.map(function (us, idx) {
         var etaMin = Number.isFinite(us.arrivalMs) ? Math.max(0, Math.round((us.arrivalMs - now) / 60000)) : null;
@@ -9074,6 +9258,14 @@
 
       var destLabel = v.destination ? ('Direction ' + v.destination) : (v.shortLabel || v.label || 'En service');
       var vehNoun = v.mode === 'RAIL' ? 'ce train' : (v.mode === 'TRAM' ? 'ce tram' : (v.mode === 'METRO' ? 'ce métro' : 'ce bus'));
+      var affWidgetHtml = renderTrainAffluenceWidget({
+        compact: true,
+        mode: v.mode || 'RAIL',
+        lineCode: v.lineCode || v.mode,
+        lineBg: badgeBg,
+        lineFg: badgeFg,
+        info: affInfo
+      });
 
       card.innerHTML =
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;" class="rv-open-detail">' +
@@ -9086,6 +9278,7 @@
           '<span class="line-tag" style="background:' + escapeHtml(badgeBg) + ';color:' + escapeHtml(badgeFg) + ';height:22px;font-size:11px;">' + escapeHtml(v.lineCode || v.mode) + '</span>' +
           '<span style="font-size:12px;color:var(--text-sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(destLabel) + '</span>' +
         '</div>' +
+        affWidgetHtml +
         '<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--accent-text);font-weight:600;">' +
           '<i class="fa-solid fa-satellite-dish" style="font-size:10px;"></i>' +
           '<span>Position GPS · en direct</span>' +
@@ -10054,6 +10247,315 @@
       return { label: occ, pct: 55, color: '#38bdf8' };
     }
 
+    var affluenceSvgSeq = 0;
+    var stationCrowdingClientCache = new Map(); // normStation -> { ts, data, inflight, cbs }
+
+    function fetchStationCrowdingCached(stationName, lineCode, onDone) {
+      if (!state.isIDF || !stationName) return;
+      var clean = String(stationName).trim();
+      if (clean.length < 3) return;
+      var key = normalizeStopName(clean);
+      var hit = stationCrowdingClientCache.get(key);
+      var now = Date.now();
+      if (hit && !hit.inflight && (now - hit.ts) < 1800000) {
+        if (onDone) onDone(hit.data);
+        return;
+      }
+      if (hit && hit.inflight) {
+        if (onDone) hit.cbs.push(onDone);
+        return;
+      }
+      var entry = { ts: now, data: null, inflight: true, cbs: onDone ? [onDone] : [] };
+      stationCrowdingClientCache.set(key, entry);
+      var url = '/api/transit/journey-detail?station=' + encodeURIComponent(clean) +
+        '&region=idf&line=' + encodeURIComponent(lineCode || '');
+      fetch(url)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (jd) {
+          entry.data = (jd && jd.stationCrowding) ? jd.stationCrowding : null;
+          entry.ts = Date.now();
+        })
+        .catch(function () {
+          entry.data = null;
+        })
+        .finally(function () {
+          entry.inflight = false;
+          var list = entry.cbs.slice();
+          entry.cbs.length = 0;
+          list.forEach(function (fn) { try { fn(entry.data); } catch (_) {} });
+        });
+    }
+
+    function getCachedStationCrowding(stationName) {
+      if (!stationName) return null;
+      var hit = stationCrowdingClientCache.get(normalizeStopName(stationName));
+      return (hit && !hit.inflight) ? hit.data : null;
+    }
+
+    function resolveVehicleAffluence(occRaw, stationCrowding) {
+      var siri = formatOccupancyInfo(occRaw);
+      if (siri) {
+        var lvl = siri.pct <= 40 ? 'low' : (siri.pct <= 70 ? 'mid' : 'high');
+        return {
+          hasData: true,
+          pct: siri.pct,
+          level: lvl,
+          headline: siri.pct >= 80 ? ('Très fréquenté · ' + siri.pct + ' %') : (siri.pct >= 50 ? ('Affluence modérée · ' + siri.pct + ' %') : ('Places disponibles · ' + siri.pct + ' %')),
+          color: siri.pct >= 80 ? '#ef4444' : (siri.pct >= 50 ? '#f59e0b' : '#22c55e'),
+          sourceLabel: 'SIRI temps réel',
+          detailNote: siri.label
+        };
+      }
+      if (stationCrowding && Number.isFinite(Number(stationCrowding.sharePercent))) {
+        var sp = Number(stationCrowding.sharePercent);
+        var pctFill = Math.min(96, Math.max(16, Math.round(sp * 8.2)));
+        var col = sp >= 10 ? '#ef4444' : (sp >= 6 ? '#f97316' : (sp >= 3 ? '#f59e0b' : '#22c55e'));
+        var lvl2 = sp >= 10 ? 'high' : (sp >= 3 ? 'mid' : 'low');
+        var shortTxt = sp >= 10 ? 'Forte affluence' : (sp >= 6 ? 'Fréquenté' : (sp >= 3 ? 'Modéré' : 'Calme'));
+        return {
+          hasData: true,
+          pct: pctFill,
+          level: lvl2,
+          headline: shortTxt + ' · ' + String(sp).replace('.', ',') + ' % / jour',
+          color: col,
+          sourceLabel: 'Profil horaire IDFM (' + (stationCrowding.slot || '') + ')',
+          detailNote: 'Profil ' + (stationCrowding.dayType || 'IDFM') + ' en gare : ' + String(sp).replace('.', ',') + ' % du trafic journalier sur cette heure.'
+        };
+      }
+      return {
+        hasData: false,
+        pct: 0,
+        level: 'unknown',
+        headline: 'Affluence non transmise',
+        color: '#38bdf8',
+        sourceLabel: '',
+        detailNote: 'Affluence en temps réel non transmise par l’opérateur sur cette course.'
+      };
+    }
+
+    function buildTrainAffluenceSvg(opts) {
+      var uid = 'aff_' + (++affluenceSvgSeq);
+      var mode = String(opts.mode || 'RAIL').toUpperCase();
+      var pct = Math.max(0, Math.min(100, Number(opts.pct) || 0));
+      var hasData = Boolean(opts.hasData);
+      var lineCode = String(opts.lineCode || '').trim().slice(0, 6);
+      var lineBg = opts.lineBg || '#facc15';
+      var lineFg = opts.lineFg || '#090d16';
+      var badgeDisplay = (mode === 'RAIL' && /^[A-E]$/i.test(lineCode)) ? ('RER ' + lineCode.toUpperCase()) : lineCode;
+
+      // Train body geometry spans x=18..422 (width 404)
+      var bodyStart = 18;
+      var bodyWidth = 404;
+      var fillW = hasData ? Math.max(18, Math.round((bodyWidth * pct) / 100)) : 0;
+      var railColor = hasData ? (pct >= 80 ? '#f97316' : (pct >= 50 ? '#fbbf24' : '#22c55e')) : '#38bdf8';
+
+      var windowsHtml = '';
+      var doorsHtml = '';
+      var bodyShapes = '';
+
+      if (mode === 'BUS') {
+        // Sleek articulated 2-section bus
+        bodyShapes =
+          '<path d="M 38 66 L 52 24 C 55 18 64 15 76 15 L 222 15 L 222 70 L 38 70 Z" />' +
+          '<rect x="230" y="15" width="176" height="55" rx="6" />';
+        windowsHtml =
+          '<rect x="46" y="23" width="38" height="24" rx="4" />' +
+          '<rect x="116" y="23" width="34" height="21" rx="3" />' +
+          '<rect x="155" y="23" width="34" height="21" rx="3" />' +
+          '<rect x="194" y="23" width="22" height="21" rx="3" />' +
+          '<rect x="238" y="23" width="34" height="21" rx="3" />' +
+          '<rect x="277" y="23" width="34" height="21" rx="3" />' +
+          '<rect x="345" y="23" width="30" height="21" rx="3" />' +
+          '<rect x="380" y="23" width="20" height="21" rx="3" />';
+        doorsHtml =
+          '<rect x="91" y="21" width="18" height="47" rx="2" fill="rgba(226,232,240,0.72)" stroke="#0f172a" stroke-width="1"/>' +
+          '<line x1="100" y1="22" x2="100" y2="67" stroke="#0f172a" stroke-width="1"/>' +
+          '<rect x="318" y="21" width="20" height="47" rx="2" fill="rgba(226,232,240,0.72)" stroke="#0f172a" stroke-width="1"/>' +
+          '<line x1="328" y1="22" x2="328" y2="67" stroke="#0f172a" stroke-width="1"/>' +
+          '<rect x="221" y="18" width="10" height="51" fill="#0f172a"/>' +
+          '<circle cx="90" cy="70" r="8.5" fill="#1e293b" stroke="#64748b" stroke-width="2"/>' +
+          '<circle cx="195" cy="70" r="8.5" fill="#1e293b" stroke="#64748b" stroke-width="2"/>' +
+          '<circle cx="352" cy="70" r="8.5" fill="#1e293b" stroke="#64748b" stroke-width="2"/>' +
+          '<ellipse cx="42" cy="60" rx="5" ry="2.8" fill="#fef9c3"/>';
+      } else if (mode === 'METRO' || mode === 'TRAM') {
+        // Sleek 3-car articulated single-deck metro / tram
+        bodyShapes =
+          '<path d="M 18 66 C 18 52 28 24 44 17 C 52 14 66 13 84 13 L 154 13 L 154 69 L 18 69 Z" />' +
+          '<rect x="162" y="13" width="124" height="56" rx="5" />' +
+          '<path d="M 294 13 L 392 13 C 410 13 422 22 422 40 L 422 66 C 422 68 419 69 415 69 L 294 69 Z" />';
+        var mWinXs = [58, 98, 126, 170, 200, 232, 260, 302, 334, 366, 394];
+        windowsHtml = mWinXs.map(function (wx) {
+          return '<rect x="' + wx + '" y="22" width="22" height="22" rx="3" />';
+        }).join('');
+        doorsHtml =
+          '<rect x="78" y="21" width="15" height="45" rx="2" fill="rgba(226,232,240,0.68)" stroke="#0f172a" stroke-width="1"/>' +
+          '<rect x="218" y="21" width="12" height="45" rx="2" fill="rgba(226,232,240,0.68)" stroke="#0f172a" stroke-width="1"/>' +
+          '<rect x="351" y="21" width="12" height="45" rx="2" fill="rgba(226,232,240,0.68)" stroke="#0f172a" stroke-width="1"/>' +
+          '<rect x="153" y="16" width="10" height="52" fill="#0b1322"/>' +
+          '<rect x="285" y="16" width="10" height="52" fill="#0b1322"/>' +
+          '<circle cx="72" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<circle cx="132" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<circle cx="192" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<circle cx="256" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<circle cx="324" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<circle cx="388" cy="72" r="5" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>' +
+          '<ellipse cx="26" cy="56" rx="4.5" ry="2.5" fill="#fef9c3"/>';
+      } else {
+        // Signature 3-car double-decker train (matching SkyMap RER C visual style)
+        bodyShapes =
+          '<path d="M 18 66 C 18 55 24 38 34 24 C 41 15 54 11 72 11 L 154 11 C 157 11 159 14 159 17 L 159 69 L 18 69 Z" />' +
+          '<rect x="167" y="11" width="118" height="58" rx="6" />' +
+          '<path d="M 293 11 L 398 11 C 411 11 420 19 422 33 L 422 65 C 422 68 419 69 415 69 L 293 69 Z" />';
+        var topWins = [104, 121, 138, 174, 191, 224, 241, 258, 300, 336, 353, 370, 387, 403];
+        var botWins = [104, 121, 138, 174, 191, 224, 241, 258, 300, 336, 353, 370, 387, 403];
+        windowsHtml =
+          '<path d="M 28 45 L 40 22 C 44 17 50 16 56 17 L 50 47 Z" />' +
+          topWins.map(function (wx) {
+            return '<rect x="' + wx + '" y="19" width="13" height="15" rx="2.2" />';
+          }).join('') +
+          botWins.map(function (wx) {
+            return '<rect x="' + wx + '" y="42" width="13" height="15" rx="2.2" />';
+          }).join('');
+        doorsHtml =
+          '<rect x="81" y="19" width="17" height="47" rx="2" fill="rgba(226,232,240,0.78)" stroke="#0f172a" stroke-width="1"/>' +
+          '<line x1="89.5" y1="19" x2="89.5" y2="66" stroke="#0f172a" stroke-width="1.1"/>' +
+          '<rect x="84" y="24" width="4" height="12" rx="1" fill="#1e293b"/><rect x="91" y="24" width="4" height="12" rx="1" fill="#1e293b"/>' +
+          '<rect x="206" y="19" width="14" height="47" rx="2" fill="rgba(226,232,240,0.78)" stroke="#0f172a" stroke-width="1"/>' +
+          '<line x1="213" y1="19" x2="213" y2="66" stroke="#0f172a" stroke-width="1.1"/>' +
+          '<rect x="317" y="19" width="15" height="47" rx="2" fill="rgba(226,232,240,0.78)" stroke="#0f172a" stroke-width="1"/>' +
+          '<line x1="324.5" y1="19" x2="324.5" y2="66" stroke="#0f172a" stroke-width="1.1"/>' +
+          '<rect x="158" y="14" width="10" height="54" fill="#09101d"/>' +
+          '<rect x="284" y="14" width="10" height="54" fill="#09101d"/>' +
+          // Undercarriage & bogies
+          '<rect x="44" y="69" width="352" height="3.2" fill="#0f172a"/>' +
+          '<circle cx="62" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="76" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="144" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="158" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="272" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="286" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="388" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          '<circle cx="402" cy="73.5" r="4.6" fill="#1e293b" stroke="#64748b" stroke-width="1.4"/>' +
+          // Headlight & front stripe
+          '<ellipse cx="26" cy="58" rx="5.2" ry="2.6" fill="#fef9c3"/>' +
+          '<path d="M 38 66 L 54 66" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round"/>';
+      }
+
+      var badgeW = Math.max(24, badgeDisplay.length * 6.2 + 8);
+      var badgeHtml = badgeDisplay
+        ? ('<g>' +
+            '<rect x="52" y="45" width="' + badgeW + '" height="13" rx="3" fill="' + escapeHtml(lineBg) + '" stroke="rgba(15,23,42,0.45)" stroke-width="0.8"/>' +
+            '<text x="' + (52 + badgeW * 0.5) + '" y="54.3" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="8" fill="' + escapeHtml(lineFg) + '">' + escapeHtml(badgeDisplay) + '</text>' +
+          '</g>')
+        : '';
+
+      return '<svg viewBox="0 0 440 88" role="img" aria-label="Affluence à bord">' +
+        '<defs>' +
+          '<linearGradient id="' + uid + '_grad" x1="0%" y1="0%" x2="100%" y2="0%">' +
+            '<stop offset="0%" stop-color="#16a34a"/>' +
+            '<stop offset="32%" stop-color="#22c55e"/>' +
+            '<stop offset="56%" stop-color="#f59e0b"/>' +
+            '<stop offset="80%" stop-color="#f97316"/>' +
+            '<stop offset="100%" stop-color="#ef4444"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + uid + '_sheen" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="rgba(255,255,255,0.42)"/>' +
+            '<stop offset="30%" stop-color="rgba(255,255,255,0.06)"/>' +
+            '<stop offset="75%" stop-color="rgba(0,0,0,0.22)"/>' +
+            '<stop offset="100%" stop-color="rgba(0,0,0,0.52)"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + uid + '_winGlow" x1="0%" y1="0%" x2="0%" y2="100%">' +
+            '<stop offset="0%" stop-color="#fef08a"/>' +
+            '<stop offset="100%" stop-color="#f59e0b"/>' +
+          '</linearGradient>' +
+          '<linearGradient id="' + uid + '_railGlow" x1="0%" y1="0%" x2="100%" y2="0%">' +
+            '<stop offset="0%" stop-color="rgba(34,197,94,0)"/>' +
+            '<stop offset="28%" stop-color="' + (hasData ? '#22c55e' : '#38bdf8') + '" stop-opacity="0.55"/>' +
+            '<stop offset="60%" stop-color="' + railColor + '" stop-opacity="0.55"/>' +
+            '<stop offset="100%" stop-color="rgba(239,68,68,0)"/>' +
+          '</linearGradient>' +
+          '<clipPath id="' + uid + '_fillClip">' +
+            '<rect x="' + bodyStart + '" y="0" width="' + fillW + '" height="88"/>' +
+          '</clipPath>' +
+          '<filter id="' + uid + '_softGlow" x="-10%" y="-20%" width="120%" height="140%">' +
+            '<feGaussianBlur stdDeviation="2.6" result="blur"/>' +
+            '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+          '</filter>' +
+        '</defs>' +
+        // Glowing rail bed
+        '<rect x="6" y="79" width="428" height="2" rx="1" fill="url(#' + uid + '_railGlow)"/>' +
+        '<rect x="14" y="76.5" width="412" height="1.4" fill="rgba(148,163,184,0.36)"/>' +
+        '<ellipse cx="220" cy="80.5" rx="190" ry="4.5" fill="' + (hasData ? railColor : '#38bdf8') + '" opacity="0.18"/>' +
+        // Base dark metallic vehicle body
+        '<g fill="#1c2c3f" stroke="#475569" stroke-width="1.2">' + bodyShapes + '</g>' +
+        // Colored occupancy fill clipped left-to-right to real global percentage
+        (hasData
+          ? ('<g clip-path="url(#' + uid + '_fillClip)" opacity="0.88" filter="url(#' + uid + '_softGlow)" fill="url(#' + uid + '_grad)">' + bodyShapes + '</g>')
+          : ('<g opacity="0.28" fill="#38bdf8">' + bodyShapes + '</g>')) +
+        // Metallic sheen overlay
+        '<g fill="url(#' + uid + '_sheen)">' + bodyShapes + '</g>' +
+        // Base unlit windows
+        '<g fill="#0b1526" stroke="rgba(15,23,42,0.75)" stroke-width="0.6">' + windowsHtml + '</g>' +
+        // Lit windows across filled area
+        (hasData
+          ? ('<g clip-path="url(#' + uid + '_fillClip)" fill="url(#' + uid + '_winGlow)" opacity="0.92">' + windowsHtml + '</g>')
+          : ('<g fill="#7dd3fc" opacity="0.32">' + windowsHtml + '</g>')) +
+        // Doors, bogies, connectors & front headlight
+        doorsHtml +
+        badgeHtml +
+      '</svg>';
+    }
+
+    function renderTrainAffluenceWidget(opts) {
+      var info = opts.info || resolveVehicleAffluence(opts.occupancy, opts.stationCrowding);
+      var compact = Boolean(opts.compact);
+      var iconColor = info.hasData ? info.color : '#64748b';
+      var barBg = info.hasData
+        ? (info.pct >= 75 ? 'linear-gradient(90deg,#22c55e,#f59e0b 55%,#ef4444)' : (info.pct >= 42 ? 'linear-gradient(90deg,#22c55e,#f59e0b)' : '#22c55e'))
+        : 'rgba(148,163,184,0.35)';
+
+      var svgHtml = buildTrainAffluenceSvg({
+        mode: opts.mode || 'RAIL',
+        pct: info.pct,
+        hasData: info.hasData,
+        lineCode: opts.lineCode || '',
+        lineBg: opts.lineBg || '#facc15',
+        lineFg: opts.lineFg || '#090d16'
+      });
+
+      var titleTxt = opts.title || 'Affluence à bord';
+      var legendHtml =
+        '<div class="affluence-legend">' +
+          '<span class="affluence-legend-item"><span class="affluence-legend-dot" style="background:#22c55e;"></span>Faible</span>' +
+          '<span class="affluence-legend-item"><span class="affluence-legend-dot" style="background:#f59e0b;"></span>Moyenne</span>' +
+          '<span class="affluence-legend-item"><span class="affluence-legend-dot" style="background:#ef4444;"></span>Forte</span>' +
+        '</div>';
+
+      return '<div class="affluence-wrap ' + (compact ? 'compact' : '') + '">' +
+        '<div class="affluence-train-stage">' + svgHtml + '</div>' +
+        '<div class="affluence-card">' +
+          '<div class="affluence-icon-box">' +
+            '<i class="fa-solid fa-users" style="font-size:' + (compact ? '15px' : '19px') + ';color:' + escapeHtml(iconColor) + ';"></i>' +
+          '</div>' +
+          '<div class="affluence-meta">' +
+            '<div class="affluence-title">' + escapeHtml(titleTxt) + '</div>' +
+            '<div class="affluence-sub" style="color:' + (info.hasData ? escapeHtml(info.color) : 'var(--text-muted)') + ';">' + escapeHtml(info.headline) + '</div>' +
+          '</div>' +
+          '<div class="affluence-gauge-col">' +
+            '<div class="affluence-bar-track">' +
+              '<div class="affluence-bar-fill" style="width:' + (info.hasData ? info.pct : 0) + '%;background:' + barBg + ';"></div>' +
+            '</div>' +
+            legendHtml +
+          '</div>' +
+        '</div>' +
+        (!compact && info.sourceLabel
+          ? '<div class="affluence-source-note">' + escapeHtml(info.sourceLabel + ' — ' + info.detailNote) + '</div>'
+          : (!compact && !info.hasData
+            ? '<div class="affluence-source-note">' + escapeHtml(info.detailNote) + '</div>'
+            : '')) +
+      '</div>';
+    }
+
     function formatVehicleFeaturesList(features) {
       var mapLabel = {
         longTrain: 'Train long',
@@ -10264,23 +10766,36 @@
           '<div><span style="color:var(--text-muted);display:block;">Suivi GPS / Balise</span><strong style="color:' + (dep.monitored ? 'var(--good-text)' : 'var(--text-sub)') + ';">' + (dep.monitored ? 'Actif (temps réel)' : 'Horaire théorique') + '</strong></div>' +
         '</div>';
 
+      var occMode = station.kind === 'bus' ? 'BUS' : (station.kind === 'metro' ? 'METRO' : (station.kind === 'tram' ? 'TRAM' : 'RAIL'));
       var occHtml = '';
       if (occInfo) {
-        occHtml =
-          '<div style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);display:flex;flex-direction:column;gap:6px;">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;">' +
-              '<span style="font-weight:700;color:var(--text-sub);"><i class="fa-solid fa-users" style="margin-right:6px;"></i>Affluence à bord (SIRI)</span>' +
-              '<strong style="color:' + occInfo.color + ';">' + escapeHtml(occInfo.label) + '</strong>' +
-            '</div>' +
-            '<div style="height:7px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;">' +
-              '<div style="height:100%;width:' + occInfo.pct + '%;background:' + occInfo.color + ';border-radius:999px;"></div>' +
-            '</div>' +
-          '</div>';
+        occHtml = renderTrainAffluenceWidget({
+          mode: occMode,
+          lineCode: b.code,
+          lineBg: b.bg,
+          lineFg: b.fg,
+          occupancy: dep.occupancy,
+          title: 'Affluence à bord (SIRI)'
+        });
       } else {
         occHtml =
-          '<div id="dep-crowding-box" style="padding:10px 12px;border-radius:12px;background:var(--surface-card);border:1px solid var(--border-soft);font-size:12px;color:var(--text-sub);">' +
-            '<div style="font-weight:700;color:var(--text-main);margin-bottom:4px;"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Affluence &amp; fréquentation</div>' +
-            '<div style="color:var(--text-muted);">Affluence temps réel à bord non transmise par l’opérateur sur cette course · Chargement du profil horaire IDFM en gare…</div>' +
+          '<div id="dep-crowding-box">' +
+            renderTrainAffluenceWidget({
+              mode: occMode,
+              lineCode: b.code,
+              lineBg: b.bg,
+              lineFg: b.fg,
+              title: 'Affluence à bord',
+              info: {
+                hasData: false,
+                pct: 0,
+                level: 'unknown',
+                headline: 'Chargement du profil IDFM…',
+                color: '#38bdf8',
+                sourceLabel: '',
+                detailNote: 'Vérification du profil horaire IDFM en gare…'
+              }
+            }) +
           '</div>';
       }
 
@@ -10393,21 +10908,22 @@
         var crowdEl = document.getElementById('dep-crowding-box');
         if (crowdEl && jd && jd.stationCrowding) {
           var sc = jd.stationCrowding;
-          var pctFill = Math.min(100, Math.max(12, Math.round(sc.sharePercent * 8)));
-          var barCol = sc.sharePercent >= 10 ? '#ef4444' : (sc.sharePercent >= 6 ? '#f97316' : (sc.sharePercent >= 3 ? '#fbbf24' : '#34d399'));
-          crowdEl.innerHTML =
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;">' +
-              '<span style="font-weight:700;color:var(--text-main);"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Fréquentation en gare (' + escapeHtml(sc.slot) + ')</span>' +
-              '<strong style="color:' + barCol + ';">' + escapeHtml(sc.level) + '</strong>' +
-            '</div>' +
-            '<div style="height:7px;border-radius:999px;background:rgba(148,163,184,0.2);overflow:hidden;margin-bottom:5px;">' +
-              '<div style="height:100%;width:' + pctFill + '%;background:' + barCol + ';border-radius:999px;"></div>' +
-            '</div>' +
-            '<div style="font-size:11.5px;color:var(--text-muted);">Données IDFM (' + escapeHtml(sc.dayType) + ') : <strong>' + String(sc.sharePercent).replace('.', ',') + ' %</strong> du trafic journalier sur cette tranche horaire (affluence à bord non transmise par l’opérateur).</div>';
+          crowdEl.innerHTML = renderTrainAffluenceWidget({
+            mode: occMode,
+            lineCode: b.code,
+            lineBg: b.bg,
+            lineFg: b.fg,
+            stationCrowding: sc,
+            title: 'Fréquentation (' + (sc.slot || '') + ')'
+          });
         } else if (crowdEl) {
-          crowdEl.innerHTML =
-            '<div style="font-weight:700;color:var(--text-main);margin-bottom:3px;"><i class="fa-solid fa-users" style="margin-right:6px;color:var(--accent-text);"></i>Affluence</div>' +
-            '<div style="color:var(--text-muted);">Affluence en temps réel non transmise par l’opérateur pour cette course.</div>';
+          crowdEl.innerHTML = renderTrainAffluenceWidget({
+            mode: occMode,
+            lineCode: b.code,
+            lineBg: b.bg,
+            lineFg: b.fg,
+            title: 'Affluence à bord'
+          });
         }
 
         if (jd && Array.isArray(jd.alerts) && jd.alerts.length) {
@@ -10486,12 +11002,43 @@
         '</button>';
       }).join('');
 
+      var vBadgeBg = v.color || (v.mode === 'BUS' ? '#facc15' : v.mode === 'METRO' ? '#0ea5e9' : v.mode === 'TRAM' ? '#14b8a6' : '#e879f9');
+      var vBadgeFg = v.textColor || ((v.mode === 'BUS' || String(vBadgeBg).toLowerCase() === '#facc15' || String(vBadgeBg).toLowerCase() === '#eab308') ? '#090d16' : '#ffffff');
+      var vCrowdStop = v.nextStopName || (targetObjects[0] && targetObjects[0].name) || '';
+      var vCachedCrowd = getCachedStationCrowding(vCrowdStop);
+      var vAffBoxHtml = '<div id="veh-detail-affluence-box">' + renderTrainAffluenceWidget({
+        mode: v.mode || 'RAIL',
+        lineCode: v.lineCode || v.mode,
+        lineBg: vBadgeBg,
+        lineFg: vBadgeFg,
+        occupancy: v.occupancy,
+        stationCrowding: vCachedCrowd
+      }) + '</div>';
+
       body.innerHTML =
+        vAffBoxHtml +
         '<div style="display:flex;gap:8px;">' +
           '<button id="btn-track-veh" style="flex:1;min-height:44px;padding:9px 12px;border-radius:12px;background:linear-gradient(90deg,#0ea5e9,#6366f1);color:#fff;font-weight:700;font-size:12.5px;"><i class="fa-solid fa-video" style="margin-right:6px;"></i>Suivre en 3D</button>' +
           '<button id="btn-center-veh" style="min-height:44px;padding:9px 12px;border-radius:12px;background:var(--surface-chip);border:1px solid var(--border-soft);color:var(--text-main);font-weight:600;font-size:12.5px;">Localiser</button>' +
         '</div>' +
         (stopsHtml ? '<div style="font-size:12px;font-weight:700;color:var(--text-sub);">Prochains arrêts desservis (temps réel)</div><div style="display:flex;flex-direction:column;gap:5px;">' + stopsHtml + '</div>' : '');
+
+      if (!v.occupancy && vCrowdStop) {
+        var curVehIdForCrowd = v.id;
+        fetchStationCrowdingCached(vCrowdStop, v.lineCode || '', function (data) {
+          if (!data || state.selectedVehicleId !== curVehIdForCrowd) return;
+          var box = document.getElementById('veh-detail-affluence-box');
+          if (box) {
+            box.innerHTML = renderTrainAffluenceWidget({
+              mode: v.mode || 'RAIL',
+              lineCode: v.lineCode || v.mode,
+              lineBg: vBadgeBg,
+              lineFg: vBadgeFg,
+              stationCrowding: data
+            });
+          }
+        });
+      }
 
       body.querySelectorAll('.veh-stop-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {

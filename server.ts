@@ -6276,6 +6276,7 @@ async function startServer() {
         pastLastKnownCall,
         platform: nextCall.platform || '',
         proximityText: nextCall.proximityText || '',
+        occupancy: j.occupancy || '',
         upcomingStops: calls.slice(nextIdx, nextIdx + 8).map((c) => ({
           name: c.name,
           stopRef: c.stopRef,
@@ -6442,6 +6443,7 @@ async function startServer() {
                   journeyId: jIdRaw,
                   directionRef,
                   destination: dest,
+                  occupancy: String(vj?.Occupancy || vj?.MonitoredCall?.Occupancy || '').trim(),
                   calls: callPoints.slice(startKeep, startKeep + 32),
                 },
               });
