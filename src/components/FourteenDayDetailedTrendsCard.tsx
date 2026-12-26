@@ -305,9 +305,12 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
   );
   const [selectedDayIdx, setSelectedDayIdx] = useState(0);
   const [expandedDays, setExpandedDays] = useState<Record<number, boolean>>({ 0: true });
+  const [expandedDayTech, setExpandedDayTech] = useState<Record<number, boolean>>({});
   const [guideOpen, setGuideOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     models: false,
+    ensemble: false,
+    synoptic: false,
     risks: false,
     periods: false,
     normals: false
@@ -406,7 +409,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
   const allSectionsExpanded = Object.values(expandedSections).every(Boolean);
   const toggleAllSections = () => {
     const next = !allSectionsExpanded;
-    setExpandedSections({ models: next, risks: next, periods: next, normals: next });
+    setExpandedSections({ models: next, ensemble: next, synoptic: next, risks: next, periods: next, normals: next });
   };
 
   const selectedDay = days.find(d => d.dayIndex === selectedDayIdx) || days[0];
@@ -708,6 +711,14 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                   </span>
                 ))}
               </div>
+            </div>
+
+            {/* Lexique rapide pour habitués météo */}
+            <div className={`rounded-lg border px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] ${cardCls} ${mutedCls}`}>
+              <span><strong className={isLightMode ? 'text-slate-900' : 'text-white'}>P10 / P50 / P90 :</strong> déciles des scénarios (bas, médian, haut).</span>
+              <span><strong className={isLightMode ? 'text-slate-900' : 'text-white'}>σ (écart-type) :</strong> dispersion pondérée entre modèles.</span>
+              <span><strong className={isLightMode ? 'text-slate-900' : 'text-white'}>Dérive run-à-run :</strong> variation d’un calcul au suivant.</span>
+              <span><strong className={isLightMode ? 'text-slate-900' : 'text-white'}>ISO 0°C / LPN :</strong> altitude du gel et limite pluie-neige.</span>
             </div>
           </div>
         )}
@@ -1247,6 +1258,111 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                         </div>
                       </div>
                     )}
+
+                    {/* Dépliant technique par journée (replié par défaut) */}
+                    {(() => {
+                      const isTechOpen = Boolean(expandedDayTech[day.dayIndex]);
+                      const estIso0M = Math.max(0, Math.round(altitudeM + (day.dominantScenario.tempMax / 0.0065)));
+                      const estLpnM = Math.max(0, estIso0M - (rain >= 2 ? 350 : 250));
+                      return (
+                        <div className={`rounded-lg border overflow-hidden ${subCardCls}`}>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDayTech(prev => ({ ...prev, [day.dayIndex]: !prev[day.dayIndex] }))}
+                            aria-expanded={isTechOpen}
+                            className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-semibold transition cursor-pointer ${hoverCls}`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                              <span>Diagnostic expert : dispersion, quantiles P10/P50/P90 &amp; pivot synoptique</span>
+                            </span>
+                            <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${mutedCls} ${isTechOpen ? 'rotate-180' : ''}`} />
+                          </button>
+
+                          {isTechOpen && (
+                            <div className={`px-3.5 pb-3.5 pt-2.5 border-t space-y-3 text-xs ${borderCls}`}>
+                              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 tabular-nums">
+                                <div className={`rounded-lg border p-2.5 ${cardCls}`}>
+                                  <div className={`text-[10.5px] font-semibold uppercase ${mutedCls}`}>Enveloppe P10–P90</div>
+                                  <div className="mt-1 font-bold">
+                                    Tx : {formatTemp(mc?.ensembleP10Max ?? day.probableTxRange.min)} → {formatTemp(mc?.ensembleP90Max ?? day.probableTxRange.max)}
+                                  </div>
+                                  <div className={`text-[10.5px] ${mutedCls}`}>
+                                    Tn : {formatTemp(mc?.ensembleP10Min ?? day.probableTnRange.min)} → {formatTemp(mc?.ensembleP90Min ?? day.probableTnRange.max)}
+                                  </div>
+                                </div>
+
+                                <div className={`rounded-lg border p-2.5 ${cardCls}`}>
+                                  <div className={`text-[10.5px] font-semibold uppercase ${mutedCls}`}>Dispersion &amp; Stabilité</div>
+                                  <div className="mt-1 font-bold">
+                                    σTx {typeof mc?.weightedStdTMax === 'number' ? `${mc.weightedStdTMax.toFixed(1).replace('.', ',')}°C` : `±${day.uncertaintyMarginC.toFixed(1).replace('.', ',')}°C`}
+                                    {typeof mc?.weightedStdTMin === 'number' ? ` · σTn ${mc.weightedStdTMin.toFixed(1).replace('.', ',')}°C` : ''}
+                                  </div>
+                                  <div className={`text-[10.5px] ${mutedCls}`}>
+                                    {typeof mc?.runToRunSwingC === 'number' ? `Dérive run-à-run : ${mc.runToRunSwingC.toFixed(1).replace('.', ',')}°C` : 'Run courant'}
+                                    {mc?.runsAveragedCount ? ` (${mc.runsAveragedCount} runs)` : ''}
+                                  </div>
+                                </div>
+
+                                <div className={`rounded-lg border p-2.5 ${cardCls}`}>
+                                  <div className={`text-[10.5px] font-semibold uppercase ${mutedCls}`}>Quantiles pluie</div>
+                                  <div className="mt-1 font-bold">
+                                    P10 {(mc?.rainP10Mm ?? 0).toFixed(1).replace('.', ',')} · P50 {(mc?.rainP50Mm ?? rain).toFixed(1).replace('.', ',')} · P90 {(mc?.rainP90Mm ?? rain).toFixed(1).replace('.', ',')} mm
+                                  </div>
+                                  <div className={`text-[10.5px] ${mutedCls}`}>
+                                    {mc?.modelsWithRainTotal
+                                      ? `${mc.modelsWetCount ?? 0}/${mc.modelsWithRainTotal} modèles humides`
+                                      : `Probabilité : ${rainProb}%`}
+                                  </div>
+                                </div>
+
+                                <div className={`rounded-lg border p-2.5 ${cardCls}`}>
+                                  <div className={`text-[10.5px] font-semibold uppercase ${mutedCls}`}>Masse d’air &amp; mixage</div>
+                                  <div className="mt-1 font-bold">
+                                    ISO 0°C ~{estIso0M} m · LPN ~{estLpnM} m
+                                  </div>
+                                  <div className={`text-[10.5px] ${mutedCls}`}>
+                                    {typeof mc?.detBlendWeightPct === 'number' && typeof mc?.ensBlendWeightPct === 'number'
+                                      ? `Mix : ${Math.round(mc.detBlendWeightPct)}% dét. / ${Math.round(mc.ensBlendWeightPct)}% ens.`
+                                      : `Vent : ${day.dominantScenario.windDirection || '—'} · rafales ${gust} km/h`}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                                <div className={`rounded-lg border p-2.5 space-y-1 ${cardCls}`}>
+                                  <div className="font-bold flex items-center gap-1.5">
+                                    <Compass className="h-3.5 w-3.5 text-sky-500" />
+                                    <span>Pivot synoptique &amp; cause de divergence</span>
+                                  </div>
+                                  <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{day.synopticPivot}</p>
+                                  {mc?.synopticDiscrepancyReason && (
+                                    <p className={`text-[11px] leading-relaxed ${mutedCls}`}>{mc.synopticDiscrepancyReason}</p>
+                                  )}
+                                </div>
+
+                                <div className={`rounded-lg border p-2.5 space-y-1 ${cardCls}`}>
+                                  <div className="font-bold flex items-center gap-1.5">
+                                    <Scale className="h-3.5 w-3.5 text-indigo-500" />
+                                    <span>Extrêmes &amp; vote des familles</span>
+                                  </div>
+                                  <div className={`text-[11px] flex flex-wrap gap-x-3 gap-y-1 ${mutedCls}`}>
+                                    {mc?.warmestModelName && <span>Plus doux : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{mc.warmestModelName}</strong></span>}
+                                    {mc?.coldestModelName && <span>Plus frais : <strong className={isLightMode ? 'text-slate-900' : 'text-white'}>{mc.coldestModelName}</strong></span>}
+                                  </div>
+                                  <div className={`grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] pt-1 ${mutedCls}`}>
+                                    <span className="truncate"><strong>CEPMMT :</strong> {day.modelClusters.ecmwfVote}</span>
+                                    <span className="truncate"><strong>GFS :</strong> {day.modelClusters.gfsVote}</span>
+                                    <span className="truncate"><strong>ICON :</strong> {day.modelClusters.iconVote}</span>
+                                    <span className="truncate"><strong>ARPEGE :</strong> {day.modelClusters.arpegeVote}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -1418,6 +1534,120 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                 })}
               </tbody>
             </table>
+          </div>
+        </CollapsibleMountainSection>
+
+        {/* A2. Matrice d'ensemble & dispersion (P10/P50/P90, σ, stabilité run-à-run) */}
+        <CollapsibleMountainSection
+          id="ensemble"
+          title="Matrice d’ensemble & dispersion probabiliste (J+0 à J+14)"
+          subtitle="Écart-type pondéré (σ), déciles P10/P50/P90 pluie et températures, ratio déterministes/ensembles et dérive run-à-run"
+          summary="15 échéances"
+          icon={<SlidersHorizontal className="h-4 w-4" />}
+          expanded={Boolean(expandedSections.ensemble)}
+          onToggle={toggleSection}
+          isLightMode={isLightMode}
+          bodyClassName="p-4 sm:p-5"
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse min-w-[760px]">
+              <thead>
+                <tr className={`border-b text-left ${borderCls} ${mutedCls}`}>
+                  <th className="py-2 pr-3 font-semibold">Date</th>
+                  <th className="py-2 px-2 font-semibold text-right">Tx P10–P90</th>
+                  <th className="py-2 px-2 font-semibold text-right">σ Tx / σ Tn</th>
+                  <th className="py-2 px-2 font-semibold text-right">Pluie P10 / P50 / P90</th>
+                  <th className="py-2 px-2 font-semibold text-right">Mod. humides</th>
+                  <th className="py-2 px-2 font-semibold text-right">Mix dét./ens.</th>
+                  <th className="py-2 pl-2 font-semibold text-right">Dérive run</th>
+                </tr>
+              </thead>
+              <tbody>
+                {days.map(d => {
+                  const mc = d.multiModelConsensus;
+                  const swing = mc?.runToRunSwingC;
+                  const swingCls =
+                    typeof swing === 'number' && swing >= 2.5
+                      ? 'text-orange-500 font-bold'
+                      : typeof swing === 'number' && swing >= 1.2
+                      ? 'text-amber-500 font-semibold'
+                      : mutedCls;
+                  return (
+                    <tr
+                      key={`ens-${d.date}`}
+                      onClick={() => focusAndOpenDay(d.dayIndex, true)}
+                      className={`border-b last:border-b-0 cursor-pointer transition ${borderCls} ${hoverCls}`}
+                    >
+                      <td className="py-2 pr-3 font-medium whitespace-nowrap">{d.dayLabel}</td>
+                      <td className="py-2 px-2 text-right font-semibold tabular-nums whitespace-nowrap">
+                        {formatTemp(mc?.ensembleP10Max ?? d.probableTxRange.min)} → {formatTemp(mc?.ensembleP90Max ?? d.probableTxRange.max)}
+                      </td>
+                      <td className={`py-2 px-2 text-right tabular-nums whitespace-nowrap ${mutedCls}`}>
+                        {typeof mc?.weightedStdTMax === 'number' ? `${mc.weightedStdTMax.toFixed(1).replace('.', ',')}°` : '—'} /{' '}
+                        {typeof mc?.weightedStdTMin === 'number' ? `${mc.weightedStdTMin.toFixed(1).replace('.', ',')}°` : '—'}
+                      </td>
+                      <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
+                        {(mc?.rainP10Mm ?? 0).toFixed(1).replace('.', ',')} /{' '}
+                        <strong>{(mc?.rainP50Mm ?? d.dominantScenario.precipitationMm ?? 0).toFixed(1).replace('.', ',')}</strong> /{' '}
+                        {(mc?.rainP90Mm ?? d.dominantScenario.precipitationMm ?? 0).toFixed(1).replace('.', ',')} mm
+                      </td>
+                      <td className={`py-2 px-2 text-right tabular-nums whitespace-nowrap ${mutedCls}`}>
+                        {mc?.modelsWithRainTotal ? `${mc.modelsWetCount ?? 0}/${mc.modelsWithRainTotal}` : `${d.dominantScenario.precipitationProbPct ?? 0}%`}
+                      </td>
+                      <td className={`py-2 px-2 text-right tabular-nums whitespace-nowrap ${mutedCls}`}>
+                        {typeof mc?.detBlendWeightPct === 'number' && typeof mc?.ensBlendWeightPct === 'number'
+                          ? `${Math.round(mc.detBlendWeightPct)}/${Math.round(mc.ensBlendWeightPct)}`
+                          : '—'}
+                      </td>
+                      <td className={`py-2 pl-2 text-right tabular-nums whitespace-nowrap ${swingCls}`}>
+                        {typeof swing === 'number' ? `${swing.toFixed(1).replace('.', ',')}°C` : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleMountainSection>
+
+        {/* A3. Accord synoptique inter-familles */}
+        <CollapsibleMountainSection
+          id="synoptic"
+          title="Régimes synoptiques & accord inter-familles"
+          subtitle="Comparaison directe des grands centres mondiaux (CEPMMT, GFS, ICON, Météo-France, GEM) et pivots de bascule par horizon"
+          summary="4 phases synoptiques"
+          icon={<Compass className="h-4 w-4" />}
+          expanded={Boolean(expandedSections.synoptic)}
+          onToggle={toggleSection}
+          isLightMode={isLightMode}
+          bodyClassName="p-4 sm:p-5 space-y-3"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {collection.milestones.map(ms => {
+              const conf = getPlainConfidenceMeta(ms.confidenceIndexPct, isLightMode);
+              return (
+                <div key={`syn-${ms.milestoneId}`} className={`rounded-lg border p-3.5 space-y-2 ${subCardCls}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold">{ms.dominantRegimeName || ms.title}</div>
+                      <div className={`text-[11px] ${mutedCls}`}>{ms.daysRangeLabel}</div>
+                    </div>
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold shrink-0 ${conf.badgeCls}`}>
+                      {conf.icon}
+                      {ms.confidenceIndexPct}%
+                    </span>
+                  </div>
+                  <p className={`text-xs leading-relaxed ${mutedCls}`}>{ms.synopticConsensusOverview}</p>
+                  {ms.keyDivergencePoints.length > 0 && (
+                    <ul className={`text-[11px] space-y-1 list-disc pl-4 ${mutedCls}`}>
+                      {ms.keyDivergencePoints.slice(0, 3).map((pt, i) => (
+                        <li key={i}>{pt}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </CollapsibleMountainSection>
 

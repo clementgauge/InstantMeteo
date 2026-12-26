@@ -34,7 +34,8 @@ import {
   SlidersHorizontal,
   Moon,
   Download,
-  TrainFront
+  TrainFront,
+  Camera
 } from 'lucide-react';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
 import { LocationPoint } from '../types/weather';
@@ -57,7 +58,8 @@ export type NavTabId =
   | 'bulletin'
   | 'competitive'
   | 'discussionGroup'
-  | 'communityReports';
+  | 'communityReports'
+  | 'webcams';
 
 interface BottomNavigationDockProps {
   activeTab: NavTabId;
@@ -166,6 +168,7 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
     { id: 'scenarios14d', label: '14 Jours', shortLabel: '14 Jours', icon: Split },
     { id: 'radar', label: 'Radar', shortLabel: 'Radar', icon: CloudRain },
     { id: 'natureTerritories', label: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", shortLabel: 'Montagne & Nature', icon: Mountain },
+    { id: 'webcams', label: 'Webcams Monde', shortLabel: 'Webcams', icon: Camera, badge: 'Live' },
     { id: 'eightMonths', label: '8 Mois', shortLabel: '8 Mois', icon: Globe2 },
     { id: 'historicalTrends', label: 'Évolution & Archives', shortLabel: 'Évolution & Archives', icon: History, badge: '2000+' },
     { id: 'worldDisasters', label: 'Catastrophes en Direct', shortLabel: 'Catastrophes', icon: Radio },
@@ -181,20 +184,21 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
     {
       categoryName: 'Direct, Alertes & Précipitations',
       items: [
-        { id: 'realtime', label: '1. Temps Réel & Observatoire Direct', icon: Sun, desc: 'Conditions actuelles, thermo-hygrométrie, vent et relevé de la station' },
+        { id: 'realtime', label: '1. Temps Réel & Observatoire Direct', icon: Sun, desc: 'Conditions actuelles, consensus 24h/7j multi-modèles et relevé de la station' },
+        { id: 'scenarios14d', label: '2. Tendances & Scénarios 14 Jours', icon: Split, desc: 'Ensembles probabilistes (P10/P50/P90, σ, pivots) en accordéons clairs' },
+        { id: 'webcams', label: '3. Webcams Monde (1 par commune)', icon: Camera, desc: 'Plus de 3 400 webcams légales en direct dans 75 pays, actualisées en continu' },
         { id: 'skymap', label: 'SkyMap 3D — Carte Météo 3D & Ciel', icon: Compass, desc: 'Carte 3D vectorielle interactive, météo en direct, relief et guidage GPS' },
         { id: 'transports3d', label: 'Bus & Trains 3D — Transports en Direct', icon: TrainFront, desc: 'Bus, trains, métros, RER et tramways en direct sur carte 3D avec arrêts et horaires' },
-        { id: 'cloudNephology', label: '2. Observatoire Néphologique & Nuages 48h', icon: Cloud, desc: 'Sondage vertical 0-12000m, décomposition par étage, LCL, base/sommet, givrage & atlas OMM' },
-        { id: 'vigilance', label: '3. Vigilances & Alertes Multi-Jours', icon: ShieldAlert, desc: 'Matrice 12 risques actualisée toutes les 5 min' },
-        { id: 'radar', label: '4. Radar Précipitations, Feux NASA & Vents Open-Meteo', icon: CloudRain, desc: 'Radar Doppler légal, imagerie feux de forêt NASA FIRMS et vecteurs vents Open-Meteo' },
+        { id: 'cloudNephology', label: '4. Observatoire Néphologique & Nuages 48h', icon: Cloud, desc: 'Sondage vertical 0-12000m, décomposition par étage, LCL, base/sommet, givrage & atlas OMM' },
+        { id: 'vigilance', label: '5. Vigilances & Alertes Multi-Jours', icon: ShieldAlert, desc: 'Matrice 12 risques actualisée toutes les 5 min' },
+        { id: 'radar', label: '6. Radar Précipitations, Feux NASA & Vents Open-Meteo', icon: CloudRain, desc: 'Radar Doppler légal, imagerie feux de forêt NASA FIRMS et vecteurs vents Open-Meteo' },
       ]
     },
     {
       categoryName: 'Prévisions & Scénarios Probabilistes',
       items: [
-        { id: 'scenarios14d', label: '5. Tendances & Scénarios 14 Jours', icon: Split, desc: 'Ensembles probabilistes, faisceaux de scénarios et indices de confiance' },
-        { id: 'eightMonths', label: '6. Tendances 8 Mois (Département / Région / Pays)', icon: Globe2, desc: '24 Décades spatialisées par département (101), région (13) et pays' },
-        { id: 'historicalTrends', label: '7. Évolution 2000, Temps Réel & Archives Météo', icon: History, desc: 'Trajectoire depuis 2000, courbe à la minute, recherche par date (depuis 1950) et carnet météo' },
+        { id: 'eightMonths', label: '7. Tendances 8 Mois (Département / Région / Pays)', icon: Globe2, desc: '24 Décades spatialisées par département (101), région (13) et pays' },
+        { id: 'historicalTrends', label: '8. Évolution 2000, Temps Réel & Archives Météo', icon: History, desc: 'Trajectoire depuis 2000, courbe à la minute, recherche par date (depuis 1950) et carnet météo' },
       ]
     },
     {
@@ -560,6 +564,28 @@ export const BottomNavigationDock: React.FC<BottomNavigationDockProps> = ({
                     onClick: () => {
                       setIsPlusMenuOpen(false);
                       onOpenNotificationsModal?.();
+                    }
+                  },
+                  {
+                    id: 'scenarios14d',
+                    label: 'Tendances 14 Jours',
+                    subtitle: 'Multi-modèles & confiance',
+                    icon: Split,
+                    iconClass: 'text-indigo-400',
+                    onClick: () => {
+                      setIsPlusMenuOpen(false);
+                      onSelectTab('scenarios14d');
+                    }
+                  },
+                  {
+                    id: 'webcams',
+                    label: 'Webcams Monde',
+                    subtitle: '3 400+ en direct · 1/commune',
+                    icon: Camera,
+                    iconClass: 'text-cyan-400',
+                    onClick: () => {
+                      setIsPlusMenuOpen(false);
+                      onSelectTab('webcams');
                     }
                   },
                   {

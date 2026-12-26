@@ -43,8 +43,7 @@ interface DynamicVeWebcamEntry {
 }
 
 const MAX_STALE_MINUTES = 14 * 24 * 60; // 14 jours max pour écarter les caméras figées/hors-service
-const MAX_CANDIDATES_PER_REQUEST = 24;
-const RESOLVE_CONCURRENCY = 5;
+const RESOLVE_CONCURRENCY = 8;
 const REQUEST_CACHE_TTL_MS = 60 * 1000;
 const CAM_OK_CACHE_TTL_MS = 2 * 60 * 1000;
 const CAM_BAD_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -1071,20 +1070,18 @@ export function registerBeachProxyRoutes(app: Express) {
       const mergedCandidates = [
         ...staticInRadius,
         ...dynamicInRadius,
-      ]
-        .sort((a, b) => {
-          const distDiff = a.distanceKm - b.distanceKm;
-          if (Math.abs(distDiff) <= 5 && a.kind !== b.kind) {
-            return a.kind === 'static' ? -1 : 1;
-          }
-          return distDiff;
-        })
-        .slice(0, MAX_CANDIDATES_PER_REQUEST);
+      ].sort((a, b) => {
+        const distDiff = a.distanceKm - b.distanceKm;
+        if (Math.abs(distDiff) <= 5 && a.kind !== b.kind) {
+          return a.kind === 'static' ? -1 : 1;
+        }
+        return distDiff;
+      });
 
       const [windyRes, resolvedList] = await Promise.all([
         windyKey
           ? fetchJsonSafe(
-              `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat},${lon},${Math.round(radiusKm)}&limit=30&include=images,location,player,urls`,
+              `https://api.windy.com/webcams/api/v3/webcams?nearby=${lat},${lon},${Math.round(radiusKm)}&limit=50&include=images,location,player,urls`,
               6500,
               { 'x-windy-api-key': windyKey }
             )

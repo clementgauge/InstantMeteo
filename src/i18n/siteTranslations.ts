@@ -126,19 +126,19 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/direct',
     canonicalUrl: `${BASE_SITE_URL}/en/direct`,
     ogImage: 'og-image.png',
-    title: 'Live Municipal Weather Observations | Instant Weather',
+    title: 'Live 24h/7d Multi-Model Weather | Instant Weather',
     description:
-      'Real-time weather conditions in your municipality: current temperature, feels-like index, wind gusts, atmospheric pressure, humidity and UV index.',
-    h1: 'Real-Time Weather Observations & Hourly Evolution',
-    sectionTitle: 'Understanding Live Surface Parameters and Hourly Trends',
+      'Live weather and multi-model 24h/7d consensus per town: temperature, wind gusts, rain, model spread and hourly confidence index. 100% free.',
+    h1: 'Real-Time Weather Observations & 24h/7d Multi-Model Consensus',
+    sectionTitle: 'Understanding Live Surface Parameters and Consensus Reliability',
     breadcrumbName: 'Live Weather',
     tabId: 'realtime',
     introParagraph:
-      'The Live Weather page displays current atmospheric parameters measured and modeled above your municipality: air temperature at 2 meters, wind chill and humidex, wind speed and gusts, barometric pressure, relative humidity, dew point and hourly forecasts.',
+      'The Live Weather page displays current atmospheric parameters and a robust multi-model 24h and 7-day consensus combining AROME, ARPEGE, ECMWF, ICON, GFS, UKMO and GEM with outlier trimming, ±°C spread and confidence scores.',
     sections: [
       {
-        heading: 'Difference between air temperature and feels-like temperature',
-        body: 'Air temperature is measured under a ventilated shelter at 2 meters above ground. Feels-like temperature incorporates wind cooling in winter (Wind Chill) and moisture heat stress in summer (Humidex).',
+        heading: 'Robust 24h and 7-day multi-model consensus',
+        body: 'Each hourly slot and forecast day blends active models with outlier-trimmed weighted averaging for temperature, rainfall, wind and gusts alongside spread and confidence percentages.',
       },
       {
         heading: 'Barometric pressure reduced to sea level (hPa)',
@@ -390,27 +390,27 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     path: '/14-jours',
     canonicalUrl: `${BASE_SITE_URL}/en/14-jours`,
     ogImage: 'og-14-jours.png',
-    title: '14-Day Weather Forecast in France | Instant Weather',
+    title: '14-Day Multi-Model Ensemble Forecast | Instant Weather',
     description:
-      '14-day weather trends for your municipality: daily minimum and maximum temperatures, precipitation probabilities, ensemble spread and confidence index.',
-    h1: '14-Day Weather Trends and Ensemble Scenarios',
-    sectionTitle: 'How to Interpret a Two-Week Weather Forecast',
+      '14-day probabilistic weather forecast: P10/P50/P90 quantiles, sigma spread, run-to-run drift, synoptic pivots and confidence in clean accordions.',
+    h1: '14-Day Weather Trends — Multi-Model Ensemble Diagnostics',
+    sectionTitle: 'Clear Overview with Collapsible Expert Diagnostics',
     breadcrumbName: '14-Day Forecast',
     tabId: 'scenarios14d',
     introParagraph:
-      'This page presents the expected meteorological evolution over two full weeks in your municipality, displaying both the median forecast scenario and the ensemble temperature range.',
+      'Track two-week weather evolution with an intuitive overview plus collapsible expert accordions detailing P10/P50/P90 quantiles, standard deviation σ, run-to-run stability, synoptic pivots and ECMWF/GFS/ICON/ARPEGE cluster agreement.',
     sections: [
       {
-        heading: 'Reading the thermal uncertainty cone',
-        body: 'On the 14-day chart, the central curve represents the most likely evolution, surrounded by a shaded band illustrating warmer and cooler ensemble scenarios.',
+        heading: 'P10 / P50 / P90 quantiles and probabilistic spread (σ)',
+        body: 'Each day shows the median forecast (P50) framed by P10 and P90 temperature and rainfall bounds plus σ dispersion to gauge atmospheric uncertainty at a glance.',
       },
       {
-        heading: 'Daily confidence score expressed in percent',
-        body: 'Each day features a reliability index: a score above 80% signals a well-established weather regime, whereas a score near 50% indicates uncertainty in storm tracks.',
+        heading: 'Run-to-run stability, synoptic pivots and family votes',
+        body: 'Collapsible expert sections highlight regime changes, drift between consecutive model runs and cross-family consensus across major global forecast models.',
       },
       {
-        heading: 'Planning outdoor work, travel and events',
-        body: 'The daily summary synthesizes expected rainfall totals, peak wind speed and temperature departures from seasonal norms.',
+        heading: 'Nuanced daily icons, built-in glossary and confidence index',
+        body: 'Expressive daily icons capture mixed weather conditions alongside a plain-language glossary (P10/P50/P90, σ, run-to-run drift, freezing level) and daily confidence scores.',
       },
     ],
     faq: [
@@ -448,16 +448,16 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
       'Plan your mountain or coastal trip in one hub: worldwide ski resort weather (Alps, Pralognan-la-Vanoise, Pyrenees, Dolomites, Switzerland, North America), 3D piste & lift map, 100 m elevation snowpack, live resort webcams, SHOM tides, drought restrictions and Vigicrues river floods.',
     sections: [
       {
-        heading: '3D ski piste map, live lift status and winter sports breakdown',
-        body: 'Explore downhill runs (green, blue, red, black), Nordic cross-country trails, freeride zones, snowparks, ski touring routes and sledding areas on 3D terrain with live resort webcams.',
+        heading: '3D ski piste map, lifts, live wait times and winter sports',
+        body: 'Explore downhill runs, Nordic trails, freeride zones, snowparks and ski touring routes on 3D terrain with aerialway lift lines, live wait times and mountain webcams.',
       },
       {
         heading: 'Multi-model snow depth, 8 slope aspects and hourly snow line',
         body: 'Track snow depth every 100 meters across all 8 aspects (N to NW), 0 °C isotherm, 24h rain-snow limit and official BERA / SLF avalanche bulletins.',
       },
       {
-        heading: 'SHOM beaches, drought monitoring, wildfires and river levels',
-        body: 'Monitor daily tides, sea surface temperature, Forest Weather Fire Index (IFM), water restrictions and real-time river discharge rates.',
+        heading: 'Unlimited mobile beach webcams, drought and river levels',
+        body: 'Watch mobile-ready live beach webcams with no cap, SHOM tides, sea surface temperature, Fire Weather Index (IFM), water restrictions and real-time Vigicrues river levels.',
       },
     ],
     faq: [
@@ -1039,6 +1039,53 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
         question: 'How is wildfire smoke tracked?',
         answer:
           'CAMS air quality data provides PM2.5 and PM10 levels paired with a computed downwind smoke dispersion axis.',
+      },
+    ],
+  },
+
+  '/webcams': {
+    slug: 'webcams',
+    path: '/webcams',
+    canonicalUrl: `${BASE_SITE_URL}/en/webcams`,
+    ogImage: 'og-monde.png',
+    title: 'Live World Webcams (1 per Town) | Instant Weather',
+    description:
+      'Explore 3,400+ legal live-refreshing webcams across 75 countries: beaches, mountains, cities and ports. Strictly limited to 1 webcam per municipality.',
+    h1: 'Live World Webcams — 1 Camera per Municipality',
+    sectionTitle: '3,400+ Continuously Refreshing Legal Public Webcams Worldwide',
+    breadcrumbName: 'World Webcams',
+    tabId: 'webcams',
+    introParagraph:
+      'Browse over 3,400 legal, publicly accessible live webcams across 75 countries (coasts, mountains, cities, ports, nature and weather routes), refreshed continuously with strictly 1 webcam max per municipality.',
+    sections: [
+      {
+        heading: 'Legal public networks and continuous live refresh',
+        body: 'Feeds come exclusively from authorized public and open-data networks (Roundshot, Panomax, Foto-Webcam, Vision-Environnement, Digitraffic, WebCamera, HDOnTap, etc.) and auto-refresh every 45 seconds while active.',
+      },
+      {
+        heading: 'Strictly 1 webcam per municipality',
+        body: 'Global deduplication by country and municipality selects the highest-quality live stream for each town to maximize worldwide geographic diversity without clutter.',
+      },
+      {
+        heading: 'Fast filters and mobile-friendly fullscreen viewer',
+        body: 'Search by town, country, continent or category and inspect cameras in a responsive fullscreen viewer backed by a safe HTTPS image relay when direct loading is blocked.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Are all displayed world webcams legal and public?',
+        answer:
+          'Yes, only publicly licensed open-data and authorized webcam networks are indexed; no private streams are included.',
+      },
+      {
+        question: 'Why is there at most 1 webcam per municipality?',
+        answer:
+          'Strict per-municipality deduplication applies only on the World Webcams page to showcase as many distinct locations as possible, while Mountain and Beach pages keep unlimited local cams.',
+      },
+      {
+        question: 'Do the webcams auto-refresh reliably on mobile?',
+        answer:
+          'Yes, images refresh automatically while the tab is visible and automatically fall back through a safe HTTPS relay on mobile Safari and Chrome if needed.',
       },
     ],
   },

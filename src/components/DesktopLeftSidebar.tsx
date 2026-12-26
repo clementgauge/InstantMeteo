@@ -26,6 +26,7 @@ import {
   Layers,
   X,
   TrainFront,
+  Camera,
 } from 'lucide-react';
 import { CurrentWeather, LocationPoint } from '../types/weather';
 import { AtmosphereThemeConfig } from '../types/atmosphere';
@@ -230,6 +231,24 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       },
     },
     {
+      id: 'scenarios14d',
+      tabId: 'scenarios14d',
+      title: '14 Jours',
+      subtitle: 'Multi-modèles & ensembles',
+      icon: Split,
+      iconColorClass: 'text-indigo-400',
+      visibleCheckId: 'scenarios14d',
+    },
+    {
+      id: 'webcams',
+      tabId: 'webcams',
+      title: 'Webcams Monde',
+      subtitle: 'Direct · 3 400+ caméras',
+      icon: Camera,
+      iconColorClass: 'text-cyan-400',
+      visibleCheckId: 'webcams',
+    },
+    {
       id: 'cloudNephology',
       tabId: 'cloudNephology',
       title: 'Nuages',
@@ -257,15 +276,6 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       badgeText: activeAlertCount > 0 ? String(activeAlertCount) : undefined,
       badgeVariant: 'count',
       visibleCheckId: 'vigilance',
-    },
-    {
-      id: 'scenarios14d',
-      tabId: 'scenarios14d',
-      title: '14 Jours',
-      subtitle: 'Prévisions détaillées',
-      icon: Split,
-      iconColorClass: 'text-indigo-400',
-      visibleCheckId: 'scenarios14d',
     },
     {
       id: 'natureTerritories',

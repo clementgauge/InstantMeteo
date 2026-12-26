@@ -36,6 +36,13 @@ function appendCacheBuster(url: string | null | undefined, tick: number): string
   return `${trimmed}${sep}_rt=${tick}`;
 }
 
+function buildSafeProxyUrl(url: string | null | undefined, tick: number): string | undefined {
+  if (!url) return undefined;
+  const trimmed = url.trim();
+  if (!/^https:\/\//i.test(trimmed)) return undefined;
+  return `/api/webcam-image?url=${encodeURIComponent(trimmed)}&_rt=${tick}`;
+}
+
 function formatAgeMinutes(ageMinutes: number | null): string | null {
   if (ageMinutes === null || !Number.isFinite(ageMinutes)) return null;
   if (ageMinutes <= 1) return 'à l’instant';
@@ -58,15 +65,18 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'image' | 'player'>('image');
   const [refreshTick, setRefreshTick] = useState<number>(() => Date.now());
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  // 0 = direct HTTPS image, 1 = safe server proxy (/api/webcam-image), 2 = failed
+  const [imageStage, setImageStage] = useState<Record<string, 0 | 1 | 2>>({});
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [showAllThumbs, setShowAllThumbs] = useState(false);
+  const [thumbsLimit, setThumbsLimit] = useState(12);
 
-  const webcams: BeachWebcamItem[] = payload?.webcams ?? [];
+  const webcams: BeachWebcamItem[] = useMemo(() => payload?.webcams ?? [], [payload?.webcams]);
 
   useEffect(() => {
-    setFailedImages({});
+    setImageStage({});
     setShowAllThumbs(false);
+    setThumbsLimit(12);
     if (webcams.length > 0) {
       setSelectedId((prev) => (prev && webcams.some((w) => w.id === prev) ? prev : webcams[0].id));
     } else {
@@ -74,11 +84,23 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
     }
   }, [spotName, webcams]);
 
+  // Continuous 45s auto-refresh + immediate refresh when returning to the tab on mobile/desktop
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setRefreshTick(Date.now());
+      if (document.visibilityState === 'visible') {
+        setRefreshTick(Date.now());
+      }
     }, 45000);
-    return () => window.clearInterval(timer);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setRefreshTick(Date.now());
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -95,8 +117,26 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
     return webcams.find((w) => w.id === selectedId) ?? webcams[0];
   }, [webcams, selectedId]);
 
+  const resolveCamImageSrc = (cam: BeachWebcamItem | null, useFull: boolean): string | undefined => {
+    if (!cam) return undefined;
+    const raw = useFull ? cam.fullUrl || cam.previewUrl : cam.previewUrl || cam.fullUrl;
+    if (!raw) return undefined;
+    const stage = imageStage[cam.id] ?? 0;
+    if (stage === 2) return undefined;
+    if (stage === 1) return buildSafeProxyUrl(raw, refreshTick);
+    return appendCacheBuster(raw, refreshTick);
+  };
+
+  const advanceImageStage = (camId: string) => {
+    setImageStage((prev) => {
+      const current = prev[camId] ?? 0;
+      const next: 0 | 1 | 2 = current === 0 ? 1 : 2;
+      return { ...prev, [camId]: next };
+    });
+  };
+
   const hasImage = Boolean(
-    activeCam && (activeCam.fullUrl || activeCam.previewUrl) && !failedImages[activeCam.id]
+    activeCam && (activeCam.fullUrl || activeCam.previewUrl) && (imageStage[activeCam.id] ?? 0) < 2
   );
   const hasPlayer = Boolean(activeCam && activeCam.embedUrl);
 
@@ -109,9 +149,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
     }
   }, [activeCam, hasImage, hasPlayer, viewMode]);
 
-  const activeImageSrc = activeCam
-    ? appendCacheBuster(activeCam.fullUrl || activeCam.previewUrl, refreshTick)
-    : undefined;
+  const activeImageSrc = resolveCamImageSrc(activeCam, true);
 
   const cardCls = isLightMode
     ? 'bg-white border-slate-200 text-slate-900'
@@ -124,7 +162,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
 
   const handleManualReload = () => {
     setRefreshTick(Date.now());
-    setFailedImages({});
+    setImageStage({});
     onRefresh();
   };
 
@@ -138,7 +176,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
         .map(([prov, count]) => `${prov} (${count})`)
         .join(' · ')
     : null;
-  const visibleWebcams = showAllThumbs ? webcams : webcams.slice(0, 8);
+  const visibleWebcams = showAllThumbs ? webcams : webcams.slice(0, thumbsLimit);
   const headingTitle = nearestFallback
     ? `Webcams des plages les plus proches (${nearestFallback.name})`
     : withinRadiusCount > 1
@@ -148,18 +186,18 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
         : `Webcams en direct · ${spotName.split(',')[0]}`;
 
   return (
-    <section id="beach-webcams" className={`rounded-xl border p-5 space-y-4 scroll-mt-20 ${cardCls}`}>
+    <section id="beach-webcams" className={`rounded-xl border p-3.5 sm:p-5 space-y-4 scroll-mt-20 ${cardCls}`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="text-xs font-semibold text-cyan-600 dark:text-cyan-400 flex items-center gap-1.5">
-            <Camera className="w-3.5 h-3.5" />
-            <span>
+            <Camera className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">
               {nearestFallback
-                ? `Aucune caméra dans ${radiusKm} km · Plages équipées les plus proches (~${nearestFallback.distanceKm} km)`
-                : `Rayon ${radiusKm} km · Multi-sources légales (Skaping, Vision-Env, Roundshot) · 45 s`}
+                ? `Aucune caméra dans ${radiusKm} km · Plages les plus proches (~${nearestFallback.distanceKm} km)`
+                : `Rayon ${radiusKm} km · Sans limite · Réactualisation continue 45 s`}
             </span>
           </div>
-          <h3 className="text-base sm:text-lg font-bold mt-0.5">{headingTitle}</h3>
+          <h3 className="text-base sm:text-lg font-bold mt-0.5 leading-snug">{headingTitle}</h3>
           {providerSummary && (
             <div className={`text-[11px] mt-0.5 ${mutedCls}`}>
               {providerSummary}
@@ -176,7 +214,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                   key={opt}
                   type="button"
                   onClick={() => onRadiusChange(opt)}
-                  className={`px-2 py-1 rounded-md font-medium tabular-nums transition cursor-pointer ${
+                  className={`px-2.5 py-1.5 min-h-[36px] rounded-md font-medium tabular-nums transition cursor-pointer touch-manipulation ${
                     radiusKm === opt
                       ? isLightMode
                         ? 'bg-white text-cyan-700 shadow-sm'
@@ -196,7 +234,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                 type="button"
                 disabled={!hasImage}
                 onClick={() => setViewMode('image')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-md font-medium transition touch-manipulation ${
                   viewMode === 'image' && hasImage
                     ? isLightMode
                       ? 'bg-white text-cyan-700 shadow-sm cursor-pointer'
@@ -213,7 +251,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                 type="button"
                 disabled={!hasPlayer}
                 onClick={() => setViewMode('player')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-medium transition ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] rounded-md font-medium transition touch-manipulation ${
                   viewMode === 'player' && hasPlayer
                     ? isLightMode
                       ? 'bg-white text-cyan-700 shadow-sm cursor-pointer'
@@ -224,7 +262,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                 }`}
               >
                 <Play className="w-3.5 h-3.5" />
-                <span>Lecteur direct</span>
+                <span>Direct</span>
               </button>
             </div>
           )}
@@ -232,7 +270,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
           <button
             type="button"
             onClick={handleManualReload}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 ${subCls}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 touch-manipulation ${subCls}`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Rafraîchir</span>
@@ -243,10 +281,11 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
               href={payload.windyMapUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition hover:border-cyan-500 ${subCls}`}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-lg border text-xs font-medium transition hover:border-cyan-500 touch-manipulation ${subCls}`}
             >
               <MapPin className="w-3.5 h-3.5 text-cyan-500" />
-              <span>Carte Windy Webcams</span>
+              <span className="hidden sm:inline">Carte Windy Webcams</span>
+              <span className="sm:hidden">Windy</span>
               <ExternalLink className="w-3 h-3 opacity-70" />
             </a>
           )}
@@ -260,16 +299,17 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
       ) : activeCam && (hasImage || hasPlayer) ? (
         <div className="space-y-3">
           <div className={`rounded-xl border overflow-hidden ${subCls}`}>
-            <div className={`relative aspect-video w-full bg-slate-950 ${featured ? 'max-h-[540px]' : ''}`}>
+            <div className={`relative w-full aspect-video min-h-[210px] sm:min-h-[320px] bg-slate-950 ${featured ? 'max-h-[540px]' : ''}`}>
               {viewMode === 'player' && activeCam.embedUrl ? (
                 <iframe
-                  key={`${activeCam.id}-${refreshTick}`}
+                  key={activeCam.id}
                   src={activeCam.embedUrl}
                   title={`Webcam ${activeCam.title}`}
-                  className="w-full h-full border-0"
-                  allow="autoplay; fullscreen"
-                  referrerPolicy="no-referrer-when-downgrade"
-                  loading="lazy"
+                  className="absolute inset-0 w-full h-full border-0"
+                  allow="autoplay; fullscreen; picture-in-picture"
+                  allowFullScreen
+                  referrerPolicy="no-referrer"
+                  sandbox="allow-scripts allow-same-origin allow-popups allow-forms allow-presentation"
                 />
               ) : activeImageSrc ? (
                 <>
@@ -277,27 +317,27 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                     src={activeImageSrc}
                     alt={`Webcam côtière ${activeCam.title}`}
                     className="w-full h-full object-cover"
-                    loading="lazy"
-                    onError={() =>
-                      setFailedImages((prev) => ({
-                        ...prev,
-                        [activeCam.id]: true,
-                      }))
-                    }
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onError={() => advanceImageStage(activeCam.id)}
                   />
                   <button
                     type="button"
                     onClick={() => setLightboxOpen(true)}
-                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-950/75 hover:bg-slate-950 text-white text-xs font-medium border border-white/15 backdrop-blur-sm cursor-pointer"
+                    className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-2 min-h-[38px] rounded-lg bg-slate-950/75 hover:bg-slate-950 text-white text-xs font-medium border border-white/15 backdrop-blur-sm cursor-pointer touch-manipulation"
                   >
                     <Maximize2 className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Plein écran</span>
                   </button>
+                  <span className="absolute bottom-2.5 left-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-950/75 text-white text-[10px] font-semibold backdrop-blur-sm border border-white/10">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>Flux auto · 45 s</span>
+                  </span>
                 </>
               ) : null}
             </div>
 
-            <div className={`px-4 py-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${borderCls}`}>
+            <div className={`px-3.5 sm:px-4 py-3 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${borderCls}`}>
               <div className="space-y-0.5 min-w-0">
                 <div className="font-semibold text-sm truncate">{activeCam.title}</div>
                 <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${mutedCls}`}>
@@ -332,7 +372,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                     href={activeCam.playerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-cyan-600 dark:text-cyan-400 font-medium hover:underline"
+                    className="inline-flex items-center gap-1 text-cyan-600 dark:text-cyan-400 font-medium hover:underline py-1"
                   >
                     <span>Ouvrir la source</span>
                     <ExternalLink className="w-3 h-3" />
@@ -344,35 +384,34 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
 
           {webcams.length > 1 && (
             <div className="space-y-2.5">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 sm:gap-2.5">
                 {visibleWebcams.map((cam) => {
                   const selected = cam.id === activeCam.id;
-                  const thumb = appendCacheBuster(cam.previewUrl || cam.fullUrl, refreshTick);
-                  const thumbBroken = failedImages[cam.id];
+                  const thumb = resolveCamImageSrc(cam, false);
                   return (
                     <button
                       key={cam.id}
                       type="button"
-                      onClick={() => setSelectedId(cam.id)}
-                      className={`text-left rounded-lg border overflow-hidden transition cursor-pointer ${
+                      onClick={() => {
+                        setSelectedId(cam.id);
+                        setViewMode('image');
+                      }}
+                      className={`text-left rounded-lg border overflow-hidden transition cursor-pointer touch-manipulation ${
                         selected
                           ? 'border-cyan-500 ring-1 ring-cyan-500/40'
                           : `${borderCls} hover:border-cyan-400/60`
                       } ${subCls}`}
                     >
                       <div className="aspect-video w-full bg-slate-900 overflow-hidden flex items-center justify-center">
-                        {thumb && !thumbBroken ? (
+                        {thumb ? (
                           <img
                             src={thumb}
                             alt={cam.title}
                             className="w-full h-full object-cover"
                             loading="lazy"
-                            onError={() =>
-                              setFailedImages((prev) => ({
-                                ...prev,
-                                [cam.id]: true,
-                              }))
-                            }
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            onError={() => advanceImageStage(cam.id)}
                           />
                         ) : (
                           <Camera className="w-5 h-5 text-slate-500" />
@@ -393,16 +432,35 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                   );
                 })}
               </div>
-              {webcams.length > 8 && (
+              {webcams.length > visibleWebcams.length && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setThumbsLimit((prev) => prev + 24)}
+                    className={`px-4 py-2 min-h-[40px] rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 touch-manipulation ${subCls}`}
+                  >
+                    Charger plus ({webcams.length - visibleWebcams.length} restantes)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllThumbs(true)}
+                    className={`px-4 py-2 min-h-[40px] rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 touch-manipulation ${subCls}`}
+                  >
+                    Tout afficher ({webcams.length})
+                  </button>
+                </div>
+              )}
+              {showAllThumbs && webcams.length > 12 && (
                 <div className="flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setShowAllThumbs((prev) => !prev)}
-                    className={`px-3.5 py-1.5 rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 ${subCls}`}
+                    onClick={() => {
+                      setShowAllThumbs(false);
+                      setThumbsLimit(12);
+                    }}
+                    className={`px-4 py-2 min-h-[40px] rounded-lg border text-xs font-medium cursor-pointer transition hover:border-cyan-500 touch-manipulation ${subCls}`}
                   >
-                    {showAllThumbs
-                      ? 'Réduire la galerie'
-                      : `Afficher toutes les caméras (${webcams.length})`}
+                    Réduire la galerie
                   </button>
                 </div>
               )}
@@ -426,7 +484,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                 href={payload.officialPortalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[40px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition"
               >
                 <Camera className="w-3.5 h-3.5" />
                 <span>{payload.officialPortalLabel || 'Portail webcams officiel'}</span>
@@ -438,7 +496,7 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
                 href={payload.windyMapUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition hover:border-cyan-500 ${cardCls}`}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 min-h-[40px] rounded-lg border text-xs font-semibold transition hover:border-cyan-500 ${cardCls}`}
               >
                 <MapPin className="w-3.5 h-3.5 text-cyan-500" />
                 <span>Explorer sur Windy</span>
@@ -453,8 +511,8 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
         <div className={`flex flex-wrap items-center justify-between gap-2 text-[11px] pt-2 border-t ${borderCls} ${mutedCls}`}>
           <span>
             {nearestFallback
-              ? `Aucune caméra intégrée directement à ${spotName.split(',')[0]} : flux de ${nearestFallback.name} affiché en relais. Consultez aussi les webcams locales officielles ci-contre.`
-              : 'Diffusion légale issue des flux publics déclarés (Skaping, Viewsurf, offices de tourisme, API Windy).'}
+              ? `Aucune caméra intégrée directement à ${spotName.split(',')[0]} : flux de ${nearestFallback.name} affiché en relais.`
+              : 'Diffusion légale issue des flux publics déclarés (Skaping, Vision-Env, Roundshot, API Windy).'}
           </span>
           <a
             href={payload.officialPortalUrl}
@@ -470,24 +528,24 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
 
       {lightboxOpen && activeCam && activeImageSrc && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-3 sm:p-4 backdrop-blur-sm h-[100dvh]"
           role="dialog"
           aria-modal="true"
           aria-label={`Webcam plein écran ${activeCam.title}`}
           onClick={() => setLightboxOpen(false)}
         >
           <div className="relative w-full max-w-6xl space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between text-white">
-              <div>
-                <div className="text-sm sm:text-base font-bold">{activeCam.title}</div>
-                <div className="text-xs text-slate-300">
+            <div className="flex items-center justify-between text-white gap-3">
+              <div className="min-w-0">
+                <div className="text-sm sm:text-base font-bold truncate">{activeCam.title}</div>
+                <div className="text-xs text-slate-300 truncate">
                   {activeCam.provider} · {activeCam.licenseCredit}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                className="p-2.5 min-w-[44px] min-h-[44px] rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer flex items-center justify-center shrink-0 touch-manipulation"
                 aria-label="Fermer le plein écran"
               >
                 <X className="w-5 h-5" />
@@ -496,7 +554,8 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
             <img
               src={activeImageSrc}
               alt={`Webcam côtière plein écran ${activeCam.title}`}
-              className="w-full max-h-[82vh] object-contain rounded-xl bg-black border border-white/10"
+              referrerPolicy="no-referrer"
+              className="w-full max-h-[80dvh] object-contain rounded-xl bg-black border border-white/10"
             />
           </div>
         </div>

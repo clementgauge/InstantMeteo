@@ -1587,7 +1587,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     ];
 
     const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=european_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
-    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m,precipitation&models=${mmSurfaceModels}&past_days=1&forecast_days=2&timezone=auto`;
+    const multiModelLiveUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&elevation=${alt}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_gusts_10m&models=${mmSurfaceModels}&past_days=1&forecast_days=2&timezone=auto`;
     const multiModelUpperUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,${fullSoundingQuery}&models=${mmUpperModels}&forecast_days=1&timezone=auto`;
     const neighborValleysUrl = `https://api.open-meteo.com/v1/forecast?latitude=${neighborSpecs.map((n) => n.lat.toFixed(4)).join(',')}&longitude=${neighborSpecs.map((n) => n.lon.toFixed(4)).join(',')}&hourly=freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa&forecast_days=1&timezone=auto`;
 
@@ -2162,6 +2162,13 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     }
 
     const mmHourlyConsensusByHour = new Map<string, number>();
+    const mmHourlyTempSpreadByHour = new Map<string, number>();
+    const mmHourlyModelCountByHour = new Map<string, number>();
+    const mmHourlyConfidenceByHour = new Map<string, number>();
+    const mmHourlyPrecipConsensusByHour = new Map<string, number>();
+    const mmHourlyWetCountByHour = new Map<string, { wet: number; total: number }>();
+    const mmHourlyWindConsensusByHour = new Map<string, number>();
+    const mmHourlyGustConsensusByHour = new Map<string, number>();
     let realMultiModelPrecip3h: RealMultiModelPrecip3h | undefined;
 
     if (multiModelLiveRes && multiModelLiveRes.ok) {
@@ -2197,32 +2204,107 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             gfs: gfsP,
             hasAnyRealModel: aromeP.totalMm !== null || ecmwfP.totalMm !== null || gfsP.totalMm !== null,
           };
-          const modelVarKeys: Array<{ id: string; key: string }> = [
-            { id: 'meteofrance_arome_france', key: 'temperature_2m_meteofrance_arome_france' },
-            { id: 'meteofrance_seamless', key: 'temperature_2m_meteofrance_seamless' },
-            { id: 'ecmwf_ifs025', key: 'temperature_2m_ecmwf_ifs025' },
-            { id: 'icon_eu', key: 'temperature_2m_icon_eu' },
-            { id: 'icon_seamless', key: 'temperature_2m_icon_seamless' },
-            { id: 'gfs_seamless', key: 'temperature_2m_gfs_seamless' },
-            { id: 'ukmo_seamless', key: 'temperature_2m_ukmo_seamless' },
-            { id: 'gem_seamless', key: 'temperature_2m_gem_seamless' },
+          const modelIdsForHourly = [
+            'meteofrance_arome_france',
+            'meteofrance_seamless',
+            'ecmwf_ifs025',
+            'icon_eu',
+            'icon_seamless',
+            'gfs_seamless',
+            'ukmo_seamless',
+            'gem_seamless',
           ];
+
+          const robustWeightedMean = (samples: Array<{ val: number; w: number }>, trimThreshold = 4.0): number | null => {
+            if (samples.length === 0) return null;
+            if (samples.length >= 4) {
+              const sorted = [...samples].sort((a, b) => a.val - b.val);
+              const mid = sorted[Math.floor(sorted.length / 2)].val;
+              const filtered = samples.filter((s) => Math.abs(s.val - mid) <= trimThreshold);
+              const active = filtered.length >= 2 ? filtered : samples;
+              const wSum = active.reduce((acc, s) => acc + s.w, 0);
+              return wSum > 0 ? active.reduce((acc, s) => acc + s.val * s.w, 0) / wSum : null;
+            }
+            const wSum = samples.reduce((acc, s) => acc + s.w, 0);
+            return wSum > 0 ? samples.reduce((acc, s) => acc + s.val * s.w, 0) / wSum : null;
+          };
 
           for (let hIdx = 0; hIdx < mmHourly.time.length; hIdx++) {
             const tStr: string = mmHourly.time[hIdx];
             if (!tStr) continue;
-            let hWSum = 0;
-            let hVSum = 0;
-            for (const mk of modelVarKeys) {
-              const v = mmHourly[mk.key]?.[hIdx];
-              if (typeof v === 'number' && Number.isFinite(v)) {
-                const w = computeHtmlModelRawWeight(mk.id, terrainMeta, htmlRegion);
-                hVSum += v * w;
-                hWSum += w;
+            const hourKey = tStr.slice(0, 13);
+
+            const tempSamples: Array<{ val: number; w: number }> = [];
+            const precipSamples: Array<{ val: number; w: number }> = [];
+            const windSamples: Array<{ val: number; w: number }> = [];
+            const gustSamples: Array<{ val: number; w: number }> = [];
+            let wetModels = 0;
+
+            for (const id of modelIdsForHourly) {
+              const w = computeHtmlModelRawWeight(id, terrainMeta, htmlRegion);
+              const tv = mmHourly[`temperature_2m_${id}`]?.[hIdx];
+              if (typeof tv === 'number' && Number.isFinite(tv)) {
+                tempSamples.push({ val: tv, w });
+              }
+              const pv = mmHourly[`precipitation_${id}`]?.[hIdx];
+              if (typeof pv === 'number' && Number.isFinite(pv) && pv >= 0) {
+                precipSamples.push({ val: pv, w });
+                if (pv >= 0.1) wetModels++;
+              }
+              const wv = mmHourly[`wind_speed_10m_${id}`]?.[hIdx];
+              if (typeof wv === 'number' && Number.isFinite(wv) && wv >= 0) {
+                windSamples.push({ val: wv, w });
+              }
+              const gv = mmHourly[`wind_gusts_10m_${id}`]?.[hIdx];
+              if (typeof gv === 'number' && Number.isFinite(gv) && gv >= 0) {
+                gustSamples.push({ val: gv, w });
               }
             }
-            if (hWSum > 0) {
-              mmHourlyConsensusByHour.set(tStr.slice(0, 13), Number((hVSum / hWSum).toFixed(1)));
+
+            if (tempSamples.length > 0) {
+              const robustT = robustWeightedMean(tempSamples, 3.8);
+              if (robustT !== null) {
+                mmHourlyConsensusByHour.set(hourKey, Number(robustT.toFixed(1)));
+              }
+              const tVals = tempSamples.map((s) => s.val);
+              const spread = Number((Math.max(...tVals) - Math.min(...tVals)).toFixed(1));
+              mmHourlyTempSpreadByHour.set(hourKey, spread);
+              mmHourlyModelCountByHour.set(hourKey, tempSamples.length);
+
+              // Transparent confidence score combining temperature spread, model coverage, and rain agreement
+              const coverageBonus = Math.min(8, Math.max(0, (tempSamples.length - 3) * 2));
+              const spreadPenalty = Math.min(35, spread * 6.2);
+              let rainPenalty = 0;
+              if (precipSamples.length >= 3) {
+                const wetRatio = wetModels / precipSamples.length;
+                if (wetRatio > 0.15 && wetRatio < 0.85) {
+                  rainPenalty = 10 * (1 - Math.abs(wetRatio - 0.5) * 2);
+                }
+              }
+              const conf = Math.max(42, Math.min(97, Math.round(92 + coverageBonus - spreadPenalty - rainPenalty)));
+              mmHourlyConfidenceByHour.set(hourKey, conf);
+            }
+
+            if (precipSamples.length > 0) {
+              const robustP = robustWeightedMean(precipSamples, 6.0);
+              if (robustP !== null) {
+                mmHourlyPrecipConsensusByHour.set(hourKey, Number(Math.max(0, robustP).toFixed(1)));
+              }
+              mmHourlyWetCountByHour.set(hourKey, { wet: wetModels, total: precipSamples.length });
+            }
+
+            if (windSamples.length > 0) {
+              const robustW = robustWeightedMean(windSamples, 25);
+              if (robustW !== null) {
+                mmHourlyWindConsensusByHour.set(hourKey, Math.round(Math.max(0, robustW)));
+              }
+            }
+
+            if (gustSamples.length > 0) {
+              const robustG = robustWeightedMean(gustSamples, 35);
+              if (robustG !== null) {
+                mmHourlyGustConsensusByHour.set(hourKey, Math.round(Math.max(0, robustG)));
+              }
             }
           }
 
@@ -2739,7 +2821,10 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const hum = isDirectCurrentHour
         ? current.humidity
         : (hourlyData.relative_humidity_2m?.[i] ? Math.round(hourlyData.relative_humidity_2m[i]) : 65);
-      const windSpd = isDirectCurrentHour ? current.windSpeed : Math.round(hourlyData.wind_speed_10m[i]);
+      const hourKey = timeStr.slice(0, 13);
+      const rawWindSpd = Math.round(hourlyData.wind_speed_10m[i]);
+      const mmWind = mmHourlyWindConsensusByHour.get(hourKey);
+      const windSpd = isDirectCurrentHour ? current.windSpeed : (mmWind !== undefined ? Math.round(mmWind * 0.65 + rawWindSpd * 0.35) : rawWindSpd);
       const windDir = hourlyData.wind_direction_10m?.[i] ?? 220;
       const windCompass = getCompassDirection(windDir);
       const radDirect = Math.round(hourlyData.direct_radiation?.[i] ?? 0);
@@ -2757,9 +2842,21 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             station.latitude,
             station.longitude
           );
-      const rainMm = Math.round((hourlyData.precipitation[i] || 0) * 10) / 10;
-      const proba = hourlyData.precipitation_probability?.[i] ?? (rainMm > 0 ? 80 : 10);
-      const windGst = Math.round(hourlyData.wind_gusts_10m?.[i] ?? windSpd * 1.3);
+      const rawRainMm = Math.round((hourlyData.precipitation[i] || 0) * 10) / 10;
+      const mmPrecip = mmHourlyPrecipConsensusByHour.get(hourKey);
+      const mmWetInfo = mmHourlyWetCountByHour.get(hourKey);
+      const rainMm = isDirectCurrentHour
+        ? rawRainMm
+        : (mmPrecip !== undefined ? Number((mmPrecip * 0.7 + rawRainMm * 0.3).toFixed(1)) : rawRainMm);
+      const rawProba = hourlyData.precipitation_probability?.[i] ?? (rainMm > 0 ? 80 : 10);
+      const proba = mmWetInfo && mmWetInfo.total >= 3
+        ? Math.max(0, Math.min(100, Math.round(rawProba * 0.5 + (mmWetInfo.wet / mmWetInfo.total) * 100 * 0.5)))
+        : rawProba;
+      const rawWindGst = Math.round(hourlyData.wind_gusts_10m?.[i] ?? windSpd * 1.3);
+      const mmGust = mmHourlyGustConsensusByHour.get(hourKey);
+      const windGst = isDirectCurrentHour
+        ? Math.round(current.windGust ?? rawWindGst)
+        : Math.max(windSpd, mmGust !== undefined ? Math.round(mmGust * 0.65 + rawWindGst * 0.35) : rawWindGst);
       const cloudC = hourlyData.cloud_cover?.[i] ?? 40;
       const cloudLow = hourlyData.cloud_cover_low?.[i] ?? Math.min(100, Math.round(cloudC * 0.6));
       const cloudMid = hourlyData.cloud_cover_mid?.[i] ?? Math.min(100, Math.round(cloudC * 0.5));
@@ -2891,7 +2988,12 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         thermalTierLabel: `${thermalTier.iconEmoji} ${thermalTier.name}`,
         thermalTierColor: thermalTier.colorHex,
         thermalTierId: thermalTier.tierId,
-        isDay: isDayHour
+        isDay: isDayHour,
+        modelSpreadC: mmHourlyTempSpreadByHour.get(hourKey),
+        modelCount: mmHourlyModelCountByHour.get(hourKey),
+        consensusConfidencePct: mmHourlyConfidenceByHour.get(hourKey),
+        wetModelsCount: mmWetInfo?.wet,
+        modelsWithRainCount: mmWetInfo?.total,
       });
     }
 
@@ -3418,7 +3520,25 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         snowRainLimitAltitude: snowLimitDay,
         wetBulbZeroAltitude: wetBulbDay,
         thermalTierSummary,
-        hourlyList: dayHourlyList
+        hourlyList: dayHourlyList,
+        consensusConfidencePct: consensusDay?.consensusConfidencePct,
+        confidenceLabelPlain: consensusDay?.confidenceLabelPlain,
+        tempMaxSpreadC: consensusDay?.maxSpreadC,
+        tempMinSpreadC: consensusDay?.minSpreadC,
+        weightedStdTMax: consensusDay?.weightedStdTMax,
+        weightedStdTMin: consensusDay?.weightedStdTMin,
+        ensembleP10TMax: consensusDay?.ensembleP10TMax,
+        ensembleP90TMax: consensusDay?.ensembleP90TMax,
+        rainP10Mm: consensusDay?.rainP10Mm,
+        rainP50Mm: consensusDay?.rainP50Mm,
+        rainP90Mm: consensusDay?.rainP90Mm,
+        modelsWetCount: consensusDay?.modelsWetCount,
+        modelsWithRainTotal: consensusDay?.modelsWithRainTotal,
+        activeModelsCount: consensusDay?.activeDeterministicCount,
+        totalScenariosCount: consensusDay?.totalScenariosCount,
+        runToRunSwingC: consensusDay?.runToRunSwingC,
+        warmestModelName: consensusDay?.warmestModelName,
+        coldestModelName: consensusDay?.coldestModelName,
       };
 
       const dayVigilances = computeDayVigilanceAlerts(dayItem, dayHourlyList, station);

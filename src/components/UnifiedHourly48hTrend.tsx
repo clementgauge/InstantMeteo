@@ -13,7 +13,8 @@ import {
   Sparkles,
   TrendingUp,
   LineChart as ChartIcon,
-  LayoutGrid
+  LayoutGrid,
+  ShieldCheck
 } from 'lucide-react';
 import { HourlyForecast, CurrentWeather, LocationPoint } from '../types/weather';
 import { getRichWeatherInfo } from '../utils/weatherIcons';
@@ -58,6 +59,14 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
   const today24Slots = all48Slots.slice(0, 24);
   const todayMin = today24Slots.length > 0 ? Math.min(...today24Slots.map(s => s.temperature), currentWeather.temperature) : currentWeather.temperature;
   const todayMax = today24Slots.length > 0 ? Math.max(...today24Slots.map(s => s.temperature), currentWeather.temperature) : currentWeather.temperature;
+  const reliable24Slots = today24Slots.filter(s => typeof s.consensusConfidencePct === 'number');
+  const avg24Confidence = reliable24Slots.length > 0
+    ? Math.round(reliable24Slots.reduce((acc, s) => acc + (s.consensusConfidencePct ?? 0), 0) / reliable24Slots.length)
+    : null;
+  const max24Models = today24Slots.reduce((m, s) => Math.max(m, s.modelCount ?? 0), 0);
+  const avg24Spread = reliable24Slots.length > 0
+    ? Number((reliable24Slots.reduce((acc, s) => acc + (s.modelSpreadC ?? 0), 0) / reliable24Slots.length).toFixed(1))
+    : null;
 
   // Filter slots based on activeFilter
   const displayedSlots = activeFilter === 'day1' 
@@ -112,16 +121,30 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
             <Clock className="w-4 h-4 text-sky-400" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm sm:text-base font-black text-white tracking-wide">
                 Prévisions Heure par Heure
               </h3>
               <span className="px-2 py-0.5 rounded-full bg-blue-600/20 text-sky-300 border border-blue-400/30 text-[10px] font-black uppercase tracking-wider">
                 48 Heures en Continu
               </span>
+              {avg24Confidence !== null && (
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold tabular-nums ${
+                  avg24Confidence >= 82
+                    ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                    : avg24Confidence >= 68
+                    ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                    : 'bg-amber-500/15 border-amber-400/35 text-amber-300'
+                }`}>
+                  <ShieldCheck className="w-3 h-3" />
+                  Fiabilité 24h : {avg24Confidence}%
+                  {max24Models > 0 ? ` · ${max24Models} modèles` : ''}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400 font-medium">
               Évolution continue sur 2 jours complets • {station.name}
+              {avg24Spread !== null ? ` • Écart moyen inter-modèles ±${(avg24Spread / 2).toFixed(1).replace('.', ',')}°C` : ''}
             </p>
           </div>
         </div>
@@ -588,6 +611,23 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
               Rafales {Math.round(displayedSlots[selectedSlotIndex].windGust || displayedSlots[selectedSlotIndex].windSpeed * 1.3)} km/h
             </span>
           </div>
+          {typeof displayedSlots[selectedSlotIndex].consensusConfidencePct === 'number' && (
+            <div className="col-span-2 sm:col-span-4 pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-emerald-300 font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Consensus multi-modèles : {displayedSlots[selectedSlotIndex].consensusConfidencePct}%
+                {displayedSlots[selectedSlotIndex].modelCount ? ` (${displayedSlots[selectedSlotIndex].modelCount} modèles pondérés)` : ''}
+              </span>
+              <span className="text-slate-400 tabular-nums">
+                {typeof displayedSlots[selectedSlotIndex].modelSpreadC === 'number'
+                  ? `Dispersion therm. : ${displayedSlots[selectedSlotIndex].modelSpreadC?.toFixed(1).replace('.', ',')}°C`
+                  : ''}
+                {typeof displayedSlots[selectedSlotIndex].modelsWithRainCount === 'number' && displayedSlots[selectedSlotIndex].modelsWithRainCount! > 0
+                  ? ` · Pluie : ${displayedSlots[selectedSlotIndex].wetModelsCount ?? 0}/${displayedSlots[selectedSlotIndex].modelsWithRainCount} modèles humides`
+                  : ''}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </div>

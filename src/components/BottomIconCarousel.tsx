@@ -1,16 +1,20 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { Radio, Play, Instagram, Flame, Globe, Compass, ExternalLink, TrainFront } from 'lucide-react';
+import { Radio, Play, Instagram, Flame, Globe, Compass, ExternalLink, TrainFront, Split, Camera } from 'lucide-react';
 
 interface BottomIconCarouselProps {
   onOpenRadar?: () => void;
   onNavigateDirect?: () => void;
   onOpenSkyMap?: () => void;
+  onOpen14Days?: () => void;
+  onOpenWebcams?: () => void;
 }
 
 export const BottomIconCarousel: React.FC<BottomIconCarouselProps> = ({
   onOpenRadar,
   onNavigateDirect,
-  onOpenSkyMap
+  onOpenSkyMap,
+  onOpen14Days,
+  onOpenWebcams,
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -52,6 +56,38 @@ export const BottomIconCarousel: React.FC<BottomIconCarouselProps> = ({
         const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
         window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
       },
+    },
+    {
+      id: 'scenarios14d',
+      name: 'Tendances 14 Jours',
+      subtitle: 'P10/P50/P90 & confiance',
+      icon: (
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-indigo-500 to-blue-600 p-0.5 shadow-md shadow-indigo-500/20 flex items-center justify-center">
+          <div className="w-full h-full bg-slate-950/40 rounded-[14px] flex items-center justify-center">
+            <Split className="h-5 w-5 text-indigo-300" />
+          </div>
+        </div>
+      ),
+      badge: 'MULTI-MODÈLES',
+      badgeColor: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30',
+      action: () => onOpen14Days?.(),
+      isExternal: false,
+    },
+    {
+      id: 'webcams',
+      name: 'Webcams Monde',
+      subtitle: '3 400+ direct · 1/commune',
+      icon: (
+        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-cyan-500 p-0.5 shadow-md shadow-emerald-500/20 flex items-center justify-center">
+          <div className="w-full h-full bg-slate-950/40 rounded-[14px] flex items-center justify-center">
+            <Camera className="h-5 w-5 text-emerald-300" />
+          </div>
+        </div>
+      ),
+      badge: 'LIVE',
+      badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+      action: () => onOpenWebcams?.(),
+      isExternal: false,
     },
     {
       id: 'radar',

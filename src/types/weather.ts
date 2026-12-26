@@ -1101,6 +1101,12 @@ export interface HourlyForecast {
   isDay?: boolean;
   visibilityMeters?: number;
   visibilityKm?: number;
+  // Real multi-model consensus & reliability metrics (24h–48h)
+  modelSpreadC?: number;
+  modelCount?: number;
+  consensusConfidencePct?: number;
+  wetModelsCount?: number;
+  modelsWithRainCount?: number;
 }
 
 export interface DailyForecast {
@@ -1145,6 +1151,25 @@ export interface DailyForecast {
   dominantVigilanceLabel?: string;
   vigilanceSlotSummary?: string; // e.g. "Créneau critique : 14h00 - 19h30 (Fin 20h30)"
   hourlyList?: HourlyForecast[]; // The complete 24 hours of this day
+  // Real multi-model & ensemble consensus diagnostics (J+0..J+14)
+  consensusConfidencePct?: number;
+  confidenceLabelPlain?: string;
+  tempMaxSpreadC?: number;
+  tempMinSpreadC?: number;
+  weightedStdTMax?: number;
+  weightedStdTMin?: number;
+  ensembleP10TMax?: number;
+  ensembleP90TMax?: number;
+  rainP10Mm?: number;
+  rainP50Mm?: number;
+  rainP90Mm?: number;
+  modelsWetCount?: number;
+  modelsWithRainTotal?: number;
+  activeModelsCount?: number;
+  totalScenariosCount?: number;
+  runToRunSwingC?: number;
+  warmestModelName?: string;
+  coldestModelName?: string;
 }
 
 export interface MonthlyNormal {

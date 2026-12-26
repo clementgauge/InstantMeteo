@@ -27,7 +27,8 @@ import {
   Cloud,
   History,
   Compass,
-  Radio
+  Radio,
+  Camera
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast, ClimateAnomaly } from './types/weather';
 import { FRENCH_STATIONS } from './data/frenchStations';
@@ -87,27 +88,54 @@ import { getActiveSiteLocale, getNativeSiteLanguage } from './i18n/siteTranslati
 import { sendHeartbeatAndFetchStats, notifyVisitorLeave } from './services/siteStatsService';
 import { PWASplashScreen } from './components/PWASplashScreen';
 import { isLaunchedFromAndroidApk } from './utils/apkDetection';
+import { FourteenDayDetailedTrendsCard } from './components/FourteenDayDetailedTrendsCard';
+import { WorldWebcamsView } from './views/WorldWebcamsView';
 
-const SmartwatchRoundView = React.lazy(() => import('./components/SmartwatchRoundView').then((m) => ({ default: m.SmartwatchRoundView })));
-const DossierExportModal = React.lazy(() => import('./components/DossierExportModal').then((m) => ({ default: m.DossierExportModal })));
-const MultiStationComparatorModal = React.lazy(() => import('./components/MultiStationComparatorModal').then((m) => ({ default: m.MultiStationComparatorModal })));
-const GigaRadarView = React.lazy(() => import('./views/GigaRadarView').then((m) => ({ default: m.GigaRadarView })));
-const FourteenDayDetailedTrendsCard = React.lazy(() => import('./components/FourteenDayDetailedTrendsCard').then((m) => ({ default: m.FourteenDayDetailedTrendsCard })));
-const GigaBulletinView = React.lazy(() => import('./views/GigaBulletinView').then((m) => ({ default: m.GigaBulletinView })));
-const SeasonalEightMonthTrendsCard = React.lazy(() => import('./components/SeasonalEightMonthTrendsCard').then((m) => ({ default: m.SeasonalEightMonthTrendsCard })));
-const MultiDayVigilanceMatrixCard = React.lazy(() => import('./components/MultiDayVigilanceMatrixCard').then((m) => ({ default: m.MultiDayVigilanceMatrixCard })));
-const InstallAppModal = React.lazy(() => import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal })));
-const CloudNephologyObservatoryCard = React.lazy(() => import('./components/CloudNephologyObservatoryCard').then((m) => ({ default: m.CloudNephologyObservatoryCard })));
-const HistoricalTrendsAndRealtimeView = React.lazy(() => import('./views/HistoricalTrendsAndRealtimeView').then((m) => ({ default: m.HistoricalTrendsAndRealtimeView })));
-const WorldDisastersView = React.lazy(() => import('./views/WorldDisastersView').then((m) => ({ default: m.WorldDisastersView })));
-const CompetitiveGamingView = React.lazy(() => import('./views/CompetitiveGamingView').then((m) => ({ default: m.CompetitiveGamingView })));
-const DiscussionGroupView = React.lazy(() => import('./views/DiscussionGroupView').then((m) => ({ default: m.DiscussionGroupView })));
-const TerritoriesAndNatureHubView = React.lazy(() => import('./views/TerritoriesAndNatureHubView').then((m) => ({ default: m.TerritoriesAndNatureHubView })));
-const SkyMapView = React.lazy(() => import('./views/SkyMapView').then((m) => ({ default: m.SkyMapView })));
-const AdminPanelModal = React.lazy(() => import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal })));
-const CommunityWeatherMap = React.lazy(() => import('./components/CommunityWeatherMap').then((m) => ({ default: m.CommunityWeatherMap })));
-const CertifiedLiveSiteStatsCard = React.lazy(() => import('./components/CertifiedLiveSiteStatsCard').then((m) => ({ default: m.CertifiedLiveSiteStatsCard })));
-const ShareAndQrCodeModal = React.lazy(() => import('./components/ShareAndQrCodeModal').then((m) => ({ default: m.ShareAndQrCodeModal })));
+function isDynamicImportError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error || '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk \d+ failed/i.test(msg);
+}
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>,
+  retries = 2
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    let lastError: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await factory();
+      } catch (err) {
+        lastError = err;
+        if (!isDynamicImportError(err) || attempt === retries) {
+          throw err;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 350 * (attempt + 1)));
+      }
+    }
+    throw lastError;
+  });
+}
+
+const SmartwatchRoundView = lazyWithRetry(() => import('./components/SmartwatchRoundView').then((m) => ({ default: m.SmartwatchRoundView })));
+const DossierExportModal = lazyWithRetry(() => import('./components/DossierExportModal').then((m) => ({ default: m.DossierExportModal })));
+const MultiStationComparatorModal = lazyWithRetry(() => import('./components/MultiStationComparatorModal').then((m) => ({ default: m.MultiStationComparatorModal })));
+const GigaRadarView = lazyWithRetry(() => import('./views/GigaRadarView').then((m) => ({ default: m.GigaRadarView })));
+const GigaBulletinView = lazyWithRetry(() => import('./views/GigaBulletinView').then((m) => ({ default: m.GigaBulletinView })));
+const SeasonalEightMonthTrendsCard = lazyWithRetry(() => import('./components/SeasonalEightMonthTrendsCard').then((m) => ({ default: m.SeasonalEightMonthTrendsCard })));
+const MultiDayVigilanceMatrixCard = lazyWithRetry(() => import('./components/MultiDayVigilanceMatrixCard').then((m) => ({ default: m.MultiDayVigilanceMatrixCard })));
+const InstallAppModal = lazyWithRetry(() => import('./components/InstallAppModal').then((m) => ({ default: m.InstallAppModal })));
+const CloudNephologyObservatoryCard = lazyWithRetry(() => import('./components/CloudNephologyObservatoryCard').then((m) => ({ default: m.CloudNephologyObservatoryCard })));
+const HistoricalTrendsAndRealtimeView = lazyWithRetry(() => import('./views/HistoricalTrendsAndRealtimeView').then((m) => ({ default: m.HistoricalTrendsAndRealtimeView })));
+const WorldDisastersView = lazyWithRetry(() => import('./views/WorldDisastersView').then((m) => ({ default: m.WorldDisastersView })));
+const CompetitiveGamingView = lazyWithRetry(() => import('./views/CompetitiveGamingView').then((m) => ({ default: m.CompetitiveGamingView })));
+const DiscussionGroupView = lazyWithRetry(() => import('./views/DiscussionGroupView').then((m) => ({ default: m.DiscussionGroupView })));
+const TerritoriesAndNatureHubView = lazyWithRetry(() => import('./views/TerritoriesAndNatureHubView').then((m) => ({ default: m.TerritoriesAndNatureHubView })));
+const SkyMapView = lazyWithRetry(() => import('./views/SkyMapView').then((m) => ({ default: m.SkyMapView })));
+const AdminPanelModal = lazyWithRetry(() => import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal })));
+const CommunityWeatherMap = lazyWithRetry(() => import('./components/CommunityWeatherMap').then((m) => ({ default: m.CommunityWeatherMap })));
+const CertifiedLiveSiteStatsCard = lazyWithRetry(() => import('./components/CertifiedLiveSiteStatsCard').then((m) => ({ default: m.CertifiedLiveSiteStatsCard })));
+const ShareAndQrCodeModal = lazyWithRetry(() => import('./components/ShareAndQrCodeModal').then((m) => ({ default: m.ShareAndQrCodeModal })));
 import type { EuropeanMountainRegion } from './services/mountainWeatherService';
 
 const LazyViewFallback = () => (
@@ -150,7 +178,13 @@ class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, ViewErro
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => this.setState({ hasError: false, message: '' })}
+              onClick={() => {
+                if (isDynamicImportError(this.state.message)) {
+                  window.location.reload();
+                  return;
+                }
+                this.setState({ hasError: false, message: '' });
+              }}
               className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
             >
               Recharger la page
@@ -1021,6 +1055,7 @@ function WeatherApp() {
     { id: 'competitive', category: 'DIRECT', label: '11. 🏆 Mode Compétitif & Classement', icon: Trophy, highlight: true },
     { id: 'discussionGroup', category: 'DIRECT', label: '12. 💬 Groupe de Discussion & Salon Météo', icon: MessageSquare, highlight: true },
     { id: 'natureTerritories', category: 'MAPS', label: "13. 🏔️ Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", icon: Mountain, highlight: true },
+    { id: 'webcams', category: 'DIRECT', label: '14. 📷 Webcams Monde (1 par commune)', icon: Camera, highlight: true },
   ].filter((item) => isPageVisible(item.id));
 
   // Quick navigation helper
@@ -1425,7 +1460,7 @@ function WeatherApp() {
               />
             )}
 
-            {(activeTab === 'realtime' || !['skymap', 'cloudNephology', 'vigilance', 'scenarios14d', 'bulletin', 'eightMonths', 'radar', 'historicalTrends', 'worldDisasters', 'weatherArchive', 'competitive', 'discussionGroup', 'natureTerritories', 'communityReports'].includes(activeTab)) && (
+            {(activeTab === 'realtime' || !['skymap', 'cloudNephology', 'vigilance', 'scenarios14d', 'bulletin', 'eightMonths', 'radar', 'historicalTrends', 'worldDisasters', 'weatherArchive', 'competitive', 'discussionGroup', 'natureTerritories', 'communityReports', 'webcams'].includes(activeTab)) && (
               <div className="space-y-4">
                 <RealtimeView
                   station={currentStation}
@@ -1606,6 +1641,12 @@ function WeatherApp() {
               </Suspense>
             )}
 
+            {activeTab === 'webcams' && (
+              <Suspense fallback={<LazyViewFallback />}>
+                <WorldWebcamsView isLightMode={themeMode === 'light'} />
+              </Suspense>
+            )}
+
             {activeTab === 'communityReports' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 p-4 rounded-2xl">
@@ -1750,6 +1791,8 @@ function WeatherApp() {
                 onOpenRadar={() => { setNotFoundRoute(false); setActiveTab('radar'); scrollToTopInstant(); }}
                 onNavigateDirect={() => { setNotFoundRoute(false); setActiveTab('realtime'); scrollToTopInstant(); }}
                 onOpenSkyMap={() => { window.location.href = buildLocalizedPath('/skymap', getActiveSiteLocale()); }}
+                onOpen14Days={() => { setNotFoundRoute(false); setActiveTab('scenarios14d'); scrollToTopInstant(); }}
+                onOpenWebcams={() => { setNotFoundRoute(false); setActiveTab('webcams'); scrollToTopInstant(); }}
               />
             </div>
           </>
@@ -1839,6 +1882,7 @@ function WeatherApp() {
                   { basePath: '/transports-3d', tabId: 'transports3d', labelFr: 'Bus & Trains 3D', labelEn: '3D Buses & Trains', colorClass: 'text-amber-300 hover:text-amber-200', external: true },
                   { basePath: '/climat', tabId: 'eightMonths', labelFr: 'Tendances 8 Mois & Climat', labelEn: '8-Month Climate', colorClass: 'text-indigo-400 hover:text-indigo-300' },
                   { basePath: '/montagne-plages-nature', tabId: 'natureTerritories', labelFr: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", labelEn: 'Mountain, Beaches, Fire & Rivers', colorClass: 'text-sky-300 hover:text-sky-200' },
+                  { basePath: '/webcams', tabId: 'webcams', labelFr: 'Webcams Monde', labelEn: 'World Webcams', colorClass: 'text-cyan-300 hover:text-cyan-200' },
                   { basePath: '/stations-ski', tabId: 'natureTerritories', labelFr: 'Stations de Ski & Pistes 3D', labelEn: 'World Ski Resorts & 3D Pistes', colorClass: 'text-cyan-300 hover:text-cyan-200' },
                   { basePath: '/bulletins', tabId: 'bulletin', labelFr: 'Bulletins & 4 Semaines', labelEn: 'Bulletins & 4 Weeks', colorClass: 'text-violet-400 hover:text-violet-300' },
                   { basePath: '/archives', tabId: 'historicalTrends', labelFr: 'Évolution 2000 & Archives', labelEn: 'Archives & Normals', colorClass: 'text-amber-300 hover:text-amber-200' },

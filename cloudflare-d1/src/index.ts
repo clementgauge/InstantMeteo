@@ -1491,6 +1491,9 @@ export default {
       if (
         path === '/api/city-photo' ||
         path === '/api/webcams' ||
+        path === '/api/beach/webcams' ||
+        path === '/api/world-webcams' ||
+        path === '/api/webcam-image' ||
         path === '/api/vigilance-meteofrance' ||
         path === '/api/disasters/live' ||
         path === '/api/hazards/france-status' ||

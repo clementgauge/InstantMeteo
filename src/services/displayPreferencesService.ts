@@ -161,6 +161,15 @@ export const ALL_PAGE_DEFINITIONS: PageDefinition[] = [
       { id: 'drought_fire', label: 'Sécheresse & Feux (VigiEau)', description: 'Météo des forêts, Indice Forêt Météo (IFM) et arrêtés VigiEau' },
       { id: 'watercourses', label: "Cours d'eau (Vigicrues)", description: "Hauteurs d'eau en direct, débits instantanés m³/s et cotes d'alerte SCHAPI" }
     ]
+  },
+  {
+    id: 'webcams',
+    number: 13,
+    label: '13. Webcams Monde (1 par commune)',
+    description: 'Milliers de webcams légales en direct dans le monde entier, actualisées en continu',
+    blocks: [
+      { id: 'world_webcams_gallery', label: 'Galerie mondiale filtrable', description: 'Recherche par ville, pays, continent et catégorie' }
+    ]
   }
 ];
 

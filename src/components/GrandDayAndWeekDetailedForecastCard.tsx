@@ -197,6 +197,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
           ? ` Rafales modérées jusqu'à ${peakGustVal} km/h.`
           : ' Vent calme à faible.';
 
+    const confSlots = next24Hours.filter((h) => typeof h.consensusConfidencePct === 'number');
+    const avgConfPct = confSlots.length > 0
+      ? Math.round(confSlots.reduce((acc, h) => acc + (h.consensusConfidencePct ?? 0), 0) / confSlots.length)
+      : null;
+    const avgSpreadC = confSlots.length > 0
+      ? Number((confSlots.reduce((acc, h) => acc + (h.modelSpreadC ?? 0), 0) / confSlots.length).toFixed(1))
+      : null;
+    const maxModels = next24Hours.reduce((m, h) => Math.max(m, h.modelCount ?? 0), 0);
+
     return {
       minSlot,
       maxSlot,
@@ -209,7 +218,10 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
       rainWindowText,
       peakWindSlot,
       peakGustVal,
-      narrative: `Amplitude de ${tempDelta} °C (${formatTempCompact(minSlot.temperature)} → ${formatTempCompact(maxSlot.temperature)}). ${rainSentence}${windSentence}`,
+      avgConfPct,
+      avgSpreadC,
+      maxModels,
+      narrative: `Amplitude de ${tempDelta} °C (${formatTempCompact(minSlot.temperature)} → ${formatTempCompact(maxSlot.temperature)}). ${rainSentence}${windSentence}${avgConfPct !== null ? ` Fiabilité multi-modèles 24h : ${avgConfPct}% (${maxModels} modèles, écart moyen ±${((avgSpreadC ?? 0) / 2).toFixed(1).replace('.', ',')}°C).` : ''}`,
     };
   }, [next24Hours, tempUnit]);
 
@@ -1150,6 +1162,26 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                       <span>{rainMm > 0 ? `${rainMm} mm` : 'Sec'}</span>
                       <span>{d.precipitationProbability}%</span>
                     </div>
+                    {typeof d.consensusConfidencePct === 'number' && (
+                      <div className="space-y-0.5 pt-0.5">
+                        <div className="h-1 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              d.consensusConfidencePct >= 82
+                                ? 'bg-emerald-500'
+                                : d.consensusConfidencePct >= 68
+                                ? 'bg-sky-500'
+                                : 'bg-amber-500'
+                            }`}
+                            style={{ width: `${Math.min(100, d.consensusConfidencePct)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[9.5px] tabular-nums text-slate-500 dark:text-slate-400">
+                          <span>Fiab. {d.consensusConfidencePct}%</span>
+                          {typeof d.tempMaxSpreadC === 'number' && <span>±{(d.tempMaxSpreadC / 2).toFixed(1).replace('.', ',')}°</span>}
+                        </div>
+                      </div>
+                    )}
                     {d.dominantVigilanceLevel && d.dominantVigilanceLevel !== 'VERT' && (
                       <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
                         Vigilance {d.dominantVigilanceLevel}
@@ -1198,6 +1230,29 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                     <p className="text-slate-600 dark:text-slate-300">{alert.message}</p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {typeof selectedDay.consensusConfidencePct === 'number' && (
+              <div className="rounded-xl border border-sky-200/80 dark:border-sky-500/30 bg-sky-50/60 dark:bg-sky-950/25 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-2 font-semibold text-sky-900 dark:text-sky-200">
+                  <ShieldCheck className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                  <span>
+                    Fiabilité {selectedDay.confidenceLabelPlain || 'consensus'} : {selectedDay.consensusConfidencePct}%
+                    {selectedDay.totalScenariosCount ? ` (${selectedDay.activeModelsCount ?? '—'} modèles · ${selectedDay.totalScenariosCount} scénarios)` : ''}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300 tabular-nums">
+                  {typeof selectedDay.ensembleP10TMax === 'number' && typeof selectedDay.ensembleP90TMax === 'number' && (
+                    <span>Tx P10–P90 : {formatTempCompact(selectedDay.ensembleP10TMax)} à {formatTempCompact(selectedDay.ensembleP90TMax)}</span>
+                  )}
+                  {typeof selectedDay.rainP90Mm === 'number' && (selectedDay.rainP90Mm > 0 || (selectedDay.modelsWetCount ?? 0) > 0) && (
+                    <span>
+                      Pluie P50/P90 : {(selectedDay.rainP50Mm ?? 0).toFixed(1).replace('.', ',')}/{selectedDay.rainP90Mm.toFixed(1).replace('.', ',')} mm
+                      {selectedDay.modelsWithRainTotal ? ` (${selectedDay.modelsWetCount ?? 0}/${selectedDay.modelsWithRainTotal} humides)` : ''}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
 

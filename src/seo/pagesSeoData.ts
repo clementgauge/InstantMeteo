@@ -108,7 +108,7 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
       },
       {
         heading: 'Outils spécialisés en libre accès',
-        body: 'Accédez en un clic au radar interactif des précipitations Doppler, à la carte des vigilances départementales, aux scénarios probabilistes à 14 jours, ainsi qu’aux suivis pour la montagne, le littoral et les cours d’eau.',
+        body: 'Accédez en un clic au consensus 24h/7j multi-modèles avec indice de confiance, aux tendances probabilistes 14 jours en accordéons experts, au radar Doppler HD, à la montagne 3D avec temps d’attente des remontées, aux webcams plage sans limite et à plus de 3 400 webcams légales dans le monde.',
       },
     ],
     faq: [
@@ -140,27 +140,27 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/direct',
     canonicalUrl: `${BASE_SITE_URL}/direct`,
     ogImage: 'og-image.png',
-    title: 'Météo en Direct par Commune en France | Instant Météo',
+    title: 'Météo en Direct 24h/7j Multi-Modèles | Instant Météo',
     description:
-      'Relevés météo en direct pour chaque commune de France : température sous abri, ressenti, rafales de vent, humidité, pression et pluie dans l’heure.',
-    h1: 'Observations météo en direct par commune',
-    sectionTitle: 'Lecture des relevés actuels et du diagnostic heure par heure',
+      'Météo en direct et consensus 24h/7j multi-modèles par commune : température, vent, rafales, pluie, dispersion et indice de confiance heure par heure.',
+    h1: 'Observations météo en direct & consensus 24h/7j par commune',
+    sectionTitle: 'Lecture des relevés actuels et du consensus multi-modèles fiable',
     breadcrumbName: 'Météo en Direct',
     tabId: 'realtime',
     introParagraph:
-      'La page Météo en Direct présente l’état immédiat de l’atmosphère au-dessus de votre commune. Elle met l’accent sur les paramètres mesurés à l’instant présent et sur l’évolution prévue au cours des 60 prochaines minutes, afin de vous aider à organiser vos déplacements ou vos activités extérieures.',
+      'La page Météo en Direct présente l’état immédiat de l’atmosphère au-dessus de votre commune ainsi qu’un consensus 24h et 7 jours fiabilisé croisant plusieurs modèles numériques (AROME, ARPEGE, ECMWF, ICON, GFS, UKMO, GEM) avec filtrage des valeurs aberrantes, écart ±°C et indice de confiance.',
     sections: [
       {
-        heading: 'Différence entre température sous abri et température ressentie',
-        body: 'La température affichée correspond à une mesure standardisée à 2 mètres du sol sous abri ventilé. L’indice de ressenti combine cette valeur avec la vitesse du vent (refroidissement éolien en hiver) et le taux d’humidité relative (indice de chaleur lourde en été) pour refléter la sensation réelle sur le corps humain.',
+        heading: 'Consensus 24h et 7 jours multi-modèles avec indice de confiance',
+        body: 'Chaque créneau horaire et chaque journée agrège les modèles actifs par moyenne pondérée robuste : températures, pluies, vent et rafales sont consolidés, accompagnés d’un score de confiance en pourcentage et de la dispersion entre modèles.',
       },
       {
         heading: 'Suivi de la pluie dans l’heure et évolution sur 48 heures',
-        body: 'Le chronogramme horaire détaille minute par minute le passage éventuel d’une averse, la baisse du plafond nuageux, la rotation du vent et la variation de la pression atmosphérique au niveau de la mer (exprimée en hectopascals).',
+        body: 'Le chronogramme horaire détaille l’arrivée des averses, le pourcentage de modèles pluvieux, la baisse du plafond nuageux, la rotation du vent et la variation de la pression atmosphérique (hPa).',
       },
       {
-        heading: 'Indices pratiques du quotidien : UV, point de rosée et visibilité',
-        body: 'En complément du thermomètre, consultez le point de rosée pour anticiper la formation de brouillard matinal ou de gelée blanche, la distance de visibilité horizontale pour la conduite, ainsi que l’indice UV maximal de la journée.',
+        heading: 'Indices pratiques : ressenti, point de rosée, UV et visibilité',
+        body: 'En complément du thermomètre, consultez le ressenti (vent/humidité), le point de rosée pour anticiper le brouillard ou la gelée blanche, la visibilité horizontale et l’indice UV maximal.',
       },
     ],
     faq: [
@@ -328,27 +328,27 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
     path: '/14-jours',
     canonicalUrl: `${BASE_SITE_URL}/14-jours`,
     ogImage: 'og-14-jours.png',
-    title: 'Prévisions météo à 14 jours en France | Instant Météo',
+    title: 'Prévisions 14 Jours Multi-Modèles & Ensembles | Instant Météo',
     description:
-      'Tendances météo à 14 jours pour votre commune : évolution des températures minimales et maximales, probabilités de pluie et indice de confiance jour par jour.',
-    h1: 'Tendances météo à 14 jours',
-    sectionTitle: 'Comment interpréter une prévision météo à deux semaines',
+      'Tendances météo à 14 jours multi-modèles : P10/P50/P90, dispersion σ, dérive run-à-run, pivots synoptiques et indice de confiance en accordéons clairs.',
+    h1: 'Tendances météo à 14 jours — Diagnostic multi-modèles & ensembles',
+    sectionTitle: 'Lecture claire et diagnostic expert en accordéons dépliables',
     breadcrumbName: 'Prévisions 14 Jours',
     tabId: 'scenarios14d',
     introParagraph:
-      'Cette page présente l’évolution météorologique attendue sur deux semaines complètes dans votre commune. Au-delà du cinquième jour, l’atmosphère devient plus sensible aux petites variations : c’est pourquoi nos graphiques affichent à la fois le scénario médian et la fourchette des températures possibles.',
+      'Suivez l’évolution sur deux semaines avec une lecture immédiate pour tous et des accordéons experts dépliables à la demande : quantiles P10/P50/P90, écart-type σ, stabilité d’un run à l’autre, pivots synoptiques et accord inter-familles (CEPMMT, GFS, ICON, ARPEGE).',
     sections: [
       {
-        heading: 'Lecture du cône d’incertitude thermique',
-        body: 'Sur le graphique à 14 jours, la courbe centrale représente l’évolution la plus probable, entourée d’une zone ombrée illustrant les scénarios plus doux ou plus frais. Plus cette zone est étroite, plus la situation atmosphérique est stable et prévisible.',
+        heading: 'Quantiles P10 / P50 / P90 et dispersion probabiliste (σ)',
+        body: 'Chaque journée affiche le scénario médian (P50) entouré des bornes P10 et P90 pour les températures et les cumuls de pluie, ainsi que l’écart-type σ pour mesurer d’un coup d’œil l’incertitude atmosphérique.',
       },
       {
-        heading: 'Indice de fiabilité quotidien exprimé en pourcentage',
-        body: 'Chaque journée est accompagnée d’un score de confiance. Un indice supérieur à 80 % signale un régime bien établi (comme un anticyclone durable), tandis qu’un indice autour de 50 % indique une hésitation sur la trajectoire exacte d’une perturbation.',
+        heading: 'Stabilité run-à-run, pivots synoptiques et accord des modèles',
+        body: 'Les accordéons experts identifient les changements de régime (blocage anticyclonique, flux zonal, talweg), comparent la dérive entre deux runs successifs et détaillent le vote des grandes familles de modèles météo.',
       },
       {
-        heading: 'Planification des travaux extérieurs, séjours et événements',
-        body: 'Le récapitulatif quotidien synthétise les cumuls de pluie attendus, la force maximale du vent et l’écart par rapport aux températures habituelles de la saison pour vous aider à choisir les meilleures journées.',
+        heading: 'Icônes nuancées, glossaire intégré et indice de confiance',
+        body: 'Les pictogrammes représentent fidèlement l’ensemble de la journée, complétés par un glossaire pédagogique intégré (P10/P50/P90, σ, dérive run-à-run, ISO 0°C / LPN) et un score de confiance quotidien.',
       },
     ],
     faq: [
@@ -386,16 +386,16 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
       "Préparez votre séjour au ski ou en plein air : météo de toutes les stations de ski du monde (Alpes, Pralognan-la-Vanoise, Pyrénées, Dolomites, Suisse, Amérique du Nord), carte 3D des pistes et remontées, neige par orientation et palier de 100 m, webcams panoramiques en direct, plages SHOM, sécheresse VigiEau et crues Vigicrues.",
     sections: [
       {
-        heading: 'Plan des pistes 3D, ouvertures en direct et activités hivernales',
-        body: "Explorez en relief 3D les pistes alpines (vertes, bleues, rouges, noires), pistes de ski de fond, freeride, snowpark, ski de randonnée et luge, avec détail des remontées mécaniques et webcams en direct.",
+        heading: 'Plan des pistes 3D, remontées, temps d’attente et activités hivernales',
+        body: "Explorez en relief 3D les pistes alpines (vertes, bleues, rouges, noires), pistes de fond, freeride, snowpark, ski de randonnée et luge, avec tracé des remontées mécaniques, temps d’attente en direct et webcams montagne.",
       },
       {
         heading: 'Enneigement multi-modèles, orientations et limite pluie-neige heure par heure',
         body: "Suivez l'épaisseur de neige tous les 100 mètres d'altitude selon les 8 orientations (N à NO), l'isotherme 0 °C, la limite pluie-neige sur 24 h et les bulletins BERA / SLF.",
       },
       {
-        heading: "Plages SHOM, sécheresse VigiEau, feux de forêt et niveaux Vigicrues",
-        body: "Consultez également les marées SHOM, la température de la mer, l'Indice Forêt Météo (IFM), les arrêtés sécheresse et les hauteurs d'eau des rivières en direct.",
+        heading: "Plages & webcams mobiles sans limite, VigiEau et Vigicrues",
+        body: "Consultez en direct toutes les webcams plage compatibles mobile (actualisation continue), les marées SHOM, la température de la mer, l'Indice Forêt Météo (IFM), les arrêtés sécheresse et les crues Vigicrues.",
       },
     ],
     faq: [
@@ -1056,6 +1056,53 @@ export const SEO_PAGES_MAP: Record<string, PageSeoMetadata> = {
       },
     ],
   },
+
+  '/webcams': {
+    slug: 'webcams',
+    path: '/webcams',
+    canonicalUrl: `${BASE_SITE_URL}/webcams`,
+    ogImage: 'og-monde.png',
+    title: 'Webcams Monde en Direct (1 par commune) | Instant Météo',
+    description:
+      'Parcourez plus de 3 400 webcams légales en direct dans 75 pays, actualisées en continu : côtes, montagne, villes et ports. Limite stricte : 1 par commune.',
+    h1: 'Webcams du Monde en Direct — 1 caméra par commune',
+    sectionTitle: 'Plus de 3 400 webcams publiques en direct actualisées en continu',
+    breadcrumbName: 'Webcams Monde',
+    tabId: 'webcams',
+    introParagraph:
+      'Explorez en direct plus de 3 400 webcams légales et publiques réparties dans 75 pays (côtes, montagnes, villes, ports, nature et axes routiers). Chaque flux s’actualise en continu avec une limite stricte de 1 webcam maximum par commune.',
+    sections: [
+      {
+        heading: 'Sources publiques légales et rafraîchissement continu',
+        body: 'Les flux proviennent exclusivement de réseaux publics, open data et plateformes autorisées (Roundshot, Panomax, Foto-Webcam, Vision-Environnement, Digitraffic, WebCamera, HDOnTap, etc.) et s’actualisent automatiquement toutes les 45 secondes.',
+      },
+      {
+        heading: 'Une seule webcam maximum par commune',
+        body: 'La déduplication stricte par couple pays/commune conserve automatiquement le flux le plus fiable afin d’offrir une couverture géographique mondiale claire, sans doublons.',
+      },
+      {
+        heading: 'Recherche rapide, filtres et visionneuse plein écran mobile',
+        body: 'Filtrez instantanément par commune, pays, continent ou catégorie et ouvrez chaque caméra en mode plein écran optimisé pour téléphone et ordinateur avec relais sécurisé en cas de blocage direct.',
+      },
+    ],
+    faq: [
+      {
+        question: 'Les webcams affichées sont-elles toutes légales ?',
+        answer:
+          'Oui, seules les webcams publiques issues de réseaux officiels, d’open data et de plateformes publiques autorisées sont indexées, sans aucun flux privé.',
+      },
+      {
+        question: 'Pourquoi une seule webcam par commune ?',
+        answer:
+          'La page Webcams Monde applique une déduplication stricte pour couvrir le maximum de communes différentes dans le monde, tandis que les pages Montagne et Plage conservent toutes leurs caméras locales.',
+      },
+      {
+        question: 'Les webcams fonctionnent-elles sur téléphone en continu ?',
+        answer:
+          'Oui, les images s’actualisent automatiquement tant que l’onglet est visible et basculent si besoin via un relais HTTPS sécurisé pour rester lisibles sur iOS et Android.',
+      },
+    ],
+  },
 };
 
 export const CITY_URL_ALIASES: Record<string, string> = ALL_CITY_URL_ALIASES;
@@ -1067,8 +1114,7 @@ export const THEMATIC_URL_ALIASES: Record<string, string> = {
   '/fr': '/',
   '/paratonnerre': '/',
   '/paratonnerre.html': '/',
-  '/webcams': '/direct',
-  '/webcam': '/direct',
+  '/webcam': '/webcams',
   '/meteo-en-direct': '/direct',
   '/temps-reel': '/direct',
   '/skymap.html': '/skymap',
@@ -1737,6 +1783,7 @@ export function getPathForTabId(tabId: string, currentPath?: string): string {
       discussionGroup: '/communaute',
       competitive: '/competition',
       altitude: '/montagne-plages-nature',
+      webcams: '/webcams',
     };
     baseTarget = tabToPath[tabId] || '/';
   }
@@ -1756,6 +1803,9 @@ export function getTabIdForPath(pathname: string): string {
     path === '/ciel-3d'
   ) {
     return 'skymap';
+  }
+  if (path === '/webcams' || path === '/webcam') {
+    return 'webcams';
   }
   const seo = getSeoDataForPath(path);
   return seo.tabId;
@@ -1845,7 +1895,7 @@ export function generateSitemapIndexXml(): string {
 export const generateSitemapXml = generateSitemapIndexXml;
 
 /**
- * Génère le sitemap des 15 pages thématiques (/sitemap-pages.xml) en versions FR et /en/...
+ * Génère le sitemap des pages thématiques (/sitemap-pages.xml) en versions FR et /en/...
  */
 export function generatePagesSitemapXml(): string {
   const seenPaths = new Set<string>();
@@ -1955,6 +2005,43 @@ export function generatePageJsonLd(
         ]
       : [];
 
+  const extraSchemaEntities: Array<Record<string, unknown>> = [];
+  if (seoData.path === '/webcams') {
+    extraSchemaEntities.push({
+      '@type': 'CollectionPage',
+      '@id': `${localizedPageUrl}#collection`,
+      name:
+        locale === 'en'
+          ? 'Live World Webcams Directory (1 per Municipality)'
+          : 'Annuaire Mondial des Webcams en Direct (1 par commune)',
+      description: seoData.description,
+      url: localizedPageUrl,
+      isAccessibleForFree: true,
+      inLanguage: brand.inLanguage,
+    });
+  } else if (seoData.path === '/14-jours') {
+    extraSchemaEntities.push({
+      '@type': 'Dataset',
+      '@id': `${localizedPageUrl}#dataset`,
+      name:
+        locale === 'en'
+          ? '14-Day Multi-Model Probabilistic Weather Forecast Ensemble'
+          : 'Ensemble Probabiliste Multi-Modèles à 14 Jours',
+      description: seoData.description,
+      url: localizedPageUrl,
+      isAccessibleForFree: true,
+      inLanguage: brand.inLanguage,
+      creator: { '@id': `${BASE_SITE_URL}/#organization` },
+      variableMeasured: [
+        'Temperature (P10, P50, P90)',
+        'Standard deviation (sigma)',
+        'Precipitation probability & quantiles',
+        'Run-to-run stability',
+        'Freezing level (ISO 0°C)',
+      ],
+    });
+  }
+
   const graph = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -1994,15 +2081,19 @@ export function generatePageJsonLd(
         featureList:
           locale === 'en'
             ? [
-                'Free real-time weather forecasts across French municipalities',
+                'Multi-model 24h & 7-day weather consensus with confidence index',
+                '14-day probabilistic ensemble diagnostics (P10/P50/P90, sigma, synoptic pivots)',
                 'High-resolution precipitation radar and severe weather tracking',
-                'Worldwide ski resort snow conditions, 3D pistes map and live webcams',
+                'Worldwide ski resorts, 3D pistes, live lift wait times and mountain webcams',
+                '3,400+ legal live-refreshing world webcams (1 per municipality) & unlimited beach webcams',
                 'Open data sources (Météo-France, ECMWF, Vigicrues, SHOM, Copernicus)',
               ]
             : [
-                'Prévisions météo 100 % gratuites pour les communes de France',
-                'Radar de pluie haute résolution et suivi en temps réel',
-                'Stations de ski du monde entier, plans des pistes 3D et webcams montagne',
+                'Consensus météo 24h & 7j multi-modèles avec dispersion et indice de confiance',
+                'Tendances 14 jours probabilistes en accordéons (P10/P50/P90, σ, pivots synoptiques)',
+                'Radar de pluie haute résolution et suivi des vigilances en temps réel',
+                'Stations de ski monde, pistes 3D, temps d’attente des remontées et webcams montagne',
+                'Plus de 3 400 webcams monde légales en direct (1 par commune) & webcams plage mobiles sans limite',
                 'Données ouvertes publiques (Météo-France, ECMWF, Vigicrues, SHOM, Copernicus)',
               ],
         offers: {
@@ -2036,6 +2127,7 @@ export function generatePageJsonLd(
         itemListElement: breadcrumbItems,
       },
       ...defaultSkiEntity,
+      ...extraSchemaEntities,
       ...extraEntities,
     ],
   };

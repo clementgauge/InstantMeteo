@@ -48,7 +48,8 @@ import {
   RotateCcw,
   Radio,
   Plus,
-  Download
+  Download,
+  Camera
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast, ClimateAnomaly } from '../types/weather';
 import { getClientGeographicBackdrop, fetchCityRealPhoto } from '../utils/geoBackdrops';
@@ -1121,7 +1122,7 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
       {/* 3. HUBS DE NAVIGATION RAPIDE & INSTALLATION CÔTE À CÔTE SUR UNE LIGNE      */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 items-center pt-1">
-        <div id="realtime-more-forecast" className="xl:col-span-7 grid grid-cols-2 lg:grid-cols-4 gap-2 scroll-mt-28">
+        <div id="realtime-more-forecast" className="xl:col-span-7 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 scroll-mt-28">
           <button
             onClick={() => onNavigateTab && onNavigateTab('vigilance')}
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-rose-300 dark:border-rose-500/30 bg-white dark:bg-slate-900/90 hover:border-rose-400 transition text-left group shadow-sm cursor-pointer min-w-0"
@@ -1136,15 +1137,28 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigateTab && onNavigateTab('thirtyDays')}
+            onClick={() => onNavigateTab && onNavigateTab('scenarios14d')}
             className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-blue-300 dark:border-blue-500/30 bg-white dark:bg-slate-900/90 hover:border-blue-400 transition text-left group shadow-sm cursor-pointer min-w-0"
           >
             <div className="rounded-lg bg-blue-50 dark:bg-blue-500/15 p-1.5 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-500/30 group-hover:bg-blue-600 group-hover:text-white transition shrink-0">
-              <Calendar className="h-3.5 w-3.5" />
+              <Split className="h-3.5 w-3.5" />
             </div>
             <div className="min-w-0 flex-1">
-              <h4 className="text-xs font-black text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate leading-tight">Prévisions 30 Jours</h4>
-              <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate leading-tight">Calendrier jour par jour</p>
+              <h4 className="text-xs font-black text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 truncate leading-tight">Tendances 14 Jours</h4>
+              <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate leading-tight">P10/P50/P90 &amp; confiance</p>
+            </div>
+          </button>
+
+          <button
+            onClick={() => onNavigateTab && onNavigateTab('webcams')}
+            className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-white dark:bg-slate-900/90 hover:border-emerald-400 transition text-left group shadow-sm cursor-pointer min-w-0"
+          >
+            <div className="rounded-lg bg-emerald-50 dark:bg-emerald-500/15 p-1.5 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30 group-hover:bg-emerald-600 group-hover:text-white transition shrink-0">
+              <Camera className="h-3.5 w-3.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h4 className="text-xs font-black text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 truncate leading-tight">Webcams Monde</h4>
+              <p className="text-[9px] text-slate-500 dark:text-slate-400 truncate leading-tight">3 400+ direct · 1/commune</p>
             </div>
           </button>
 

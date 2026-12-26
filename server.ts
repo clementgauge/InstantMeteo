@@ -27,6 +27,8 @@ import {
 } from './src/services/worldAltitudeService';
 import { registerMountainProxyRoutes } from './src/server/mountainProxyRoutes';
 import { registerBeachProxyRoutes } from './src/server/beachProxyRoutes';
+import { registerWebcamImageProxyRoute } from './src/server/webcamImageProxy';
+import { registerWorldWebcamsRoutes } from './src/server/worldWebcamsRoutes';
 import {
   loadSncfGtfsRtAlerts,
   loadSncfGtfsRtTripUpdates,
@@ -3945,7 +3947,7 @@ async function startServer() {
     res.send(isHead ? undefined : localizedHtml);
   };
 
-  // Middleware unifié de redirection permanente 301 (alias thématiques, alias villes, /webcams, /modeles, /sports, /skymap.html, ?hl=en, slash final)
+  // Middleware unifié de redirection permanente 301 (alias thématiques, alias villes, /webcam, /modeles, /sports, /skymap.html, ?hl=en, slash final)
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return next();
@@ -5236,6 +5238,8 @@ async function startServer() {
   // =============================================================
   registerMountainProxyRoutes(app);
   registerBeachProxyRoutes(app);
+  registerWebcamImageProxyRoute(app);
+  registerWorldWebcamsRoutes(app);
 
   // =============================================================
   // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)
