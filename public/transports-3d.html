@@ -23,20 +23,20 @@
 
   <style>
     :root {
-      --bg-void: #040914;
-      --surface: rgba(8, 17, 36, 0.90);
-      --surface-solid: rgba(7, 14, 30, 0.97);
-      --surface-card: rgba(13, 25, 50, 0.84);
-      --surface-chip: rgba(16, 29, 58, 0.86);
-      --surface-hover: rgba(14, 165, 233, 0.22);
-      --border-glow: rgba(56, 189, 248, 0.30);
-      --border-soft: rgba(148, 163, 184, 0.20);
+      --bg-void: #030b14;
+      --surface: rgba(6, 17, 29, 0.88);
+      --surface-solid: rgba(5, 14, 24, 0.96);
+      --surface-card: rgba(9, 24, 39, 0.82);
+      --surface-chip: rgba(11, 29, 46, 0.86);
+      --surface-hover: rgba(20, 184, 166, 0.18);
+      --border-glow: rgba(20, 184, 166, 0.36);
+      --border-soft: rgba(148, 163, 184, 0.18);
       --text-main: #f8fafc;
       --text-sub: #cbd5e1;
       --text-muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-strong: #0284c7;
-      --accent-text: #7dd3fc;
+      --accent: #14b8a6;
+      --accent-strong: #0d9488;
+      --accent-text: #5eead4;
       --good-text: #34d399;
       --good-bg: rgba(16, 185, 129, 0.16);
       --warn-text: #fbbf24;
@@ -45,16 +45,16 @@
       --danger-bg: rgba(239, 68, 68, 0.18);
       --bus-color: #facc15;
       --metro-color: #0ea5e9;
-      --rail-color: #d946ef;
-      --gps-color: #22d3ee;
+      --rail-color: #e879f9;
+      --gps-color: #2dd4bf;
       --route-color: #34d399;
       --safe-top: env(safe-area-inset-top, 0px);
       --safe-bottom: env(safe-area-inset-bottom, 0px);
       --safe-left: env(safe-area-inset-left, 0px);
       --safe-right: env(safe-area-inset-right, 0px);
-      --hud-top-offset: calc(68px + var(--safe-top));
-      --hud-content-top: calc(108px + var(--safe-top));
-      --hud-bottom-offset: calc(66px + var(--safe-bottom));
+      --hud-top-offset: calc(64px + var(--safe-top));
+      --hud-content-top: calc(100px + var(--safe-top));
+      --hud-bottom-offset: calc(64px + var(--safe-bottom));
     }
 
     body.theme-day {
@@ -130,8 +130,8 @@
     .glass-card {
       background: var(--surface);
       border: 1px solid var(--border-glow);
-      box-shadow: 0 14px 34px rgba(2, 6, 23, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(2, 6, 16, 0.52), inset 0 1px 0 rgba(94, 234, 212, 0.08);
+      border-radius: 14px;
       color: var(--text-main);
     }
 
@@ -254,45 +254,46 @@
       top: calc(8px + var(--safe-top));
       left: calc(10px + var(--safe-left));
       right: calc(10px + var(--safe-right));
-      height: 54px;
+      height: 50px;
       z-index: 30;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding: 6px 10px;
-      border-radius: 15px;
+      gap: 12px;
+      padding: 5px 12px;
+      border-radius: 13px;
     }
 
     .top-hdr-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
       min-width: 0;
-      flex: 1.1;
+      flex: 1.05;
     }
 
     .back-skymap-btn {
-      height: 40px;
-      padding: 0 11px;
-      border-radius: 11px;
+      height: 36px;
+      padding: 0 10px 0 6px;
+      border-radius: 10px;
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      background: var(--surface-chip);
-      border: 1px solid var(--border-soft);
+      gap: 8px;
+      background: transparent;
+      border: 1px solid transparent;
       color: var(--text-main);
-      font-weight: 700;
-      font-size: 12px;
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.02em;
       text-decoration: none;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: all 0.14s ease;
+      transition: all 0.16s ease;
     }
 
     .back-skymap-btn:hover {
       background: var(--surface-hover);
-      border-color: var(--accent);
+      border-color: var(--border-glow);
     }
 
     .brand-lockup {
@@ -305,16 +306,23 @@
     }
 
     .brand-emblem {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      color: #ffffff;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #2dd4bf, #0891b2);
+      color: #04131c;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 15px;
-      box-shadow: 0 4px 12px rgba(14, 165, 233, 0.36);
+      font-size: 14px;
+      box-shadow: 0 3px 12px rgba(20, 184, 166, 0.35);
+      flex-shrink: 0;
+    }
+
+    .hdr-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--border-soft);
       flex-shrink: 0;
     }
 
@@ -337,20 +345,26 @@
       position: relative;
       flex: 1;
       min-width: 190px;
-      max-width: 340px;
-      height: 40px;
-      border-radius: 11px;
-      padding: 0 10px;
+      max-width: 360px;
+      height: 36px;
+      border-radius: 10px;
+      padding: 0 11px;
       display: flex;
       align-items: center;
       gap: 8px;
+      background: rgba(10, 26, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    body.theme-day .search-shell {
       background: var(--surface-chip);
-      border: 1px solid var(--border-soft);
-      transition: border-color 0.15s ease;
+      border-color: var(--border-soft);
     }
 
     .search-shell:focus-within {
       border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.2);
     }
 
     .search-input-field {
@@ -370,20 +384,20 @@
 
     .kbd-hint {
       font-family: 'JetBrains Mono', monospace;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       color: var(--text-muted);
-      padding: 2px 6px;
-      border-radius: 6px;
+      padding: 1px 5px;
+      border-radius: 5px;
       border: 1px solid var(--border-soft);
-      background: rgba(148, 163, 184, 0.1);
+      background: rgba(148, 163, 184, 0.08);
       flex-shrink: 0;
     }
 
     .top-hdr-center {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 10px;
       min-width: 0;
       overflow-x: auto;
       scrollbar-width: none;
@@ -391,37 +405,47 @@
     .top-hdr-center::-webkit-scrollbar { display: none; }
 
     .sim-pill {
-      height: 38px;
-      padding: 0 11px;
-      border-radius: 10px;
+      height: 34px;
+      padding: 0 8px;
+      border-radius: 9px;
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-size: 11.5px;
+      gap: 7px;
+      font-size: 12px;
       font-weight: 700;
-      color: var(--text-main);
-      background: var(--surface-chip);
-      border: 1px solid var(--border-soft);
+      color: var(--text-sub);
+      background: transparent;
+      border: 1px solid transparent;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: border-color 0.14s ease;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
     }
 
     .sim-pill:hover {
-      border-color: var(--accent);
+      background: var(--surface-hover);
+      border-color: var(--border-glow);
+      color: var(--text-main);
     }
 
     .mode-scroll-row {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 5px;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(7, 20, 34, 0.72);
+      border: 1px solid var(--border-soft);
       flex-shrink: 0;
     }
 
+    body.theme-day .mode-scroll-row {
+      background: var(--surface-chip);
+    }
+
     .mode-seg-btn {
-      height: 38px;
-      padding: 0 10px;
-      border-radius: 10px;
+      height: 29px;
+      padding: 0 11px;
+      border-radius: 7px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -429,55 +453,62 @@
       font-size: 12px;
       font-weight: 700;
       color: var(--text-sub);
-      background: var(--surface-chip);
-      border: 1px solid var(--border-soft);
+      background: transparent;
+      border: 1px solid transparent;
       transition: all 0.14s ease;
       white-space: nowrap;
       flex-shrink: 0;
     }
 
     .mode-seg-btn:hover {
-      border-color: var(--accent);
       color: var(--text-main);
+      background: rgba(20, 184, 166, 0.12);
     }
 
     .mode-seg-btn.active {
-      background: rgba(14, 165, 233, 0.24);
-      border-color: var(--accent);
-      color: var(--text-main);
+      background: rgba(13, 148, 136, 0.34);
+      border-color: rgba(45, 212, 191, 0.7);
+      color: #f8fafc;
+      box-shadow: 0 1px 8px rgba(20, 184, 166, 0.24);
+    }
+
+    body.theme-day .mode-seg-btn.active {
+      background: #0d9488;
+      border-color: #0d9488;
+      color: #ffffff;
     }
 
     .top-hdr-right {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 8px;
       flex-shrink: 0;
     }
 
     .clock-weather-pill {
-      height: 38px;
-      padding: 0 11px;
-      border-radius: 10px;
+      height: 36px;
+      padding: 0 8px;
+      border-radius: 9px;
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      background: var(--surface-chip);
-      border: 1px solid var(--border-soft);
+      gap: 9px;
+      background: transparent;
+      border: 1px solid transparent;
       white-space: nowrap;
     }
 
     .top-icon-btn {
       position: relative;
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: var(--surface-chip);
+      background: transparent;
       border: 1px solid var(--border-soft);
       color: var(--text-main);
-      font-size: 14px;
+      font-size: 13.5px;
       transition: all 0.14s ease;
       flex-shrink: 0;
     }
@@ -512,14 +543,14 @@
       top: var(--hud-top-offset);
       left: calc(80px + var(--safe-left));
       right: calc(10px + var(--safe-right));
-      height: 34px;
+      height: 30px;
       z-index: 26;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 0 12px;
-      border-radius: 11px;
+      padding: 0 10px;
+      border-radius: 10px;
       background: var(--surface);
       border: 1px solid var(--border-soft);
       transition: border-color 0.2s ease, background 0.2s ease;
@@ -608,9 +639,16 @@
     }
 
     .rail-nav-btn.active {
-      background: rgba(14, 165, 233, 0.22);
-      border-color: var(--accent);
-      color: var(--accent-text);
+      background: linear-gradient(160deg, rgba(20, 184, 166, 0.36), rgba(8, 145, 178, 0.24));
+      border-color: rgba(45, 212, 191, 0.72);
+      color: #f8fafc;
+      box-shadow: 0 4px 14px rgba(20, 184, 166, 0.22);
+    }
+
+    body.theme-day .rail-nav-btn.active {
+      background: #0d9488;
+      border-color: #0d9488;
+      color: #ffffff;
     }
 
     .rail-btn {
@@ -1126,7 +1164,7 @@
       white-space: nowrap;
     }
 
-    /* Floating Station Pill Callout on Map (image_b0c4662b) */
+    /* Floating Station Callout with Crisp Vertical Stem Pin */
     .st-pill-root {
       pointer-events: auto;
       cursor: pointer;
@@ -1138,39 +1176,59 @@
     .st-pill-box {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
       padding: 5px 11px;
       border-radius: 999px;
-      background: rgba(9, 15, 29, 0.94);
-      border: 1.2px solid rgba(148, 163, 184, 0.42);
-      box-shadow: 0 8px 20px rgba(2, 6, 23, 0.58);
+      background: rgba(5, 16, 28, 0.90);
+      border: 1.2px solid rgba(45, 212, 191, 0.45);
+      box-shadow: 0 8px 22px rgba(2, 6, 16, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       color: #f8fafc;
       max-width: 220px;
-      transition: transform 0.15s ease, border-color 0.15s ease;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
 
     .st-pill-root:hover .st-pill-box {
-      border-color: #38bdf8;
+      border-color: #2dd4bf;
+      box-shadow: 0 10px 26px rgba(20, 184, 166, 0.28);
       transform: translateY(-2px);
     }
 
     .st-pill-stem {
-      width: 0;
-      height: 0;
-      border-left: 6px solid transparent;
-      border-right: 6px solid transparent;
-      border-top: 6px solid rgba(9, 15, 29, 0.94);
-      margin-top: -1px;
+      width: 1.5px;
+      height: 18px;
+      background: linear-gradient(180deg, rgba(45, 212, 191, 0.85), rgba(255, 255, 255, 0.92));
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .st-pill-stem::after {
+      content: '';
+      position: absolute;
+      bottom: -3px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px rgba(45, 212, 191, 0.9);
     }
 
     body.theme-day .st-pill-box {
       background: rgba(255, 255, 255, 0.96);
       color: #0f172a;
-      border-color: rgba(15, 23, 42, 0.22);
+      border-color: rgba(13, 148, 136, 0.35);
     }
 
     body.theme-day .st-pill-stem {
-      border-top-color: rgba(255, 255, 255, 0.96);
+      background: linear-gradient(180deg, rgba(13, 148, 136, 0.85), rgba(15, 23, 42, 0.65));
+    }
+
+    body.theme-day .st-pill-stem::after {
+      background: #0d9488;
+      box-shadow: 0 0 6px rgba(13, 148, 136, 0.5);
     }
 
     /* Train Line Alert Button & Notification Banner */
@@ -1293,9 +1351,9 @@
     }
 
     .view-seg-btn.active {
-      background: #0ea5e9;
+      background: #0d9488;
       color: #ffffff;
-      box-shadow: 0 2px 10px rgba(14, 165, 233, 0.45);
+      box-shadow: 0 2px 10px rgba(20, 184, 166, 0.4);
     }
 
     .map-tool-chip {
@@ -1336,8 +1394,8 @@
 
     #map-right-controls {
       position: fixed;
-      top: var(--hud-content-top);
       right: calc(356px + var(--safe-right));
+      bottom: calc(68px + var(--safe-bottom));
       z-index: 22;
       display: flex;
       flex-direction: column;
@@ -1348,18 +1406,18 @@
     .map-ctrl-stack {
       display: flex;
       flex-direction: column;
-      border-radius: 13px;
+      border-radius: 12px;
       overflow: hidden;
     }
 
     .map-ctrl-btn {
-      width: 40px;
-      height: 38px;
+      width: 38px;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
       color: var(--text-main);
-      font-size: 14px;
+      font-size: 13.5px;
       border-bottom: 1px solid var(--border-soft);
       transition: background 0.14s ease, color 0.14s ease;
     }
@@ -1375,19 +1433,23 @@
 
     .map-ctrl-btn.active {
       color: var(--accent);
-      background: rgba(14, 165, 233, 0.16);
+      background: rgba(20, 184, 166, 0.16);
     }
 
-    /* Bottom-Right Map Legend Card */
+    /* Bottom-Left Map Legend Card (away from bottom-right +/- GPS controls) */
     #map-lines-legend {
       position: fixed;
-      right: calc(356px + var(--safe-right));
-      bottom: var(--hud-bottom-offset);
+      left: calc(418px + var(--safe-left));
+      bottom: calc(68px + var(--safe-bottom));
       z-index: 22;
-      width: 218px;
-      border-radius: 13px;
+      width: 214px;
+      border-radius: 12px;
       overflow: hidden;
-      transition: right 0.22s ease;
+      transition: left 0.22s ease;
+    }
+
+    body.hide-transit-panel #map-lines-legend {
+      left: calc(84px + var(--safe-left));
     }
 
     .legend-hdr {
@@ -1443,7 +1505,90 @@
       z-index: 24;
       display: flex;
       flex-direction: column;
+      gap: 10px;
       overflow: hidden;
+    }
+
+    .right-vehicle-card {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .rv-cta-btn {
+      width: 100%;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      background: linear-gradient(90deg, #0d9488, #14b8a6);
+      color: #04131c;
+      font-size: 12.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 4px 16px rgba(20, 184, 166, 0.28);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .rv-cta-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .rv-cta-btn.tracking {
+      background: rgba(244, 63, 94, 0.2);
+      border: 1px solid rgba(244, 63, 94, 0.55);
+      color: var(--danger-text);
+      box-shadow: none;
+    }
+
+    .rv-tl-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      position: relative;
+      padding: 3px 0;
+      font-size: 12px;
+    }
+
+    .rv-tl-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #94a3b8;
+      border: 2px solid var(--surface-solid);
+      flex-shrink: 0;
+      z-index: 1;
+    }
+
+    .rv-tl-dot.first {
+      background: #f8fafc;
+    }
+
+    .rv-tl-dot.active {
+      width: 11px;
+      height: 11px;
+      background: var(--rv-col, #facc15);
+      border: 2px solid #04131c;
+      box-shadow: 0 0 0 2px var(--rv-col, #facc15);
+    }
+
+    .rv-tl-active-pill {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--rv-col, #facc15);
+      background: rgba(250, 204, 21, 0.10);
+      font-weight: 800;
+      color: var(--text-main);
     }
 
     .right-card {
@@ -1763,8 +1908,8 @@
       .brand-lockup { display: none; }
       #left-hud-col { width: 290px; }
       #right-hud-col, #detail-panel { width: 300px; }
-      #map-center-toolbar { left: calc(382px + var(--safe-left)); }
-      #map-right-controls, #map-lines-legend { right: calc(320px + var(--safe-right)); }
+      #map-center-toolbar, #map-lines-legend { left: calc(382px + var(--safe-left)); }
+      #map-right-controls { right: calc(320px + var(--safe-right)); }
     }
 
     @media (max-width: 768px) {
@@ -2253,11 +2398,11 @@
   <header id="desktop-top-header" class="glass-card" aria-label="Barre de commande transports">
     <div class="top-hdr-left">
       <a id="btn-back-skymap" href="/skymap" title="Retourner sur SkyMap" aria-label="Retourner sur SkyMap" class="back-skymap-btn">
-        <i class="fa-solid fa-chevron-left"></i>
+        <span class="brand-emblem" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
         <span>SkyMap</span>
       </a>
-      <div class="brand-lockup" aria-hidden="true">
-        <span class="brand-emblem"><i class="fa-solid fa-train-subway"></i></span>
+      <span class="hdr-divider" aria-hidden="true"></span>
+      <div class="brand-lockup hidden" aria-hidden="true">
         <div>
           <div class="brand-title">Bus &amp; Trains 3D</div>
           <div class="brand-sub">Temps réel</div>
@@ -2265,10 +2410,10 @@
       </div>
 
       <div class="search-shell">
-        <i class="fa-solid fa-magnifying-glass" style="color:var(--text-muted);font-size:13px;"></i>
-        <input id="search-input" class="search-input-field" type="text" placeholder="Arrêt, ligne (RER C, Bus 21…), ville…" aria-label="Rechercher un arrêt, une ligne ou un lieu" autocomplete="off">
+        <i class="fa-solid fa-magnifying-glass" style="color:var(--accent-text);font-size:13px;"></i>
+        <input id="search-input" class="search-input-field" type="text" placeholder="Où allez-vous ? (arrêt, ligne, ville…)" aria-label="Rechercher un arrêt, une ligne ou un lieu" autocomplete="off">
         <span class="kbd-hint" aria-hidden="true">⌘K</span>
-        <button id="btn-clear-search" class="hidden" title="Effacer" aria-label="Effacer la recherche" style="width:28px;height:28px;color:var(--text-muted);">
+        <button id="btn-clear-search" class="hidden" title="Effacer" aria-label="Effacer la recherche" style="width:26px;height:26px;color:var(--text-muted);">
           <i class="fa-solid fa-xmark"></i>
         </button>
         <div id="search-results" class="hidden" role="listbox" aria-label="Résultats de recherche"></div>
@@ -2277,37 +2422,34 @@
 
     <div class="top-hdr-center">
       <button id="btn-open-api" type="button" class="sim-pill" title="Sources temps réel et quota API PRIM">
-        <i class="fa-solid fa-tower-broadcast" style="color:var(--good-text);"></i>
-        <div style="text-align:left;line-height:1.15;">
-          <div>PRIM / PAN · Temps réel</div>
-          <div id="feed-freshness-txt" class="mono-num" style="font-size:10px;color:var(--accent-text);font-weight:600;">Synchro…</div>
-        </div>
+        <i class="fa-solid fa-circle" style="color:var(--good-text);font-size:8px;"></i>
+        <span>Temps réel</span>
+        <span id="feed-freshness-txt" class="mono-num" style="font-size:10.5px;color:var(--text-muted);font-weight:600;">Synchro…</span>
       </button>
 
       <div class="mode-scroll-row" role="toolbar" aria-label="Filtres rapides par mode">
         <button data-mode="ALL" class="mode-seg-btn mode-filter-btn active" title="Tout afficher">Tous</button>
-        <button data-mode="BUS" class="mode-seg-btn mode-filter-btn" title="Bus"><i class="fa-solid fa-bus" style="color:#facc15;"></i>Bus <span id="count-bus" class="mono-num">0</span></button>
-        <button data-mode="METRO" class="mode-seg-btn mode-filter-btn" title="Métro"><span style="color:#38bdf8;font-weight:800;">M</span> <span id="count-metro" class="mono-num">0</span></button>
-        <button data-mode="RAIL" class="mode-seg-btn mode-filter-btn" title="RER et Transilien / Train"><i class="fa-solid fa-train" style="color:#e879f9;"></i>RER / Train <span id="count-rail" class="mono-num">0</span></button>
-        <button data-mode="TRAM" class="mode-seg-btn mode-filter-btn" title="Tramway"><i class="fa-solid fa-train-tram" style="color:#2dd4bf;"></i>Tram <span id="count-tram" class="mono-num">0</span></button>
+        <button data-mode="BUS" class="mode-seg-btn mode-filter-btn" title="Bus">Bus <span id="count-bus" class="mono-num" style="font-size:10.5px;opacity:0.8;">0</span></button>
+        <button data-mode="METRO" class="mode-seg-btn mode-filter-btn" title="Métro">Métro <span id="count-metro" class="mono-num" style="font-size:10.5px;opacity:0.8;">0</span></button>
+        <button data-mode="RAIL" class="mode-seg-btn mode-filter-btn" title="RER et Transilien / Train">RER <span id="count-rail" class="mono-num" style="font-size:10.5px;opacity:0.8;">0</span></button>
+        <button data-mode="TRAM" class="mode-seg-btn mode-filter-btn" title="Tramway">Tram <span id="count-tram" class="mono-num" style="font-size:10.5px;opacity:0.8;">0</span></button>
       </div>
     </div>
 
     <div class="top-hdr-right">
+      <span class="hdr-divider" aria-hidden="true"></span>
       <div class="clock-weather-pill">
-        <div style="line-height:1.1;text-align:right;">
-          <div id="top-clock" class="mono-num" style="font-size:13px;font-weight:800;color:var(--text-main);">--:--</div>
-          <div id="top-date" style="font-size:10px;color:var(--text-muted);font-weight:600;">---</div>
-        </div>
-        <div style="width:1px;height:20px;background:var(--border-soft);"></div>
-        <div id="top-weather-chip" style="display:inline-flex;align-items:center;gap:5px;" title="Météo locale en direct (Open-Meteo)">
+        <div id="top-clock" class="mono-num" style="font-size:14px;font-weight:700;color:var(--text-main);">--:--</div>
+        <div id="top-date" class="hidden">---</div>
+        <div style="width:1px;height:16px;background:var(--border-soft);"></div>
+        <div id="top-weather-chip" style="display:inline-flex;align-items:center;gap:4px;" title="Météo locale en direct (Open-Meteo)">
           <i id="top-weather-icon" class="fa-solid fa-cloud-sun" style="color:#fbbf24;font-size:13px;"></i>
           <span id="top-weather-temp" class="mono-num" style="font-size:12.5px;font-weight:700;color:var(--text-main);">--°C</span>
         </div>
       </div>
 
       <button id="btn-top-alerts" class="top-icon-btn" type="button" title="Perturbations &amp; alertes réseau" aria-label="Voir les perturbations réseau">
-        <i class="fa-solid fa-bell"></i>
+        <i class="fa-regular fa-bell"></i>
         <span id="top-alert-badge" class="notif-badge hidden mono-num">0</span>
       </button>
       <button id="btn-toggle-light-mode" class="top-icon-btn" type="button" title="Activer/désactiver Mode léger (performances)" aria-label="Basculer le mode léger">
@@ -2522,9 +2664,9 @@
        ======================================================================= -->
   <div id="map-center-toolbar" aria-label="Contrôles de vue 3D">
     <div class="view-seg-group glass-card" role="group" aria-label="Angle de la carte">
-      <button type="button" class="view-seg-btn" data-cam-pitch="0" title="Vue 2D verticale">Vue 2D</button>
-      <button type="button" class="view-seg-btn active" data-cam-pitch="60" title="Vue 3D immersive">Vue 3D</button>
-      <button type="button" class="view-seg-btn" data-cam-pitch="45" title="Vue oblique 45°">Vue 45°</button>
+      <button type="button" class="view-seg-btn" data-cam-pitch="0" title="Vue 2D verticale">2D</button>
+      <button type="button" class="view-seg-btn active" data-cam-pitch="60" title="Vue 3D immersive">3D</button>
+      <button type="button" class="view-seg-btn" data-cam-pitch="45" title="Vue oblique 45°">45°</button>
     </div>
 
     <div style="position:relative;">
@@ -2568,17 +2710,20 @@
       <span>Lignes affichées (<span id="legend-count" class="mono-num">0</span>)</span>
       <i id="legend-chevron" class="fa-solid fa-chevron-up" style="font-size:10px;"></i>
     </button>
-    <div id="map-legend-body" class="legend-body">
+    <div id="map-legend-body" class="legend-body hidden">
       <div id="map-legend-rows" style="display:flex;flex-direction:column;gap:2px;"></div>
       <button id="btn-legend-reset" type="button" class="hidden" style="margin-top:4px;text-align:left;font-size:11px;font-weight:700;color:var(--accent-text);">Afficher toutes les lignes ›</button>
+      <div id="ign-credit-note" class="hidden" style="margin-top:5px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.16);font-size:9.5px;color:var(--text-muted);opacity:0.78;">Bâtiments 3D : BD TOPO © IGN</div>
     </div>
   </div>
 
-  <aside id="right-hud-col" aria-label="Arrêts les plus proches">
+  <aside id="right-hud-col" aria-label="Suivi du véhicule et arrêts les plus proches">
+    <div id="right-vehicle-card" class="right-vehicle-card glass-card hidden" aria-live="polite"></div>
+
     <div class="right-card glass-card">
       <div class="card-title-row">
-        <span style="font-weight:700;font-size:13px;color:var(--text-main);"><i class="fa-solid fa-location-dot" style="color:var(--accent);margin-right:6px;"></i>Arrêts les plus proches</span>
-        <span id="gps-badge" style="font-size:11.5px;color:var(--accent-text);font-weight:700;">Carte</span>
+        <span style="font-weight:800;font-size:13px;color:var(--text-main);"><i class="fa-solid fa-location-dot" style="color:var(--accent);margin-right:6px;"></i>Arrêts à proximité</span>
+        <span id="gps-badge" style="font-size:11px;color:var(--accent-text);font-weight:700;">Carte</span>
       </div>
       <div class="stop-subtabs" role="group" aria-label="Filtrer les arrêts proches">
         <button type="button" class="stop-subtab-btn stop-kind-btn active" data-stop-kind="ALL">Tous</button>
@@ -5130,6 +5275,860 @@
     // THREE.JS INSTANCEDMESH 3D VEHICLES, 3D STOPS & RAYCASTING CUSTOM LAYER
     // -------------------------------------------------------------------------
     var threeLayerController = null;
+    var ignBuildingsController = null;
+
+    // -------------------------------------------------------------------------
+    // IGN BD TOPO V3 ARCHITECTURAL 3D BUILDINGS (SkyMap Versailles Style)
+    // Dynamic Z=16 tile streamer covering ALL of Île-de-France & mainland France
+    // -------------------------------------------------------------------------
+    function createIgnBuildingsLayer() {
+      var THREE = window.TransitThree || window.THREE;
+      if (typeof THREE === 'undefined') return null;
+
+      var TILE_Z = 16;
+      var PALAIS_LON = 2.1204;
+      var PALAIS_LAT = 48.8048;
+      var MAX_CONCURRENT = 3;
+      var WFS_BASE = 'https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3:batiment&OUTPUTFORMAT=application/json&SRSNAME=CRS:84&COUNT=2000&BBOX=';
+
+      var WALL_PALETTE = ['#efe3c6', '#e6d2b0', '#f4ecda', '#d9d6cf', '#e3bfa0', '#cfd3d6', '#f0dcb8'];
+      var TOWER_WALL_PALETTE = ['#d8e2ec', '#cbd6e2', '#b9c8d8', '#dce4ec', '#c2cedb'];
+      var SLATE_PALETTE = ['#56687f', '#475870', '#6a7486'];
+      var TILE_PALETTE = ['#a75a43', '#8f4f3e', '#b56a4a', '#7d5448'];
+      var TOWER_ROOF_PALETTE = ['#3d4f63', '#46586d', '#334354'];
+
+      var renderer = null;
+      var scene = new THREE.Scene();
+      var camera = new THREE.Camera();
+      var worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      var hemiLight = new THREE.HemisphereLight('#93b6ea', '#202a3c', 0.9);
+      var sunLight = new THREE.DirectionalLight('#ffc49a', 0.78);
+      sunLight.position.set(-0.62, 0.78, 0.34).normalize();
+      var rimLight = new THREE.DirectionalLight('#6ea8e0', 0.34);
+      rimLight.position.set(0.55, 0.48, -0.68).normalize();
+      scene.add(hemiLight, sunLight, rimLight);
+
+      var originMerc = maplibregl.MercatorCoordinate.fromLngLat([startLon, startLat], 0);
+      var originScale = originMerc.meterInMercatorCoordinateUnits();
+      var originLngLat = { lon: startLon, lat: startLat };
+
+      var sharedReady = false;
+      var wallMats = [];
+      var roofMat = null;
+      var trimMat = null;
+      var lastAppliedDay = null;
+
+      // Tile cache: key -> { key, tx, ty, tm, ts, group, geos, lastUsed, count }
+      var tileCache = new Map();
+      var inflightMap = new Map(); // key -> AbortController
+      var failedTiles = new Map(); // key -> timestamp
+      var fetchQueue = []; // array of { key, tx, ty, dist }
+      var activeFetches = 0;
+      var updateTimer = null;
+      var disposed = false;
+
+      function minZoomForIgn() {
+        return isMobileView() ? 14.6 : 14.0;
+      }
+
+      function maxCacheSize() {
+        return isMobileView() ? 22 : 56;
+      }
+
+      function maxActiveTiles() {
+        return isMobileView() ? 12 : 28;
+      }
+
+      function isInMainlandFrance(lon, lat) {
+        return lon >= -5.2 && lon <= 9.6 && lat >= 41.3 && lat <= 51.2;
+      }
+
+      function lon2tile(lon, z) {
+        return Math.floor(((lon + 180) / 360) * Math.pow(2, z));
+      }
+
+      function lat2tile(lat, z) {
+        var r = (lat * Math.PI) / 180;
+        return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * Math.pow(2, z));
+      }
+
+      function tile2lon(x, z) {
+        return (x / Math.pow(2, z)) * 360 - 180;
+      }
+
+      function tile2lat(y, z) {
+        var n = Math.PI - (2 * Math.PI * y) / Math.pow(2, z);
+        return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+      }
+
+      function d2(a, b) {
+        return Math.hypot(a[0] - b[0], a[1] - b[1]);
+      }
+
+      function polyArea(r) {
+        var s = 0;
+        for (var i = 0; i < r.length; i++) {
+          var p = r[i];
+          var q = r[(i + 1) % r.length];
+          s += p[0] * q[1] - q[0] * p[1];
+        }
+        return s * 0.5;
+      }
+
+      function cleanRing(raw) {
+        if (!raw || raw.length < 4) return [];
+        var r = raw.slice(0, raw.length - 1);
+        var out = [];
+        for (var i = 0; i < r.length; i++) {
+          var p = r[i];
+          var a = out.length ? out[out.length - 1] : r[r.length - 1];
+          var b = r[(i + 1) % r.length];
+          var da = d2(a, p);
+          var db = d2(p, b);
+          if (da < 0.6) continue;
+          var cross = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
+          if (Math.abs(cross) > 0.04 * da * db) out.push(p);
+        }
+        if (out.length >= 3 && polyArea(out) < 0) out.reverse();
+        return out;
+      }
+
+      function computeObb(r) {
+        var best = null;
+        for (var i = 0; i < r.length; i++) {
+          var p = r[i];
+          var q = r[(i + 1) % r.length];
+          var a = Math.atan2(q[1] - p[1], q[0] - p[0]);
+          var c = Math.cos(a), s = Math.sin(a);
+          var u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+          for (var k = 0; k < r.length; k++) {
+            var x = r[k][0], y = r[k][1];
+            var u = x * c + y * s;
+            var v = -x * s + y * c;
+            if (u < u0) u0 = u;
+            if (u > u1) u1 = u;
+            if (v < v0) v0 = v;
+            if (v > v1) v1 = v;
+          }
+          var A = (u1 - u0) * (v1 - v0);
+          if (!best || A < best.A) best = { A: A, a: a, u0: u0, u1: u1, v0: v0, v1: v1 };
+        }
+        var c2 = Math.cos(best.a), s2 = Math.sin(best.a);
+        var W = best.u1 - best.u0, H = best.v1 - best.v0;
+        var um = (best.u0 + best.u1) * 0.5, vm = (best.v0 + best.v1) * 0.5;
+        var isLong = W >= H;
+        return {
+          A: best.A,
+          cx: um * c2 - vm * s2,
+          cy: um * s2 + vm * c2,
+          a: isLong ? best.a : best.a + Math.PI / 2,
+          L: Math.max(W, H),
+          S: Math.min(W, H)
+        };
+      }
+
+      function hashSeed(lon, lat) {
+        var x = Math.round(lon * 100000) | 0;
+        var y = Math.round(lat * 100000) | 0;
+        var h = Math.imul(x ^ 0x9e3779b9, 2654435761) ^ Math.imul(y ^ 0x85ebca6b, 2246822519);
+        h = (h ^ (h >>> 15)) >>> 0;
+        return (h % 2147483645) + 1;
+      }
+
+      function makeCanvasTex(w, h, drawFn, maxAniso) {
+        var c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        drawFn(c.getContext('2d'), w, h);
+        var t = new THREE.CanvasTexture(c);
+        if (t.wrapS !== undefined) {
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+        }
+        if (maxAniso) t.anisotropy = maxAniso;
+        if (THREE.SRGBColorSpace && t.colorSpace !== undefined) t.colorSpace = THREE.SRGBColorSpace;
+        return t;
+      }
+
+      function createFacadeMaterial(s0, maxAniso) {
+        var draw = function (glow) {
+          return function (g, w, h) {
+            var r = s0;
+            var q = function () { r = (r * 16807) % 2147483647; return r / 2147483647; };
+            g.fillStyle = glow ? '#000000' : '#e6e0d2';
+            g.fillRect(0, 0, w, h);
+            if (!glow) {
+              for (var i = 0; i < 1400; i++) {
+                g.fillStyle = q() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.10)';
+                g.fillRect(q() * w, q() * h, 3, 2);
+              }
+            }
+            var shutter = ['#6f8796', '#8a5a48', '#d9d9d4', '#5d7662'][s0 % 4];
+            var warmColors = ['#ffcf78', '#ffe2a6', '#ffb357'];
+            for (var jj = 0; jj < 4; jj++) {
+              for (var ii = 0; ii < 4; ii++) {
+                var x = ii * 64 + 21;
+                var y = jj * 64 + 12;
+                var on = q() < 0.34;
+                var warm = warmColors[(q() * 3) | 0];
+                if (glow) {
+                  if (on) {
+                    g.fillStyle = warm;
+                    g.fillRect(x, y, 22, 38);
+                    g.fillStyle = 'rgba(0,0,0,0.58)';
+                    g.fillRect(x + 10, y, 2, 38);
+                    g.fillRect(x, y + 17, 22, 2);
+                  }
+                } else {
+                  g.fillStyle = '#fbf8ef';
+                  g.fillRect(x - 3, y - 4, 28, 46);
+                  g.fillStyle = '#31435c';
+                  g.fillRect(x, y, 22, 38);
+                  g.fillStyle = 'rgba(190,215,240,0.36)';
+                  g.fillRect(x + 2, y + 2, 7, 15);
+                  g.fillStyle = '#eee9dc';
+                  g.fillRect(x + 10, y, 2, 38);
+                  g.fillStyle = shutter;
+                  g.fillRect(x - 12, y - 1, 8, 40);
+                  g.fillRect(x + 26, y - 1, 8, 40);
+                  g.fillStyle = '#cfc7b4';
+                  g.fillRect(x - 6, y + 41, 34, 4);
+                }
+              }
+            }
+          };
+        };
+        var mapTex = makeCanvasTex(256, 256, draw(false), maxAniso);
+        var emTex = makeCanvasTex(256, 256, draw(true), maxAniso);
+        return new THREE.MeshLambertMaterial({
+          map: mapTex,
+          emissiveMap: emTex,
+          emissive: new THREE.Color('#ffffff'),
+          emissiveIntensity: state.isDay ? 0 : 0.96,
+          vertexColors: true,
+          side: THREE.DoubleSide
+        });
+      }
+
+      function ensureSharedResources() {
+        if (sharedReady) return;
+        sharedReady = true;
+        var maxAniso = 4;
+        if (renderer && renderer.capabilities && typeof renderer.capabilities.getMaxAnisotropy === 'function') {
+          try { maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } catch (_) {}
+        }
+        wallMats = [11, 978, 4231, 5000].map(function (s0) {
+          return createFacadeMaterial(s0, maxAniso);
+        });
+        var trSeed = 7;
+        var trRnd = function () { trSeed = (trSeed * 16807) % 2147483647; return trSeed / 2147483647; };
+        var tileTex = makeCanvasTex(128, 128, function (g) {
+          g.fillStyle = '#ddd';
+          g.fillRect(0, 0, 128, 128);
+          for (var j = 0; j < 16; j++) {
+            for (var i = 0; i < 17; i++) {
+              var v = (185 + trRnd() * 70) | 0;
+              g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+              g.fillRect(i * 8 - (j % 2) * 4, j * 8, 7, 6);
+            }
+          }
+        }, maxAniso);
+        roofMat = new THREE.MeshPhongMaterial({
+          map: tileTex,
+          vertexColors: true,
+          specular: new THREE.Color('#1b2430'),
+          shininess: 18,
+          flatShading: true,
+          side: THREE.DoubleSide
+        });
+        trimMat = new THREE.MeshLambertMaterial({
+          vertexColors: true,
+          side: THREE.DoubleSide
+        });
+        applyLighting(true);
+      }
+
+      function applyLighting(force) {
+        var isDayNow = !!state.isDay;
+        if (!force && lastAppliedDay === isDayNow) return;
+        lastAppliedDay = isDayNow;
+        if (isDayNow) {
+          hemiLight.color.set('#dceeff');
+          hemiLight.groundColor.set('#8d8272');
+          hemiLight.intensity = 0.92;
+          sunLight.color.set('#fff0d6');
+          sunLight.intensity = 1.05;
+          rimLight.color.set('#dbeafe');
+          rimLight.intensity = 0.25;
+        } else {
+          hemiLight.color.set('#93b6ea');
+          hemiLight.groundColor.set('#202a3c');
+          hemiLight.intensity = 0.92;
+          sunLight.color.set('#ffc49a');
+          sunLight.intensity = 0.80;
+          rimLight.color.set('#6ea8e0');
+          rimLight.intensity = 0.36;
+        }
+        for (var i = 0; i < wallMats.length; i++) {
+          wallMats[i].emissiveIntensity = isDayNow ? 0 : 0.98;
+        }
+        if (renderer) {
+          renderer.toneMappingExposure = isDayNow ? 1.04 : 1.12;
+        }
+      }
+
+      function makeBucket() {
+        return {
+          p: [],
+          u: [],
+          c: [],
+          tri: function (a, b, c, ua, ub, uc, k) {
+            this.p.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+            this.u.push(ua[0], ua[1], ub[0], ub[1], uc[0], uc[1]);
+            for (var i = 0; i < 3; i++) this.c.push(k.r, k.g, k.b);
+          },
+          quad: function (a, b, c, d, k, uw, vh, u0) {
+            var _uw = uw === undefined ? 1 : uw;
+            var _vh = vh === undefined ? 1 : vh;
+            var _u0 = u0 === undefined ? 0 : u0;
+            this.tri(a, b, c, [_u0, 0], [_u0 + _uw, 0], [_u0 + _uw, _vh], k);
+            this.tri(a, c, d, [_u0, 0], [_u0 + _uw, _vh], [_u0, _vh], k);
+          },
+          buildMesh: function (mat, group, geos) {
+            if (!this.p.length) return;
+            var g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+            g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
+            g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+            g.computeVertexNormals();
+            var m = new THREE.Mesh(g, mat);
+            m.frustumCulled = true;
+            group.add(m);
+            geos.push(g);
+          }
+        };
+      }
+
+      function V(x, y, n) {
+        return new THREE.Vector3(x, y, -n);
+      }
+
+      function updateOriginIfNeeded() {
+        if (!map) return;
+        var c = map.getCenter();
+        if (haversineKm(originLngLat.lat, originLngLat.lon, c.lat, c.lng) > 5.0) {
+          originLngLat = { lon: c.lng, lat: c.lat };
+          originMerc = maplibregl.MercatorCoordinate.fromLngLat([c.lng, c.lat], 0);
+          originScale = originMerc.meterInMercatorCoordinateUnits();
+          tileCache.forEach(function (entry) {
+            repositionTileEntry(entry);
+          });
+        }
+      }
+
+      function repositionTileEntry(entry) {
+        entry.group.position.set(
+          (entry.tm.x - originMerc.x) / originScale,
+          0,
+          (entry.tm.y - originMerc.y) / originScale
+        );
+        entry.group.scale.setScalar(entry.ts / originScale);
+      }
+
+      function syncFallbackExtrusionsVisibility() {
+        if (!map || !state.mapReady) return;
+        var zoom = map.getZoom();
+        var c = map.getCenter();
+        var ignShouldShow = !state.lightMode && zoom >= minZoomForIgn() && isInMainlandFrance(c.lng, c.lat);
+        var centerKey = ignShouldShow ? (TILE_Z + '/' + lon2tile(c.lng, TILE_Z) + '/' + lat2tile(c.lat, TILE_Z)) : '';
+        var hasCenterTile = ignShouldShow && tileCache.has(centerKey);
+        var creditEl = document.getElementById('ign-credit-note');
+        if (creditEl) creditEl.classList.toggle('hidden', !hasCenterTile);
+        if (map.getLayer('transit-3d-buildings')) {
+          var targetVis = (state.lightMode || hasCenterTile) ? 'none' : 'visible';
+          try {
+            var curVis = map.getLayoutProperty('transit-3d-buildings', 'visibility');
+            if (curVis !== targetVis) {
+              map.setLayoutProperty('transit-3d-buildings', 'visibility', targetVis);
+            }
+          } catch (_) {}
+        }
+      }
+
+      function buildTileMesh(tx, ty, features) {
+        var key = TILE_Z + '/' + tx + '/' + ty;
+        var lon0 = tile2lon(tx, TILE_Z);
+        var lon1 = tile2lon(tx + 1, TILE_Z);
+        var lat1 = tile2lat(ty, TILE_Z);
+        var lat0 = tile2lat(ty + 1, TILE_Z);
+        var tileLon = (lon0 + lon1) * 0.5;
+        var tileLat = (lat0 + lat1) * 0.5;
+        var tm = maplibregl.MercatorCoordinate.fromLngLat([tileLon, tileLat], 0);
+        var ts = tm.meterInMercatorCoordinateUnits();
+
+        var walls = [makeBucket(), makeBucket(), makeBucket(), makeBucket()];
+        var roofs = makeBucket();
+        var trim = makeBucket();
+        var builtCount = 0;
+
+        function toTileXY(coord) {
+          var m = maplibregl.MercatorCoordinate.fromLngLat([coord[0], coord[1]], 0);
+          return [(m.x - tm.x) / ts, -(m.y - tm.y) / ts];
+        }
+
+        function addBuilding(ring, h, isRoyal, seedInit) {
+          var r = cleanRing(ring);
+          if (r.length < 3) return;
+          var A = polyArea(r);
+          if (A < 14) return;
+
+          var sVal = seedInit;
+          var rnd = function () { sVal = (sVal * 16807) % 2147483647; return sVal / 2147483647; };
+          var pick = function (arr) { return arr[(rnd() * arr.length) | 0]; };
+
+          var b = computeObb(r);
+          var mIdx = (rnd() * 4) | 0;
+          var isTower = !isRoyal && h > 42;
+          var wc = new THREE.Color(isRoyal ? '#f3dca0' : (isTower ? pick(TOWER_WALL_PALETTE) : pick(WALL_PALETTE)));
+          var rc = new THREE.Color(isTower ? pick(TOWER_ROOF_PALETTE) : ((isRoyal || h > 13 || A > 600) ? pick(SLATE_PALETTE) : pick(TILE_PALETTE)));
+          var fl = Math.max(1, Math.round(h / 3.1));
+          var pale = new THREE.Color(isRoyal ? '#f7ead0' : (isTower ? '#dce6f0' : '#e4ded0'));
+          var simple = !isTower && (A / b.A > 0.8 && b.S < 18 && b.L < 60);
+          var ca = Math.cos(b.a), sa = Math.sin(b.a);
+
+          var P = function (u, v, y) {
+            return V(b.cx + u * ca - v * sa, y, b.cy + u * sa + v * ca);
+          };
+          var ring3 = function (pts, y) {
+            var arr = new Array(pts.length);
+            for (var ii = 0; ii < pts.length; ii++) arr[ii] = V(pts[ii][0], y, pts[ii][1]);
+            return arr;
+          };
+          var base = simple
+            ? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (ij) {
+                return [b.cx + ij[0] * b.L * 0.5 * ca - ij[1] * b.S * 0.5 * sa, b.cy + ij[0] * b.L * 0.5 * sa + ij[1] * b.S * 0.5 * ca];
+              })
+            : r;
+          var n = base.length;
+          var lo = ring3(base, 0);
+          var hi = ring3(base, h);
+          var u0 = ((rnd() * 4) | 0) / 4;
+
+          for (var i = 0; i < n; i++) {
+            var j = (i + 1) % n;
+            var len = d2(base[i], base[j]);
+            walls[mIdx].quad(lo[i], lo[j], hi[j], hi[i], wc, Math.max(1, Math.round(len / 3.2)) / 4, fl / 4, u0);
+          }
+
+          var corniceH = isTower ? 0.6 : 0.45;
+          var top = ring3(base, h + corniceH);
+          for (var ci = 0; ci < n; ci++) {
+            var cj = (ci + 1) % n;
+            trim.quad(hi[ci], hi[cj], top[cj], top[ci], pale);
+          }
+          var y = h + corniceH;
+
+          function addBox(u, v, w_, d_, y0, y1, colorHex) {
+            var k = new THREE.Color(colorHex);
+            var qPts = [[-w_ * 0.5, -d_ * 0.5], [w_ * 0.5, -d_ * 0.5], [w_ * 0.5, d_ * 0.5], [-w_ * 0.5, d_ * 0.5]];
+            var l_ = qPts.map(function (p) { return P(u + p[0], v + p[1], y0); });
+            var t_ = qPts.map(function (p) { return P(u + p[0], v + p[1], y1); });
+            for (var bi = 0; bi < 4; bi++) {
+              var bj = (bi + 1) % 4;
+              trim.quad(l_[bi], l_[bj], t_[bj], t_[bi], k);
+            }
+            trim.quad(t_[0], t_[1], t_[2], t_[3], k);
+          }
+
+          if (isTower) {
+            // Flat parapet cap + recessed mechanical core for La Défense / high-rises
+            try {
+              var tPts = r.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+              var tTris = THREE.ShapeUtils.triangulateShape(tPts, []);
+              for (var ti = 0; ti < tTris.length; ti++) {
+                var tri = tTris[ti];
+                roofs.tri(
+                  top[tri[0]], top[tri[1]], top[tri[2]],
+                  [r[tri[0]][0] / 3, r[tri[0]][1] / 3],
+                  [r[tri[1]][0] / 3, r[tri[1]][1] / 3],
+                  [r[tri[2]][0] / 3, r[tri[2]][1] / 3],
+                  rc
+                );
+              }
+              if (b.S > 12 && b.L > 14 && rnd() < 0.72) {
+                addBox(0, 0, Math.min(18, b.L * 0.42), Math.min(14, b.S * 0.42), y, y + 3.2, '#4a5a6e');
+              }
+            } catch (_) {}
+          } else if (simple) {
+            var rh = Math.min(5.5, Math.max(1.8, b.S * 0.42));
+            var ov = 0.55;
+            var l = b.L * 0.5 + ov;
+            var w = b.S * 0.5 + ov;
+            var hip = rnd() < 0.4 ? Math.min(b.S * 0.42, b.L * 0.3) : 0;
+            var rl = b.L * 0.5 - hip + (hip ? 0 : ov);
+            var e = [P(-l, -w, y), P(l, -w, y), P(l, w, y), P(-l, w, y)];
+            var ra = P(-rl, 0, y + rh);
+            var rb = P(rl, 0, y + rh);
+            var sl = Math.hypot(w, rh) / 3;
+            var ln = (2 * l) / 3;
+            roofs.quad(e[0], e[1], rb, ra, rc, ln, sl);
+            roofs.quad(e[2], e[3], ra, rb, rc.clone().multiplyScalar(0.85), ln, sl);
+            if (hip) {
+              roofs.tri(e[1], e[2], rb, [0, 0], [w / 1.5, 0], [w / 3, sl], rc.clone().multiplyScalar(0.93));
+              roofs.tri(e[3], e[0], ra, [0, 0], [w / 1.5, 0], [w / 3, sl], rc.clone().multiplyScalar(0.93));
+            } else {
+              for (var gk = -1; gk <= 1; gk += 2) {
+                walls[mIdx].tri(
+                  P(gk * b.L * 0.5, -b.S * 0.5, y),
+                  P(gk * b.L * 0.5, b.S * 0.5, y),
+                  P(gk * b.L * 0.5, 0, y + rh * 0.93),
+                  [0, 0], [b.S / 13, 0], [b.S / 26, 0.08], wc
+                );
+              }
+            }
+            if (rnd() < 0.75) {
+              addBox((rnd() - 0.5) * rl * 1.4, w * 0.3, 0.9, 0.7, y + rh * 0.35, y + rh + 1.1, '#a4644f');
+            }
+            if (b.L > 10 && rnd() < 0.55) {
+              var duList = [-b.L * 0.22, b.L * 0.22];
+              for (var di = 0; di < duList.length; di++) {
+                var u = duList[di];
+                var v = -b.S * 0.3;
+                var z = y + rh * 0.3;
+                addBox(u, v, 1.5, 1.4, z, z + 1.3, '#ece6d8');
+                var da = P(u - 1, v - 1, z + 1.3);
+                var dq = P(u + 1, v - 1, z + 1.3);
+                var dt = P(u, v - 0.8, z + 2.1);
+                var da2 = P(u - 1, v + 1, z + 1.3);
+                var dq2 = P(u + 1, v + 1, z + 1.3);
+                var dt2 = P(u, v + 1, z + 2.1);
+                roofs.quad(da, da2, dt2, dt, rc);
+                roofs.quad(dq, dq2, dt2, dt, rc);
+                trim.tri(da, dq, dt, [0, 0], [0, 0], [0, 0], pale);
+              }
+            }
+          } else {
+            // Polygon-hugging mansard roof for Haussmannian / complex footprints
+            var d = Math.min(2.6, b.S * 0.2);
+            var mrh = Math.min(4.5, Math.max(1.5, d * 1.5));
+            var inner = r.map(function (p, idx) {
+              var pa = r[(idx + n - 1) % n];
+              var pq = r[(idx + 1) % n];
+              var l1 = d2(pa, p) || 1;
+              var l2 = d2(p, pq) || 1;
+              var n1 = [-(p[1] - pa[1]) / l1, (p[0] - pa[0]) / l1];
+              var n2 = [-(pq[1] - p[1]) / l2, (pq[0] - p[0]) / l2];
+              var k = Math.max(0.5, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
+              return [p[0] + (d * (n1[0] + n2[0])) / k, p[1] + (d * (n1[1] + n2[1])) / k];
+            });
+            var up = ring3(inner, y + mrh);
+            var eave = ring3(r, y);
+            for (var mi = 0; mi < n; mi++) {
+              var mj = (mi + 1) % n;
+              roofs.quad(eave[mi], eave[mj], up[mj], up[mi], rc, d2(r[mi], r[mj]) / 3, 1.2);
+            }
+            try {
+              var iPts = inner.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+              var tris = THREE.ShapeUtils.triangulateShape(iPts, []);
+              var capCol = rc.clone().multiplyScalar(1.12);
+              for (var kti = 0; kti < tris.length; kti++) {
+                var ta = tris[kti][0], tb = tris[kti][1], tc = tris[kti][2];
+                roofs.tri(
+                  up[ta], up[tb], up[tc],
+                  [inner[ta][0] / 3, inner[ta][1] / 3],
+                  [inner[tb][0] / 3, inner[tb][1] / 3],
+                  [inner[tc][0] / 3, inner[tc][1] / 3],
+                  capCol
+                );
+              }
+            } catch (_) {}
+          }
+          builtCount++;
+        }
+
+        for (var fi = 0; fi < features.length; fi++) {
+          var f = features[fi];
+          if (!f || !f.geometry || !f.geometry.coordinates) continue;
+          var p = f.properties || {};
+          var hRaw = +p.hauteur || ((+p.nombre_d_etages || 2) * 3);
+          var h = Math.min(180, Math.max(2.8, Number.isFinite(hRaw) ? hRaw : 6));
+          var polys = f.geometry.type === 'Polygon'
+            ? [f.geometry.coordinates]
+            : (f.geometry.type === 'MultiPolygon' ? f.geometry.coordinates : []);
+          for (var pi = 0; pi < polys.length; pi++) {
+            var outer = polys[pi] && polys[pi][0];
+            if (!outer || outer.length < 4) continue;
+            // Border deduplication: assign each building strictly to the tile owning its centroid
+            var sumLon = 0, sumLat = 0, cnt = outer.length - 1;
+            for (var vi = 0; vi < cnt; vi++) {
+              sumLon += outer[vi][0];
+              sumLat += outer[vi][1];
+            }
+            var cLon = sumLon / cnt;
+            var cLat = sumLat / cnt;
+            if (cLon < lon0 || cLon >= lon1 || cLat < lat0 || cLat >= lat1) continue;
+
+            var tileRing = new Array(outer.length);
+            for (var ri = 0; ri < outer.length; ri++) tileRing[ri] = toTileXY(outer[ri]);
+            var isRoyal = haversineKm(cLat, cLon, PALAIS_LAT, PALAIS_LON) * 1000 < 330 && Math.abs(polyArea(tileRing.slice(0, -1))) > 400;
+            addBuilding(tileRing, h, isRoyal, hashSeed(cLon, cLat));
+          }
+        }
+
+        var group = new THREE.Group();
+        var geos = [];
+        for (var wi = 0; wi < 4; wi++) {
+          walls[wi].buildMesh(wallMats[wi], group, geos);
+        }
+        roofs.buildMesh(roofMat, group, geos);
+        trim.buildMesh(trimMat, group, geos);
+
+        var entry = {
+          key: key,
+          tx: tx,
+          ty: ty,
+          tm: tm,
+          ts: ts,
+          group: group,
+          geos: geos,
+          lastUsed: performance.now(),
+          count: builtCount
+        };
+        repositionTileEntry(entry);
+        return entry;
+      }
+
+      function evictOldTiles() {
+        var limit = maxCacheSize();
+        if (tileCache.size <= limit) return;
+        var entries = Array.from(tileCache.values()).sort(function (a, b) {
+          return a.lastUsed - b.lastUsed;
+        });
+        while (tileCache.size > limit && entries.length) {
+          var victim = entries.shift();
+          if (!victim) break;
+          worldGroup.remove(victim.group);
+          for (var i = 0; i < victim.geos.length; i++) {
+            try { victim.geos[i].dispose(); } catch (_) {}
+          }
+          tileCache.delete(victim.key);
+        }
+      }
+
+      function abortAllOutOfSet(wantedKeys) {
+        inflightMap.forEach(function (ctrl, key) {
+          if (!wantedKeys.has(key)) {
+            try { ctrl.abort(); } catch (_) {}
+            inflightMap.delete(key);
+          }
+        });
+      }
+
+      function pumpQueue() {
+        if (disposed || state.lightMode || !map || !state.mapReady) return;
+        while (activeFetches < MAX_CONCURRENT && fetchQueue.length) {
+          var item = fetchQueue.shift();
+          if (!item || tileCache.has(item.key) || inflightMap.has(item.key)) continue;
+          var failTs = failedTiles.get(item.key);
+          if (failTs && performance.now() - failTs < 30000) continue;
+
+          (function (it) {
+            var lon0 = tile2lon(it.tx, TILE_Z);
+            var lon1 = tile2lon(it.tx + 1, TILE_Z);
+            var lat1 = tile2lat(it.ty, TILE_Z);
+            var lat0 = tile2lat(it.ty + 1, TILE_Z);
+            var url = WFS_BASE + lon0.toFixed(6) + ',' + lat0.toFixed(6) + ',' + lon1.toFixed(6) + ',' + lat1.toFixed(6) + ',CRS:84';
+            var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            inflightMap.set(it.key, ctrl);
+            activeFetches++;
+
+            fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+              .then(function (res) {
+                if (!res.ok) throw new Error('WFS ' + res.status);
+                return res.json();
+              })
+              .then(function (data) {
+                if (disposed || state.lightMode) return;
+                if (!sharedReady) return;
+                var feats = (data && Array.isArray(data.features)) ? data.features : [];
+                var entry = buildTileMesh(it.tx, it.ty, feats);
+                tileCache.set(it.key, entry);
+                worldGroup.add(entry.group);
+                evictOldTiles();
+                syncFallbackExtrusionsVisibility();
+                if (map) map.triggerRepaint();
+              })
+              .catch(function (err) {
+                if (err && err.name === 'AbortError') return;
+                failedTiles.set(it.key, performance.now());
+              })
+              .finally(function () {
+                inflightMap.delete(it.key);
+                activeFetches = Math.max(0, activeFetches - 1);
+                pumpQueue();
+              });
+          })(item);
+        }
+      }
+
+      function runTileUpdate() {
+        updateTimer = null;
+        if (disposed || !map || !state.mapReady) return;
+        updateOriginIfNeeded();
+
+        var zoom = map.getZoom();
+        var c = map.getCenter();
+        var inFrance = isInMainlandFrance(c.lng, c.lat);
+        var active = !state.lightMode && zoom >= minZoomForIgn() && inFrance;
+        worldGroup.visible = active;
+
+        if (!active) {
+          fetchQueue.length = 0;
+          abortAllOutOfSet(new Set());
+          syncFallbackExtrusionsVisibility();
+          return;
+        }
+
+        ensureSharedResources();
+        applyLighting(false);
+
+        var b = map.getBounds();
+        var padLon = Math.min(0.025, Math.max(0.004, (b.getEast() - b.getWest()) * 0.12));
+        var padLat = Math.min(0.018, Math.max(0.003, (b.getNorth() - b.getSouth()) * 0.12));
+        var xMin = lon2tile(Math.max(c.lng - 0.032, b.getWest() - padLon), TILE_Z);
+        var xMax = lon2tile(Math.min(c.lng + 0.032, b.getEast() + padLon), TILE_Z);
+        var yMin = lat2tile(Math.min(c.lat + 0.022, b.getNorth() + padLat), TILE_Z);
+        var yMax = lat2tile(Math.max(c.lat - 0.022, b.getSouth() - padLat), TILE_Z);
+
+        var ctx = lon2tile(c.lng, TILE_Z);
+        var cty = lat2tile(c.lat, TILE_Z);
+        var candidates = [];
+        for (var tx = xMin; tx <= xMax; tx++) {
+          for (var ty = yMin; ty <= yMax; ty++) {
+            var d = Math.hypot(tx - ctx, ty - cty);
+            candidates.push({ key: TILE_Z + '/' + tx + '/' + ty, tx: tx, ty: ty, dist: d });
+          }
+        }
+        candidates.sort(function (a, bItem) { return a.dist - bItem.dist; });
+
+        var cap = maxActiveTiles();
+        if (candidates.length > cap) candidates.length = cap;
+
+        var wantedKeys = new Set();
+        var now = performance.now();
+        var nextQueue = [];
+        for (var ci = 0; ci < candidates.length; ci++) {
+          var cand = candidates[ci];
+          wantedKeys.add(cand.key);
+          var existing = tileCache.get(cand.key);
+          if (existing) {
+            existing.lastUsed = now;
+          } else if (!inflightMap.has(cand.key)) {
+            nextQueue.push(cand);
+          }
+        }
+
+        abortAllOutOfSet(wantedKeys);
+        fetchQueue = nextQueue;
+        syncFallbackExtrusionsVisibility();
+        pumpQueue();
+      }
+
+      function scheduleUpdate() {
+        if (updateTimer) clearTimeout(updateTimer);
+        updateTimer = setTimeout(runTileUpdate, 80);
+      }
+
+      function ensureLayerMounted() {
+        if (!map || !state.mapReady) return;
+        if (!map.getLayer('ign-buildings-3d-layer')) {
+          try {
+            var beforeId = map.getLayer('transit-lines-glow') ? 'transit-lines-glow' : undefined;
+            map.addLayer(customLayer, beforeId);
+          } catch (_) {}
+        }
+      }
+
+      function onThemeOrLightChange() {
+        if (sharedReady) applyLighting(true);
+        if (!state.lightMode) {
+          ensureLayerMounted();
+        }
+        syncFallbackExtrusionsVisibility();
+        scheduleUpdate();
+        if (map) map.triggerRepaint();
+      }
+
+      var customLayer = {
+        id: 'ign-buildings-3d-layer',
+        type: 'custom',
+        renderingMode: '3d',
+
+        onAdd: function (mapInstance, gl) {
+          renderer = new THREE.WebGLRenderer({
+            canvas: mapInstance.getCanvas(),
+            context: gl,
+            antialias: !state.lightMode
+          });
+          renderer.autoClear = false;
+          if (THREE.SRGBColorSpace && renderer.outputColorSpace !== undefined) {
+            renderer.outputColorSpace = THREE.SRGBColorSpace;
+          }
+          if (THREE.ACESFilmicToneMapping && renderer.toneMapping !== undefined) {
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          }
+          renderer.toneMappingExposure = state.isDay ? 1.04 : 1.12;
+          ensureSharedResources();
+          applyLighting(true);
+        },
+
+        onRemove: function () {
+          // Keep cached tiles & procedural textures warm across Day/Night style reloads
+          renderer = null;
+        },
+
+        render: function (gl, matrix) {
+          if (!renderer || !map || state.lightMode) return;
+          if (map.getZoom() < minZoomForIgn() - 0.15) return;
+          var c = map.getCenter();
+          if (!isInMainlandFrance(c.lng, c.lat)) return;
+          if (!tileCache.size) return;
+
+          applyLighting(false);
+          updateOriginIfNeeded();
+
+          var mMap = new THREE.Matrix4().fromArray(matrix);
+          var mLocal = new THREE.Matrix4()
+            .makeTranslation(originMerc.x, originMerc.y, originMerc.z)
+            .scale(new THREE.Vector3(originScale, -originScale, originScale))
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+
+          camera.projectionMatrix.copy(mMap).multiply(mLocal);
+
+          renderer.resetState();
+          gl.disable(gl.STENCIL_TEST);
+          gl.disable(gl.SCISSOR_TEST);
+          gl.enable(gl.DEPTH_TEST);
+          gl.depthMask(true);
+          gl.colorMask(true, true, true, true);
+          gl.clear(gl.DEPTH_BUFFER_BIT);
+          if (typeof renderer.setViewport === 'function' && gl && gl.drawingBufferWidth > 0 && gl.drawingBufferHeight > 0) {
+            renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+          }
+          renderer.render(scene, camera);
+        }
+      };
+
+      return {
+        layer: customLayer,
+        scheduleUpdate: scheduleUpdate,
+        ensureLayerMounted: ensureLayerMounted,
+        onThemeOrLightChange: onThemeOrLightChange,
+        syncFallbackExtrusionsVisibility: syncFallbackExtrusionsVisibility
+      };
+    }
 
     function createTransitCustomLayer() {
       var THREE = window.TransitThree || window.THREE;
@@ -7168,6 +8167,7 @@
       if (!state.routeGeo && sorted.length) {
         computeRouteToStop(sorted[0].station, false);
       }
+      renderRightVehicleCard();
     }
 
     // -------------------------------------------------------------------------
@@ -7364,6 +8364,7 @@
         });
 
         threeLayerController = createTransitCustomLayer();
+        ignBuildingsController = createIgnBuildingsLayer();
 
         map.on('style.load', function () {
           state.mapReady = true;
@@ -7381,6 +8382,10 @@
           } catch (_) {}
 
           setup3DBuildingsAndSources();
+          if (ignBuildingsController) {
+            ignBuildingsController.ensureLayerMounted();
+            ignBuildingsController.onThemeOrLightChange();
+          }
           if (threeLayerController && !map.getLayer('threejs-vehicles-layer')) {
             try { map.addLayer(threeLayerController.layer); } catch (_) {}
           }
@@ -7479,6 +8484,7 @@
           }
           syncStopPointsLayer();
           syncStationPillMarkers(state.visibleStations);
+          if (ignBuildingsController) ignBuildingsController.scheduleUpdate();
           if (!state.trackedVehicleId) renderNearbyStops();
         }
 
@@ -7536,13 +8542,13 @@
           minzoom: isMobileView() ? 15.0 : 12.8,
           filter: ['!=', ['get', 'hide_3d'], true],
           paint: {
-            'fill-extrusion-height': ['min', 18, ['*', ['coalesce', ['get', 'render_height'], 11], 0.30]],
-            'fill-extrusion-base': ['min', 6, ['*', ['coalesce', ['get', 'render_min_height'], 0], 0.30]],
+            'fill-extrusion-height': ['min', 24, ['*', ['coalesce', ['get', 'render_height'], 11], 0.38]],
+            'fill-extrusion-base': ['min', 6, ['*', ['coalesce', ['get', 'render_min_height'], 0], 0.38]],
             'fill-extrusion-color': state.isDay
               ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#cbd5e1', 30, '#e2e8f0', 70, '#f1f5f9']
-              : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#0f2042', 30, '#1d3a70', 75, '#2f5ba6'],
+              : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 5, '#0b1c30', 28, '#163554', 70, '#2a557c'],
             'fill-extrusion-vertical-gradient': true,
-            'fill-extrusion-opacity': state.isDay ? 0.56 : 0.62
+            'fill-extrusion-opacity': state.isDay ? 0.58 : 0.72
           }
         }, firstSymbol ? firstSymbol.id : undefined);
       }
@@ -7553,13 +8559,13 @@
           id: 'proximity-circle-fill',
           type: 'fill',
           source: 'proximity-circle-src',
-          paint: { 'fill-color': '#0ea5e9', 'fill-opacity': 0.045 }
+          paint: { 'fill-color': '#14b8a6', 'fill-opacity': 0.04 }
         });
         map.addLayer({
           id: 'proximity-circle-border',
           type: 'line',
           source: 'proximity-circle-src',
-          paint: { 'line-color': '#38bdf8', 'line-width': 1.8, 'line-dasharray': [3, 3], 'line-opacity': 0.48 }
+          paint: { 'line-color': '#2dd4bf', 'line-width': 1.6, 'line-dasharray': [3, 3], 'line-opacity': 0.45 }
         });
       }
 
@@ -7572,9 +8578,9 @@
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: {
             'line-color': ['get', 'color'],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 9, 16, 18],
-            'line-opacity': ['case', ['get', 'dimmed'], 0.1, 0.36],
-            'line-blur': 5
+            'line-width': ['interpolate', ['linear'], ['zoom'], 11, 12, 16, 24],
+            'line-opacity': ['case', ['get', 'dimmed'], 0.08, 0.44],
+            'line-blur': 7
           }
         });
         map.addLayer({
@@ -8009,7 +9015,126 @@
       return rMin + ' min → ' + nxt;
     }
 
+    var lastRightVehCardSig = '';
+    function renderRightVehicleCard() {
+      var card = document.getElementById('right-vehicle-card');
+      if (!card) return;
+      var activeId = state.trackedVehicleId || state.selectedVehicleId;
+      var v = activeId ? state.vehicles.find(function (item) { return item.id === activeId; }) : null;
+      if (!v && Array.isArray(state.vehicles) && state.vehicles.length) {
+        var ref = getFocusCenter();
+        var best = null;
+        var bestD = Infinity;
+        for (var i = 0; i < state.vehicles.length; i++) {
+          var cand = state.vehicles[i];
+          if (!cand || !Number.isFinite(cand.lat) || !Number.isFinite(cand.lon)) continue;
+          var d = haversineKm(ref.lat, ref.lon, cand.lat, cand.lon);
+          var score = cand.mode === 'RAIL' ? d * 0.72 : (cand.mode === 'METRO' ? d * 0.85 : d);
+          if (score < bestD) { bestD = score; best = cand; }
+        }
+        v = best;
+      }
+      if (!v) {
+        card.classList.add('hidden');
+        lastRightVehCardSig = '';
+        return;
+      }
+      card.classList.remove('hidden');
+
+      var isTracked = state.trackedVehicleId === v.id;
+      var badgeBg = v.color || (v.mode === 'BUS' ? '#facc15' : v.mode === 'METRO' ? '#0ea5e9' : v.mode === 'TRAM' ? '#14b8a6' : '#e879f9');
+      var badgeFg = v.textColor || ((v.mode === 'BUS' || badgeBg.toLowerCase() === '#facc15' || badgeBg.toLowerCase() === '#eab308') ? '#090d16' : '#ffffff');
+      var stopsPreview = (Array.isArray(v.upcomingStops) && v.upcomingStops.length)
+        ? v.upcomingStops.slice(0, 3)
+        : [{ name: v.nextStopName || v.destination || 'Prochain arrêt', arrivalMs: v.arrivalMs }];
+
+      var now = Date.now();
+      var sig = [v.id, isTracked ? '1' : '0', v.nextStopName || '', stopsPreview.map(function (s) { return (s.name || '') + ':' + Math.round(((s.arrivalMs || now) - now) / 60000); }).join('|')].join('::');
+      if (sig === lastRightVehCardSig) return;
+      lastRightVehCardSig = sig;
+
+      var tlHtml = stopsPreview.map(function (us, idx) {
+        var etaMin = Number.isFinite(us.arrivalMs) ? Math.max(0, Math.round((us.arrivalMs - now) / 60000)) : null;
+        var etaTxt = etaMin === null ? '--' : (etaMin <= 0 ? 'À quai' : (etaMin + ' min'));
+        if (idx === 1 || (idx === 0 && stopsPreview.length === 1)) {
+          return '<div class="rv-tl-row" style="--rv-col:' + escapeHtml(badgeBg) + ';">' +
+            '<span class="rv-tl-dot active"></span>' +
+            '<div class="rv-tl-active-pill">' +
+              '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(us.name || 'Arrêt') + '</span>' +
+              '<span class="mono-num" style="font-size:11.5px;color:' + escapeHtml(badgeBg) + ';flex-shrink:0;">' + escapeHtml(etaTxt) + '</span>' +
+            '</div>' +
+          '</div>';
+        }
+        return '<div class="rv-tl-row">' +
+          '<span class="rv-tl-dot ' + (idx === 0 ? 'first' : '') + '"></span>' +
+          '<span style="flex:1;min-width:0;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(us.name || 'Arrêt') + '</span>' +
+          '<span class="mono-num" style="font-size:11px;color:var(--text-muted);flex-shrink:0;">' + escapeHtml(etaTxt) + '</span>' +
+        '</div>';
+      }).join('');
+
+      var destLabel = v.destination ? ('Direction ' + v.destination) : (v.shortLabel || v.label || 'En service');
+      var vehNoun = v.mode === 'RAIL' ? 'ce train' : (v.mode === 'TRAM' ? 'ce tram' : (v.mode === 'METRO' ? 'ce métro' : 'ce bus'));
+
+      card.innerHTML =
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;" class="rv-open-detail">' +
+          '<span style="font-weight:800;font-size:13px;color:var(--text-main);display:inline-flex;align-items:center;gap:7px;">' +
+            '<i class="fa-solid fa-train-subway" style="color:var(--accent);"></i>Suivi du véhicule' +
+          '</span>' +
+          '<i class="fa-solid fa-chevron-right" style="font-size:11px;color:var(--text-muted);"></i>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+          '<span class="line-tag" style="background:' + escapeHtml(badgeBg) + ';color:' + escapeHtml(badgeFg) + ';height:22px;font-size:11px;">' + escapeHtml(v.lineCode || v.mode) + '</span>' +
+          '<span style="font-size:12px;color:var(--text-sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(destLabel) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--accent-text);font-weight:600;">' +
+          '<i class="fa-solid fa-satellite-dish" style="font-size:10px;"></i>' +
+          '<span>Position GPS · en direct</span>' +
+        '</div>' +
+        '<div style="position:relative;display:flex;flex-direction:column;gap:4px;padding-left:2px;">' +
+          '<span style="position:absolute;left:6px;top:12px;bottom:12px;width:2px;background:rgba(148,163,184,0.35);border-radius:99px;"></span>' +
+          tlHtml +
+        '</div>' +
+        '<button type="button" class="rv-cta-btn ' + (isTracked ? 'tracking' : '') + '">' +
+          '<i class="fa-solid ' + (isTracked ? 'fa-xmark' : 'fa-crosshairs') + '"></i>' +
+          '<span>' + (isTracked ? ('Arrêter le suivi (' + escapeHtml(v.lineCode || 'direct') + ')') : ('Suivre ' + vehNoun)) + '</span>' +
+        '</button>';
+
+      var hdrEl = card.querySelector('.rv-open-detail');
+      if (hdrEl) {
+        hdrEl.addEventListener('click', function () {
+          openVehicleDetail(v);
+        });
+      }
+      var ctaBtn = card.querySelector('.rv-cta-btn');
+      if (ctaBtn) {
+        ctaBtn.addEventListener('click', function () {
+          if (state.trackedVehicleId === v.id) {
+            state.trackedVehicleId = null;
+            var tb2 = document.getElementById('tracking-banner');
+            if (tb2) tb2.classList.add('hidden');
+            var fl2 = document.getElementById('follow-menu-label');
+            if (fl2) fl2.textContent = 'Suivi véhicule';
+          } else {
+            state.trackedVehicleId = v.id;
+            state.selectedVehicleId = v.id;
+            var tb = document.getElementById('tracking-banner');
+            var tn = document.getElementById('tracking-train-name');
+            var fl = document.getElementById('follow-menu-label');
+            if (tn) tn.textContent = v.shortLabel || v.label || v.lineCode;
+            if (tb) tb.classList.remove('hidden');
+            if (fl) fl.textContent = v.shortLabel || v.lineCode;
+            if (map && state.mapReady) {
+              map.flyTo({ center: [v.lon, v.lat], zoom: Math.max(map.getZoom(), 15.6), pitch: 45, duration: state.reducedMotion ? 0 : 720 });
+            }
+          }
+          lastRightVehCardSig = '';
+          rebuildVehicleCallout();
+        });
+      }
+    }
+
     function rebuildVehicleCallout() {
+      renderRightVehicleCard();
       var activeId = (map && state.mapReady) ? (state.trackedVehicleId || state.selectedVehicleId) : null;
       var v = activeId ? state.vehicles.find(function (item) { return item.id === activeId; }) : null;
       var desiredId = v ? v.id : null;
@@ -8068,7 +9193,7 @@
       }).join('');
 
       root.innerHTML =
-        '<div class="veh-callout">' +
+        '<div class="veh-callout" style="border-color:' + escapeHtml(badgeBg) + ';">' +
           '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">' +
             '<div style="display:flex;align-items:center;gap:7px;min-width:0;">' +
               '<span class="line-tag" style="background:' + escapeHtml(badgeBg) + ';color:' + escapeHtml(badgeFg) + ';min-width:26px;height:22px;font-size:11.5px;">' + escapeHtml(v.lineCode) + '</span>' +
@@ -8082,12 +9207,12 @@
           '<div class="veh-status-txt" style="font-size:11.5px;color:var(--accent-text);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + escapeHtml(statusTxt) + '</div>' +
           '<label style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 7px;border-radius:8px;background:var(--surface-chip);font-size:11px;font-weight:700;cursor:pointer;">' +
             '<span>Suivi en direct</span>' +
-            '<input type="checkbox" class="veh-track-toggle" ' + (isTracked ? 'checked' : '') + ' style="accent-color:#0ea5e9;cursor:pointer;">' +
+            '<input type="checkbox" class="veh-track-toggle" ' + (isTracked ? 'checked' : '') + ' style="accent-color:#14b8a6;cursor:pointer;">' +
           '</label>' +
           '<div style="display:flex;flex-direction:column;gap:3px;padding-top:2px;border-top:1px solid var(--border-soft);">' + stopsMiniHtml + '</div>' +
           '<button type="button" class="veh-callout-more" style="text-align:center;font-size:11px;font-weight:800;color:var(--accent-text);padding-top:2px;">Voir le trajet complet ›</button>' +
         '</div>' +
-        '<div class="veh-callout-stem"></div>';
+        '<div class="veh-callout-stem" style="background:' + escapeHtml(badgeBg) + ';height:16px;"></div>';
 
       var entryObj = {
         id: v.id,
@@ -8184,6 +9309,7 @@
         if (map.getLayer('transit-3d-buildings')) {
           try { map.setLayoutProperty('transit-3d-buildings', 'visibility', 'none'); } catch (_) {}
         }
+        if (ignBuildingsController) ignBuildingsController.onThemeOrLightChange();
         if (typeof map.setPixelRatio === 'function') {
           try {
             map.setPixelRatio(1);
@@ -10367,6 +11493,7 @@
           } else if (!state.lightMode) {
             setup3DBuildingsAndSources();
           }
+          if (ignBuildingsController) ignBuildingsController.onThemeOrLightChange();
           ensureThreeLayerOnTop();
           if (typeof map.setPixelRatio === 'function') {
             try {

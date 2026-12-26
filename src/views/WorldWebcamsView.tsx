@@ -313,7 +313,11 @@ export const WorldWebcamsView: React.FC<WorldWebcamsViewProps> = ({ isLightMode 
         const data: WorldWebcamsResponse = await res.json();
         const { webcams, ...rest } = data;
         setMeta(rest);
-        setItems((prev) => (append ? [...prev, ...webcams] : webcams));
+        setItems((prev) => {
+          if (!append) return webcams;
+          const seen = new Set(prev.map((item) => item.id));
+          return [...prev, ...webcams.filter((item) => !seen.has(item.id))];
+        });
       } catch (err: any) {
         if (err?.name === 'AbortError') return;
         setError('Impossible de charger le catalogue mondial des webcams pour le moment.');

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Express } from 'express';
 
 export type WorldWebcamCategory = 'all' | 'coast' | 'mountain' | 'city' | 'port' | 'nature' | 'traffic';
@@ -274,13 +275,16 @@ async function geocodeCityQuery(
 }
 
 function normalizeCommuneKey(commune: string, country: string): string {
-  const c = normalizeText(commune)
+  // Collapse viewpoint suffixes separated by spaced dash/slash (e.g. "Marseille - Calanque Samena", "Paris- Meudon")
+  // while keeping genuine hyphenated commune names intact (e.g. "Aix-en-Provence", "Saint-Malo").
+  const basePart = commune.split(/\s+[-–—/|]\s+|-\s+|\s+-/)[0] || commune;
+  const c = normalizeText(basePart)
     .replace(/\b(plage|beach|port|centre|center|nord|north|sud|south|est|east|ouest|west|village|station|webcam|live|panorama|panoramique|sommet|summit|bay|baie|harbor|harbour|marina|airport|aeroport|downtown|city|town)\b/g, ' ')
     .replace(/\b\d+\b/g, ' ')
     .replace(/[-_]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const baseCommune = c || normalizeText(commune);
+  const baseCommune = c || normalizeText(basePart);
   const normCountry = normalizeText(country || 'world');
   return `${normCountry}::${baseCommune}`;
 }
@@ -421,7 +425,7 @@ async function fetchVisionEnvWorldItems(): Promise<{ rawCount: number; items: Wo
           : null;
 
       items.push({
-        id: `ve-${Buffer.from(`${country}:${id || imageUrl}`).toString('base64url').slice(0, 14)}`,
+        id: `ve-${createHash('sha256').update(`${country}:${id}:${imageUrl}`).digest('base64url').slice(0, 16)}`,
         title: region && normalizeText(region) !== normalizeText(commune) ? `${commune} · ${region}` : commune,
         commune,
         region,
@@ -614,8 +618,11 @@ function deduplicateOnePerCommune(candidates: WorldWebcamItem[]): WorldWebcamIte
   const sorted = [...candidates].sort((a, b) => b.qualityScore - a.qualityScore);
   const byCommune = new Map<string, WorldWebcamItem>();
   const seenImageUrl = new Set<string>();
+  const seenIds = new Set<string>();
 
   for (const cam of sorted) {
+    if (seenIds.has(cam.id)) continue;
+
     const imgKey = cam.imageUrl.split('?')[0].toLowerCase().trim();
     if (seenImageUrl.has(imgKey)) continue;
 
@@ -624,6 +631,7 @@ function deduplicateOnePerCommune(candidates: WorldWebcamItem[]): WorldWebcamIte
 
     byCommune.set(communeKey, cam);
     seenImageUrl.add(imgKey);
+    seenIds.add(cam.id);
   }
 
   return Array.from(byCommune.values()).sort((a, b) => {
