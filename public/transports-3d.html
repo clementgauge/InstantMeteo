@@ -3264,7 +3264,8 @@
       lastEtasFetchAt: 0,
       lastEtasFetchLoc: null,
       showTransitBlock: localStorage.getItem('instant_hide_transit') !== '1',
-      lightMode: savedLightPref !== null ? savedLightPref === '1' : weakGpuDetected,
+      // Only enter light mode when the user explicitly toggled it; never hide 3D buildings on phones by default
+      lightMode: savedLightPref === '1',
       reducedMotion: Boolean(reducedMotionQuery && reducedMotionQuery.matches),
       isTopDown: false,
       routeGeo: null,
@@ -5500,15 +5501,15 @@
       var disposed = false;
 
       function minZoomForIgn() {
-        return isMobileView() ? 13.8 : 13.4;
+        return 13.4;
       }
 
       function maxCacheSize() {
-        return isMobileView() ? 36 : 72;
+        return isMobileView() ? 40 : 72;
       }
 
       function maxActiveTiles() {
-        return isMobileView() ? 14 : 30;
+        return isMobileView() ? 16 : 30;
       }
 
       function isInMainlandFrance(lon, lat) {
@@ -7868,7 +7869,7 @@
                 var busMesh = acquireGlbPoolItem(busGlbPool, busGlbUsed++, busTemplate);
                 busMesh.position.set(bGlbPos.x, 0, bGlbPos.z);
                 busMesh.rotation.set(bounce, Math.PI - v.bearingRad, 0);
-                busMesh.scale.setScalar(scaleFactor * (v.isArticulatedBus ? 1.4 : 1.18));
+                busMesh.scale.setScalar(scaleFactor * (v.isArticulatedBus ? 1.4 : 1.18) * (isMobileView() ? 1.18 : 1.0));
                 busMesh.visible = true;
                 busMesh.userData.vehicleRef = v;
               } else {
@@ -7878,7 +7879,7 @@
                   var bPos = lngLatToLocalXZ(v.lon, v.lat);
                   dummyObj.position.set(bPos.x, 0, bPos.z);
                   dummyObj.rotation.set(bounce, Math.PI - v.bearingRad, 0);
-                  dummyObj.scale.setScalar(scaleFactor * (v.mode === 'BUS' ? 1.48 : 1.0));
+                  dummyObj.scale.setScalar(scaleFactor * (v.mode === 'BUS' ? (isMobileView() ? 1.7 : 1.48) : 1.0));
                   dummyObj.updateMatrix();
 
                   var bIdx = bfg.liv.count;
@@ -7929,7 +7930,8 @@
           var selLineObj = state.selectedLineId ? state.lines.find(function (l) { return l.id === state.selectedLineId; }) : null;
           var stopsList = [];
           var railStopScale = zoom >= 15.6 ? 1.24 : Math.max(1.22, scaleFactor * 0.94);
-          var busStopScale = zoom >= 15.6 ? 2.18 : Math.max(2.12, scaleFactor * 1.65);
+          var mobileStopBoost = isMobileView() ? 1.15 : 1.0;
+          var busStopScale = zoom >= 15.6 ? (2.18 * mobileStopBoost) : Math.max(2.12 * mobileStopBoost, scaleFactor * 1.65 * mobileStopBoost);
           var bearingVer = String(state.linesVersion || 1) + ':' + (selLineObj ? selLineObj.id : '') + ':' + (state.mapReady ? '1' : '0') + ':' + (Math.floor(tSec * 0.5) < 6 ? 'early' : 'ready');
 
           if (show3D) {
@@ -8717,7 +8719,7 @@
           type: 'fill-extrusion',
           source: srcName,
           'source-layer': srcName === 'protomaps' ? 'buildings' : 'building',
-          minzoom: isMobileView() ? 15.0 : 12.8,
+          minzoom: 12.8,
           filter: ['!=', ['get', 'hide_3d'], true],
           paint: {
             'fill-extrusion-height': ['min', 24, ['*', ['coalesce', ['get', 'render_height'], 11], 0.38]],
@@ -12610,7 +12612,7 @@
 
       window.addEventListener('resize', function () {
         if (map && state.mapReady && map.getLayer('transit-3d-buildings') && typeof map.setLayerZoomRange === 'function') {
-          try { map.setLayerZoomRange('transit-3d-buildings', isMobileView() ? 15.0 : 12.8, 24); } catch (_) {}
+          try { map.setLayerZoomRange('transit-3d-buildings', 12.8, 24); } catch (_) {}
         }
       });
 

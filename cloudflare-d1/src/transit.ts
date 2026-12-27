@@ -768,6 +768,7 @@ export async function handleTransitRoutes(
         atStop: !pastLastKnownCall && (nextCall.atStop || (curMs >= nextCall.arrivalMs - 6000 && curMs <= Math.max(nextCall.departureMs, nextCall.arrivalMs + 10_000))),
         pastLastKnownCall,
         platform: nextCall.platform || '',
+        occupancy: j.occupancy || '',
         proximityText: nextCall.proximityText || '',
         upcomingStops: calls.slice(nextIdx, nextIdx + 8).map((c) => ({
           name: c.name,
@@ -919,6 +920,7 @@ export async function handleTransitRoutes(
                   journeyId: jIdRaw,
                   directionRef,
                   destination: dest,
+                  occupancy: String(vj?.Occupancy || vj?.MonitoredCall?.Occupancy || '').trim(),
                   calls: callPoints.slice(startKeep, startKeep + 32),
                 },
               });
@@ -1832,6 +1834,122 @@ export async function handleTransitRoutes(
       if (cached) return workerJson(request, buildCorsHeaders, cached.payload, 200);
       return workerJson(request, buildCorsHeaders, { error: 'Arrêts de la ligne indisponibles' }, 502);
     }
+  }
+
+  // 16. JOURNEY DETAIL + REAL IDFM STATION CROWDING (mirrors server.ts)
+  if (path === '/api/transit/journey-detail') {
+    const stationRaw = String(url.searchParams.get('station') || '').trim().slice(0, 80);
+    const lineRaw = String(url.searchParams.get('line') || '').trim().slice(0, 40);
+    const trainNumberRaw = String(url.searchParams.get('trainNumber') || '').trim().slice(0, 40);
+    const destRaw = String(url.searchParams.get('destination') || '').trim().slice(0, 80);
+    const regionRaw = String(url.searchParams.get('region') || '').trim().toLowerCase();
+
+    let journey: any = null;
+    try {
+      const et = await getMobiliteFranceEstimatedCalls();
+      const tnNorm = normalizeTransitText(trainNumberRaw);
+      const destNorm = normalizeTransitText(destRaw);
+      const numMatch = trainNumberRaw.match(/\d{4,6}/)?.[0] || '';
+      if (tnNorm || numMatch) {
+        const matchedCalls = et.calls.filter((c) => {
+          const cTn = normalizeTransitText(c.trainNumber);
+          if (!cTn) return false;
+          const tnHit = (tnNorm && cTn === tnNorm) || (numMatch && cTn.includes(numMatch));
+          if (!tnHit) return false;
+          if (destNorm && normalizeTransitText(c.destination).includes(destNorm)) return true;
+          return true;
+        });
+        if (matchedCalls.length > 0) {
+          matchedCalls.sort((a, b) => a.expectedMs - b.expectedMs);
+          const first = matchedCalls[0];
+          const nowMs = Date.now();
+          journey = {
+            trainNumber: first.trainNumber,
+            line: first.line,
+            mode: first.mode,
+            origin: first.origin,
+            destination: first.destination,
+            stops: matchedCalls.slice(0, 30).map((c) => ({
+              station: c.station,
+              aimedTime: c.aimedTime,
+              expectedTime: c.expectedTime,
+              delayMinutes: c.delayMinutes,
+              platform: c.platform,
+              status: c.status,
+              passed: c.expectedMs < nowMs - 30_000,
+            })),
+          };
+        }
+      }
+    } catch {}
+
+    // Real IDFM hourly validation share strictly for Île-de-France stations (cached 6h)
+    let stationCrowding: any = null;
+    if (stationRaw && regionRaw !== 'fr') {
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/Paris',
+          weekday: 'short',
+          hour: '2-digit',
+          hourCycle: 'h23',
+        }).formatToParts(new Date());
+        const hrPart = parts.find((p) => p.type === 'hour')?.value || '12';
+        const wdPart = (parts.find((p) => p.type === 'weekday')?.value || 'Mon').toLowerCase();
+        const hr = Math.max(0, Math.min(23, parseInt(hrPart, 10) || 0));
+        const catJour = wdPart.startsWith('sun') ? 'DIJFP' : (wdPart.startsWith('sat') ? 'SAHV' : 'JOHV');
+        const trnc = `${hr}H-${hr + 1}H`;
+        const cleanSt = stationRaw
+          .replace(/\b(?:gare\s+de\s+|gare\s+du\s+|gare\s+des\s+|gare\s+d'|gare\s+)/gi, '')
+          .replace(/["\\]/g, '')
+          .trim()
+          .slice(0, 50);
+        const cKey = `crowd:${normalizeTransitText(cleanSt)}|${catJour}|${trnc}`;
+        const cachedCrowd = memCache.get(cKey);
+        if (cachedCrowd && Date.now() - cachedCrowd.fetchedAt < 21_600_000) {
+          stationCrowding = cachedCrowd.payload;
+        } else if (cleanSt.length >= 3) {
+          const where = `search(libelle_arret,"${cleanSt}") AND cat_jour="${catJour}" AND trnc_horr_60="${trnc}"`;
+          const crowdUrl = `https://data.iledefrance-mobilites.fr/api/explore/v2.1/catalog/datasets/validations-reseau-ferre-profils-horaires-par-jour-type-1er-trimestre/records?limit=3&where=${encodeURIComponent(where)}`;
+          const r = await fetch(crowdUrl, { signal: AbortSignal.timeout(5500), headers: hdrs });
+          if (r.ok) {
+            const d: any = await r.json();
+            const rec = Array.isArray(d?.results) && d.results[0];
+            if (rec && Number.isFinite(Number(rec.pourcentage_validations))) {
+              const pct = Number(rec.pourcentage_validations);
+              const level = pct >= 10 ? 'Forte affluence (heure de pointe)' : pct >= 6 ? 'Affluence soutenue' : pct >= 3 ? 'Affluence modérée' : 'Calme';
+              const dayLabel = catJour === 'DIJFP' ? 'Dimanche / JF' : (catJour === 'SAHV' ? 'Samedi' : 'Semaine');
+              stationCrowding = {
+                stationLabel: rec.libelle_arret || cleanSt,
+                slot: trnc,
+                dayType: dayLabel,
+                sharePercent: Number(pct.toFixed(2)),
+                level,
+              };
+            }
+          }
+          if (memCache.size > 400) memCache.clear();
+          memCache.set(cKey, { fetchedAt: Date.now(), payload: stationCrowding });
+        }
+      } catch {}
+    }
+
+    let alerts: any[] = [];
+    try {
+      const sx = await getMobiliteFranceSituations();
+      const terms = [normalizeTransitText(lineRaw), normalizeTransitText(trainNumberRaw)].filter((t) => t.length >= 2);
+      if (terms.length) {
+        alerts = sx.situations
+          .filter((s) => terms.some((t) => s.searchTextNorm.includes(t)))
+          .slice(0, 4)
+          .map((s) => ({ id: s.id, severity: s.severity, summary: s.summary, detail: s.detail }));
+      }
+    } catch {}
+
+    return workerJson(request, buildCorsHeaders, {
+      journey,
+      stationCrowding,
+      alerts,
+    }, 200, { 'Cache-Control': 'public, max-age=30' });
   }
 
   return null;
