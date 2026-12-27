@@ -37,7 +37,7 @@ function getIntensityBarColor(rateMmH: number): string {
   if (rateMmH >= 8.0) return '#e11d48'; // Violent / Orage
   if (rateMmH >= 3.5) return '#2563eb'; // Fort
   if (rateMmH >= 1.0) return '#06b6d4'; // Modéré
-  if (rateMmH >= 0.05) return '#7dd3fc'; // Bruine / Faible
+  if (rateMmH >= 0.02) return '#7dd3fc'; // Bruine / Faible
   return '#cbd5e1'; // Sec
 }
 
@@ -46,7 +46,8 @@ function getIntensityBadgeText(rateMmH: number): string {
   if (rateMmH >= 8.0) return 'Violente';
   if (rateMmH >= 3.5) return 'Forte';
   if (rateMmH >= 1.0) return 'Modérée';
-  if (rateMmH >= 0.05) return 'Faible';
+  if (rateMmH >= 0.1) return 'Faible';
+  if (rateMmH >= 0.02) return 'Bruine';
   return 'Sec';
 }
 
@@ -102,8 +103,14 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
         secondary: `Dans ${nowcasting.startMinuteOffset} min · ~${formatDurationMinutes(rainDurationMin)}`,
       };
     }
+    if (maxProb3h >= 60) {
+      return { primary: 'Bruine / pluie probable', secondary: `Risque max ${maxProb3h} %` };
+    }
     if (maxProb3h >= 35) {
-      return { primary: 'Ondées possibles', secondary: `Risque max ${maxProb3h} %` };
+      return { primary: 'Ondées / bruine possibles', secondary: `Risque max ${maxProb3h} %` };
+    }
+    if (maxProb3h >= 20) {
+      return { primary: 'Risque faible de bruine', secondary: `Risque max ${maxProb3h} %` };
     }
     return { primary: 'Sec sur 3h', secondary: `Risque max ${maxProb3h} %` };
   }, [nowcasting, rainDurationMin, maxProb3h]);
@@ -140,10 +147,12 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
   const hourly24hData = useMemo(
     () =>
       hourly.slice(0, 24).map((h, idx) => {
-        const rainMm = Number(Math.max(0, h.precipitationMm ?? h.rainMm ?? 0).toFixed(1));
+        const rawRain = Math.max(0, h.precipitationMm ?? h.rainMm ?? 0);
+        const rainMm = rawRain >= 0.02 && rawRain < 0.1 ? Number(rawRain.toFixed(2)) : Number(rawRain.toFixed(1));
         const proba = Math.max(0, Math.min(100, Math.round(h.precipitationProbability ?? 0)));
+        const hasWetCode = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(h.weatherCode);
         let durationMinutes = 0;
-        if (typeof h.rainDurationMinutes === 'number' && rainMm >= 0.05) {
+        if (typeof h.rainDurationMinutes === 'number' && rainMm >= 0.02) {
           durationMinutes = h.rainDurationMinutes;
         } else if (rainMm >= 5) {
           durationMinutes = 55;
@@ -153,7 +162,7 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
           durationMinutes = 30;
         } else if (rainMm >= 0.25) {
           durationMinutes = 20;
-        } else if (rainMm >= 0.05) {
+        } else if (rainMm >= 0.02 || hasWetCode) {
           durationMinutes = 10;
         }
 
@@ -191,7 +200,7 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
       ? 'border-blue-300 dark:border-blue-500/40 bg-blue-50/70 dark:bg-blue-950/25'
       : hasPrecip3h
         ? 'border-cyan-300 dark:border-cyan-500/40 bg-cyan-50/60 dark:bg-cyan-950/20'
-        : maxProb3h >= 35
+        : maxProb3h >= 20
           ? 'border-amber-300 dark:border-amber-500/40 bg-amber-50/60 dark:bg-amber-950/20'
           : 'border-emerald-300 dark:border-emerald-500/35 bg-emerald-50/60 dark:bg-emerald-950/20';
 
@@ -306,7 +315,7 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
         <div className="flex items-start gap-2.5">
           {hasPrecip3h || nowcasting?.isRainingNow ? (
             <CloudRain className="h-5 w-5 text-cyan-700 dark:text-cyan-300 shrink-0 mt-0.5" />
-          ) : maxProb3h >= 35 ? (
+          ) : maxProb3h >= 20 ? (
             <AlertTriangle className="h-5 w-5 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5" />
           ) : (
             <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
@@ -580,9 +589,11 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                   ? 'Averses soutenues : ruissellement rapide possible localement.'
                   : peakRate >= 0.5
                     ? 'Pluie faible à modérée, humidification régulière.'
-                    : peakRate >= 0.05
-                      ? 'Bruine fine ou traces passagères.'
-                      : 'Aucune précipitation mesurable attendue.'}
+                    : peakRate >= 0.02
+                      ? 'Bruine fine, crachin ou traces passagères.'
+                      : maxProb3h >= 20
+                        ? `Risque localisé de bruine ou d'ondée (${maxProb3h} %).`
+                        : 'Aucune précipitation mesurable attendue.'}
               </p>
             </div>
 
@@ -695,11 +706,11 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                     <td className="py-2 px-2 text-right text-slate-700 dark:text-slate-300">
                       {row.durationMinutes > 0 ? `${row.durationMinutes} min` : '0 min'}
                     </td>
-                    <td className={`py-2 px-2 text-right ${row.proba >= 40 ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
+                    <td className={`py-2 px-2 text-right ${row.proba >= 20 ? 'text-amber-700 dark:text-amber-300 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
                       {row.proba} %
                     </td>
                     <td className="py-2 pl-2 pr-3.5 font-sans text-slate-600 dark:text-slate-300">
-                      {row.rainMm >= 4 ? 'Forte averse' : row.rainMm >= 1 ? 'Pluie modérée' : row.rainMm >= 0.05 ? 'Bruine / pluie faible' : row.proba >= 35 ? 'Sec (ondée possible)' : 'Sec'}
+                      {row.rainMm >= 4 ? 'Forte averse' : row.rainMm >= 1 ? 'Pluie modérée' : row.rainMm >= 0.02 ? 'Bruine / pluie faible' : row.proba >= 35 ? 'Ondée / bruine possible' : row.proba >= 20 ? 'Risque faible de bruine' : 'Sec'}
                     </td>
                   </tr>
                 ))}

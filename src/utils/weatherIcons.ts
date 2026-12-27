@@ -625,14 +625,18 @@ export function getRainRiskExplanation(
   let shortSummaryBadge = "";
   let dailyAdvice = "";
 
-  if (mm <= 0.05 && prob <= 15) {
-    combinedExplanation = `Probabilité de pluie négligeable (${prob}%). Aucun passage pluvieux n'est prévu (0.0 L/m²).`;
-    shortSummaryBadge = `0% • Temps sec`;
-    dailyAdvice = "Conditions parfaites pour toutes activités extérieures sans parapluie.";
-  } else if (prob >= 70 && mm < 0.8) {
-    combinedExplanation = `Forte probabilité (${prob}%) d'un passage humide mais sous forme de bruine ou crachin très léger (cumul minime de ${mm} mm = ${mm} L/m²).`;
-    shortSummaryBadge = `${prob}% • Bruine minime (${mm} mm)`;
-    dailyAdvice = "Le sol sera humide mais sans ruissellement. Vêtement déperlant conseillé.";
+  if (mm <= 0.02 && prob <= 12) {
+    combinedExplanation = `Probabilité de pluie négligeable (${prob}%). Aucun passage pluvieux significatif prévu.`;
+    shortSummaryBadge = prob > 0 ? `${prob}% • Sec` : `0% • Temps sec`;
+    dailyAdvice = "Conditions favorables pour les activités extérieures sans parapluie.";
+  } else if (prob >= 60 && mm < 0.8) {
+    combinedExplanation = `Probabilité élevée (${prob}%) d'un passage humide sous forme de bruine, crachin ou pluie fine (cumul faible de ${mm} mm = ${mm} L/m²).`;
+    shortSummaryBadge = `${prob}% • Bruine / pluie fine (${mm} mm)`;
+    dailyAdvice = "Sol humide et fines gouttes attendues. Vêtement déperlant ou capuche conseillée.";
+  } else if (prob >= 20 && mm < 0.8) {
+    combinedExplanation = `Risque réel de bruine, crachin ou fines gouttes (${prob}% de probabilité, cumul estimé ${mm > 0 ? `${mm} mm` : 'traces < 0.1 mm'}).`;
+    shortSummaryBadge = `${prob}% • Risque de bruine${mm > 0 ? ` (${mm} mm)` : ''}`;
+    dailyAdvice = "Nuages bas ou averses brèves possibles : prévoyez une veste légère déperlante.";
   } else if (prob >= 70 && mm >= 0.8) {
     combinedExplanation = `Pluie quasi-certaine (${prob}%) avec un cumul franc estimé à ${mm} mm (${mm} Litres par m²${durationHours > 0 ? ` sur ${durationHours}h` : ''}).`;
     shortSummaryBadge = `${prob}% • Pluie confirmée (${mm} mm)`;
@@ -642,9 +646,9 @@ export function getRainRiskExplanation(
     shortSummaryBadge = `${prob}% risque • Averse isolée (${mm} mm)`;
     dailyAdvice = "Averses éparses : gardez un parapluie à portée au cas où votre quartier serait touché.";
   } else if (prob <= 40 && mm < 3.0) {
-    combinedExplanation = `Faible risque (${prob}%) d'ondée ou de quelques gouttes isolées (${mm} mm max).`;
-    shortSummaryBadge = `${prob}% risque • Gouttes (${mm} mm)`;
-    dailyAdvice = "Risque d'eau très limité. Activités extérieures possibles.";
+    combinedExplanation = `Risque d'ondée ou de pluie faible (${prob}%, cumul estimé ${mm} mm).`;
+    shortSummaryBadge = `${prob}% risque • Ondée (${mm} mm)`;
+    dailyAdvice = "Gouttes ou averse passagère possibles. Gardez un coupe-vent déperlant.";
   } else {
     combinedExplanation = `Risque de pluie modéré (${prob}%) avec un cumul attendu de ${mm} mm (${mm} L/m²).`;
     shortSummaryBadge = `${prob}% • ${mm} mm`;

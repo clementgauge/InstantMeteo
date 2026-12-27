@@ -967,12 +967,15 @@ export function calculateNowcastingThreeHour(
 ): NowcastingThreeHourDiagnostic {
   const baseTime = parseStationLocalParts(cur?.time);
   const referenceTimeFormatted = formatStationLocalOffset(baseTime, 0);
+  const wetWmoCodes = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 80, 81, 82, 95, 96, 99];
   const currentPrecip = Number(Math.max(0, cur?.precipitation || 0).toFixed(2));
-  const isRainingNow = currentPrecip >= 0.05;
+  const currentCodeWet = wetWmoCodes.includes(cur?.weather_code);
+  const isRainingNow = currentPrecip >= 0.02 || currentCodeWet;
 
   // Extract next 5 hours from hourly data so +180 min never reads out-of-bounds or stale index
   const nextHoursRain: number[] = [];
   const nextHoursProba: number[] = [];
+  const nextHoursCodes: number[] = [];
   const nextHoursWindSpeed: number[] = [];
   const nextHoursWindGust: number[] = [];
   const nextHoursCape: number[] = [];
@@ -983,6 +986,7 @@ export function calculateNowcastingThreeHour(
     if (idx < (hourlyData?.time?.length || 0)) {
       nextHoursRain.push(Math.max(0, Number(hourlyData.precipitation?.[idx] ?? 0)));
       nextHoursProba.push(Math.max(0, Math.min(100, Math.round(hourlyData.precipitation_probability?.[idx] ?? 0))));
+      nextHoursCodes.push(Number(hourlyData.weather_code?.[idx] ?? 0));
       nextHoursWindSpeed.push(Math.max(0, Number(hourlyData.wind_speed_10m?.[idx] ?? cur?.wind_speed_10m ?? 10)));
       nextHoursWindGust.push(Math.max(0, Number(hourlyData.wind_gusts_10m?.[idx] ?? cur?.wind_gusts_10m ?? 18)));
       nextHoursCape.push(Math.max(0, Number(hourlyData.cape?.[idx] ?? 0)));
@@ -990,12 +994,15 @@ export function calculateNowcastingThreeHour(
     } else {
       nextHoursRain.push(0);
       nextHoursProba.push(0);
+      nextHoursCodes.push(0);
       nextHoursWindSpeed.push(Math.round(cur?.wind_speed_10m ?? 10));
       nextHoursWindGust.push(Math.round(cur?.wind_gusts_10m ?? 18));
       nextHoursCape.push(0);
       nextHoursLiftedIndex.push(3.0);
     }
   }
+  const hasWetWmoIn3h = nextHoursCodes.slice(0, 4).some((c) => wetWmoCodes.includes(c));
+  const hasDrizzleWmoIn3h = nextHoursCodes.slice(0, 4).some((c) => c >= 51 && c <= 57);
 
   // Exact quarter-hour alignment in station local time
   const min15Index = findMinutely15IndexForLocalTime(minutely15Data?.time, cur?.time);
@@ -1085,14 +1092,14 @@ export function calculateNowcastingThreeHour(
       label = `Pluie modérée (${rateMmH} mm/h)`;
       colorClass = 'bg-cyan-500 text-slate-950 border-cyan-400';
       phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 0.05) {
+    } else if (rateMmH >= 0.02) {
       cat = 'BRUINE_TRACES';
-      label = `Bruine / Pluie faible (${rateMmH} mm/h)`;
+      label = rateMmH >= 0.15 ? `Pluie faible (${rateMmH} mm/h)` : `Bruine / crachin (${rateMmH} mm/h)`;
       colorClass = 'bg-sky-200 text-sky-900 border-sky-300 dark:bg-sky-900/70 dark:text-sky-100 dark:border-sky-600/60';
       phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Bruine';
     }
 
-    const radarDbz = rateMmH >= 0.05
+    const radarDbz = rateMmH >= 0.02
       ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(rateMmH, 1.6)))))
       : 0;
 
@@ -1105,7 +1112,7 @@ export function calculateNowcastingThreeHour(
   for (let i = 0; i < 12; i++) {
     const offsetMin = i * 5;
     const sampled = sampleAtMinute(offsetMin);
-    const rateMmH = sampled.rateMmH < 0.05 ? 0 : Number(sampled.rateMmH.toFixed(1));
+    const rateMmH = sampled.rateMmH < 0.02 ? 0 : sampled.rateMmH < 0.1 ? Number(sampled.rateMmH.toFixed(2)) : Number(sampled.rateMmH.toFixed(1));
     const accumulatedMm = Number((rateMmH * (5 / 60)).toFixed(2));
     const cls = classifySlot(rateMmH);
     const hWindIdx = Math.min(3, Math.floor((baseTime.minute + offsetMin) / 60));
@@ -1130,7 +1137,7 @@ export function calculateNowcastingThreeHour(
   for (let i = 0; i < 9; i++) {
     const offsetMin = 60 + i * 15;
     const sampled = sampleAtMinute(offsetMin);
-    const rateMmH = sampled.rateMmH < 0.05 ? 0 : Number(sampled.rateMmH.toFixed(1));
+    const rateMmH = sampled.rateMmH < 0.02 ? 0 : sampled.rateMmH < 0.1 ? Number(sampled.rateMmH.toFixed(2)) : Number(sampled.rateMmH.toFixed(1));
     const accumulatedMm = Number((rateMmH * (15 / 60)).toFixed(2));
     const cls = classifySlot(rateMmH);
     const hWindIdx = Math.min(4, Math.floor((baseTime.minute + offsetMin) / 60));
@@ -1152,7 +1159,7 @@ export function calculateNowcastingThreeHour(
   }
 
   // Calculate timeline synthesis & honest metrics
-  const rainySlots = slots.filter((s) => s.rainRateMmH >= 0.05);
+  const rainySlots = slots.filter((s) => s.rainRateMmH >= 0.02);
   const hasPrecip = rainySlots.length > 0;
   const maxProbability3hPct = slots.reduce((m, s) => Math.max(m, s.probabilityPct), 0);
   const totalAccumulation3hMm = Number(slots.reduce((sum, s) => sum + s.accumulatedMm, 0).toFixed(1));
@@ -1169,17 +1176,25 @@ export function calculateNowcastingThreeHour(
     endSlot = rainySlots[rainySlots.length - 1];
   }
 
+  // Honest multi-model comparison: check wet signals before building headline
+  const aromeTotal = realMultiModel?.arome.totalMm ?? null;
+  const ecmwfTotal = realMultiModel?.ecmwf.totalMm ?? null;
+  const gfsTotal = realMultiModel?.gfs.totalMm ?? null;
+  const validModels = [aromeTotal, ecmwfTotal, gfsTotal].filter((v): v is number => typeof v === 'number');
+  const anyModelWet3h = validModels.some((v) => v >= 0.05);
+
   let headline = '';
   let subtext = '';
 
   if (isRainingNow || (startSlot && startSlot.minutes === 0)) {
     const activeRate = Math.max(currentPrecip, slots[0]?.rainRateMmH || 0);
+    const rateLabel = activeRate >= 0.02 ? `${activeRate >= 0.1 ? activeRate.toFixed(1) : activeRate.toFixed(2)} mm/h` : 'bruine / fines gouttes';
     if (endSlot && endSlot.minutes < 180) {
-      headline = `Précipitations en cours (${activeRate.toFixed(1)} mm/h) — Accalmie prévue vers ${endSlot.timeLabel}`;
+      headline = `Précipitations en cours (${rateLabel}) — Accalmie prévue vers ${endSlot.timeLabel}`;
       subtext = `Cumul attendu sur les 3 prochaines heures : ${totalAccumulation3hMm} mm (${totalAccumulation3hMm} L/m²) sur ~${totalRainDurationMinutes} min. Pic vers ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
     } else {
-      headline = `Précipitations en cours (${activeRate.toFixed(1)} mm/h) — Maintien probable sur 3 heures`;
-      subtext = `Épisode durable sur ${station.name}. Cumul estimé : ${totalAccumulation3hMm} mm d'ici ${slots[slots.length - 1].timeLabel}. Pic vers ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
+      headline = `Précipitations en cours (${rateLabel}) — Maintien possible sur 3 heures`;
+      subtext = `Humidité précipitante sur ${station.name}. Cumul estimé : ${totalAccumulation3hMm} mm d'ici ${slots[slots.length - 1].timeLabel}.`;
     }
   } else if (hasPrecip && startSlot) {
     const durationText = totalRainDurationMinutes >= 60
@@ -1187,9 +1202,17 @@ export function calculateNowcastingThreeHour(
       : `${totalRainDurationMinutes} min`;
     headline = `Précipitations attendues vers ${startSlot.timeLabel} (dans ${startSlot.minutes} min)`;
     subtext = `Durée estimée ~${durationText} (cumul ${totalAccumulation3hMm} mm). Intensité maximale prévue vers ${peakSlot.timeLabel} : ${peakSlot.rainRateMmH} mm/h (${peakSlot.microphysicsPhase.toLowerCase()}).`;
-  } else if (maxProbability3hPct >= 35) {
-    headline = `Temps globalement sec — Risque d'ondées isolées (${maxProbability3hPct} %)`;
-    subtext = `Aucun cumul continu prévu sur ${station.name}, mais l'air reste humide/instable jusqu'à ${slots[slots.length - 1].timeLabel} : une averse brève et localisée reste possible.`;
+  } else if (maxProbability3hPct >= 60 || hasWetWmoIn3h) {
+    headline = hasDrizzleWmoIn3h
+      ? `Bruine / pluie fine probable (${maxProbability3hPct} %)`
+      : `Averses ou pluie faible probables (${maxProbability3hPct} %)`;
+    subtext = `Des signaux humides sont présents sur ${station.name} jusqu'à ${slots[slots.length - 1].timeLabel} : bruine, crachin ou passage pluvieux léger probables même avec un cumul faible.`;
+  } else if (maxProbability3hPct >= 35 || anyModelWet3h) {
+    headline = `Risque d'ondées ou de bruine (${maxProbability3hPct} %)`;
+    subtext = `Au moins un modèle ou signal local détecte de l'humidité précipitante sur ${station.name} d'ici ${slots[slots.length - 1].timeLabel} : fines gouttes ou averses brèves possibles.`;
+  } else if (maxProbability3hPct >= 20) {
+    headline = `Temps variable — Risque faible de bruine / ondée (${maxProbability3hPct} %)`;
+    subtext = `Pas de cumul important prévu sur ${station.name} jusqu'à ${slots[slots.length - 1].timeLabel}, mais quelques gouttes ou une bruine locale ne sont pas exclues.`;
   } else {
     headline = `Temps sec prévu sur les 3 prochaines heures`;
     subtext = `Aucune précipitation mesurable attendue sur ${station.name} jusqu'à ${slots[slots.length - 1].timeLabel} (probabilité maximale : ${maxProbability3hPct} %).`;
@@ -1212,27 +1235,21 @@ export function calculateNowcastingThreeHour(
   const liftedIdx = Number((nextHoursLiftedIndex[0] ?? 3.0).toFixed(1));
   const hailRisk = cape > 1500 && liftedIdx < -4 ? 55 : cape > 800 && liftedIdx < -2 ? 25 : cape > 400 ? 10 : 0;
 
-  // Honest multi-model comparison: NEVER synthesize fake ECMWF/GFS offsets
-  const aromeTotal = realMultiModel?.arome.totalMm ?? null;
-  const ecmwfTotal = realMultiModel?.ecmwf.totalMm ?? null;
-  const gfsTotal = realMultiModel?.gfs.totalMm ?? null;
-  const validModels = [aromeTotal, ecmwfTotal, gfsTotal].filter((v): v is number => typeof v === 'number');
-
   let consensusSummary = 'Comparatif multi-modèles indisponible pour ce point (donnée principale utilisée ci-dessus).';
   let reliabilityLevel: 'Haute' | 'Moyenne' | 'Indicative' = hasMinutely15Data ? 'Haute' : 'Moyenne';
 
   if (validModels.length >= 2) {
     const spread = Math.max(...validModels) - Math.min(...validModels);
-    const allDry = validModels.every((v) => v < 0.1);
-    const allWet = validModels.every((v) => v >= 0.2);
+    const allDry = validModels.every((v) => v < 0.05);
+    const allWet = validModels.every((v) => v >= 0.1);
     if (allDry) {
       consensusSummary = `Accord entre ${validModels.length} modèles numériques sur un temps sec au cours des 3 prochaines heures.`;
       reliabilityLevel = 'Haute';
     } else if (allWet && spread <= 1.5) {
-      consensusSummary = `Bon accord entre ${validModels.length} modèles sur l'arrivée de pluie (écart limité à ${spread.toFixed(1)} mm sur 3h).`;
+      consensusSummary = `Bon accord entre ${validModels.length} modèles sur l'arrivée de pluie ou bruine (écart limité à ${spread.toFixed(1)} mm sur 3h).`;
       reliabilityLevel = 'Haute';
     } else {
-      consensusSummary = `Divergence modérée entre modèles (écart de ${spread.toFixed(1)} mm sur 3h) : les averses locales restent plus incertaines.`;
+      consensusSummary = `Divergence entre modèles (écart de ${spread.toFixed(1)} mm sur 3h) : des bruines ou averses locales restent possibles.`;
       reliabilityLevel = 'Moyenne';
     }
   } else if (!hasMinutely15Data) {
@@ -1245,7 +1262,7 @@ export function calculateNowcastingThreeHour(
     isRainingNow,
     hasPrecipitationIn3h: hasPrecip,
     currentIntensityMmH: currentPrecip,
-    currentRadarDbz: isRainingNow ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(currentPrecip, 1.6))))) : 0,
+    currentRadarDbz: currentPrecip >= 0.02 ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(currentPrecip, 1.6))))) : 0,
     totalAccumulation3hMm,
     totalRainDurationMinutes,
     startMinuteOffset: startSlot ? startSlot.minutes : null,
@@ -2249,7 +2266,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               const pv = mmHourly[`precipitation_${id}`]?.[hIdx];
               if (typeof pv === 'number' && Number.isFinite(pv) && pv >= 0) {
                 precipSamples.push({ val: pv, w });
-                if (pv >= 0.1) wetModels++;
+                if (pv >= 0.02) wetModels++;
               }
               const wv = mmHourly[`wind_speed_10m_${id}`]?.[hIdx];
               if (typeof wv === 'number' && Number.isFinite(wv) && wv >= 0) {
@@ -2288,7 +2305,14 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             if (precipSamples.length > 0) {
               const robustP = robustWeightedMean(precipSamples, 6.0);
               if (robustP !== null) {
-                mmHourlyPrecipConsensusByHour.set(hourKey, Number(Math.max(0, robustP).toFixed(1)));
+                const wetRatio = wetModels / precipSamples.length;
+                const preservedP =
+                  robustP >= 0.02 && robustP < 0.1
+                    ? Number(robustP.toFixed(2))
+                    : robustP < 0.02 && wetRatio >= 0.25
+                      ? 0.05
+                      : Number(Math.max(0, robustP).toFixed(1));
+                mmHourlyPrecipConsensusByHour.set(hourKey, preservedP);
               }
               mmHourlyWetCountByHour.set(hourKey, { wet: wetModels, total: precipSamples.length });
             }
@@ -2595,8 +2619,8 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     let isRadarReconciled = false;
     let radarReconciliationNotice: string | undefined;
 
-    if (effectivePrecipRate >= 0.05) {
-      // Précipitations détectées par le radar ou les capteurs au sol
+    if (effectivePrecipRate >= 0.02) {
+      // Précipitations détectées par le radar ou les capteurs au sol (incl. bruine fine >= 0.02 mm/h)
       // Si le code WMO brut est un ciel sec / nuageux (ex: 0, 1, 2, 3 Couvert, 45 Brouillard)
       if (calibratedWeatherCode <= 3 || calibratedWeatherCode === 45 || calibratedWeatherCode === 48) {
         const isSnow = alt >= isoDiag.snowRainLimitMeters || cur.temperature_2m <= 1.0;
@@ -2842,15 +2866,33 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
             station.latitude,
             station.longitude
           );
-      const rawRainMm = Math.round((hourlyData.precipitation[i] || 0) * 10) / 10;
+      const rawRainVal = Math.max(0, Number(hourlyData.precipitation[i] || 0));
+      const rawRainMm = rawRainVal >= 0.02 && rawRainVal < 0.1
+        ? Number(rawRainVal.toFixed(2))
+        : Math.round(rawRainVal * 10) / 10;
       const mmPrecip = mmHourlyPrecipConsensusByHour.get(hourKey);
       const mmWetInfo = mmHourlyWetCountByHour.get(hourKey);
-      const rainMm = isDirectCurrentHour
+      const isShortRange24h = (i - currentHourIndexInHourly) >= 0 && (i - currentHourIndexInHourly) <= 24;
+      const rainMmRaw = isDirectCurrentHour
         ? rawRainMm
-        : (mmPrecip !== undefined ? Number((mmPrecip * 0.7 + rawRainMm * 0.3).toFixed(1)) : rawRainMm);
-      const rawProba = hourlyData.precipitation_probability?.[i] ?? (rainMm > 0 ? 80 : 10);
-      const proba = mmWetInfo && mmWetInfo.total >= 3
-        ? Math.max(0, Math.min(100, Math.round(rawProba * 0.5 + (mmWetInfo.wet / mmWetInfo.total) * 100 * 0.5)))
+        : (mmPrecip !== undefined
+            ? isShortRange24h
+              // Short-range (<24h): protect local high-res rain/drizzle from being smoothed away by global dry models
+              ? Math.max(mmPrecip * 0.5 + rawRainMm * 0.5, rawRainMm >= 0.02 ? Math.max(mmPrecip, rawRainMm * 0.8) : mmPrecip)
+              : (mmPrecip * 0.7 + rawRainMm * 0.3)
+            : rawRainMm);
+      const rainMm = rainMmRaw >= 0.02 && rainMmRaw < 0.1
+        ? Number(rainMmRaw.toFixed(2))
+        : Number(rainMmRaw.toFixed(1));
+      const rawProba = hourlyData.precipitation_probability?.[i] ?? (rainMm >= 0.02 ? 75 : 5);
+      const wetPct = mmWetInfo && mmWetInfo.total >= 2 ? (mmWetInfo.wet / mmWetInfo.total) * 100 : null;
+      const proba = wetPct !== null
+        ? Math.max(0, Math.min(100, Math.round(
+            isShortRange24h
+              // Short-range (<24h): avoid slashing a 70% probability in half when some global models stay dry
+              ? Math.max(rawProba, wetPct) * 0.75 + Math.min(rawProba, wetPct) * 0.25
+              : rawProba * 0.5 + wetPct * 0.5
+          )))
         : rawProba;
       const rawWindGst = Math.round(hourlyData.wind_gusts_10m?.[i] ?? windSpd * 1.3);
       const mmGust = mmHourlyGustConsensusByHour.get(hourKey);
@@ -2863,7 +2905,19 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const cloudHigh = hourlyData.cloud_cover_high?.[i] ?? Math.min(100, Math.round(cloudC * 0.4));
 
       let weatherC = hourlyData.weather_code[i];
-      if (rainMm < 0.2) {
+      const isDryCode = weatherC <= 3 || weatherC === 45 || weatherC === 48;
+      const isSaturatedLowStratus = isShortRange24h && cloudLow >= 85 && hum >= 90 && (proba >= 30 || rawRainMm > 0);
+      if (isDryCode && (rainMm >= 0.02 || rawRainMm >= 0.03 || isSaturatedLowStratus)) {
+        if (temp <= 0.5) {
+          weatherC = rainMm >= 1.5 ? 73 : 71;
+        } else if (rainMm >= 1.5) {
+          weatherC = 63;
+        } else if (rainMm >= 0.25) {
+          weatherC = 61;
+        } else {
+          weatherC = 51; // Bruine légère / crachin
+        }
+      } else if (rainMm < 0.02 && !isSaturatedLowStratus) {
         if (weatherC <= 1) {
           if (cloudC >= 85) {
             weatherC = 3; // Couvert uniquement sous forte chape nuageuse
@@ -2918,7 +2972,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 
       // Honest rain duration: 0 min when no measurable precipitation is forecast
       let durationMin = 0;
-      if (rainMm >= 0.05) {
+      if (rainMm >= 0.02) {
         if (rainMm >= 5) durationMin = 55;
         else if (rainMm >= 2) durationMin = 45;
         else if (rainMm >= 0.8) durationMin = 30;
@@ -3110,8 +3164,11 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               month: hDate.getMonth()
             });
 
-            // Automatic snow correction if precipitation occurs at or below freezing/near freezing
+            // Automatic snow/drizzle/rain consistency correction
             const liquidRainCodes = [51, 53, 55, 61, 63, 65, 80, 81, 82];
+            const hCloudLow = hourlyData.cloud_cover_low?.[hIdx] ?? 0;
+            const hIsDryCode = hWeatherCode <= 3 || hWeatherCode === 45 || hWeatherCode === 48;
+            const hIsSaturatedStratus = d <= 1 && hCloudLow >= 85 && hHum >= 90 && hProba >= 30;
             if (hRain > 0 && (hTemp <= 1.5 || alt >= hIsoDiag.snowRainLimitMeters)) {
               if (liquidRainCodes.includes(hWeatherCode) || hTemp <= 1.0) {
                 if (hTemp <= 0.0) {
@@ -3120,7 +3177,17 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
                   hWeatherCode = 68; // Pluie et neige mêlées
                 }
               }
-            } else if (hRain === 0) {
+            } else if (hIsDryCode && (hRain >= 0.02 || hIsSaturatedStratus)) {
+              if (hTemp <= 0.5) {
+                hWeatherCode = hRain >= 1.5 ? 73 : 71;
+              } else if (hRain >= 1.5) {
+                hWeatherCode = 63;
+              } else if (hRain >= 0.25) {
+                hWeatherCode = 61;
+              } else {
+                hWeatherCode = 51; // Bruine légère
+              }
+            } else if (hRain < 0.02 && !hIsSaturatedStratus) {
               // Respecter le modèle sans dégrader le soleil
               const hTotalCloud = hourlyData.cloud_cover?.[hIdx] ?? 0;
               if (hWeatherCode <= 1) {
@@ -3424,7 +3491,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       // 2. Détermination de la météo la plus présente de la journée (phénomène dominant)
       let dailyWCode = dailyData.weather_code?.[srcDailyIdx] ?? 0;
       const stormHours = dayHourlyList.filter(h => [95, 96, 99].includes(h.weatherCode) || (h.thunderstormProbability || 0) >= 50);
-      const rainHours = dayHourlyList.filter(h => h.rainMm >= 0.1 || [51, 53, 55, 61, 63, 65, 80, 81, 82].includes(h.weatherCode));
+      const rainHours = dayHourlyList.filter(h => h.rainMm >= 0.02 || [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(h.weatherCode));
       const maxHourlyRainMm = dayHourlyList.reduce((max, h) => Math.max(max, h.rainMm || 0), 0);
 
       if (stormHours.length > 0 || (dailyWCode >= 95 && dailyWCode <= 99)) {
@@ -3444,7 +3511,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         } else {
           dailyWCode = 80; // Averses passagères avec éclaircies
         }
-      } else if (rainSum > 0.1 || rainHours.length >= 1) {
+      } else if (rainSum >= 0.03 || rainHours.length >= 1 || (d <= 1 && probaMax >= 35)) {
         // Faibles ondées ou bruine / crachin
         dailyWCode = 51; // Bruine légère
       } else {
@@ -3476,16 +3543,18 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       }
 
       let rainTimingSummary = "Temps sec stable sur l'ensemble de la journée.";
-      if (rainSum > 0) {
-        const wetHours = dayHourlyList.filter(h => h.rainMm > 0 || h.precipitationProbability > 40);
+      if (rainSum >= 0.02 || probaMax >= 25) {
+        const wetHours = dayHourlyList.filter(h => h.rainMm >= 0.02 || h.precipitationProbability >= 20);
         if (wetHours.length > 0) {
           const firstH = wetHours[0].hourLabel;
           const lastH = wetHours[wetHours.length - 1].hourLabel;
           const peakH = wetHours.reduce((max, h) => (h.rainMm > max.rainMm ? h : max), wetHours[0]);
           if (totalDaySnowfallCm > 0 && isScientificallyColdEnoughForSnow) {
             rainTimingSummary = `Passages neigeux entre ${firstH} et ${lastH} (cumul estimé : ${totalDaySnowfallCm} cm de neige, pic vers ${peakH.hourLabel}).`;
+          } else if (peakH.rainMm >= 0.02) {
+            rainTimingSummary = `Passages pluvieux ou bruine entre ${firstH} et ${lastH} (pic de ${peakH.rainMm} mm = ${peakH.rainMm} L/m² vers ${peakH.hourLabel}).`;
           } else {
-            rainTimingSummary = `Passages pluvieux entre ${firstH} et ${lastH} (pic de ${peakH.rainMm} mm = ${peakH.rainMm} L/m² vers ${peakH.hourLabel}).`;
+            rainTimingSummary = `Risque de bruine ou d'ondées isolées entre ${firstH} et ${lastH} (proba max ${probaMax}%).`;
           }
         }
       }
@@ -3503,7 +3572,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         precipitationProbability: probaMax,
         rainMm: rainSum,
         precipitationSumMm: rainSum,
-        precipitationHours: dayHourlyList.filter(h => h.rainMm > 0.1 || h.precipitationProbability > 50).length,
+        precipitationHours: dayHourlyList.filter(h => h.rainMm >= 0.02 || h.precipitationProbability >= 25).length,
         rainTimingSummary,
         rainRiskShortBadge: dayRainRisk.shortSummaryBadge,
         rainRiskExplanation: dayRainRisk.combinedExplanation,

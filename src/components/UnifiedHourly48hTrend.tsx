@@ -333,10 +333,16 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                 </linearGradient>
               </defs>
 
-              {/* Rain Bars at bottom */}
+              {/* Rain & Drizzle Bars at bottom */}
               {all48Slots.map((slot, idx) => {
                 const x = (idx / 47) * 940 + 10;
-                const rainH = Math.min(40, (slot.rainMm / maxRain) * 40);
+                const isDrizzleRisk = slot.rainMm < 0.02 && slot.precipitationProbability >= 25;
+                const rawRainH = (slot.rainMm / maxRain) * 40;
+                const rainH = slot.rainMm >= 0.02
+                  ? Math.max(4, Math.min(40, rawRainH))
+                  : isDrizzleRisk
+                    ? Math.max(3, Math.min(10, (slot.precipitationProbability / 100) * 12))
+                    : 0;
                 if (rainH <= 0) return null;
                 return (
                   <rect
@@ -345,8 +351,8 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                     y={110 - rainH}
                     width={12}
                     height={rainH}
-                    fill="#38bdf8"
-                    opacity="0.65"
+                    fill={isDrizzleRisk ? '#7dd3fc' : '#38bdf8'}
+                    opacity={isDrizzleRisk ? '0.45' : '0.7'}
                     rx="2"
                   />
                 );
@@ -507,7 +513,10 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                 : parseInt(slot.hourLabel.replace('h', '')) || 0;
               const isNight = hourNum >= 22 || hourNum <= 5;
               const richInfo = getRichWeatherInfo(slot.weatherCode, !isNight, slot.rainMm, slot.windGust);
-              const isRain = slot.rainMm > 0 || slot.precipitationProbability >= 40;
+              const isRain =
+                slot.rainMm >= 0.02 ||
+                slot.precipitationProbability >= 20 ||
+                [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(slot.weatherCode);
               const isNewDay = idx === 0 || slot.dayDate !== displayedSlots[idx - 1]?.dayDate;
 
               return (

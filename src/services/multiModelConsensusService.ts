@@ -728,6 +728,7 @@ function pickWeightedWeatherCode(
   const thunderW = bucketWeight([95, 96, 99]);
   const snowW = bucketWeight([71, 73, 75, 77, 85, 86]);
   const heavyRainW = bucketWeight([63, 65, 82]);
+  const drizzleW = bucketWeight([51, 53, 55, 56, 57]);
   const wetW = bucketWeight([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 80, 81, 82, 95, 96, 99]);
 
   // Physical consistency overrides noisy single-model codes while preserving nuance
@@ -736,19 +737,21 @@ function pickWeightedWeatherCode(
     if (consensusSnowCm >= 3) return 73;
     return 71;
   }
-  if (thunderW >= 0.30 && consensusRainMm >= 1.5) return 95;
+  if (thunderW >= 0.30 && consensusRainMm >= 1.2) return 95;
   if (consensusRainMm >= 10 || (heavyRainW >= 0.42 && consensusRainMm >= 5)) return 65;
   if (consensusRainMm >= 3.2) return 63;
   if (consensusRainMm >= 1.2) return 61;
-  if (consensusRainMm >= 0.45) {
-    const drizzleW = bucketWeight([51, 53, 55]);
-    return drizzleW > wetW * 0.45 ? 51 : 80;
+  if (consensusRainMm >= 0.25) {
+    return drizzleW > wetW * 0.40 ? 51 : 80;
+  }
+  if (consensusRainMm >= 0.05 || (wetW >= 0.30 && consensusRainMm >= 0.02) || drizzleW >= 0.28) {
+    return snowW >= 0.45 && consensusTMax <= 2.0 ? 71 : (drizzleW >= 0.18 ? 51 : 80);
   }
   if (snowW >= 0.45 && consensusTMax <= 2.0) return 71;
 
   // Dry / trace-rain regime: keep full sky gradation (0, 1, 2, 3, 45)
   const fogW = bucketWeight([45, 48]);
-  if (fogW >= 0.40 && consensusRainMm < 0.3) return 45;
+  if (fogW >= 0.40 && consensusRainMm < 0.2) return 45;
 
   const dryCounts = new Map<number, number>();
   for (const e of entries) {
@@ -1581,24 +1584,40 @@ export async function fetchMultiModelConsensusForStation(
         : detRainConsensus;
 
       const rainBlendWeight = sortedAllEnsRain.length >= 5 ? ensBlendWeight : 0;
-      const consensusRainMm = Number(
-        Math.max(0, detRainConsensus * (1 - rainBlendWeight) + ensRainMedian * rainBlendWeight).toFixed(1)
-      );
+      const blendedRain = detRainConsensus * (1 - rainBlendWeight) + ensRainMedian * rainBlendWeight;
+      const modelsWithRainTotal = detRainVals.length;
+      // Detect light rain & drizzle (>= 0.1 mm/day) instead of suppressing everything < 0.5 mm/day
+      const modelsWetCount = detRainVals.filter(v => v >= 0.1).length;
+      const weightedProb = computeWeightedMean(detWeightedProb, detWeightedProbWeights);
+      const ensWetProbPct = sortedAllEnsRain.length >= 5
+        ? Math.round((sortedAllEnsRain.filter(v => v >= 0.1).length / sortedAllEnsRain.length) * 100)
+        : null;
+      const ensDrizzleProbPct = sortedAllEnsRain.length >= 5
+        ? Math.round((sortedAllEnsRain.filter(v => v >= 0.05).length / sortedAllEnsRain.length) * 100)
+        : 0;
+      // Short-range (J0/J1) protection: avoid ensemble median crushing patchy drizzle/showers to 0.0 mm
+      const wetSignalRatio = modelsWithRainTotal > 0 ? modelsWetCount / modelsWithRainTotal : 0;
+      const shortRangeProtectedRain =
+        leadDay <= 1 && (detRainConsensus >= 0.05 || (ensWetProbPct ?? 0) >= 25 || ensDrizzleProbPct >= 30 || wetSignalRatio >= 0.25)
+          ? Math.max(blendedRain, detRainConsensus * 0.85, detRainVals.length > 0 ? quantile(sortedDetRain, 0.6) * 0.5 : 0)
+          : blendedRain;
+      const consensusRainMm =
+        shortRangeProtectedRain >= 0.03 && shortRangeProtectedRain < 0.1
+          ? 0.1
+          : Number(Math.max(0, shortRangeProtectedRain).toFixed(1));
       const rainP10Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.1) : Math.max(0, Number((consensusRainMm * 0.4).toFixed(1)));
       const rainP50Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.5) : consensusRainMm;
       const rainP90Mm = sortedAllEnsRain.length >= 5 ? quantile(sortedAllEnsRain, 0.9) : Number((consensusRainMm * 1.6).toFixed(1));
-      const modelsWithRainTotal = detRainVals.length;
-      const modelsWetCount = detRainVals.filter(v => v >= 0.5).length;
 
       const weightedSnow = computeWeightedMean(detWeightedSnow, detWeightedSnowWeights);
       const consensusSnowCm = weightedSnow !== null ? Number(Math.max(0, weightedSnow).toFixed(1)) : undefined;
 
-      const weightedProb = computeWeightedMean(detWeightedProb, detWeightedProbWeights);
-      const ensWetProbPct = sortedAllEnsRain.length >= 5
-        ? Math.round((sortedAllEnsRain.filter(v => v >= 0.5).length / sortedAllEnsRain.length) * 100)
-        : null;
       const consensusProbPct = weightedProb !== null && ensWetProbPct !== null
-        ? Math.min(100, Math.max(0, Math.round(weightedProb * (1 - rainBlendWeight) + ensWetProbPct * rainBlendWeight)))
+        ? Math.min(100, Math.max(0, Math.round(
+            leadDay <= 1
+              ? Math.max(weightedProb, ensWetProbPct) * 0.65 + Math.min(weightedProb, ensWetProbPct) * 0.35
+              : weightedProb * (1 - rainBlendWeight) + ensWetProbPct * rainBlendWeight
+          )))
         : weightedProb !== null
         ? Math.min(100, Math.max(0, Math.round(weightedProb)))
         : ensWetProbPct ?? undefined;

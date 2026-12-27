@@ -87,13 +87,16 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
     todayHourlyList.reduce((max, h) => Math.max(max, h.precipitationProbability || 0), 0)
   );
 
-  // Identify rain timing windows during the day
-  const rainingHours = todayHourlyList.filter(h => (h.rainMm || 0) > 0.1 || (h.precipitationProbability || 0) >= 40);
+  // Identify rain & drizzle timing windows during the day
+  const wetWmoCodes = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99];
+  const rainingHours = todayHourlyList.filter(
+    h => (h.rainMm || 0) >= 0.03 || (h.precipitationProbability || 0) >= 20 || wetWmoCodes.includes(h.weatherCode)
+  );
   let rainTimingLabel = "Temps sec stable sur l'ensemble de la journée (00h à 24h).";
   if (rainingHours.length > 0) {
     const firstH = rainingHours[0].hourLabel;
     const lastH = rainingHours[rainingHours.length - 1].hourLabel;
-    rainTimingLabel = `Plage pluvieuse identifiée : de ${firstH} à ${lastH} (${rainingHours.length}h avec risque de précipitations).`;
+    rainTimingLabel = `Plage humide identifiée : de ${firstH} à ${lastH} (${rainingHours.length}h avec risque de bruine ou pluie).`;
   }
 
   // Monthly normal reference divided by 30 to get daily normal
@@ -128,6 +131,7 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
       ? Math.max(...hoursInSlot.map(h => h.precipitationProbability || 0))
       : 0;
     
+    const hasWetCodeInSlot = hoursInSlot.some(h => wetWmoCodes.includes(h.weatherCode));
     let typeDesc = "Sec";
     let icon = "☀️";
     if (slotRain >= 5 || slotProba >= 80) {
@@ -136,8 +140,8 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
     } else if (slotRain >= 1 || slotProba >= 50) {
       typeDesc = "Averses";
       icon = "🌧️";
-    } else if (slotRain > 0 || slotProba >= 30) {
-      typeDesc = "Bruine/Ondée";
+    } else if (slotRain >= 0.02 || slotProba >= 20 || hasWetCodeInSlot) {
+      typeDesc = slotRain >= 0.2 ? "Pluie faible" : "Bruine/Ondée";
       icon = "🌦️";
     } else {
       typeDesc = "Sec";
@@ -179,9 +183,9 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
     microphysicsType = "Averses Intermittentes & Ondées";
     microphysicsDesc = "Régime d'averses ou traîne instable. Cumuls localisés selon le passage des averses.";
     microphysicsBadge = "bg-cyan-950 text-cyan-300 border-cyan-800";
-  } else if (totalExpected24hMm > 0 || maxProbaToday >= 30) {
+  } else if (totalExpected24hMm >= 0.02 || maxProbaToday >= 20 || rainingHours.length > 0) {
     microphysicsType = "Bruines Locales / Précipitations Faibles";
-    microphysicsDesc = "Micro-gouttelettes sous nuages bas ou brumes humides denses.";
+    microphysicsDesc = "Fines gouttelettes, bruine ou averses isolées possibles sous nuages bas.";
     microphysicsBadge = "bg-indigo-950 text-indigo-300 border-indigo-800";
   }
 
