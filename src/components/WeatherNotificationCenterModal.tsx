@@ -466,7 +466,7 @@ export const WeatherNotificationCenterModal: React.FC<WeatherNotificationCenterM
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs sm:text-sm font-black uppercase tracking-wider text-slate-300 flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-amber-400" />
-                    <span>Critères Scientifiques &amp; Données Météo Extraites</span>
+                    <span>Seuils et données météo utilisés</span>
                   </h4>
                   <span className="text-[11px] text-slate-400">
                     Filtre anti-spam : seuls les critères critiques déclenchent un push

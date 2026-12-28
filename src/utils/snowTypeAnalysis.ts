@@ -238,8 +238,8 @@ export function getAdvancedSnowTypeDiagnostic(params: SnowAnalysisParams): SnowT
 
     return {
       typeCode: 'NEIGE_POUDREUSE_LEGERE_CHAMPAGNE',
-      title: 'Poudreuse Ultra-Légère (Champagne Powder)',
-      subtitle: 'Cristaux dendritiques géants ultra-légers, glisse mythique sans résistance',
+      title: 'Poudreuse très légère (Champagne Powder)',
+      subtitle: 'Neige sèche et très légère, glisse douce sans résistance',
       emoji: '✨',
       densityKgM3: density,
       snowToLiquidRatio: slr,

@@ -486,7 +486,7 @@ export function generateThirtyDayForecast(
     lastHourlyRun: lastRunDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     nextHourlyRun: nextRunDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     refreshCountdownSec,
-    sourceModel: "Ensemble Multi-Modèles Haute Précision (ECMWF IFS-Extended + GFS Ensemble GEFS + Meteo-France AROME/ARPEGE)",
+    sourceModel: "Modèles croisés (ECMWF IFS-Extended, GFS Ensemble GEFS, Météo-France AROME/ARPEGE)",
     days,
     summaryPeriod,
     snowDaysCount,

@@ -474,7 +474,7 @@ export function generateFourteenDayScenarios(
 
     const synopticReason =
       cDay
-        ? `Synthèse sur ${cDay.totalScenariosCount} scénarios (${cDay.activeDeterministicCount} modèles déterministes/IA + ${cDay.ensembleMembersTotalCount} membres d'ensemble) moyennés sur les ${cDay.runsAveragedCount} derniers runs (oscillation inter-run ${cDay.runToRunSwingC}°C). Borne haute : ${highestModel.name} (${highestModel.tempMax}°C) vs borne basse : ${lowestModel.name} (${lowestModel.tempMax}°C).`
+        ? `Synthèse sur ${cDay.totalScenariosCount} scénarios (${cDay.activeDeterministicCount} modèles météo + ${cDay.ensembleMembersTotalCount} membres d'ensemble) moyennés sur les ${cDay.runsAveragedCount} derniers runs (oscillation inter-run ${cDay.runToRunSwingC}°C). Borne haute : ${highestModel.name} (${highestModel.tempMax}°C) vs borne basse : ${lowestModel.name} (${lowestModel.tempMax}°C).`
         : `Écart mesuré de ${maxTSpread}°C entre ${lowestModel.name} (${lowestModel.tempMax}°C) et ${highestModel.name} (${highestModel.tempMax}°C).`;
 
     const multiModelConsensus: DayMultiModelConsensus = {
@@ -578,7 +578,7 @@ export function generateFourteenDayScenarios(
       supportingModels:
         supportingDom.length > 0
           ? supportingDom
-          : [`ECMWF IFS (${tMaxDom}°C)`, `ECMWF AIFS (IA)`, `EPS 51m`],
+          : [`ECMWF IFS (${tMaxDom}°C)`, `ECMWF AIFS`, `EPS 51m`],
       synopticPattern: domPattern,
       tempMin: tMinDom,
       tempMax: tMaxDom,

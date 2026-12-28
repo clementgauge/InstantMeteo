@@ -168,7 +168,7 @@ export const CommunalFourWeekBulletinCard: React.FC<CommunalFourWeekBulletinCard
                 Bulletin Météorologique 4 Semaines : <span className="text-cyan-400">{selectedCommune.name}</span>
               </h2>
               <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl leading-relaxed">
-                Expertise météorologique rédigée à l'échelle communale (S+1 à S+4) • Diagnostic synoptique, températures attendues, cumuls de pluie, normales 1991-2020 et bilans agro-climatiques.
+                Le temps attendu dans votre commune pour les 4 prochaines semaines : températures, pluie, écarts aux normales 1991–2020 et effets sur les sols.
               </p>
             </div>
 
@@ -432,7 +432,7 @@ export const CommunalFourWeekBulletinCard: React.FC<CommunalFourWeekBulletinCard
         <div className="rounded-lg border border-slate-800 bg-slate-900 p-4 sm:p-5 space-y-1.5">
           <div className="flex items-center gap-2 text-emerald-400 text-xs font-semibold uppercase">
             <Sun className="h-3.5 w-3.5" />
-            <span>Bilan Agro-Hydrologique Global à 4 Semaines</span>
+            <span>Bilan eau et sols sur 4 semaines</span>
           </div>
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
             {bulletin.agroHydrologicalSummary}

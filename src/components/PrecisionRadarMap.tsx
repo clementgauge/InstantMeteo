@@ -1369,7 +1369,7 @@ export const PrecisionRadarMap: React.FC<PrecisionRadarMapProps> = ({
           </div>
 
           <div style="margin-top: 6px; font-size: 9.5px; color: #0284c7; font-weight: 700; background: #e0f2fe; padding: 4px 6px; border-radius: 6px;">
-            📡 Modèles certifiés : ${agency.officialModels.slice(0, 2).join(' • ')}
+            📡 Modèles utilisés : ${agency.officialModels.slice(0, 2).join(' • ')}
           </div>
 
           <button 

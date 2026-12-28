@@ -314,7 +314,7 @@ export const THEMATIC_MAPS_CONFIG = {
     subtitle: 'Dégradé météorologique officiel des cumuls et intensités horaires (mm/h et L/m²)',
     icon: CloudRain,
     color: 'blue',
-    source: 'Réseau Radar Météo-France ARAMIS & Analyse Pluviométrique Haute Précision',
+    source: 'Radar Météo-France ARAMIS et suivi pluviométrique',
     scale: [
       { color: '#10b981', label: 'Temps sec (0 mm)' },
       { color: '#86efac', label: 'Pluie faible / Crachin (< 1 mm/h)' },
@@ -1655,7 +1655,7 @@ export const ThematicMapsSuite: React.FC<ThematicMapsSuiteProps> = ({
           <div className="flex items-center gap-2 text-slate-300">
             <Info className="h-4 w-4 text-sky-400 shrink-0" />
             <span>
-              Pondération appliquée à J+{leadDay} : {leadDay <= 2 ? 'AROME 30% (maillage fin 1.3km), ECMWF 26%, GFS 16% (synoptique océanique), ICON 14%, GEM 5%, IA 5%, Ensembles 4%' : 'ECMWF 28%, GFS 24% (flux zonal et talwegs atlantiques), ICON 16%, Modèles IA 12%, GEM 8%, Ensembles 8%'}
+              Pondération appliquée à J+{leadDay} : {leadDay <= 2 ? 'AROME 30% (maille fine 1,3 km), ECMWF 26%, GFS 16% (Atlantique), ICON 14%, GEM 5%, AIFS/GraphCast 5%, Ensembles 4%' : 'ECMWF 28%, GFS 24% (flux atlantique), ICON 16%, AIFS/GraphCast 12%, GEM 8%, Ensembles 8%'}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">

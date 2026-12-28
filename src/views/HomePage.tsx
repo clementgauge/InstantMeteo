@@ -292,7 +292,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onEnterApp }) => {
         <section id="modules" className="py-10 space-y-6">
           <div>
             <span className="text-xs font-bold text-[#0284C7] uppercase tracking-wider">
-              Architecture des données
+              Sources et rubriques
             </span>
             <h2 className="text-2xl font-bold text-white mt-1">
               Modules météorologiques disponibles

@@ -715,7 +715,7 @@ export const EnsoAndSeasonalRegimesCard: React.FC<EnsoAndSeasonalRegimesCardProp
         <div className="space-y-4">
           <div className="rounded-lg border border-slate-800 bg-slate-900 p-4 sm:p-6">
             <div className="mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-purple-400">Moteurs Téléconnectifs Globaux</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-purple-400">Phénomènes mondiaux</span>
               <h3 className="text-lg font-bold text-white mt-0.5">Matrice des 6 Indices Climatologiques Majeurs</h3>
               <p className="text-xs text-slate-400 mt-0.5">Surveillance des oscillations atmosphériques et stratosphériques guidant le temps en France :</p>
             </div>
@@ -835,7 +835,7 @@ export const EnsoAndSeasonalRegimesCard: React.FC<EnsoAndSeasonalRegimesCardProp
 
                 <div className="rounded bg-slate-900 border border-slate-800/80 p-3">
                   <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block mb-1">
-                    Impact Hydrologique, Agricole & Montagne ({station.name} - {station.altitude} m)
+                    Effets sur l’eau, l’agriculture et la montagne ({station.name} - {station.altitude} m)
                   </span>
                   <p className="text-xs text-slate-300 leading-relaxed font-normal">
                     {selectedSynthesis.agriculturalAndHydricOutlook}

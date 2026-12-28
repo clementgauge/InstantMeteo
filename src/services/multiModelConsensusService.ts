@@ -49,12 +49,12 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     openMeteoId: 'ecmwf_aifs025_single',
     appModelId: 'ecmwf_aifs',
     consensusWeightKey: 'ai_models',
-    name: 'ECMWF AIFS (IA)',
-    shortName: 'AIFS IA',
-    fullName: 'Artificial Intelligence Forecasting System (ECMWF IA)',
+    name: 'ECMWF AIFS',
+    shortName: 'AIFS 25k',
+    fullName: 'ECMWF AIFS Global (25 km)',
     countryOrOrg: 'Europe (UE)',
-    flag: '🤖',
-    resolutionKm: '25 km (IA)',
+    flag: '🇪🇺',
+    resolutionKm: '25 km',
     category: 'GLOBAL_EUROPE',
     hasPrevRuns: true
   },
@@ -67,7 +67,7 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     fullName: 'Application de la Recherche à l’Opérationnel à Grande Échelle (1.3km)',
     countryOrOrg: 'France',
     flag: '🇫🇷',
-    resolutionKm: '1.3 km (Ultra-HD)',
+    resolutionKm: '1.3 km',
     category: 'REGIONAL_FINE',
     hasPrevRuns: true
   },
@@ -140,12 +140,12 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     openMeteoId: 'gfs_graphcast025',
     appModelId: 'gfs_graphcast',
     consensusWeightKey: 'ai_models',
-    name: 'NOAA GraphCast (IA)',
-    shortName: 'GraphCast IA',
-    fullName: 'DeepMind / NOAA GraphCast AI Global NWP',
+    name: 'NOAA GraphCast',
+    shortName: 'GraphCast',
+    fullName: 'NOAA GraphCast Global (25 km)',
     countryOrOrg: 'États-Unis',
-    flag: '🧠',
-    resolutionKm: '25 km (IA)',
+    flag: '🇺🇸',
+    resolutionKm: '25 km',
     category: 'GLOBAL_WORLD',
     hasPrevRuns: false
   },
@@ -300,10 +300,10 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     consensusWeightKey: 'icon',
     name: 'MétéoSuisse ICON-CH1',
     shortName: 'ICON-CH1',
-    fullName: 'Modèle Alpin Ultra-HD MétéoSuisse (1 km)',
+    fullName: 'Modèle alpin MétéoSuisse (1 km)',
     countryOrOrg: 'Suisse / Alpes',
     flag: '🇨🇭',
-    resolutionKm: '1 km (Ultra-HD)',
+    resolutionKm: '1 km',
     category: 'REGIONAL_FINE',
     hasPrevRuns: false
   },
@@ -337,12 +337,12 @@ export const DETERMINISTIC_MODELS_CATALOG: DeterministicModelMeta[] = [
     openMeteoId: 'ncep_aigfs025',
     appModelId: 'noaa_aigfs',
     consensusWeightKey: 'ai_models',
-    name: 'NOAA AI-GFS (IA)',
-    shortName: 'AI-GFS IA',
-    fullName: 'NOAA Artificial Intelligence Global Forecast System (25 km)',
+    name: 'NOAA AI-GFS',
+    shortName: 'AI-GFS',
+    fullName: 'NOAA Global Forecast System — version statistique (25 km)',
     countryOrOrg: 'États-Unis',
-    flag: '🤖',
-    resolutionKm: '25 km (IA)',
+    flag: '🇺🇸',
+    resolutionKm: '25 km',
     category: 'GLOBAL_WORLD',
     hasPrevRuns: false
   }
@@ -380,12 +380,12 @@ const ENSEMBLE_SYSTEMS: EnsembleSystemMeta[] = [
     prefixKey: 'ecmwf_aifs025_ensemble',
     parentDetModelId: 'ecmwf_aifs025_single',
     appModelId: 'ecmwf_aifs_eps',
-    name: 'ECMWF AIFS ENS (51 scénarios IA)',
+    name: 'ECMWF AIFS ENS (51 scénarios)',
     shortName: 'AIFS-ENS 51m',
-    fullName: 'ECMWF AI Ensemble Forecasting System (51 membres réels)',
+    fullName: 'ECMWF AIFS Ensemble Forecasting System (51 membres réels)',
     countryOrOrg: 'Europe (UE)',
-    flag: '🤖',
-    resolutionKm: '25 km IA (51m)',
+    flag: '🇪🇺',
+    resolutionKm: '25 km (51m)',
     category: 'GLOBAL_EUROPE',
     weight: 1.25
   },
@@ -607,7 +607,7 @@ function getDeterministicFamily(openMeteoId: string): { id: string; label: strin
     case 'ecmwf_ifs025':
       return { id: 'ecmwf_ifs', label: 'ECMWF (Europe)' };
     case 'ecmwf_aifs025_single':
-      return { id: 'ecmwf_ai', label: 'ECMWF AIFS (IA)' };
+      return { id: 'ecmwf_ai', label: 'ECMWF AIFS' };
     case 'meteofrance_arome_france':
     case 'meteofrance_arome_france_hd':
     case 'meteofrance_seamless':
@@ -627,7 +627,7 @@ function getDeterministicFamily(openMeteoId: string): { id: string; label: strin
       return { id: 'noaa_gfs', label: 'NOAA GFS' };
     case 'gfs_graphcast025':
     case 'ncep_aigfs025':
-      return { id: 'noaa_ai', label: 'NOAA IA (GraphCast / AI-GFS)' };
+      return { id: 'noaa_ai', label: 'NOAA (GraphCast / AI-GFS)' };
     case 'ukmo_seamless':
     case 'ukmo_uk_deterministic_2km':
       return { id: 'ukmo', label: 'UK Met Office' };
@@ -679,7 +679,7 @@ function buildPlainWeightReason(
   } else if (openMeteoId === 'ecmwf_ifs025') {
     parts.push('Référence mondiale');
   } else if (openMeteoId.includes('aifs') || openMeteoId.includes('graphcast') || openMeteoId.includes('aigfs')) {
-    parts.push('Modèle IA global');
+    parts.push('Modèle global statistique');
   } else {
     parts.push('Modèle indépendant');
   }

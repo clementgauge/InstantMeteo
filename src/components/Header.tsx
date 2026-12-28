@@ -915,7 +915,7 @@ export const Header: React.FC<HeaderProps> = ({
                         {simplifiedMode ? 'Mode Simple Actif (Essentiel)' : 'Mode Expert Actif (Complet)'}
                       </div>
                       <div className="mt-0.5 text-xs text-slate-400 group-hover:text-slate-500">
-                        {simplifiedMode ? 'Appuyez pour activer tous les blocs experts' : 'Appuyez pour alléger et passer en mode simple'}
+                        {simplifiedMode ? 'Appuyez pour afficher toutes les rubriques détaillées' : 'Appuyez pour alléger et passer en mode simple'}
                       </div>
                     </div>
                   </button>

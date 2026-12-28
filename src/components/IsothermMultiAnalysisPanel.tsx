@@ -103,10 +103,10 @@ export const IsothermMultiAnalysisPanel: React.FC<IsothermMultiAnalysisPanelProp
         <div className="space-y-0.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-sky-500">
             <Radar className="h-4 w-4" />
-            <span>Fiabilisation multi-analyses · Isotherme 0 °C &amp; profil vertical</span>
+            <span>Estimation croisée · Isotherme 0 °C et profil vertical</span>
           </div>
           <h4 className="text-sm sm:text-base font-bold tracking-tight">
-            {locationLabel} ({altitudeMeters.toLocaleString('fr-FR')} m) — Iso 0 °C certifié :{' '}
+            {locationLabel} ({altitudeMeters.toLocaleString('fr-FR')} m) — Iso 0 °C estimé :{' '}
             <span className="font-mono tabular-nums text-sky-400">
               {report.finalIso0M.toLocaleString('fr-FR')} m
             </span>

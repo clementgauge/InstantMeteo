@@ -145,7 +145,7 @@ export const InfoclimatLiveDayObservations: React.FC<InfoclimatLiveDayObservatio
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              Réseau Infoclimat StatIC &amp; SYNOP certifié pour <strong className="text-slate-200">{station.name}</strong> ({station.department || station.country || 'Station'})
+              Relevés en direct des stations Infoclimat StatIC &amp; SYNOP près de <strong className="text-slate-200">{station.name}</strong> ({station.department || station.country || 'Station'})
             </p>
           </div>
         </div>

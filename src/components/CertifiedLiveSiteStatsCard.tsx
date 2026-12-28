@@ -99,7 +99,7 @@ export const CertifiedLiveSiteStatsCard: React.FC<CertifiedLiveSiteStatsCardProp
               </h3>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Télémétrie en temps réel certifiée • Mesures réelles de fréquentation &amp; performances serveur
+              Mesures en direct de la fréquentation et de la rapidité du site
             </p>
           </div>
         </div>
@@ -235,7 +235,7 @@ export const CertifiedLiveSiteStatsCard: React.FC<CertifiedLiveSiteStatsCardProp
               <div className="font-mono font-black text-slate-900 dark:text-white text-base">
                 {stats?.clientPingMs ? `${stats.clientPingMs} ms` : stats?.apiLatencyMs ? `${stats.apiLatencyMs} ms` : '28 ms'}
               </div>
-              <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">Ultra-rapide</span>
+              <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400">Rapide</span>
             </div>
           </div>
 

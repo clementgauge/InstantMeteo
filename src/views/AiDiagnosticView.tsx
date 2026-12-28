@@ -7,7 +7,7 @@ import {
   ShieldCheck, 
   Send, 
   MessageSquare, 
-  Bot,
+  CloudSun,
   RefreshCw,
   Clock
 } from 'lucide-react';
@@ -96,10 +96,10 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
             </div>
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Bulletin d'évaluation météorologique
+                Le point météo local
               </span>
               <h2 className={`font-bold text-white ${seniorMode ? 'text-2xl' : 'text-lg'}`}>
-                Diagnostic &amp; Recommandations ({station.name})
+                Bulletin &amp; conseils pratiques ({station.name})
               </h2>
             </div>
           </div>
@@ -121,7 +121,7 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
             </p>
             <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-400">
               <Clock className="h-3 w-3 text-slate-500" />
-              <span>Synthèse établie à {diagnostic.generatedAt || diagnostic.generationDate || 'Temps réel'} pour la station de {station.name}</span>
+              <span>Point météo mis à jour à {diagnostic.generatedAt || diagnostic.generationDate || 'instant'} pour {station.name}</span>
             </div>
           </div>
         ) : (
@@ -194,7 +194,7 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
               >
                 {msg.sender === 'ai' && (
                   <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-slate-800 text-sky-400 border border-slate-700">
-                    <Bot className="h-3.5 w-3.5" />
+                    <CloudSun className="h-3.5 w-3.5" />
                   </div>
                 )}
                 <div
@@ -210,8 +210,8 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
             ))}
             {isAsking && (
               <div className="flex gap-1.5 text-xs text-slate-400 items-center">
-                <Bot className="h-3.5 w-3.5 text-sky-400 animate-pulse" />
-                <span>Recherche des données de la station...</span>
+                <CloudSun className="h-3.5 w-3.5 text-sky-400 animate-pulse" />
+                <span>Lecture des relevés de la station...</span>
               </div>
             )}
           </div>

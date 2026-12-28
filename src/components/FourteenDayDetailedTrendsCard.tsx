@@ -43,7 +43,6 @@ import {
   Lightbulb,
   BookOpen,
   Layers,
-  Cpu,
   Globe,
   Clock,
   Compass,
@@ -633,7 +632,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                   <span>1. Tous les modèles croisés</span>
                 </div>
                 <p className={`leading-relaxed ${mutedCls}`}>
-                  Nous combinons des modèles <strong>locaux très fins</strong> (1 à 2 km), des <strong>modèles mondiaux</strong>, des <strong>modèles IA</strong> et jusqu’à <strong>8 ensembles probabilistes</strong> (270+ scénarios). Les modèles d’un même pays partagent leur poids pour rester équitables.
+                  Nous croisons des modèles <strong>locaux à maille fine</strong> (1 à 2 km), des <strong>modèles mondiaux</strong> (dont AIFS et GraphCast) et jusqu’à <strong>8 ensembles probabilistes</strong> (270+ scénarios). Les modèles d’un même pays partagent leur poids pour rester équilibrés.
                 </p>
               </div>
 
@@ -1274,7 +1273,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                           >
                             <span className="inline-flex items-center gap-2">
                               <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-                              <span>Diagnostic expert : dispersion, quantiles P10/P50/P90 &amp; pivot synoptique</span>
+                              <span>Détails avancés : écarts, fourchettes P10/P50/P90 et bascules météo</span>
                             </span>
                             <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${mutedCls} ${isTechOpen ? 'rotate-180' : ''}`} />
                           </button>
@@ -1389,7 +1388,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
         <CollapsibleMountainSection
           id="models"
           title="Tableau complet des modèles météo et pondérations"
-          subtitle={`Toutes les sources croisées pour le ${selectedDay.dayLabel} — locaux ultra-fins, mondiaux, IA et ensembles`}
+          subtitle={`Toutes les sources croisées pour le ${selectedDay.dayLabel} — modèles locaux, mondiaux et ensembles`}
           summary={`${selectedModelsData.sorted.filter(m => m.isAvailable).length} sources actives`}
           icon={<Scale className="h-4 w-4" />}
           expanded={expandedSections.models}
@@ -1398,7 +1397,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
           bodyClassName="p-4 sm:p-5 space-y-4"
         >
           <div className={`rounded-lg border p-3.5 text-xs leading-relaxed ${subCardCls} ${mutedCls}`}>
-            Jusqu’à <strong>24 modèles déterministes / IA</strong> et <strong>8 systèmes d’ensemble (~272 scénarios)</strong> sont mis en relation selon votre zone (<strong>{terrainSummary}</strong>).
+            Jusqu’à <strong>24 modèles météo</strong> et <strong>8 systèmes d’ensemble (~272 scénarios)</strong> sont mis en relation selon votre zone (<strong>{terrainSummary}</strong>).
             Pour éviter qu’un même pays ne compte triple, les modèles d’une même famille (ex. Météo-France, DWD ICON) partagent leur poids de façon équilibrée.
           </div>
 
@@ -1434,7 +1433,7 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
               {[
                 { id: 'active', label: 'Actifs' },
                 { id: 'fine', label: 'Locaux HD' },
-                { id: 'global', label: 'Mondiaux & IA' },
+                { id: 'global', label: 'Mondiaux' },
                 { id: 'ensemble', label: 'Ensembles' },
                 { id: 'all', label: 'Voir tous' }
               ].map(f => (
@@ -1491,9 +1490,6 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                         <div className="font-semibold flex items-center gap-1.5">
                           <span>{m.flag}</span>
                           <span>{m.name}</span>
-                          {(m.name.includes('IA') || m.resolutionKm?.includes('IA')) && (
-                            <Cpu className="h-3 w-3 text-indigo-500 shrink-0" />
-                          )}
                         </div>
                         <div className={`text-[10.5px] ${mutedCls}`}>{m.countryOrOrg} · {m.resolutionKm}</div>
                       </td>
@@ -1540,8 +1536,8 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
         {/* A2. Matrice d'ensemble & dispersion (P10/P50/P90, σ, stabilité run-à-run) */}
         <CollapsibleMountainSection
           id="ensemble"
-          title="Matrice d’ensemble & dispersion probabiliste (J+0 à J+14)"
-          subtitle="Écart-type pondéré (σ), déciles P10/P50/P90 pluie et températures, ratio déterministes/ensembles et dérive run-à-run"
+          title="Écarts entre les scénarios (J+0 à J+14)"
+          subtitle="Dispersion entre modèles, fourchettes P10/P50/P90 pour la pluie et les températures, et stabilité d’un run à l’autre"
           summary="15 échéances"
           icon={<SlidersHorizontal className="h-4 w-4" />}
           expanded={Boolean(expandedSections.ensemble)}
@@ -1613,9 +1609,9 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
         {/* A3. Accord synoptique inter-familles */}
         <CollapsibleMountainSection
           id="synoptic"
-          title="Régimes synoptiques & accord inter-familles"
-          subtitle="Comparaison directe des grands centres mondiaux (CEPMMT, GFS, ICON, Météo-France, GEM) et pivots de bascule par horizon"
-          summary="4 phases synoptiques"
+          title="Tendances générales & accord entre centres météo"
+          subtitle="Comparaison directe entre ECMWF, GFS, ICON, Météo-France et GEM, et repérage des changements de temps"
+          summary="4 phases météo"
           icon={<Compass className="h-4 w-4" />}
           expanded={Boolean(expandedSections.synoptic)}
           onToggle={toggleSection}

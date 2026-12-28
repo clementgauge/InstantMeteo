@@ -565,7 +565,7 @@ function buildRealSimulatedPrefecturesSynthesis(
       },
       snowRiskSummary: snowRisk,
       localitiesForecasts: locSummaries,
-      expertMeteorologistNote: `Analyse prévisionniste : ${region.name} bénéficie d'une haute fiabilité numérique (${avgConcordance}%). La prise en compte du relief (-0.65°C/100m) et des sous-préfectures littorales ou encaissées permet de restituer les gradients thermiques réels sans lissage artificiel.`
+      expertMeteorologistNote: `Le point du prévisionniste : en ${region.name}, les différents modèles s'accordent bien (${avgConcordance} % de convergence). Les écarts liés au relief (-0,65 °C par 100 m), au littoral et aux fonds de vallée sont bien pris en compte pour coller au ressenti réel sur place.`
     };
 
     regionsBulletins.push(regionalBulletin);

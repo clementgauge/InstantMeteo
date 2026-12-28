@@ -537,7 +537,7 @@ export const DailyDetailedAnalyzerModal: React.FC<DailyDetailedAnalyzerModalProp
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/90 px-6 py-3">
           <span className="text-xs text-slate-400">
-            Source : Modélisation haute résolution Open-Meteo & Référentiel Climatologique 1991-2020
+            Source : Données Open-Meteo et normales de saison 1991–2020
           </span>
           <button
             onClick={onClose}

@@ -654,8 +654,8 @@ app.post('/api/diagnose', async (req, res) => {
       return;
     }
 
-    const prompt = `Tu es un expert climatologue de Météo-France et du GIEC. 
-Rédige une analyse synthétique, claire et bienveillante pour la station suivante en France :
+    const prompt = `Tu rédiges le point météo pour un site météo français grand public, avec le ton naturel, posé et direct d'un prévisionniste humain (jamais robotique, pas de formules toutes faites, aucune mention d'IA, d'algorithme ou de modèle de langage).
+Rédige un bulletin clair et concret pour la station suivante en France :
 - Station : ${station.name} (${station.department || ''}, ${station.region || ''})
 - Climat régional : ${station.climateZone || 'Tempéré océanique'}
 - Température actuelle : ${weather.temperature}°C (Ressentie : ${weather.feelsLike}°C, Min: ${weather.tempMin}°C, Max: ${weather.tempMax}°C)
@@ -716,11 +716,11 @@ app.post('/api/ask-climatologist', async (req, res) => {
       return;
     }
 
-    const prompt = `L'utilisateur demande conseil à un climatologue et expert météo bienveillant :
+    const prompt = `Un visiteur pose une question pratique à l'équipe météo d'Instant Météo :
 Station actuelle : ${station.name} (${station.department || ''})
 Conditions : ${weather.temperature}°C (${weather.weatherDescription || ''}), humidité ${weather.humidity}%, vent ${weather.windSpeed} km/h, UV ${weather.uvIndex}.
-Question de l'utilisateur : "${question}"
-Réponds de manière concise, très claire, polie et rassurante en 3 ou 4 phrases en français.`;
+Question du visiteur : "${question}"
+Réponds comme un vrai prévisionniste français : ton simple, chaleureux et direct, en 3 ou 4 phrases courtes, sans jargon, sans formules automatiques et sans jamais mentionner d'IA.`;
 
     const resp = await ai.models.generateContent({
       model: MODEL_FAST,

@@ -120,7 +120,7 @@ ${realtimeComparison.officialDiagnosticReport.agroEnergyAnalysis}
 5. ANALOGUE HISTORIQUE :
 ${realtimeComparison.officialDiagnosticReport.historicalAnalogMatch}
 
-Source : Modélisation Météo-France Normales 1991-2020 & ClimaFrance Haute Précision.`;
+Source : Normales Météo-France 1991-2020 & Instant Météo.`;
 
     navigator.clipboard.writeText(reportText);
     setCopiedReport(true);
@@ -674,7 +674,7 @@ Source : Modélisation Météo-France Normales 1991-2020 & ClimaFrance Haute Pr�
           </div>
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-              Bulletin Officiel de Diagnostic Climatologique
+              Le point sur les normales de saison
             </span>
             <h3 className={`font-black text-white ${seniorMode ? 'text-2xl' : 'text-xl'}`}>
               Bilan d'Écart aux Moyennes de Saison ({currentStation.name})

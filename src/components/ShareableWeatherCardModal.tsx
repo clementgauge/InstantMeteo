@@ -206,7 +206,7 @@ export const ShareableWeatherCardModal: React.FC<ShareableWeatherCardModalProps>
     ctx.fillStyle = '#64748b';
     ctx.font = '600 18px system-ui, -apple-system, sans-serif';
     ctx.fillText(
-      'Instant Météo • Haute Précision Multi-Modèles (AROME, ECMWF, GFS) • France & Monde',
+      'Instant Météo · France & Monde',
       pad,
       height - 38
     );

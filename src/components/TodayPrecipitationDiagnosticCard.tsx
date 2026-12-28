@@ -200,7 +200,7 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-                Diagnostic Hydrologique & Pluviométrie
+                Suivi des pluies et cumuls
               </span>
               <span className="rounded bg-slate-950 border border-slate-800 px-2 py-0.5 text-xs text-slate-300 font-semibold">
                 {station.name} ({station.altitude ?? 0}m)

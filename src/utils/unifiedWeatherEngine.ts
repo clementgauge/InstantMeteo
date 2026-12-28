@@ -17,10 +17,10 @@ export interface HtmlModelSpec {
 
 export const HTML_MODELS_REGISTRY: Record<string, HtmlModelSpec> = {
   ecmwf_ifs025: { id: 'ecmwf_ifs025', label: 'ECMWF IFS', org: 'Europe · 9–25 km', base: 1.00, orog: 0.85, coast: 0.85, long: true, days: 15, appModelId: 'ecmwf' },
-  ecmwf_aifs025_single: { id: 'ecmwf_aifs025_single', label: 'ECMWF AIFS (IA)', org: 'Europe · IA 25 km', base: 0.96, orog: 0.72, coast: 0.76, long: true, days: 15, appModelId: 'ecmwf_aifs' },
+  ecmwf_aifs025_single: { id: 'ecmwf_aifs025_single', label: 'ECMWF AIFS', org: 'Europe · 25 km', base: 0.96, orog: 0.72, coast: 0.76, long: true, days: 15, appModelId: 'ecmwf_aifs' },
   gfs_seamless: { id: 'gfs_seamless', label: 'NOAA GFS (seamless)', org: 'USA · 13–25 km', base: 0.88, orog: 0.70, coast: 0.75, long: true, days: 16, appModelId: 'gfs' },
   gfs_global: { id: 'gfs_global', label: 'NOAA GFS Global', org: 'USA · 25 km', base: 0.85, orog: 0.65, coast: 0.72, long: true, days: 16 },
-  gfs_graphcast025: { id: 'gfs_graphcast025', label: 'NOAA GraphCast (IA)', org: 'USA · IA 25 km', base: 0.86, orog: 0.65, coast: 0.72, long: true, days: 15, appModelId: 'gfs_graphcast' },
+  gfs_graphcast025: { id: 'gfs_graphcast025', label: 'NOAA GraphCast', org: 'USA · 25 km', base: 0.86, orog: 0.65, coast: 0.72, long: true, days: 15, appModelId: 'gfs_graphcast' },
   icon_seamless: { id: 'icon_seamless', label: 'DWD ICON (seamless)', org: 'Allemagne · 7–13 km', base: 0.92, orog: 0.85, coast: 0.85, long: true, days: 8, appModelId: 'icon' },
   icon_global: { id: 'icon_global', label: 'DWD ICON Global', org: 'Allemagne · 13 km', base: 0.88, orog: 0.78, coast: 0.78, long: true, days: 8 },
   gem_seamless: { id: 'gem_seamless', label: 'CMC GEM (seamless)', org: 'Canada · 15–25 km', base: 0.85, orog: 0.76, coast: 0.76, long: true, days: 10, appModelId: 'gem' },
@@ -47,7 +47,7 @@ export const HTML_MODELS_REGISTRY: Record<string, HtmlModelSpec> = {
   gem_hrdps_continental: { id: 'gem_hrdps_continental', label: 'CMC HRDPS', org: 'Canada · 2,5 km', base: 0.93, orog: 0.92, coast: 0.90, long: false, days: 2 },
   cma_grapes_global: { id: 'cma_grapes_global', label: 'CMA GRAPES Global', org: 'Chine · 15 km', base: 0.80, orog: 0.72, coast: 0.74, long: false, days: 10, appModelId: 'cma' },
   italia_meteo_arpae_icon_2i: { id: 'italia_meteo_arpae_icon_2i', label: 'ItaliaMeteo ICON-2I', org: 'Italie · 2,2 km', base: 0.93, orog: 0.96, coast: 0.92, long: false, days: 3, appModelId: 'italia_icon2i' },
-  ncep_aigfs025: { id: 'ncep_aigfs025', label: 'NOAA AI-GFS (IA)', org: 'USA · IA 25 km', base: 0.90, orog: 0.70, coast: 0.74, long: true, days: 16, appModelId: 'noaa_aigfs' },
+  ncep_aigfs025: { id: 'ncep_aigfs025', label: 'NOAA AI-GFS', org: 'USA · 25 km', base: 0.90, orog: 0.70, coast: 0.74, long: true, days: 16, appModelId: 'noaa_aigfs' },
   meteofrance_arpege_world: { id: 'meteofrance_arpege_world', label: 'Météo-France ARPEGE Monde', org: 'France · 25 km', base: 0.86, orog: 0.74, coast: 0.80, long: false, days: 4, appModelId: 'arpege_world' },
 };
 

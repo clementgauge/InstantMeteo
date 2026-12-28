@@ -828,7 +828,7 @@ export const SeasonalEightMonthTrendsCard: React.FC<SeasonalEightMonthTrendsCard
               </div>
               <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-0.5">
                 <span className="font-semibold text-white block">Météo-France Système 8 (Toulouse)</span>
-                <p className="text-slate-400 text-[11px]">Modélisation haute résolution ARPEGE-Climat couplée avec le modèle océanique NEMO.</p>
+                <p className="text-slate-400 text-[11px]">Modèle ARPEGE-Climat couplé à l’océan (NEMO).</p>
               </div>
               <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-0.5">
                 <span className="font-semibold text-white block">UK Met Office GloSea6 (Exeter)</span>
@@ -844,7 +844,7 @@ export const SeasonalEightMonthTrendsCard: React.FC<SeasonalEightMonthTrendsCard
               </div>
               <div className="p-2.5 rounded bg-slate-900 border border-slate-800 space-y-0.5">
                 <span className="font-semibold text-white block">Copernicus C3S Multi-System</span>
-                <p className="text-slate-400 text-[11px]">Synthèse bayésienne officielle des 8 centres météorologiques mondiaux.</p>
+                <p className="text-slate-400 text-[11px]">Moyenne croisée des 8 grands centres météo mondiaux.</p>
               </div>
             </div>
           </div>

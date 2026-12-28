@@ -74,7 +74,7 @@ export const ShareAndQrCodeModal: React.FC<ShareAndQrCodeModalProps> = ({
     ? `Météo ${currentStation.name} en direct • Instant Météo`
     : `Instant Météo • Prévisions & Radar Pluie en Direct`;
 
-  const shareDescription = `Consultez la météo en direct, le radar de pluie haute résolution et les prévisions fiables sur Instant Météo.`;
+  const shareDescription = `La météo en direct, la carte des pluies et les prévisions près de chez vous sur Instant Météo.`;
 
   // Native navigator.share
   const handleNativeShare = async () => {

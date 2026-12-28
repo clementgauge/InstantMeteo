@@ -251,8 +251,8 @@ export const computeIntenseRegenerationState = (
     },
     {
       time: 'T+135s',
-      source: 'Moteur Bayésien',
-      text: 'Application de la pondération sol prioritaire (Pondération 92% Sol / 8% Modèle).'
+      source: 'Recoupement terrain',
+      text: 'Prise en compte prioritaire du relevé au sol (92 % terrain / 8 % modèle).'
     },
     {
       time: 'T+160s',

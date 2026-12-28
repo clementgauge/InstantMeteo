@@ -294,15 +294,15 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
     },
     {
       id: 'ecmwf-aifs',
-      name: 'ECMWF AIFS 25 km (IA)',
-      agency: 'CEPMMT AI Lab',
+      name: 'ECMWF AIFS 25 km',
+      agency: 'CEPMMT (Europe)',
       country: 'Union Européenne',
       category: 'AI_NEURAL',
       type: 'AI',
-      resolution: '25 km (Réseau de Neurones Profond)',
+      resolution: '25 km (Modèle statistique global)',
       updateFrequency: '4 runs / jour (00z, 06z, 12z, 18z)',
       range: '0 à 15 jours',
-      specialty: 'Prévision pilotée par Deep Learning entraîné sur les réanalyses ERA5',
+      specialty: 'Modèle global de nouvelle génération calibré sur les réanalyses ERA5',
       color: 'border-fuchsia-500 bg-fuchsia-950/40 text-fuchsia-300',
       badgeColor: 'bg-fuchsia-600/30 text-fuchsia-300 border-fuchsia-500/50',
       isHighRes: false,
@@ -319,9 +319,9 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       cloudCoverPct: 60,
       confidenceScore: 96,
       runTiming: '00z, 06z, 12z, 18z',
-      dynamicalCore: 'Graph Neural Network (GNN) entraîné sur ERA5',
-      strengths: 'Vitesse de calcul fulgurante et très haute précision synoptique à 5-10 jours',
-      biasTendency: 'Légère sous-estimation des rafales de pointe ultra-localisées'
+      dynamicalCore: 'Modèle statistique global calibré sur ERA5',
+      strengths: 'Très bonne tenue sur les grandes masses d’air à 5–10 jours',
+      biasTendency: 'Atténue légèrement les rafales très localisées'
     },
     {
       id: 'ecmwf-eps',
@@ -355,18 +355,18 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       biasTendency: 'Résolution plus grossière que le modèle déterministe'
     },
 
-    // 🤖 IA & Deep Learning
+    // Modèles globaux nouvelle génération
     {
       id: 'graphcast-ai',
       name: 'GraphCast ECMWF 25 km',
-      agency: 'Google DeepMind / ECMWF',
+      agency: 'CEPMMT / NOAA',
       country: 'International',
       category: 'AI_NEURAL',
       type: 'AI',
-      resolution: '25 km (Modèle Numérique GraphCast)',
+      resolution: '25 km (Grille sphérique)',
       updateFrequency: '4 runs / jour',
       range: '0 à 10 jours',
-      specialty: 'Prévision probabiliste globale par maillage sphérique 3D (ECMWF)',
+      specialty: 'Prévision globale sur grille sphérique 3D (CEPMMT)',
       color: 'border-purple-500 bg-purple-950/40 text-purple-300',
       badgeColor: 'bg-purple-600/30 text-purple-300 border-purple-500/50',
       isHighRes: false,
@@ -383,21 +383,21 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       cloudCoverPct: 59,
       confidenceScore: 95,
       runTiming: '00z, 06z, 12z, 18z',
-      dynamicalCore: 'Graph Convolutional Network 3D',
-      strengths: 'Excellente anticipation des trajectoires de cyclones et anomalies de température',
+      dynamicalCore: 'Maillage sphérique global 3D',
+      strengths: 'Bonne lecture des trajectoires dépressionnaires et des anomalies de température',
       biasTendency: 'Lisse les fronts secondaires très rapides'
     },
     {
       id: 'pangu-weather',
-      name: 'Pangu-Weather AI 25 km',
-      agency: 'Huawei Cloud / ECMWF',
+      name: 'Pangu-Weather 25 km',
+      agency: 'CEPMMT (modèle externe)',
       country: 'International',
       category: 'AI_NEURAL',
       type: 'AI',
-      resolution: '25 km (Vision Transformer 3D)',
+      resolution: '25 km (Grille globale 3D)',
       updateFrequency: '2 runs / jour',
       range: '0 à 7 jours',
-      specialty: 'Architecture 3D Earth-Specific Transformer pour la circulation troposphérique',
+      specialty: 'Modèle global 3D axé sur la circulation atmosphérique d’altitude',
       color: 'border-pink-500 bg-pink-950/40 text-pink-300',
       badgeColor: 'bg-pink-600/30 text-pink-300 border-pink-500/50',
       isHighRes: false,
@@ -414,8 +414,8 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       cloudCoverPct: 57,
       confidenceScore: 93,
       runTiming: '00z, 12z',
-      dynamicalCore: '3D Earth-Specific Vision Transformer',
-      strengths: 'Très performant sur la hauteur du géopotentiel à 500 hPa',
+      dynamicalCore: 'Schéma global multi-niveaux 3D',
+      strengths: 'Fiable sur le placement des crêtes et creux à 500 hPa',
       biasTendency: 'Cumuls de pluie souvent conservateurs'
     },
 
@@ -587,7 +587,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       resolution: '3.0 km (High Resolution Rapid Refresh)',
       updateFrequency: 'Toutes les heures (24 runs / jour)',
       range: '0 à 24 heures',
-      specialty: 'Modélisation ultra-fine de la micro-physique des hydrométéores et orages supercellulaires',
+      specialty: 'Suivi très fin des nuages bas, averses et orages locaux',
       color: 'border-orange-500 bg-orange-950/40 text-orange-300',
       badgeColor: 'bg-orange-600/30 text-orange-300 border-orange-500/50',
       isHighRes: true,
@@ -795,7 +795,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       confidenceScore: 87,
       runTiming: '00z, 06z, 12z, 18z',
       dynamicalCore: 'Australian Community Climate and Earth-System Simulator',
-      strengths: 'Indépendance algorithmique pour confronter les modèles européens et américains',
+      strengths: 'Point de vue indépendant pour recouper les prévisions européennes et américaines',
       biasTendency: 'Légèrement moins optimisé pour l\'orographie alpine'
     },
     {
@@ -921,7 +921,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       1,
       '±0.6°C',
       '±0.5 mm',
-      'AROME 1.3km • ICON-EU • ECMWF IFS • AIFS (IA) [Moy. 3 runs]'
+      'AROME 1.3km • ICON-EU • ECMWF IFS • AIFS [Moy. 3 runs]'
     ),
     buildHorizonReliability(
       'J+2 (24 à 48h)',
@@ -935,7 +935,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       3,
       '±1.3°C',
       '±2.0 mm',
-      'ECMWF IFS • GraphCast AI • UKMO UM • EPS 51m'
+      'ECMWF IFS • GraphCast • UKMO UM • EPS 51m'
     ),
     buildHorizonReliability(
       'J+4 (72 à 96h)',
@@ -971,7 +971,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       tMinExpected: formatTemp(meanTempMinConsensus),
       rainExpected: `${meanRainConsensus} mm`,
       windExpected: `${Math.round(baseWind * 0.95)} km/h`,
-      modelsSiding: 'AROME, ARPEGE, ECMWF IFS, ICON-D2, AIFS IA, GraphCast AI'
+      modelsSiding: 'AROME, ARPEGE, ECMWF IFS, ICON-D2, AIFS, GraphCast'
     },
     {
       title: 'Scénario N°2 — Creusement Océanique Décalé (20% Probabilité)',
@@ -993,7 +993,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       tMinExpected: formatTemp(meanTempMinConsensus + 2.1),
       rainExpected: `0.0 mm`,
       windExpected: `${Math.round(baseWind * 0.85)} km/h`,
-      modelsSiding: 'GFS NOAA, 4 membres GEFS, Pangu-Weather AI'
+      modelsSiding: 'GFS NOAA, 4 membres GEFS, Pangu-Weather'
     }
   ];
 
@@ -1008,14 +1008,14 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/40 px-3 py-0.5 text-xs font-black uppercase tracking-wider">
-                Centre Multi-Modèles Haute Résolution & IA
+                Comparaison des modèles météo
               </span>
               <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs text-slate-300 font-bold">
                 {allModels.length} Modèles Internationaux • {station.name} ({station.department})
               </span>
             </div>
             <h3 className={`font-black text-white ${seniorMode ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} mt-0.5`}>
-              Comparateur Multi-Modèles (0-48h / 7 Jours) & Modèles IA
+              Comparateur multi-modèles (0–48 h / 7 jours)
             </h3>
           </div>
         </div>
@@ -1073,7 +1073,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1 : MATRICE COMPARATIVE DES 22 MODÈLES NUMÉRIQUES & IA                */}
+      {/* TAB 1 : MATRICE COMPARATIVE DES 22 MODÈLES MÉTÉO                      */}
       {/* ========================================================================= */}
       {activeSubTab === 'comparator' && (
         <div className="space-y-6">
@@ -1084,14 +1084,14 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
                 <div className="flex items-center gap-2">
                   <Sparkles className="h-4 w-4 text-blue-400" />
                   <span className="text-xs uppercase font-black text-blue-400">
-                    Synthèse des 22 Modèles Numériques & Modèles IA à {station.name}
+                    Synthèse des 22 modèles météo à {station.name}
                   </span>
                 </div>
                 <h4 className="text-lg font-black text-white mt-0.5">
-                  Consensus Global H+24 : <span className="text-emerald-400 font-extrabold">98% (Excellente Convergence)</span>
+                  Accord global à 24 h : <span className="text-emerald-400 font-extrabold">98 % (très bon accord)</span>
                 </h4>
                 <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                  Forte cohérence entre les modèles haute résolution <strong>AROME 1.3km</strong>, <strong>AROME-PI</strong>, <strong>ICON-D2 2.2km</strong> et les leaders globaux <strong>ECMWF IFS 9km</strong> et <strong>ECMWF AIFS IA</strong> sur le timing de la journée.
+                  Bonne cohérence entre les modèles à maille fine <strong>AROME 1.3km</strong>, <strong>AROME-PI</strong>, <strong>ICON-D2 2.2km</strong> et les références mondiales <strong>ECMWF IFS 9km</strong> et <strong>ECMWF AIFS</strong> sur le déroulé de la journée.
                 </p>
               </div>
 
@@ -1145,7 +1145,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
                 { id: 'ALL', label: `Tous (${allModels.length})` },
                 { id: 'METEO_FRANCE', label: '🇫🇷 Météo-France (4)' },
                 { id: 'EUROPE_DWD', label: '🇪🇺 Europe & DWD (5)' },
-                { id: 'AI_NEURAL', label: '🤖 IA & Deep Learning (3)' },
+                { id: 'AI_NEURAL', label: '🌐 Nouvelle génération (3)' },
                 { id: 'NOAA_USA', label: '🇺🇸 NOAA / USA (3)' },
                 { id: 'UK_SWISS', label: '🇬🇧 UK & 🇨🇭 Suisse (3)' },
                 { id: 'ENSEMBLES', label: '🎲 Ensembles (2)' },
@@ -1173,7 +1173,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
                   { id: 'ALL', label: 'Tous types' },
                   { id: 'HIGH_RES', label: '⚡ Haute Résolution (< 5 km)' },
                   { id: 'GLOBAL', label: '🌐 Globaux' },
-                  { id: 'AI', label: '🤖 Modèles IA' },
+                  { id: 'AI', label: '🌐 Statistiques globaux' },
                   { id: 'ENSEMBLE', label: '🎲 Ensembles Probabilistes' },
                 ].map(tp => (
                   <button
@@ -1285,7 +1285,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                 <FileSpreadsheet className="h-4 w-4 text-blue-400" />
-                Tableau Comparatif des {filteredModels.length} Modèles Numériques & IA
+                Tableau comparatif des {filteredModels.length} modèles météo
               </h4>
               <span className="text-[11px] text-slate-400">
                 Données calculées en temps réel pour <strong>{station.name}</strong>
@@ -1321,7 +1321,7 @@ export const ShortTermMultiModelEnsembleCard: React.FC<ShortTermMultiModelEnsemb
                         <span>{m.name}</span>
                         {m.isAI && (
                           <span className="rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 px-1 text-[8px] font-black">
-                            IA
+                            Stat.
                           </span>
                         )}
                         {m.isHighRes && (

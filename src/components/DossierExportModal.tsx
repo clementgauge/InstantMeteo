@@ -108,7 +108,7 @@ export const DossierExportModal: React.FC<DossierExportModalProps> = ({
           {diagnostic && (
             <div className="rounded-xl bg-slate-900 p-4 border border-indigo-500/30 space-y-3">
               <h4 className="text-sm font-bold text-indigo-300 flex items-center gap-2">
-                Diagnostic Climatologique & Consignes Santé :
+                Point météo et conseils santé :
               </h4>
               <p className="text-xs text-slate-300 leading-relaxed italic">{diagnostic.summary}</p>
               <div className="space-y-1 pt-1">

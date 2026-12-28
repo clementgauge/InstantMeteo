@@ -63,13 +63,13 @@ export const GigaNationalFourWeekBulletinCard: React.FC<GigaNationalFourWeekBull
           <div>
             <div className="flex items-center gap-2 text-emerald-400 text-xs font-black uppercase tracking-wider mb-2">
               <Globe className="h-4 w-4" />
-              <span>Observatoire Climatologique Officiel • Échéance 4 Semaines (S+1 à S+4)</span>
+              <span>Tendance nationale • Échéance 4 semaines (S+1 à S+4)</span>
             </div>
             <h2 className={`font-black text-white ${seniorMode ? 'text-3xl' : 'text-2xl sm:text-3xl'}`}>
-              Giga Bulletin National à 4 Semaines pour la France
+              Bulletin national à 4 semaines pour la France
             </h2>
             <p className="text-sm text-slate-300 mt-1 max-w-3xl leading-relaxed">
-              Grand diagnostic synoptique et probabiliste multi-systèmes (ECMWF C3S, Météo-France, UK MetOffice) • Scénarios comparés, découpage par grandes régions françaises et bilans hydriques/agricoles.
+              Point de situation à un mois (ECMWF, Météo-France, UK Met Office) : scénarios comparés, détail par grande région et effets sur l’eau et l’agriculture.
             </p>
           </div>
 
@@ -95,14 +95,14 @@ export const GigaNationalFourWeekBulletinCard: React.FC<GigaNationalFourWeekBull
         <div className="mt-5 pt-4 border-t border-slate-800/80 space-y-1.5 text-xs text-slate-200 leading-relaxed">
           <div className="flex items-center gap-2 text-emerald-400 font-bold uppercase tracking-wider">
             <Activity className="h-4 w-4" />
-            <span>Synthèse Nationale Exécutive :</span>
+            <span>L’essentiel pour la France :</span>
           </div>
           <p className="text-slate-100 font-medium text-xs sm:text-sm">{data.executiveSynthesis}</p>
         </div>
 
         {/* Global Drivers Ticker */}
         <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap gap-3 text-[11px] text-slate-400">
-          <span className="text-cyan-300 font-bold">Moteurs Téléconnectifs :</span>
+          <span className="text-cyan-300 font-bold">Grands équilibres météo :</span>
           <span>• <strong>MJO :</strong> {data.teleconnectionDriversSummary.mjoPhase}</span>
           <span>• <strong>NAO :</strong> {data.teleconnectionDriversSummary.naoTrend}</span>
           <span>• <strong>ENSO :</strong> {data.teleconnectionDriversSummary.ensoPhase}</span>
@@ -459,7 +459,7 @@ export const GigaNationalFourWeekBulletinCard: React.FC<GigaNationalFourWeekBull
               <div className="rounded-2xl bg-slate-950/80 border border-slate-800 p-5 space-y-3">
                 <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
                   <Droplet className="h-4 w-4" />
-                  <span>Perspective Hydrologique & Agricole :</span>
+                  <span>Conséquences pour l’eau et l’agriculture :</span>
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
                   {selectedWeek.hydricAndAgriculturalOutlook}
