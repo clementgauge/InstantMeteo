@@ -16,6 +16,8 @@ import { resolveAndRecordLocalityAltitude } from '../services/worldAltitudeServi
 import { FourteenDayUncertaintyConeChart } from './FourteenDayUncertaintyConeChart';
 import { CollapsibleMountainSection } from './CollapsibleMountainSection';
 import { RichWeatherIcon, resolveNuancedDayWeather, NuancedWeatherProfile } from './RichWeatherIcon';
+import { FourteenDaySubDayBreakdown } from './FourteenDaySubDayBreakdown';
+import { estimateSnowCm } from '../utils/precipitationPhase';
 import {
   Sun,
   Wind,
@@ -955,6 +957,27 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
             const sunH = day.dominantScenario.sunshineHours ?? 0;
             const tMin = day.dominantScenario.tempMin;
             const tMax = day.dominantScenario.tempMax;
+            const matchedDaily =
+              dailyForecasts?.find(df => df.date === day.date) ??
+              dailyForecasts?.[day.dayIndex];
+            const rawSnowCm =
+              matchedDaily?.snowfallCm ??
+              (matchedDaily?.hourlyList?.reduce((s, h) => s + (h.snowfallCm ?? 0), 0) ?? 0);
+            const isSubZeroDayWithPrecip = rain >= 0.1 && (tMax <= 0.5 || (tMin <= -1 && tMax <= 2.2));
+            const fallbackSnowCm =
+              rawSnowCm < 0.1 && isSubZeroDayWithPrecip
+                ? estimateSnowCm(rain, (tMin + tMax) / 2, tMax <= 0.5 ? 'NEIGE' : 'PLUIE_NEIGE')
+                : 0;
+            const snowCm = Number(Math.max(rawSnowCm, fallbackSnowCm).toFixed(1));
+            const hasVerglasHour = Boolean(
+              matchedDaily?.hourlyList?.some(h => h.precipPhaseId === 'VERGLAS')
+            );
+            const hasGresilHour = Boolean(
+              matchedDaily?.hourlyList?.some(h => h.precipPhaseId === 'GRESIL')
+            );
+            const hasRainSnowHour = Boolean(
+              matchedDaily?.hourlyList?.some(h => h.precipPhaseId === 'PLUIE_NEIGE')
+            );
             const span = globalTempBounds.max - globalTempBounds.min;
             const leftPct = Math.max(0, Math.min(100, ((tMin - globalTempBounds.min) / span) * 100));
             const widthPct = Math.max(10, Math.min(100 - leftPct, ((tMax - tMin) / span) * 100));
@@ -996,7 +1019,23 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                   </div>
 
                   {/* Visual indicator icon pills */}
-                  <div className="hidden sm:flex items-center gap-1.5 flex-wrap max-w-[230px]">
+                  <div className="hidden sm:flex items-center gap-1.5 flex-wrap max-w-[260px]">
+                    {snowCm >= 0.1 && (
+                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${isLightMode ? 'bg-sky-100 border-sky-400 text-sky-900' : 'bg-sky-100/20 border-sky-200/55 text-sky-50'}`}>
+                        <Snowflake className="h-3 w-3" />
+                        ~{snowCm.toFixed(1).replace('.', ',')} cm
+                      </span>
+                    )}
+                    {hasRainSnowHour && snowCm < 0.1 && (
+                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-indigo-100 border-indigo-300 text-indigo-800' : 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'}`}>
+                        Pluie-neige
+                      </span>
+                    )}
+                    {hasGresilHour && (
+                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-amber-500/20 border-amber-400/50 text-amber-200'}`}>
+                        Grésil
+                      </span>
+                    )}
                     {(rain >= 0.4 || rainProb >= 30) && (
                       <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${isLightMode ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-blue-500/15 border-blue-500/30 text-sky-300'}`}>
                         <Droplets className="h-3 w-3" />
@@ -1009,12 +1048,12 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                         {gust} km/h
                       </span>
                     )}
-                    {risks.verglas > 0 ? (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${isLightMode ? 'bg-cyan-50 border-cyan-200 text-cyan-800' : 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'}`}>
+                    {hasVerglasHour || risks.verglas > 0 ? (
+                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-fuchsia-100 border-fuchsia-300 text-fuchsia-800' : 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'}`}>
                         <ThermometerSnowflake className="h-3 w-3" />
                         Verglas
                       </span>
-                    ) : risks.gel >= 1 ? (
+                    ) : risks.gel >= 1 && snowCm < 0.1 ? (
                       <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${isLightMode ? 'bg-sky-50 border-sky-200 text-sky-800' : 'bg-sky-500/15 border-sky-500/30 text-sky-300'}`}>
                         <Snowflake className="h-3 w-3" />
                         Gel
@@ -1085,14 +1124,25 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
 
                       <div className={`rounded-lg border p-3 ${subCardCls}`}>
                         <div className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide ${mutedCls}`}>
-                          <CloudRain className="h-3.5 w-3.5 text-blue-500" />
-                          <span>Pluie</span>
+                          {snowCm >= 0.1 ? (
+                            <Snowflake className="h-3.5 w-3.5 text-sky-300" />
+                          ) : (
+                            <CloudRain className="h-3.5 w-3.5 text-blue-500" />
+                          )}
+                          <span>{snowCm >= 0.1 ? 'Neige & précip.' : 'Précipitations'}</span>
                         </div>
                         <div className="mt-1 text-xl font-bold tabular-nums">
-                          {rain >= 0.2 ? `${rain.toFixed(1).replace('.', ',')} mm` : 'Sec'}
+                          {snowCm >= 0.1
+                            ? `~${snowCm.toFixed(1).replace('.', ',')} cm`
+                            : rain >= 0.2
+                            ? `${rain.toFixed(1).replace('.', ',')} mm`
+                            : 'Sec'}
                         </div>
                         <p className={`text-[11px] mt-0.5 ${mutedCls}`}>
+                          {snowCm >= 0.1 && rain >= 0.2 ? `Éq. eau ${rain.toFixed(1).replace('.', ',')} mm · ` : ''}
                           Risque {rainProb}%
+                          {hasVerglasHour ? ' · Verglas' : ''}
+                          {hasGresilHour ? ' · Grésil' : ''}
                           {mc?.modelsWithRainTotal && mc.modelsWithRainTotal > 0 && mc.modelsWetCount !== undefined
                             ? ` · ${mc.modelsWetCount}/${mc.modelsWithRainTotal} modèles humides`
                             : ''}
@@ -1110,6 +1160,15 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                         </p>
                       </div>
                     </div>
+
+                    {/* Détail créneau par créneau : heure par heure (J+0..J+4) puis toutes les 3h (J+5..J+14) */}
+                    <FourteenDaySubDayBreakdown
+                      day={day}
+                      dailyForecast={matchedDaily}
+                      altitudeM={altitudeM}
+                      isLightMode={isLightMode}
+                      formatTemp={formatTemp}
+                    />
 
                     {/* Ce qui est sûr / Ce qui peut bouger */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

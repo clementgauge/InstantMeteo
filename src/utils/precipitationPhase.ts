@@ -1,0 +1,563 @@
+export type PrecipPhaseId =
+  | 'SEC'
+  | 'PLUIE'
+  | 'PLUIE_NEIGE'
+  | 'NEIGE'
+  | 'GRESIL'
+  | 'VERGLAS';
+
+export interface PrecipPhaseInput {
+  rainMm?: number;
+  snowfallCm?: number;
+  temperature?: number;
+  dewPoint?: number;
+  wetBulbTemperature?: number;
+  humidity?: number;
+  weatherCode?: number;
+  stationAltitude?: number;
+  isotherm0Meters?: number;
+  snowRainLimitMeters?: number;
+  radarDbz?: number;
+  capeJkg?: number;
+  liftedIndex?: number;
+  probabilityPct?: number;
+  /** True when a warm nose (> 0 °C) is detected aloft over sub-freezing surface air */
+  isWarmLayerAloft?: boolean;
+  /** Optional dark mode hint for bar color contrast */
+  isDark?: boolean;
+}
+
+export interface PrecipPhaseInfo {
+  id: PrecipPhaseId;
+  label: string;
+  shortLabel: string;
+  barColor: string;
+  barColorDark: string;
+  barColorLight: string;
+  barStroke: string;
+  barStrokeDark: string;
+  barStrokeLight: string;
+  dotColor: string;
+  textDarkCls: string;
+  textLightCls: string;
+  badgeDarkCls: string;
+  badgeLightCls: string;
+  estimatedSnowCm: number;
+  radarDbz: number;
+  radarNote: string;
+  wetBulbC: number;
+  intensityLabel: string;
+}
+
+export interface PrecipPhaseLegendItem {
+  id: PrecipPhaseId;
+  label: string;
+  colorDark: string;
+  colorLight: string;
+  strokeDark: string;
+  strokeLight: string;
+}
+
+export const PRECIP_PHASE_LEGEND: PrecipPhaseLegendItem[] = [
+  {
+    id: 'PLUIE',
+    label: 'Pluie / Bruine',
+    colorDark: '#0ea5e9',
+    colorLight: '#0284c7',
+    strokeDark: '#38bdf8',
+    strokeLight: '#0369a1',
+  },
+  {
+    id: 'PLUIE_NEIGE',
+    label: 'Pluie-neige',
+    colorDark: '#818cf8',
+    colorLight: '#6366f1',
+    strokeDark: '#a5b4fc',
+    strokeLight: '#4338ca',
+  },
+  {
+    id: 'NEIGE',
+    label: 'Neige',
+    colorDark: '#e0f2fe',
+    colorLight: '#bae6fd',
+    strokeDark: '#7dd3fc',
+    strokeLight: '#0284c7',
+  },
+  {
+    id: 'GRESIL',
+    label: 'Grésil',
+    colorDark: '#f59e0b',
+    colorLight: '#d97706',
+    strokeDark: '#fbbf24',
+    strokeLight: '#b45309',
+  },
+  {
+    id: 'VERGLAS',
+    label: 'Verglas',
+    colorDark: '#d946ef',
+    colorLight: '#c026d3',
+    strokeDark: '#f0abfc',
+    strokeLight: '#a21caf',
+  },
+];
+
+/**
+ * Formule empirique de Stull (2011) pour la température du thermomètre mouillé (Tw).
+ * Indispensable pour distinguer pluie, pluie-neige et neige près de 0 °C.
+ */
+export function computeWetBulbTemp(tempC: number, humidityPct: number): number {
+  const T = Number.isFinite(tempC) ? tempC : 10;
+  const RH = Math.max(5, Math.min(100, Number.isFinite(humidityPct) ? humidityPct : 70));
+  const tw =
+    T * Math.atan(0.151977 * Math.pow(RH + 8.313659, 0.5)) +
+    Math.atan(T + RH) -
+    Math.atan(RH - 1.676331) +
+    0.00391838 * Math.pow(RH, 1.5) * Math.atan(0.023101 * RH) -
+    4.686035;
+  return Number(tw.toFixed(1));
+}
+
+/**
+ * Estime la réflectivité radar équivalente (dBZ) à partir de l'intensité et de la phase.
+ * Les flocons humides ou le grésil renvoient une bande brillante plus forte que la bruine.
+ */
+export function estimateRadarDbz(
+  rateMmH: number,
+  phase: PrecipPhaseId,
+  providedDbz?: number
+): number {
+  if (typeof providedDbz === 'number' && Number.isFinite(providedDbz) && providedDbz > 0) {
+    return Math.round(providedDbz);
+  }
+  if (rateMmH <= 0.01 && phase === 'SEC') return 0;
+  const r = Math.max(0.05, rateMmH);
+  // Relation Z-R de Marshall-Palmer adaptée à la phase
+  const z =
+    phase === 'GRESIL'
+      ? 350 * Math.pow(r, 1.7)
+      : phase === 'VERGLAS'
+      ? 240 * Math.pow(r, 1.6)
+      : phase === 'PLUIE_NEIGE'
+      ? 280 * Math.pow(r, 1.65)
+      : phase === 'NEIGE'
+      ? 140 * Math.pow(r, 2.0)
+      : 200 * Math.pow(r, 1.6);
+  const dbz = 10 * Math.log10(Math.max(1, z));
+  return Math.max(8, Math.min(68, Math.round(dbz)));
+}
+
+/**
+ * Ratio neige / eau liquide (SLR) adapté à la température de l'air.
+ * - <= -8 °C : poudreuse froide (1 mm ≈ 1,6 cm)
+ * - <= -3 °C : neige sèche (1 mm ≈ 1,3 cm)
+ * - <= 0 °C  : neige classique (1 mm ≈ 1,0 cm)
+ * - > 0 °C   : neige humide / lourde (1 mm ≈ 0,7 cm)
+ * - pluie-neige : faible tenue au sol (1 mm ≈ 0,3 cm)
+ */
+export function estimateSnowCm(
+  rainMm: number,
+  tempC: number,
+  phase: PrecipPhaseId,
+  providedSnowCm?: number
+): number {
+  const safeProvided =
+    typeof providedSnowCm === 'number' && Number.isFinite(providedSnowCm) && providedSnowCm > 0
+      ? providedSnowCm
+      : 0;
+
+  if (phase === 'SEC' || phase === 'PLUIE' || phase === 'VERGLAS') {
+    return 0;
+  }
+  if (phase === 'GRESIL') {
+    return safeProvided > 0 ? Number(safeProvided.toFixed(1)) : 0;
+  }
+
+  if (safeProvided > 0) {
+    return Number(safeProvided.toFixed(1));
+  }
+
+  if (!Number.isFinite(rainMm) || rainMm <= 0.02) return 0;
+
+  if (phase === 'PLUIE_NEIGE') {
+    return tempC <= 1.5 ? Number((rainMm * 0.3).toFixed(1)) : 0;
+  }
+
+  const ratio =
+    tempC <= -8 ? 1.6 : tempC <= -3 ? 1.3 : tempC <= 0 ? 1.0 : 0.7;
+  return Number((rainMm * ratio).toFixed(1));
+}
+
+function getRainIntensityLabel(mm: number, isDrizzleCode: boolean): string {
+  if (mm < 0.02) return 'Temps sec';
+  if (isDrizzleCode || mm < 0.35) return 'Bruine / traces';
+  if (mm < 1.2) return 'Pluie faible';
+  if (mm < 4.0) return 'Pluie modérée';
+  if (mm < 10.0) return 'Forte pluie';
+  return 'Averse intense';
+}
+
+export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhaseInfo {
+  const rainMm = Math.max(0, Number.isFinite(input.rainMm) ? (input.rainMm as number) : 0);
+  const rawSnowCm = Math.max(
+    0,
+    Number.isFinite(input.snowfallCm) ? (input.snowfallCm as number) : 0
+  );
+  const tempC = Number.isFinite(input.temperature) ? (input.temperature as number) : 10;
+  const hum = Number.isFinite(input.humidity) ? (input.humidity as number) : 75;
+  const dewPoint = Number.isFinite(input.dewPoint)
+    ? (input.dewPoint as number)
+    : tempC - (100 - hum) / 5;
+  const wetBulbC = Number.isFinite(input.wetBulbTemperature)
+    ? Number((input.wetBulbTemperature as number).toFixed(1))
+    : computeWetBulbTemp(tempC, hum);
+  const code = typeof input.weatherCode === 'number' ? input.weatherCode : 0;
+  const alt = Number.isFinite(input.stationAltitude) ? (input.stationAltitude as number) : 100;
+  const iso0 =
+    typeof input.isotherm0Meters === 'number' && Number.isFinite(input.isotherm0Meters)
+      ? input.isotherm0Meters
+      : undefined;
+  const lpn =
+    typeof input.snowRainLimitMeters === 'number' && Number.isFinite(input.snowRainLimitMeters)
+      ? input.snowRainLimitMeters
+      : iso0 !== undefined
+      ? Math.max(0, iso0 - 300)
+      : undefined;
+  const cape = Number.isFinite(input.capeJkg) ? (input.capeJkg as number) : 0;
+  const liftedIndex = Number.isFinite(input.liftedIndex) ? (input.liftedIndex as number) : 2;
+  const isWarmLayerAloft = Boolean(input.isWarmLayerAloft);
+
+  const isFreezingWmo = [56, 57, 66, 67].includes(code);
+  const isSleetOrHailWmo = [77, 87, 88, 96, 99].includes(code);
+  const isSnowWmo = [71, 73, 75, 85, 86].includes(code);
+  const isMixedWmo = [68, 69].includes(code);
+  const isConvectiveWmo = [80, 81, 82, 95].includes(code);
+  const isDrizzleWmo = [51, 53, 55].includes(code);
+  const isWetWmo =
+    isFreezingWmo ||
+    isSleetOrHailWmo ||
+    isSnowWmo ||
+    isMixedWmo ||
+    [51, 53, 55, 61, 63, 65, 80, 81, 82, 95].includes(code);
+
+  const isDry = rainMm < 0.02 && rawSnowCm < 0.05 && !isWetWmo;
+  const isDark = input.isDark !== false;
+
+  if (isDry) {
+    return {
+      id: 'SEC',
+      label: 'Sec',
+      shortLabel: 'Sec',
+      barColor: isDark ? 'rgba(51,65,85,0.45)' : 'rgba(203,213,225,0.65)',
+      barColorDark: 'rgba(51,65,85,0.45)',
+      barColorLight: 'rgba(203,213,225,0.65)',
+      barStroke: isDark ? 'rgba(100,116,139,0.5)' : 'rgba(148,163,184,0.6)',
+      barStrokeDark: 'rgba(100,116,139,0.5)',
+      barStrokeLight: 'rgba(148,163,184,0.6)',
+      dotColor: '#64748b',
+      textDarkCls: 'text-slate-400',
+      textLightCls: 'text-slate-500',
+      badgeDarkCls: 'bg-slate-800/70 text-slate-300 border-slate-700/70',
+      badgeLightCls: 'bg-slate-100 text-slate-600 border-slate-300',
+      estimatedSnowCm: 0,
+      radarDbz: 0,
+      radarNote: 'Aucun écho radar significatif',
+      wetBulbC,
+      intensityLabel: 'Temps sec',
+    };
+  }
+
+  const prelimDbz = estimateRadarDbz(Math.max(rainMm, rawSnowCm * 0.8), 'PLUIE', input.radarDbz);
+
+  let id: PrecipPhaseId = 'PLUIE';
+
+  // 1. VERGLAS / PLUIE VERGLAÇANTE (uniquement si code WMO explicite ou forte inversion/langue douce confirmée en altitude)
+  const strongWarmNoseAloft =
+    isWarmLayerAloft ||
+    (iso0 !== undefined && iso0 > alt + 450 && tempC <= 0.2 && rawSnowCm <= 0.02 && rainMm >= 0.05);
+  if (isFreezingWmo || (strongWarmNoseAloft && rainMm >= 0.05 && tempC <= 0.2)) {
+    id = 'VERGLAS';
+  }
+  // 2. GRÉSIL / GRANULES DE GLACE / GRÊLE CONVECTIVE
+  else if (
+    isSleetOrHailWmo ||
+    (prelimDbz >= 45 && (cape >= 400 || liftedIndex <= -2) && rainMm >= 5.0) ||
+    (rainMm >= 0.08 &&
+      tempC >= -0.5 &&
+      tempC <= 1.5 &&
+      wetBulbC <= 0.2 &&
+      iso0 !== undefined &&
+      Math.abs(iso0 - alt) <= 220 &&
+      rawSnowCm > 0 &&
+      rawSnowCm < rainMm * 0.4) ||
+    (isConvectiveWmo && tempC > 0.2 && tempC <= 2.5 && wetBulbC <= 1.2 && rainMm >= 0.25)
+  ) {
+    id = 'GRESIL';
+  }
+  // 3. NEIGE FRANCHE (par température négative ou proche de 0 °C, la majorité des précipitations est de la neige)
+  else if (
+    isSnowWmo ||
+    (rawSnowCm >= 0.08 && (rainMm <= 0.05 || rawSnowCm >= rainMm * 0.55)) ||
+    ((tempC <= 0.2 || wetBulbC <= 0.0 || (lpn !== undefined && alt >= lpn + 80)) &&
+      (rainMm >= 0.02 || rawSnowCm >= 0.02))
+  ) {
+    id = 'NEIGE';
+  }
+  // 4. PLUIE-NEIGE / NEIGE FONDANTE
+  else if (
+    isMixedWmo ||
+    (rawSnowCm >= 0.04 && rainMm >= 0.04) ||
+    (tempC > 0.2 &&
+      tempC <= 3.0 &&
+      (wetBulbC <= 1.5 || (lpn !== undefined && alt >= lpn - 220)) &&
+      rainMm >= 0.03)
+  ) {
+    id = 'PLUIE_NEIGE';
+  } else {
+    id = 'PLUIE';
+  }
+
+  const estimatedSnowCm = estimateSnowCm(rainMm, tempC, id, rawSnowCm);
+  const radarDbz = estimateRadarDbz(Math.max(rainMm, estimatedSnowCm * 0.7), id, input.radarDbz);
+
+  if (id === 'VERGLAS') {
+    return {
+      id,
+      label: tempC <= -0.5 ? 'Pluie verglaçante' : 'Verglas probable',
+      shortLabel: 'Verglas',
+      barColor: isDark ? '#d946ef' : '#c026d3',
+      barColorDark: '#d946ef',
+      barColorLight: '#c026d3',
+      barStroke: isDark ? '#f0abfc' : '#a21caf',
+      barStrokeDark: '#f0abfc',
+      barStrokeLight: '#a21caf',
+      dotColor: '#d946ef',
+      textDarkCls: 'text-fuchsia-300',
+      textLightCls: 'text-fuchsia-700',
+      badgeDarkCls: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50',
+      badgeLightCls: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300',
+      estimatedSnowCm: 0,
+      radarDbz,
+      radarNote: 'Échos liquides sur sol gelé : risque élevé de chaussées glissantes.',
+      wetBulbC,
+      intensityLabel: rainMm >= 1.5 ? 'Pluie verglaçante marquée' : 'Bruine / pluie verglaçante',
+    };
+  }
+
+  if (id === 'GRESIL') {
+    const isHail = isSleetOrHailWmo && cape >= 350 && tempC >= 5;
+    return {
+      id,
+      label: isHail ? 'Grêle / averses fortes' : 'Grésil',
+      shortLabel: isHail ? 'Grêle' : 'Grésil',
+      barColor: isDark ? '#f59e0b' : '#d97706',
+      barColorDark: '#f59e0b',
+      barColorLight: '#d97706',
+      barStroke: isDark ? '#fbbf24' : '#b45309',
+      barStrokeDark: '#fbbf24',
+      barStrokeLight: '#b45309',
+      dotColor: '#f59e0b',
+      textDarkCls: 'text-amber-300',
+      textLightCls: 'text-amber-700',
+      badgeDarkCls: 'bg-amber-500/20 text-amber-200 border-amber-400/50',
+      badgeLightCls: 'bg-amber-100 text-amber-800 border-amber-300',
+      estimatedSnowCm,
+      radarDbz,
+      radarNote: isHail
+        ? 'Noyau convectif très réflectif : chutes de grêle possibles sous cellule.'
+        : 'Échos granuleux en zone de regel : billes de glace ou grésil probables.',
+      wetBulbC,
+      intensityLabel: rainMm >= 2.0 ? 'Averses de grésil soutenues' : 'Averses de grésil',
+    };
+  }
+
+  if (id === 'NEIGE') {
+    const intensityLabel =
+      estimatedSnowCm >= 2.5
+        ? 'Neige forte'
+        : estimatedSnowCm >= 0.8
+        ? 'Neige modérée'
+        : estimatedSnowCm >= 0.2
+        ? 'Neige faible'
+        : 'Quelques flocons';
+    return {
+      id,
+      label: intensityLabel,
+      shortLabel: 'Neige',
+      barColor: isDark ? '#e0f2fe' : '#bae6fd',
+      barColorDark: '#e0f2fe',
+      barColorLight: '#bae6fd',
+      barStroke: isDark ? '#7dd3fc' : '#0284c7',
+      barStrokeDark: '#7dd3fc',
+      barStrokeLight: '#0284c7',
+      dotColor: '#bae6fd',
+      textDarkCls: 'text-sky-100',
+      textLightCls: 'text-sky-800',
+      badgeDarkCls: 'bg-sky-100/20 text-sky-50 border-sky-200/55',
+      badgeLightCls: 'bg-sky-100 text-sky-900 border-sky-400',
+      estimatedSnowCm,
+      radarDbz,
+      radarNote:
+        tempC <= -2
+          ? 'Neige froide et légère : accroche rapide au sol.'
+          : 'Flocons humides (bande brillante radar) : neige lourde possible.',
+      wetBulbC,
+      intensityLabel,
+    };
+  }
+
+  if (id === 'PLUIE_NEIGE') {
+    return {
+      id,
+      label: 'Pluie-neige',
+      shortLabel: 'Pluie-neige',
+      barColor: isDark ? '#818cf8' : '#6366f1',
+      barColorDark: '#818cf8',
+      barColorLight: '#6366f1',
+      barStroke: isDark ? '#a5b4fc' : '#4338ca',
+      barStrokeDark: '#a5b4fc',
+      barStrokeLight: '#4338ca',
+      dotColor: '#818cf8',
+      textDarkCls: 'text-indigo-300',
+      textLightCls: 'text-indigo-700',
+      badgeDarkCls: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/50',
+      badgeLightCls: 'bg-indigo-100 text-indigo-800 border-indigo-300',
+      estimatedSnowCm,
+      radarDbz,
+      radarNote:
+        'Signature radar de fonte partielle (bande brillante) : flocons mêlés à la pluie.',
+      wetBulbC,
+      intensityLabel: rainMm >= 1.5 ? 'Pluie-neige soutenue' : 'Pluie et neige mêlées',
+    };
+  }
+
+  // PLUIE (nuance de bleu selon l'intensité)
+  const isHeavy = rainMm >= 3.5;
+  const isLight = isDrizzleWmo || rainMm < 0.35;
+  const intensityLabel = getRainIntensityLabel(rainMm, isDrizzleWmo);
+  const barColorDark = isHeavy ? '#2563eb' : isLight ? '#7dd3fc' : '#0ea5e9';
+  const barColorLight = isHeavy ? '#1d4ed8' : isLight ? '#38bdf8' : '#0284c7';
+  const barStrokeDark = isHeavy ? '#60a5fa' : isLight ? '#bae6fd' : '#38bdf8';
+  const barStrokeLight = isHeavy ? '#1e40af' : isLight ? '#0284c7' : '#0369a1';
+
+  return {
+    id: 'PLUIE',
+    label: intensityLabel,
+    shortLabel: isLight ? 'Bruine' : 'Pluie',
+    barColor: isDark ? barColorDark : barColorLight,
+    barColorDark,
+    barColorLight,
+    barStroke: isDark ? barStrokeDark : barStrokeLight,
+    barStrokeDark,
+    barStrokeLight,
+    dotColor: isDark ? barColorDark : barColorLight,
+    textDarkCls: 'text-sky-300',
+    textLightCls: 'text-sky-700',
+    badgeDarkCls: 'bg-sky-500/15 text-sky-200 border-sky-400/40',
+    badgeLightCls: 'bg-sky-50 text-sky-800 border-sky-300',
+    estimatedSnowCm: 0,
+    radarDbz,
+    radarNote: isHeavy
+      ? 'Cellule pluvieuse bien formée sur le radar.'
+      : isLight
+      ? 'Échos faibles et diffus (bruine ou pluie fine).'
+      : 'Précipitations liquides régulières détectées au radar.',
+    wetBulbC,
+    intensityLabel,
+  };
+}
+
+export interface LocalPrecipNormalComparison {
+  monthlyNormalMm: number;
+  dailyNormalMm: number;
+  anomalyPct: number;
+  shortLabel: string;
+  sentence: string;
+  zoneLabel: string;
+}
+
+/**
+ * Qualifie les précipitations des prochaines 24h par rapport à la vraie normale
+ * mensuelle/quotidienne de la station locale (climat sec, tempéré, humide ou montagnard).
+ */
+export function describePrecipVsLocalNormal(params: {
+  total24hMm: number;
+  totalSnow24hCm: number;
+  monthlyNormalMm: number;
+  daysInMonth: number;
+  monthName: string;
+  stationName: string;
+  isPredominantlySnow: boolean;
+}): LocalPrecipNormalComparison {
+  const {
+    total24hMm,
+    totalSnow24hCm,
+    monthlyNormalMm,
+    daysInMonth,
+    monthName,
+    stationName,
+    isPredominantlySnow,
+  } = params;
+
+  const safeMonthly = Math.max(5, Number.isFinite(monthlyNormalMm) ? monthlyNormalMm : 60);
+  const safeDays = Math.max(28, Math.min(31, daysInMonth || 30));
+  const dailyNormalMm = Number((safeMonthly / safeDays).toFixed(1));
+  const ratio = dailyNormalMm > 0 ? total24hMm / dailyNormalMm : 0;
+  const anomalyPct = Math.round(((total24hMm - dailyNormalMm) / Math.max(0.1, dailyNormalMm)) * 100);
+  const pctOfMonth = Math.round((total24hMm / safeMonthly) * 100);
+
+  const zoneLabel =
+    safeMonthly < 32
+      ? 'climat sec ce mois-ci'
+      : safeMonthly < 68
+      ? 'régime modéré'
+      : safeMonthly < 110
+      ? 'zone bien arrosée'
+      : 'secteur très humide / montagnard';
+
+  const noun = isPredominantlySnow ? 'neige' : 'pluie';
+  const monthLabel = monthName.toLowerCase();
+
+  let shortLabel = 'Dans la normale';
+  let sentence = '';
+
+  if (total24hMm < 0.1 && totalSnow24hCm < 0.1) {
+    shortLabel = safeMonthly < 32 ? 'Sec (habituel ici)' : 'Plus sec que la normale';
+    sentence =
+      safeMonthly < 32
+        ? `Temps sec, tout à fait habituel pour ${stationName} en ${monthLabel} (normale mensuelle faible : ${Math.round(safeMonthly)} mm, soit ~${dailyNormalMm} mm/j).`
+        : safeMonthly >= 110
+        ? `Journée sèche, nettement plus calme que l'habitude à ${stationName} en ${monthLabel} (secteur humide : ${Math.round(safeMonthly)} mm/mois, ~${dailyNormalMm} mm/j).`
+        : `Journée sèche sous la normale quotidienne de ${stationName} en ${monthLabel} (~${dailyNormalMm} mm/j).`;
+  } else if (total24hMm < Math.max(0.8, dailyNormalMm * 0.65)) {
+    shortLabel = isPredominantlySnow ? 'Neige faible' : 'Moins humide que la normale';
+    sentence = isPredominantlySnow
+      ? `Chutes de neige modestes (~${totalSnow24hCm.toFixed(1).replace('.', ',')} cm, éq. ${total24hMm} mm), sous la normale quotidienne locale de ${monthLabel} (~${dailyNormalMm} mm/j).`
+      : `Précipitations discrètes (${total24hMm} mm), inférieures à la moyenne quotidienne de ${stationName} en ${monthLabel} (~${dailyNormalMm} mm/j).`;
+  } else if (ratio <= 1.8) {
+    shortLabel = 'Proche de la normale locale';
+    sentence = isPredominantlySnow
+      ? `Épisode neigeux conforme aux normales de ${stationName} en ${monthLabel} (~${totalSnow24hCm.toFixed(1).replace('.', ',')} cm, éq. ${total24hMm} mm contre ~${dailyNormalMm} mm/j).`
+      : `Arrosage habituel pour ${stationName} en ${monthLabel} (${total24hMm} mm contre ~${dailyNormalMm} mm/j en moyenne, ${zoneLabel}).`;
+  } else if (ratio <= 4.0) {
+    shortLabel = isPredominantlySnow ? 'Neige soutenue' : 'Plus arrosé que la normale';
+    sentence = isPredominantlySnow
+      ? `Épisode neigeux marqué (~${totalSnow24hCm.toFixed(1).replace('.', ',')} cm, éq. ${total24hMm} mm) : près de ${ratio.toFixed(1).replace('.', ',')} fois la moyenne quotidienne de ${stationName} en ${monthLabel}.`
+      : `Journée bien arrosée (${total24hMm} mm), soit ${ratio.toFixed(1).replace('.', ',')} fois la moyenne quotidienne locale de ${monthLabel} (${pctOfMonth}% du mois habituel en 24h).`;
+  } else {
+    shortLabel = isPredominantlySnow ? 'Forte chute de neige' : 'Épisode très marqué';
+    sentence =
+      safeMonthly < 32
+        ? `Épisode remarquable pour cette zone sèche (${total24hMm} mm${isPredominantlySnow ? `, ~${totalSnow24hCm.toFixed(1).replace('.', ',')} cm de ${noun}` : ''}) : ${pctOfMonth}% de la normale de ${monthLabel} (${Math.round(safeMonthly)} mm) en une seule journée.`
+        : `Cumul très important pour ${stationName} (${total24hMm} mm${isPredominantlySnow ? `, ~${totalSnow24hCm.toFixed(1).replace('.', ',')} cm de ${noun}` : ''}) : ~${pctOfMonth}% de la normale de ${monthLabel} en 24h.`;
+  }
+
+  return {
+    monthlyNormalMm: Math.round(safeMonthly),
+    dailyNormalMm,
+    anomalyPct,
+    shortLabel,
+    sentence,
+    zoneLabel,
+  };
+}
+

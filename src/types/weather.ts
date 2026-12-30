@@ -138,9 +138,17 @@ export interface NowcastingSlot {
   intensityCategory: 'SEC' | 'BRUINE_TRACES' | 'PLUIE_FAIBLE' | 'PLUIE_MODEREE' | 'PLUIE_FORTE' | 'AVERSE_VIOLENTE' | 'ORAGE_GRELE';
   intensityLabel: string;
   colorClass: string;
-  microphysicsPhase: 'Sec' | 'Bruine' | 'Pluie' | 'Averse orageuse' | 'Grésil / Grêle' | 'Pluie-Neige' | 'Neige';
+  microphysicsPhase: 'Sec' | 'Bruine' | 'Pluie' | 'Averse orageuse' | 'Grésil / Grêle' | 'Pluie-Neige' | 'Neige' | 'Pluie verglaçante';
   windSpeedKmh: number;
   windGustKmh: number;
+  precipPhaseId?: 'SEC' | 'PLUIE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'VERGLAS';
+  snowfallCm?: number;
+  temperature?: number;
+  dewPoint?: number;
+  wetBulbTemperature?: number;
+  barColor?: string;
+  barStroke?: string;
+  radarSummary?: string;
 }
 
 export interface NowcastingThreeHourDiagnostic {
@@ -1107,6 +1115,8 @@ export interface HourlyForecast {
   consensusConfidencePct?: number;
   wetModelsCount?: number;
   modelsWithRainCount?: number;
+  precipPhaseId?: 'SEC' | 'PLUIE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'VERGLAS';
+  precipPhaseLabel?: string;
 }
 
 export interface DailyForecast {

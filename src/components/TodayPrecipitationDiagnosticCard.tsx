@@ -21,14 +21,21 @@ import {
   ResponsiveContainer, 
   BarChart, 
   Bar, 
+  Cell,
   XAxis, 
   YAxis, 
   CartesianGrid, 
-  Tooltip, 
-  ReferenceLine 
+  Tooltip
 } from 'recharts';
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast } from '../types/weather';
-import { getRainRiskExplanation, getRichWeatherInfo } from '../utils/weatherIcons';
+import { getRainRiskExplanation } from '../utils/weatherIcons';
+import {
+  classifyPrecipitationPhase,
+  describePrecipVsLocalNormal,
+  PRECIP_PHASE_LEGEND,
+  PrecipPhaseId,
+} from '../utils/precipitationPhase';
+import { getNormalsForStation } from '../data/climateNormals';
 
 interface TodayPrecipitationDiagnosticCardProps {
   weather: CurrentWeather;
@@ -99,10 +106,22 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
     rainTimingLabel = `Plage humide identifiée : de ${firstH} à ${lastH} (${rainingHours.length}h avec risque de bruine ou pluie).`;
   }
 
-  // Monthly normal reference divided by 30 to get daily normal
-  const normalMonthlyRain = 65; // standard ~65mm/month
-  const normalDailyRainMm = Number((normalMonthlyRain / 30).toFixed(1)); // ~2.2mm
-  const rainfallAnomalyPercent = Math.round(((totalExpected24hMm - normalDailyRainMm) / normalDailyRainMm) * 100);
+  // Local station climate normal for the current month (real zone reference)
+  const nowDate = new Date();
+  const curMonthIdx = nowDate.getMonth();
+  const daysInMonth = new Date(nowDate.getFullYear(), curMonthIdx + 1, 0).getDate();
+  const stationNormals = getNormalsForStation(
+    station.id,
+    station.latitude,
+    station.altitude ?? 50,
+    station.name,
+    station.country
+  );
+  const currentMonthNormal = stationNormals.monthly[curMonthIdx];
+  const normalMonthlyRain = currentMonthNormal?.precipitationMm ?? 60;
+  const normalMonthName = currentMonthNormal?.monthName ?? 'ce mois';
+  const normalDailyRainMm = Number((normalMonthlyRain / Math.max(28, daysInMonth)).toFixed(1));
+  const rainfallAnomalyPercent = Math.round(((totalExpected24hMm - normalDailyRainMm) / Math.max(0.1, normalDailyRainMm)) * 100);
 
   // Evapotranspiration balance
   const et0 = weather.altitudeMetrics?.evapotranspirationEt0 ?? 3.2;
@@ -124,68 +143,150 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
     { label: "21h - 24h", start: 21, end: 24, name: "Fin de Soirée" }
   ];
 
-  const threeHourSlots = slotRanges.map(slot => {
-    const hoursInSlot = todayHourlyList.slice(slot.start, slot.end);
+  const phasePriority: Record<PrecipPhaseId, number> = {
+    SEC: 0,
+    PLUIE: 1,
+    PLUIE_NEIGE: 2,
+    NEIGE: 3,
+    GRESIL: 4,
+    VERGLAS: 5,
+  };
+
+  // Hourly timeline for chart (24 hours of today) with exact phase classification
+  const hourlyData = todayHourlyList.map((h) => {
+    const rainMm = Number((h.rainMm ?? 0).toFixed(2));
+    const phase = classifyPrecipitationPhase({
+      rainMm,
+      snowfallCm: h.snowfallCm,
+      temperature: h.temperature,
+      dewPoint: h.dewPoint,
+      wetBulbTemperature: h.wetBulbTemperature,
+      humidity: h.humidity,
+      weatherCode: h.weatherCode,
+      stationAltitude: station.altitude ?? 100,
+      isotherm0Meters: h.isotherm0Meters,
+      snowRainLimitMeters: h.snowRainLimitMeters,
+      capeJkg: h.convectiveCape ?? h.capeJkg,
+      liftedIndex: h.liftedIndex,
+      isWarmLayerAloft:
+        typeof h.isotherm0Meters === 'number' &&
+        h.isotherm0Meters > (station.altitude ?? 100) + 450 &&
+        h.temperature <= 0.2 &&
+        (h.snowfallCm ?? 0) <= 0.02 &&
+        rainMm >= 0.05,
+      isDark: true,
+    });
+    return {
+      hour: h.hourLabel,
+      rainMm: Number(rainMm.toFixed(rainMm >= 1 ? 1 : 2)),
+      snowCm: phase.estimatedSnowCm,
+      proba: h.precipitationProbability ?? 0,
+      temp: h.temperature,
+      dewPoint: h.dewPoint,
+      radarDbz: phase.radarDbz,
+      phaseId: phase.id,
+      phaseLabel: phase.label,
+      phaseShort: phase.shortLabel,
+      barColor: phase.barColorDark,
+      barStroke: phase.barStrokeDark,
+      badgeCls: phase.badgeDarkCls,
+      radarNote: phase.radarNote,
+      phase,
+    };
+  });
+
+  const totalSnowTodayCm = Number(
+    hourlyData.reduce((sum, h) => sum + (h.snowCm || 0), 0).toFixed(1)
+  );
+  const snowHoursCount = hourlyData.filter(
+    (h) => h.phaseId === 'NEIGE' || h.phaseId === 'PLUIE_NEIGE'
+  ).length;
+  const verglasHoursCount = hourlyData.filter((h) => h.phaseId === 'VERGLAS').length;
+  const gresilHoursCount = hourlyData.filter((h) => h.phaseId === 'GRESIL').length;
+
+  const threeHourSlots = slotRanges.map((slot) => {
+    const hoursInSlot = hourlyData.slice(slot.start, slot.end);
     const slotRain = Number(hoursInSlot.reduce((acc, h) => acc + (h.rainMm || 0), 0).toFixed(1));
-    const slotProba = hoursInSlot.length > 0 
-      ? Math.max(...hoursInSlot.map(h => h.precipitationProbability || 0))
-      : 0;
-    
-    const hasWetCodeInSlot = hoursInSlot.some(h => wetWmoCodes.includes(h.weatherCode));
-    let typeDesc = "Sec";
-    let icon = "☀️";
-    if (slotRain >= 5 || slotProba >= 80) {
-      typeDesc = "Fortes pluies";
-      icon = "🌧️💦";
-    } else if (slotRain >= 1 || slotProba >= 50) {
-      typeDesc = "Averses";
-      icon = "🌧️";
-    } else if (slotRain >= 0.02 || slotProba >= 20 || hasWetCodeInSlot) {
-      typeDesc = slotRain >= 0.2 ? "Pluie faible" : "Bruine/Ondée";
-      icon = "🌦️";
-    } else {
-      typeDesc = "Sec";
-      icon = slot.start >= 6 && slot.start < 21 ? "⛅" : "🌙";
+    const slotSnow = Number(hoursInSlot.reduce((acc, h) => acc + (h.snowCm || 0), 0).toFixed(1));
+    const slotProba =
+      hoursInSlot.length > 0 ? Math.max(...hoursInSlot.map((h) => h.proba || 0)) : 0;
+
+    let dominantPhase = hoursInSlot[0]?.phase;
+    for (const h of hoursInSlot) {
+      if (!dominantPhase || phasePriority[h.phase.id] > phasePriority[dominantPhase.id]) {
+        dominantPhase = h.phase;
+      }
+    }
+
+    const isWet = (dominantPhase && dominantPhase.id !== 'SEC') || slotRain >= 0.02 || slotProba >= 25;
+    let typeDesc = dominantPhase?.shortLabel || 'Sec';
+    if (!dominantPhase || dominantPhase.id === 'SEC') {
+      typeDesc = slotProba >= 25 ? 'Ondée poss.' : 'Sec';
+    } else if (dominantPhase.id === 'PLUIE') {
+      if (slotRain >= 5 || slotProba >= 80) typeDesc = 'Fortes pluies';
+      else if (slotRain >= 1 || slotProba >= 50) typeDesc = 'Averses';
+      else typeDesc = slotRain >= 0.2 ? 'Pluie faible' : 'Bruine';
     }
 
     return {
       slot: slot.label,
       rain: slotRain,
+      snowCm: dominantPhase && (dominantPhase.id === 'NEIGE' || dominantPhase.id === 'PLUIE_NEIGE') ? slotSnow : 0,
       proba: slotProba,
       type: typeDesc,
-      icon,
-      name: slot.name
+      phaseId: dominantPhase?.id || 'SEC',
+      badgeCls: dominantPhase?.badgeDarkCls || 'bg-slate-900 text-slate-400 border-slate-800',
+      barColor: dominantPhase?.barColorDark || '#334155',
+      isWet,
+      name: slot.name,
     };
   });
 
-  // Hourly timeline for chart (24 hours of today)
-  const hourlyData = todayHourlyList.map((h, i) => ({
-    hour: h.hourLabel,
-    rainMm: Number((h.rainMm ?? 0).toFixed(1)),
-    proba: h.precipitationProbability ?? 0,
-    temp: h.temperature
-  }));
+  const snowDominantToday =
+    totalSnowTodayCm >= 0.1 &&
+    (hourlyData.filter(h => h.phaseId === 'NEIGE').length >=
+      hourlyData.filter(h => h.phaseId === 'PLUIE').length ||
+      hourlyData.filter(h => h.phaseId === 'NEIGE').length > 0 && totalSnowTodayCm >= totalExpected24hMm * 0.4);
 
-  // Microphysics diagnosis
-  let microphysicsType = "Temps Sec / Pas de pluie significative";
-  let microphysicsDesc = "Atmosphère stable sans condensation précipitante majeure.";
+  const localNormalComparison = describePrecipVsLocalNormal({
+    total24hMm: totalExpected24hMm,
+    totalSnow24hCm: totalSnowTodayCm,
+    monthlyNormalMm: normalMonthlyRain,
+    daysInMonth,
+    monthName: normalMonthName,
+    stationName: station.name,
+    isPredominantlySnow: snowDominantToday,
+  });
+
+  // Microphysics diagnosis adapted to local normality and snow/rain phase
+  let microphysicsType = `Temps sec — ${localNormalComparison.shortLabel}`;
+  let microphysicsDesc = localNormalComparison.sentence;
   let microphysicsBadge = "bg-emerald-950 text-emerald-300 border-emerald-800";
 
-  if (totalExpected24hMm >= 25) {
-    microphysicsType = "Épisode Pluvieux Majeur / Lame d'eau abondante";
-    microphysicsDesc = "Fortes précipitations continues ou orageuses. Risque de ruissellement et saturation des sols.";
+  if (snowDominantToday) {
+    microphysicsType =
+      totalSnowTodayCm >= 10
+        ? `Fort épisode neigeux (~${totalSnowTodayCm.toFixed(1).replace('.', ',')} cm)`
+        : totalSnowTodayCm >= 3
+        ? `Chutes de neige régulières (~${totalSnowTodayCm.toFixed(1).replace('.', ',')} cm)`
+        : `Neige faible à modérée (~${totalSnowTodayCm.toFixed(1).replace('.', ',')} cm)`;
+    microphysicsDesc = localNormalComparison.sentence;
+    microphysicsBadge = "bg-sky-100/20 text-sky-50 border-sky-200/50";
+  } else if (totalExpected24hMm >= 25) {
+    microphysicsType = `Épisode pluvieux majeur — ${localNormalComparison.shortLabel}`;
+    microphysicsDesc = localNormalComparison.sentence;
     microphysicsBadge = "bg-rose-950 text-rose-300 border-rose-800";
   } else if (totalExpected24hMm >= 10) {
-    microphysicsType = "Pluies Stratiformes Modérées à Soutenues";
-    microphysicsDesc = "Passage d'un front perturbé structuré. Humectation efficace des sols.";
+    microphysicsType = `Pluies modérées à soutenues — ${localNormalComparison.shortLabel}`;
+    microphysicsDesc = localNormalComparison.sentence;
     microphysicsBadge = "bg-blue-950 text-blue-300 border-blue-800";
   } else if (totalExpected24hMm >= 2) {
-    microphysicsType = "Averses Intermittentes & Ondées";
-    microphysicsDesc = "Régime d'averses ou traîne instable. Cumuls localisés selon le passage des averses.";
+    microphysicsType = `Averses intermittentes — ${localNormalComparison.shortLabel}`;
+    microphysicsDesc = localNormalComparison.sentence;
     microphysicsBadge = "bg-cyan-950 text-cyan-300 border-cyan-800";
   } else if (totalExpected24hMm >= 0.02 || maxProbaToday >= 20 || rainingHours.length > 0) {
-    microphysicsType = "Bruines Locales / Précipitations Faibles";
-    microphysicsDesc = "Fines gouttelettes, bruine ou averses isolées possibles sous nuages bas.";
+    microphysicsType = `Bruines / faibles ondées — ${localNormalComparison.shortLabel}`;
+    microphysicsDesc = localNormalComparison.sentence;
     microphysicsBadge = "bg-indigo-950 text-indigo-300 border-indigo-800";
   }
 
@@ -200,24 +301,30 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-                Suivi des pluies et cumuls
+                Suivi des précipitations · {normalMonthName} ({localNormalComparison.zoneLabel})
               </span>
               <span className="rounded bg-slate-950 border border-slate-800 px-2 py-0.5 text-xs text-slate-300 font-semibold">
                 {station.name} ({station.altitude ?? 0}m)
               </span>
             </div>
             <h3 className={`font-bold text-white ${seniorMode ? 'text-xl' : 'text-lg'}`}>
-              Précipitations Précises du Jour (00h00 à 23h59)
+              {snowDominantToday
+                ? 'Neige & précipitations du jour (00h00 à 23h59)'
+                : 'Précipitations du jour (00h00 à 23h59)'}
             </h3>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <span className={`rounded-md px-2.5 py-1 text-xs font-bold uppercase border ${microphysicsBadge}`}>
-            {totalExpected24hMm > 0 ? `${totalExpected24hMm} mm prévus (${totalExpected24hMm} L/m²)` : "Temps Sec"}
+            {snowDominantToday
+              ? `~${totalSnowTodayCm.toFixed(1).replace('.', ',')} cm de neige (éq. ${totalExpected24hMm} mm)`
+              : totalExpected24hMm > 0
+              ? `${totalExpected24hMm} mm prévus (${totalExpected24hMm} L/m²)`
+              : 'Temps Sec'}
           </span>
           <span className="rounded-md px-2.5 py-1 text-xs font-bold uppercase border border-cyan-800 bg-cyan-950 text-cyan-300">
-            Risque max : {maxProbaToday}%
+            {localNormalComparison.shortLabel}
           </span>
         </div>
       </div>
@@ -262,16 +369,24 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
           </div>
 
           <div className="rounded-md bg-slate-900 p-3 border border-slate-800 space-y-1">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Neige & Isotherme 0°C</span>
-            <div className="text-xs font-mono font-bold text-blue-300">
-              {todayHourlyList.filter(h => h.temperature <= 2 && (h.rainMm || 0) > 0).length > 0 ? (
-                <>Neige prévue : <span className="text-white">{todayHourlyList.filter(h => h.temperature <= 2 && (h.rainMm || 0) > 0).length}h</span></>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">Neige, verglas &amp; grésil</span>
+            <div className="text-xs font-mono font-bold">
+              {verglasHoursCount > 0 ? (
+                <span className="text-fuchsia-300">Verglas : {verglasHoursCount}h à risque</span>
+              ) : totalSnowTodayCm >= 0.1 ? (
+                <span className="text-sky-100">Neige : ~{totalSnowTodayCm.toFixed(1).replace('.', ',')} cm ({snowHoursCount}h)</span>
+              ) : gresilHoursCount > 0 ? (
+                <span className="text-amber-300">Grésil : {gresilHoursCount}h</span>
+              ) : snowHoursCount > 0 ? (
+                <span className="text-indigo-300">Pluie-neige : {snowHoursCount}h</span>
               ) : (
-                <span className="text-slate-400">Pas de chute de neige</span>
+                <span className="text-slate-400">Pas de neige ni verglas</span>
               )}
             </div>
             <p className="text-[10px] text-slate-400">
-              Limite Pluie-Neige basée sur le profil thermique vertical
+              {verglasHoursCount > 0 && totalSnowTodayCm >= 0.1
+                ? `Neige aussi attendue : ~${totalSnowTodayCm.toFixed(1).replace('.', ',')} cm`
+                : 'Analyse par phase (température, point de rosée, isotherme 0°C)'}
             </p>
           </div>
         </div>
@@ -321,14 +436,21 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
           </p>
         </div>
 
-        {/* Cumul 24h & Écart Normale */}
+        {/* Cumul 24h & Écart Normale locale */}
         <div className="rounded-md border border-slate-800 bg-slate-950 p-3.5">
-          <span className="text-xs text-slate-400 font-medium">Cumul Total Prévu 24h</span>
+          <span className="text-xs text-slate-400 font-medium">
+            {snowDominantToday ? 'Cumul neige / éq. eau 24h' : 'Cumul Total Prévu 24h'}
+          </span>
           <div className="mt-1 text-2xl sm:text-3xl font-bold text-white">
-            {totalExpected24hMm} <span className="text-sm font-normal text-slate-400">mm</span>
+            {snowDominantToday ? (
+              <>~{totalSnowTodayCm.toFixed(1).replace('.', ',')} <span className="text-sm font-normal text-sky-200">cm</span></>
+            ) : (
+              <>{totalExpected24hMm} <span className="text-sm font-normal text-slate-400">mm</span></>
+            )}
           </div>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Normale : <strong className="text-slate-300">{normalDailyRainMm} mm</strong> ({rainfallAnomalyPercent >= 0 ? `+${rainfallAnomalyPercent}%` : `${rainfallAnomalyPercent}%`})
+            {snowDominantToday ? `Éq. eau ${totalExpected24hMm} mm · ` : ''}
+            Normale {normalMonthName.toLowerCase()} ici : <strong className="text-slate-300">{normalDailyRainMm} mm/j</strong> ({Math.round(normalMonthlyRain)} mm/mois)
           </p>
         </div>
 
@@ -373,57 +495,109 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
-          {threeHourSlots.map((slot, idx) => {
-            const hasRain = slot.rain > 0 || slot.proba >= 40;
-            return (
-              <div 
-                key={idx}
-                className={`rounded-md border p-2.5 text-center transition ${
-                  hasRain 
-                    ? 'border-cyan-800 bg-cyan-950/50' 
-                    : 'border-slate-800 bg-slate-950'
-                }`}
-              >
-                <span className="text-[11px] font-bold text-slate-300 block">{slot.slot}</span>
-                <span className="my-1 text-base block">{slot.icon}</span>
+          {threeHourSlots.map((slot, idx) => (
+            <div
+              key={idx}
+              className={`rounded-md border p-2.5 text-center transition ${
+                slot.isWet ? slot.badgeCls : 'border-slate-800 bg-slate-950'
+              }`}
+            >
+              <span className="text-[11px] font-bold text-slate-200 block">{slot.slot}</span>
+              <div className="my-1 flex items-center justify-center gap-1">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm shrink-0"
+                  style={{ backgroundColor: slot.isWet ? slot.barColor : '#475569' }}
+                />
+                <span className="text-[10px] font-semibold truncate">{slot.type}</span>
+              </div>
+              {slot.snowCm >= 0.1 ? (
+                <div className="text-sm font-bold text-sky-50">
+                  ~{slot.snowCm.toFixed(1).replace('.', ',')} <span className="text-[10px] font-normal text-sky-200">cm</span>
+                </div>
+              ) : (
                 <div className="text-sm font-bold text-white">
                   {slot.rain} <span className="text-[10px] font-normal text-slate-400">mm</span>
                 </div>
-                <span className={`text-[10px] font-bold block mt-0.5 ${slot.proba >= 50 ? 'text-cyan-300' : 'text-slate-400'}`}>
-                  {slot.proba}%
-                </span>
-                <span className="text-[9px] text-slate-400 block truncate mt-0.5">{slot.type}</span>
-              </div>
-            );
-          })}
+              )}
+              <span className={`text-[10px] font-bold block mt-0.5 ${slot.proba >= 50 ? 'text-cyan-200' : 'text-slate-400'}`}>
+                {slot.proba}%
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
       {/* Hourly Rainfall Chart for Today (00h to 23h) */}
-      <div className="rounded-md border border-slate-800 bg-slate-950 p-4">
-        <div className="flex items-center justify-between mb-3">
+      <div className="rounded-md border border-slate-800 bg-slate-950 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
             <Activity className="h-4 w-4 text-cyan-400" />
-            Chronologie Horaire des Précipitations du Jour (00h à 23h • mm/h)
+            Chronologie Horaire par Type de Précipitation (00h à 23h • mm/h)
           </h4>
-          <span className="text-xs text-slate-400">Relevés & Prévisions heure par heure</span>
+          <span className="text-xs text-slate-400">Couleurs selon la phase radar prévue</span>
         </div>
 
-        <div className="h-48 w-full">
+        {/* Légende couleur par phase */}
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-slate-300">
+          {PRECIP_PHASE_LEGEND.map((item) => (
+            <span key={item.id} className="inline-flex items-center gap-1.5">
+              <span
+                className="h-2.5 w-2.5 rounded-sm shrink-0"
+                style={{ backgroundColor: item.colorDark, border: `1px solid ${item.strokeDark}` }}
+              />
+              <span>{item.label}</span>
+            </span>
+          ))}
+        </div>
+
+        <div className="h-52 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={hourlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
               <XAxis dataKey="hour" stroke="#94a3b8" fontSize={10} />
               <YAxis stroke="#94a3b8" fontSize={10} />
               <Tooltip
-                contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '6px', color: '#fff' }}
-                formatter={(val: any, name: any) => [
-                  name === 'rainMm' ? `${val} mm (${val} L/m²)` : `${val}%`,
-                  name === 'rainMm' ? 'Volume Pluie' : 'Probabilité'
-                ]}
-                labelFormatter={(label) => `Heure ${label}`}
+                cursor={{ fill: 'rgba(148,163,184,0.12)' }}
+                content={({ active, payload }) => {
+                  if (!active || !payload || !payload.length) return null;
+                  const d = payload[0].payload;
+                  return (
+                    <div className="rounded-lg border border-slate-700 bg-slate-900/95 p-2.5 text-xs shadow-xl space-y-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-bold text-white">{d.hour}</span>
+                        <span className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${d.badgeCls}`}>
+                          {d.phaseLabel}
+                        </span>
+                      </div>
+                      <div className="text-slate-200 tabular-nums">
+                        Intensité : <strong>{d.rainMm} mm/h</strong> · Risque <strong>{d.proba}%</strong>
+                      </div>
+                      {d.snowCm >= 0.1 && (
+                        <div className="text-sky-100 font-semibold tabular-nums">
+                          Neige attendue : ~{d.snowCm.toFixed(1).replace('.', ',')} cm
+                        </div>
+                      )}
+                      <div className="text-slate-400 text-[11px] tabular-nums">
+                        {d.temp}°C{d.dewPoint !== undefined ? ` · Rosée ${d.dewPoint}°C` : ''}
+                        {d.radarDbz > 0 ? ` · ~${d.radarDbz} dBZ` : ''}
+                      </div>
+                      {d.phaseId !== 'SEC' && (
+                        <div className="text-[10.5px] text-slate-400 max-w-[220px]">{d.radarNote}</div>
+                      )}
+                    </div>
+                  );
+                }}
               />
-              <Bar dataKey="rainMm" fill="#0284c7" radius={[2, 2, 0, 0]} name="rainMm" />
+              <Bar dataKey="rainMm" radius={[3, 3, 0, 0]} name="rainMm">
+                {hourlyData.map((entry, idx) => (
+                  <Cell
+                    key={`cell-${idx}`}
+                    fill={entry.barColor}
+                    stroke={entry.rainMm > 0.01 ? entry.barStroke : 'none'}
+                    strokeWidth={entry.rainMm > 0.01 ? 1 : 0}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

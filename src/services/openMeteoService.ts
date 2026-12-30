@@ -21,6 +21,10 @@ import {
   getCompassDirection, 
   getRainIntensityDiagnostic 
 } from '../utils/thermalTiers';
+import {
+  classifyPrecipitationPhase,
+  computeWetBulbTemp,
+} from '../utils/precipitationPhase';
 import { 
   calculateSolarEphemeris, 
   calculateMoonPhase, 
@@ -974,8 +978,13 @@ export function calculateNowcastingThreeHour(
 
   // Extract next 5 hours from hourly data so +180 min never reads out-of-bounds or stale index
   const nextHoursRain: number[] = [];
+  const nextHoursSnowCm: number[] = [];
   const nextHoursProba: number[] = [];
   const nextHoursCodes: number[] = [];
+  const nextHoursTemp: number[] = [];
+  const nextHoursDew: number[] = [];
+  const nextHoursHum: number[] = [];
+  const nextHoursIso0: (number | undefined)[] = [];
   const nextHoursWindSpeed: number[] = [];
   const nextHoursWindGust: number[] = [];
   const nextHoursCape: number[] = [];
@@ -984,17 +993,33 @@ export function calculateNowcastingThreeHour(
   for (let h = 0; h < 5; h++) {
     const idx = currentHourIndexInHourly + h;
     if (idx < (hourlyData?.time?.length || 0)) {
+      const hTemp = Number(hourlyData.temperature_2m?.[idx] ?? cur?.temperature_2m ?? 12);
+      const hHum = Number(hourlyData.relative_humidity_2m?.[idx] ?? cur?.relative_humidity_2m ?? 75);
+      const hDew = Number(hourlyData.dew_point_2m?.[idx] ?? (hTemp - (100 - hHum) / 5));
       nextHoursRain.push(Math.max(0, Number(hourlyData.precipitation?.[idx] ?? 0)));
+      nextHoursSnowCm.push(Math.max(0, Number(hourlyData.snowfall?.[idx] ?? 0)));
       nextHoursProba.push(Math.max(0, Math.min(100, Math.round(hourlyData.precipitation_probability?.[idx] ?? 0))));
       nextHoursCodes.push(Number(hourlyData.weather_code?.[idx] ?? 0));
+      nextHoursTemp.push(hTemp);
+      nextHoursDew.push(hDew);
+      nextHoursHum.push(hHum);
+      const isoVal = hourlyData.freezing_level_height?.[idx];
+      nextHoursIso0.push(typeof isoVal === 'number' && Number.isFinite(isoVal) ? isoVal : undefined);
       nextHoursWindSpeed.push(Math.max(0, Number(hourlyData.wind_speed_10m?.[idx] ?? cur?.wind_speed_10m ?? 10)));
       nextHoursWindGust.push(Math.max(0, Number(hourlyData.wind_gusts_10m?.[idx] ?? cur?.wind_gusts_10m ?? 18)));
       nextHoursCape.push(Math.max(0, Number(hourlyData.cape?.[idx] ?? 0)));
       nextHoursLiftedIndex.push(Number(hourlyData.lifted_index?.[idx] ?? 3.0));
     } else {
+      const fallbackTemp = Number(cur?.temperature_2m ?? 12);
+      const fallbackHum = Number(cur?.relative_humidity_2m ?? 75);
       nextHoursRain.push(0);
+      nextHoursSnowCm.push(0);
       nextHoursProba.push(0);
       nextHoursCodes.push(0);
+      nextHoursTemp.push(fallbackTemp);
+      nextHoursDew.push(fallbackTemp - (100 - fallbackHum) / 5);
+      nextHoursHum.push(fallbackHum);
+      nextHoursIso0.push(undefined);
       nextHoursWindSpeed.push(Math.round(cur?.wind_speed_10m ?? 10));
       nextHoursWindGust.push(Math.round(cur?.wind_gusts_10m ?? 18));
       nextHoursCape.push(0);
@@ -1014,28 +1039,55 @@ export function calculateNowcastingThreeHour(
   // Offset inside current 15-minute window (0..14 min) for accurate linear interpolation
   const intraQuarterMin = baseTime.minute % 15;
 
-  const sampleAtMinute = (offsetMin: number): { rateMmH: number; proba: number } => {
+  const sampleAtMinute = (
+    offsetMin: number
+  ): {
+    rateMmH: number;
+    snowRateCmH: number;
+    proba: number;
+    weatherCode: number;
+    tempC: number;
+    dewPointC: number;
+    humPct: number;
+    iso0Meters?: number;
+    cape: number;
+    liftedIdx: number;
+  } => {
     const absHourFrac = (baseTime.minute + offsetMin) / 60;
     const hFloor = Math.min(3, Math.floor(absHourFrac));
     const hFrac = Math.min(1, absHourFrac - hFloor);
     const hNext = Math.min(4, hFloor + 1);
 
     const hourlyRate = nextHoursRain[hFloor] * (1 - hFrac) + nextHoursRain[hNext] * hFrac;
+    const hourlySnowRate = nextHoursSnowCm[hFloor] * (1 - hFrac) + nextHoursSnowCm[hNext] * hFrac;
     const hourlyProb = nextHoursProba[hFloor] * (1 - hFrac) + nextHoursProba[hNext] * hFrac;
+    const tempC = Number((nextHoursTemp[hFloor] * (1 - hFrac) + nextHoursTemp[hNext] * hFrac).toFixed(1));
+    const dewPointC = Number((nextHoursDew[hFloor] * (1 - hFrac) + nextHoursDew[hNext] * hFrac).toFixed(1));
+    const humPct = Math.round(nextHoursHum[hFloor] * (1 - hFrac) + nextHoursHum[hNext] * hFrac);
+    const iso0Meters = nextHoursIso0[hFloor] ?? nextHoursIso0[hNext];
+    const cape = Math.round(nextHoursCape[hFloor] * (1 - hFrac) + nextHoursCape[hNext] * hFrac);
+    const liftedIdx = Number((nextHoursLiftedIndex[hFloor] * (1 - hFrac) + nextHoursLiftedIndex[hNext] * hFrac).toFixed(1));
+    const hourlyCode = nextHoursCodes[hFloor] ?? 0;
 
     if (hasMinutely15Data) {
       const mPos = (intraQuarterMin + offsetMin) / 15;
       const mFloor = min15Index + Math.floor(mPos);
       const mFrac = mPos - Math.floor(mPos);
       const mArr = minutely15Data.precipitation;
+      const sArr = minutely15Data.snowfall;
+      const cArr = minutely15Data.weather_code;
       const pArr = minutely15Data.precipitation_probability;
       const m0 = typeof mArr[mFloor] === 'number' ? mArr[mFloor] : null;
       const m1 = typeof mArr[mFloor + 1] === 'number' ? mArr[mFloor + 1] : m0;
+      const s0 = typeof sArr?.[mFloor] === 'number' ? sArr[mFloor] : null;
+      const s1 = typeof sArr?.[mFloor + 1] === 'number' ? sArr[mFloor + 1] : s0;
       const p0 = typeof pArr?.[mFloor] === 'number' ? pArr[mFloor] : hourlyProb;
       const p1 = typeof pArr?.[mFloor + 1] === 'number' ? pArr[mFloor + 1] : p0;
+      const minCode = typeof cArr?.[mFloor] === 'number' ? cArr[mFloor] : hourlyCode;
 
       if (m0 !== null && m1 !== null) {
         let rate = (m0 * (1 - mFrac) + m1 * mFrac) * 4;
+        let snowRate = s0 !== null && s1 !== null ? (s0 * (1 - mFrac) + s1 * mFrac) * 4 : hourlySnowRate;
         // Anchor t=0 smoothly to live current precipitation if reported right now
         if (offsetMin <= 10 && isRainingNow) {
           const anchorWeight = 1 - offsetMin / 15;
@@ -1043,7 +1095,15 @@ export function calculateNowcastingThreeHour(
         }
         return {
           rateMmH: Math.max(0, rate),
+          snowRateCmH: Math.max(0, snowRate),
           proba: Math.max(0, Math.min(100, Math.round(p0 * (1 - mFrac) + p1 * mFrac))),
+          weatherCode: minCode,
+          tempC,
+          dewPointC,
+          humPct,
+          iso0Meters,
+          cape,
+          liftedIdx,
         };
       }
     }
@@ -1058,52 +1118,121 @@ export function calculateNowcastingThreeHour(
     }
     return {
       rateMmH: Math.max(0, rate),
+      snowRateCmH: Math.max(0, hourlySnowRate),
       proba: Math.max(0, Math.min(100, Math.round(proba))),
+      weatherCode: hourlyCode,
+      tempC,
+      dewPointC,
+      humPct,
+      iso0Meters,
+      cape,
+      liftedIdx,
     };
   };
 
-  const classifySlot = (rateMmH: number) => {
-    const tempEst = cur?.temperature_2m ?? 12;
-    const isSnow = altitude >= snowRainLimit || tempEst <= 1.2;
-    const isSleet = !isSnow && (altitude >= snowRainLimit - 220 || tempEst <= 3.0);
+  const classifySlot = (
+    rateMmH: number,
+    slotHours: number,
+    sampled: ReturnType<typeof sampleAtMinute>
+  ) => {
+    const wetBulbC = computeWetBulbTemp(sampled.tempC, sampled.humPct);
+    const slotSnowRawCm = sampled.snowRateCmH * slotHours;
+    const isWarmLayerAloft =
+      sampled.iso0Meters !== undefined &&
+      sampled.iso0Meters > altitude + 450 &&
+      sampled.tempC <= 0.2 &&
+      sampled.snowRateCmH <= 0.02 &&
+      rateMmH >= 0.05;
+
+    const phaseInfo = classifyPrecipitationPhase({
+      rainMm: rateMmH,
+      snowfallCm: sampled.snowRateCmH,
+      temperature: sampled.tempC,
+      dewPoint: sampled.dewPointC,
+      wetBulbTemperature: wetBulbC,
+      humidity: sampled.humPct,
+      weatherCode: sampled.weatherCode,
+      stationAltitude: altitude,
+      isotherm0Meters: sampled.iso0Meters,
+      snowRainLimitMeters: snowRainLimit,
+      capeJkg: sampled.cape,
+      liftedIndex: sampled.liftedIdx,
+      isWarmLayerAloft,
+      isDark: true,
+    });
 
     let cat: NowcastingSlot['intensityCategory'] = 'SEC';
     let label = 'Temps sec';
-    let colorClass = 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-800';
-    let phase: NowcastingSlot['microphysicsPhase'] = 'Sec';
+    let microphysicsPhase: NowcastingSlot['microphysicsPhase'] = 'Sec';
+    const colorClass = phaseInfo.badgeDarkCls;
 
-    if (rateMmH >= 20.0) {
-      cat = 'ORAGE_GRELE';
-      label = `Averse extrême / Grêle (${rateMmH} mm/h)`;
-      colorClass = 'bg-rose-600 text-white border-rose-500';
-      phase = 'Grésil / Grêle';
-    } else if (rateMmH >= 8.0) {
-      cat = 'AVERSE_VIOLENTE';
-      label = `Forte averse (${rateMmH} mm/h)`;
-      colorClass = 'bg-rose-500 text-white border-rose-400';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Averse orageuse';
-    } else if (rateMmH >= 3.5) {
-      cat = 'PLUIE_FORTE';
-      label = `Pluie forte (${rateMmH} mm/h)`;
-      colorClass = 'bg-blue-600 text-white border-blue-500';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 1.0) {
-      cat = 'PLUIE_MODEREE';
-      label = `Pluie modérée (${rateMmH} mm/h)`;
-      colorClass = 'bg-cyan-500 text-slate-950 border-cyan-400';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Pluie';
-    } else if (rateMmH >= 0.02) {
-      cat = 'BRUINE_TRACES';
-      label = rateMmH >= 0.15 ? `Pluie faible (${rateMmH} mm/h)` : `Bruine / crachin (${rateMmH} mm/h)`;
-      colorClass = 'bg-sky-200 text-sky-900 border-sky-300 dark:bg-sky-900/70 dark:text-sky-100 dark:border-sky-600/60';
-      phase = isSnow ? 'Neige' : isSleet ? 'Pluie-Neige' : 'Bruine';
+    if (phaseInfo.id === 'VERGLAS') {
+      cat = rateMmH >= 3.5 ? 'PLUIE_FORTE' : rateMmH >= 1.0 ? 'PLUIE_MODEREE' : 'BRUINE_TRACES';
+      label = `${phaseInfo.label} (${rateMmH} mm/h)`;
+      microphysicsPhase = 'Pluie verglaçante';
+    } else if (phaseInfo.id === 'GRESIL') {
+      cat = rateMmH >= 8.0 ? 'ORAGE_GRELE' : rateMmH >= 3.5 ? 'PLUIE_FORTE' : 'PLUIE_MODEREE';
+      label = `${phaseInfo.label} (${rateMmH} mm/h)`;
+      microphysicsPhase = 'Grésil / Grêle';
+    } else if (phaseInfo.id === 'NEIGE') {
+      const snowAcc = Number((phaseInfo.estimatedSnowCm * slotHours).toFixed(1));
+      cat =
+        phaseInfo.estimatedSnowCm >= 2.5
+          ? 'PLUIE_FORTE'
+          : phaseInfo.estimatedSnowCm >= 0.8
+          ? 'PLUIE_MODEREE'
+          : 'PLUIE_FAIBLE';
+      label =
+        snowAcc > 0
+          ? `${phaseInfo.label} (~${snowAcc} cm)`
+          : `${phaseInfo.label} (${phaseInfo.estimatedSnowCm} cm/h)`;
+      microphysicsPhase = 'Neige';
+    } else if (phaseInfo.id === 'PLUIE_NEIGE') {
+      cat = rateMmH >= 3.5 ? 'PLUIE_FORTE' : rateMmH >= 1.0 ? 'PLUIE_MODEREE' : 'PLUIE_FAIBLE';
+      label = `Pluie-neige (${rateMmH} mm/h)`;
+      microphysicsPhase = 'Pluie-Neige';
+    } else if (phaseInfo.id === 'PLUIE') {
+      if (rateMmH >= 20.0) {
+        cat = 'ORAGE_GRELE';
+        label = `Averse extrême (${rateMmH} mm/h)`;
+        microphysicsPhase = 'Averse orageuse';
+      } else if (rateMmH >= 8.0) {
+        cat = 'AVERSE_VIOLENTE';
+        label = `Forte averse (${rateMmH} mm/h)`;
+        microphysicsPhase = 'Averse orageuse';
+      } else if (rateMmH >= 3.5) {
+        cat = 'PLUIE_FORTE';
+        label = `Pluie forte (${rateMmH} mm/h)`;
+        microphysicsPhase = 'Pluie';
+      } else if (rateMmH >= 1.0) {
+        cat = 'PLUIE_MODEREE';
+        label = `Pluie modérée (${rateMmH} mm/h)`;
+        microphysicsPhase = 'Pluie';
+      } else {
+        cat = 'BRUINE_TRACES';
+        label = rateMmH >= 0.15 ? `Pluie faible (${rateMmH} mm/h)` : `Bruine / crachin (${rateMmH} mm/h)`;
+        microphysicsPhase = 'Bruine';
+      }
     }
 
-    const radarDbz = rateMmH >= 0.02
-      ? Math.min(65, Math.max(8, Math.round(10 * Math.log10(200 * Math.pow(rateMmH, 1.6)))))
-      : 0;
+    const slotSnowCm =
+      phaseInfo.id === 'NEIGE' || phaseInfo.id === 'PLUIE_NEIGE'
+        ? Number((Math.max(slotSnowRawCm, phaseInfo.estimatedSnowCm * slotHours)).toFixed(2))
+        : 0;
 
-    return { cat, label, colorClass, phase, radarDbz };
+    return {
+      cat,
+      label,
+      colorClass,
+      phase: microphysicsPhase,
+      radarDbz: phaseInfo.radarDbz,
+      precipPhaseId: phaseInfo.id,
+      snowfallCm: slotSnowCm,
+      barColor: phaseInfo.barColorDark,
+      barStroke: phaseInfo.barStrokeDark,
+      radarSummary: phaseInfo.radarNote,
+      wetBulbTemperature: wetBulbC,
+    };
   };
 
   const slots: NowcastingSlot[] = [];
@@ -1114,7 +1243,7 @@ export function calculateNowcastingThreeHour(
     const sampled = sampleAtMinute(offsetMin);
     const rateMmH = sampled.rateMmH < 0.02 ? 0 : sampled.rateMmH < 0.1 ? Number(sampled.rateMmH.toFixed(2)) : Number(sampled.rateMmH.toFixed(1));
     const accumulatedMm = Number((rateMmH * (5 / 60)).toFixed(2));
-    const cls = classifySlot(rateMmH);
+    const cls = classifySlot(rateMmH, 5 / 60, sampled);
     const hWindIdx = Math.min(3, Math.floor((baseTime.minute + offsetMin) / 60));
 
     slots.push({
@@ -1130,6 +1259,14 @@ export function calculateNowcastingThreeHour(
       microphysicsPhase: cls.phase,
       windSpeedKmh: Math.round(nextHoursWindSpeed[hWindIdx] ?? 10),
       windGustKmh: Math.round(nextHoursWindGust[hWindIdx] ?? 18),
+      precipPhaseId: cls.precipPhaseId,
+      snowfallCm: cls.snowfallCm,
+      temperature: sampled.tempC,
+      dewPoint: sampled.dewPointC,
+      wetBulbTemperature: cls.wetBulbTemperature,
+      barColor: cls.barColor,
+      barStroke: cls.barStroke,
+      radarSummary: cls.radarSummary,
     });
   }
 
@@ -1139,7 +1276,7 @@ export function calculateNowcastingThreeHour(
     const sampled = sampleAtMinute(offsetMin);
     const rateMmH = sampled.rateMmH < 0.02 ? 0 : sampled.rateMmH < 0.1 ? Number(sampled.rateMmH.toFixed(2)) : Number(sampled.rateMmH.toFixed(1));
     const accumulatedMm = Number((rateMmH * (15 / 60)).toFixed(2));
-    const cls = classifySlot(rateMmH);
+    const cls = classifySlot(rateMmH, 15 / 60, sampled);
     const hWindIdx = Math.min(4, Math.floor((baseTime.minute + offsetMin) / 60));
 
     slots.push({
@@ -1155,11 +1292,19 @@ export function calculateNowcastingThreeHour(
       microphysicsPhase: cls.phase,
       windSpeedKmh: Math.round(nextHoursWindSpeed[hWindIdx] ?? 10),
       windGustKmh: Math.round(nextHoursWindGust[hWindIdx] ?? 18),
+      precipPhaseId: cls.precipPhaseId,
+      snowfallCm: cls.snowfallCm,
+      temperature: sampled.tempC,
+      dewPoint: sampled.dewPointC,
+      wetBulbTemperature: cls.wetBulbTemperature,
+      barColor: cls.barColor,
+      barStroke: cls.barStroke,
+      radarSummary: cls.radarSummary,
     });
   }
 
   // Calculate timeline synthesis & honest metrics
-  const rainySlots = slots.filter((s) => s.rainRateMmH >= 0.02);
+  const rainySlots = slots.filter((s) => s.rainRateMmH >= 0.02 || (s.snowfallCm || 0) >= 0.02);
   const hasPrecip = rainySlots.length > 0;
   const maxProbability3hPct = slots.reduce((m, s) => Math.max(m, s.probabilityPct), 0);
   const totalAccumulation3hMm = Number(slots.reduce((sum, s) => sum + s.accumulatedMm, 0).toFixed(1));
@@ -1188,20 +1333,41 @@ export function calculateNowcastingThreeHour(
 
   if (isRainingNow || (startSlot && startSlot.minutes === 0)) {
     const activeRate = Math.max(currentPrecip, slots[0]?.rainRateMmH || 0);
+    const activePhase = slots[0]?.precipPhaseId;
+    const phaseName =
+      activePhase === 'VERGLAS'
+        ? 'Pluie verglaçante'
+        : activePhase === 'GRESIL'
+        ? 'Grésil'
+        : activePhase === 'NEIGE'
+        ? 'Neige'
+        : activePhase === 'PLUIE_NEIGE'
+        ? 'Pluie-neige'
+        : 'Précipitations';
     const rateLabel = activeRate >= 0.02 ? `${activeRate >= 0.1 ? activeRate.toFixed(1) : activeRate.toFixed(2)} mm/h` : 'bruine / fines gouttes';
     if (endSlot && endSlot.minutes < 180) {
-      headline = `Précipitations en cours (${rateLabel}) — Accalmie prévue vers ${endSlot.timeLabel}`;
+      headline = `${phaseName} en cours (${rateLabel}) — Accalmie prévue vers ${endSlot.timeLabel}`;
       subtext = `Cumul attendu sur les 3 prochaines heures : ${totalAccumulation3hMm} mm (${totalAccumulation3hMm} L/m²) sur ~${totalRainDurationMinutes} min. Pic vers ${peakSlot.timeLabel} (${peakSlot.rainRateMmH} mm/h).`;
     } else {
-      headline = `Précipitations en cours (${rateLabel}) — Maintien possible sur 3 heures`;
+      headline = `${phaseName} en cours (${rateLabel}) — Maintien possible sur 3 heures`;
       subtext = `Humidité précipitante sur ${station.name}. Cumul estimé : ${totalAccumulation3hMm} mm d'ici ${slots[slots.length - 1].timeLabel}.`;
     }
   } else if (hasPrecip && startSlot) {
     const durationText = totalRainDurationMinutes >= 60
       ? `${Math.floor(totalRainDurationMinutes / 60)}h${String(totalRainDurationMinutes % 60).padStart(2, '0')}`
       : `${totalRainDurationMinutes} min`;
-    headline = `Précipitations attendues vers ${startSlot.timeLabel} (dans ${startSlot.minutes} min)`;
-    subtext = `Durée estimée ~${durationText} (cumul ${totalAccumulation3hMm} mm). Intensité maximale prévue vers ${peakSlot.timeLabel} : ${peakSlot.rainRateMmH} mm/h (${peakSlot.microphysicsPhase.toLowerCase()}).`;
+    const totalSnow3h = Number(slots.reduce((sum, s) => sum + (s.snowfallCm || 0), 0).toFixed(1));
+    const hasVerglas = slots.some((s) => s.precipPhaseId === 'VERGLAS');
+    const hasGresil = slots.some((s) => s.precipPhaseId === 'GRESIL');
+    const leadWord = hasVerglas
+      ? 'Risque de verglas / pluie verglaçante'
+      : hasGresil
+      ? 'Averses de grésil attendues'
+      : totalSnow3h >= 0.1
+      ? `Neige attendue (~${totalSnow3h} cm)`
+      : 'Précipitations attendues';
+    headline = `${leadWord} vers ${startSlot.timeLabel} (dans ${startSlot.minutes} min)`;
+    subtext = `Durée estimée ~${durationText} (cumul ${totalAccumulation3hMm} mm${totalSnow3h >= 0.1 ? ` / ~${totalSnow3h} cm de neige` : ''}). Intensité maximale prévue vers ${peakSlot.timeLabel} : ${peakSlot.rainRateMmH} mm/h (${peakSlot.microphysicsPhase.toLowerCase()}).`;
   } else if (maxProbability3hPct >= 60 || hasWetWmoIn3h) {
     headline = hasDrizzleWmoIn3h
       ? `Bruine / pluie fine probable (${maxProbability3hPct} %)`
@@ -2990,6 +3156,24 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const dayIdx = Math.max(0, diffDays);
       const dayL = dayIdx === 0 ? "Aujourd'hui" : dayIdx === 1 ? "Demain" : `${dayShort[hourDateObj.getDay()]} ${hourDateObj.getDate()}`;
 
+      const rawSnowCmHour = Math.max(0, Number(hourlyData.snowfall?.[i] ?? 0));
+      const hourPhase = classifyPrecipitationPhase({
+        rainMm,
+        snowfallCm: rawSnowCmHour,
+        temperature: temp,
+        dewPoint: dewP,
+        wetBulbTemperature: wetBulb,
+        humidity: hum,
+        weatherCode: weatherC,
+        stationAltitude: alt,
+        isotherm0Meters: hourIsoDiag.isotherm0Meters,
+        snowRainLimitMeters: hourIsoDiag.snowRainLimitMeters,
+        capeJkg: capeVal,
+        liftedIndex: liftIdx,
+        isWarmLayerAloft: hourIsoDiag.isotherm0Meters > alt + 450 && temp <= 0.2 && rawSnowCmHour <= 0.02 && rainMm >= 0.05,
+        isDark: true,
+      });
+
       const cloudDetail = getDetailedCloudCover(cloudC, cloudLow, cloudMid, cloudHigh, isDayHour);
       const rainRisk = getRainRiskExplanation(proba, rainMm, 1);
 
@@ -3008,8 +3192,11 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         precipitationProbability: proba,
         rainMm,
         precipitationMm: rainMm,
+        snowfallCm: hourPhase.estimatedSnowCm,
+        precipPhaseId: hourPhase.id,
+        precipPhaseLabel: hourPhase.label,
         precipVolumeLitersM2: rainMm,
-        rainIntensityLabel: rainDiag.label,
+        rainIntensityLabel: hourPhase.id !== 'SEC' && hourPhase.id !== 'PLUIE' ? hourPhase.label : rainDiag.label,
         rainDurationMinutes: durationMin,
         rainRiskSummary: rainRisk.shortSummaryBadge,
         windSpeed: windSpd,
@@ -3201,9 +3388,35 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               }
             }
 
-            const hSnowfallCm = (hTemp <= 1.5 || alt >= hIsoDiag.snowRainLimitMeters) && hRain > 0
-              ? Number((hRain * (hTemp < -3 ? 1.3 : 1.0)).toFixed(1))
-              : 0;
+            const hRawSnowCm = Math.max(0, Number(hourlyData.snowfall?.[hIdx] ?? 0));
+            const hDewPointVal = hourlyData.dew_point_2m?.[hIdx] !== undefined
+              ? Math.round(hourlyData.dew_point_2m[hIdx] * 10) / 10
+              : undefined;
+            const hPhase = classifyPrecipitationPhase({
+              rainMm: hRain,
+              snowfallCm: hRawSnowCm,
+              temperature: hTemp,
+              dewPoint: hDewPointVal,
+              wetBulbTemperature: hWetBulb,
+              humidity: hHum,
+              weatherCode: hWeatherCode,
+              stationAltitude: alt,
+              isotherm0Meters: hIsoDiag.isotherm0Meters,
+              snowRainLimitMeters: hIsoDiag.snowRainLimitMeters,
+              capeJkg: hourlyData.cape?.[hIdx] ?? 50,
+              liftedIndex: hourlyData.lifted_index?.[hIdx] ?? 3.0,
+              isWarmLayerAloft: hIsoDiag.isotherm0Meters > alt + 450 && hTemp <= 0.2 && hRawSnowCm <= 0.02 && hRain >= 0.05,
+              isDark: true,
+            });
+            const hSnowfallCm = hPhase.estimatedSnowCm;
+
+            if (hPhase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(hWeatherCode)) {
+              hWeatherCode = hRain >= 1.5 ? 67 : 66;
+            } else if (hPhase.id === 'NEIGE' && hWeatherCode < 70) {
+              hWeatherCode = hSnowfallCm >= 2.0 ? 75 : hSnowfallCm >= 0.7 ? 73 : 71;
+            } else if (hPhase.id === 'PLUIE_NEIGE' && hWeatherCode !== 68 && hWeatherCode !== 69) {
+              hWeatherCode = hRain >= 1.5 ? 69 : 68;
+            }
 
             const hIsDay = h >= 6 && h <= 21;
             const hCloudDetail = getDetailedCloudCover(
@@ -3231,7 +3444,9 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
               precipitationMm: hRain,
               precipVolumeLitersM2: hRain,
               snowfallCm: hSnowfallCm,
-              rainIntensityLabel: hRainDiag.label,
+              precipPhaseId: hPhase.id,
+              precipPhaseLabel: hPhase.label,
+              rainIntensityLabel: hPhase.id !== 'SEC' && hPhase.id !== 'PLUIE' ? hPhase.label : hRainDiag.label,
               rainRiskSummary: hRainRisk.shortSummaryBadge,
               windSpeed: hWind,
               windGust: hGust,

@@ -19,6 +19,10 @@ import {
 import { HourlyForecast, CurrentWeather, LocationPoint } from '../types/weather';
 import { getRichWeatherInfo } from '../utils/weatherIcons';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
+import {
+  classifyPrecipitationPhase,
+  PRECIP_PHASE_LEGEND,
+} from '../utils/precipitationPhase';
 
 interface UnifiedHourly48hTrendProps {
   station: LocationPoint;
@@ -315,13 +319,21 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
         /* High-Definition 48h SVG Temperature & Precipitation Curve + Tendance de la journée */
         <div className="space-y-3 pt-2">
           <div className="relative h-44 w-full bg-slate-950/90 rounded-2xl border border-slate-800 p-3 overflow-hidden">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-1 px-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-400 mb-1 px-1">
               <span className="flex items-center gap-1 text-amber-300 font-bold">
-                <span className="w-2 h-0.5 bg-amber-400 inline-block rounded" /> Température (°C)
+                <span className="w-2.5 h-0.5 bg-amber-400 inline-block rounded" /> Température (°C)
               </span>
-              <span className="flex items-center gap-1 text-sky-300 font-bold">
-                <span className="w-2 h-2 bg-sky-500 inline-block rounded" /> Précipitations (mm)
-              </span>
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                {PRECIP_PHASE_LEGEND.map((item) => (
+                  <span key={item.id} className="inline-flex items-center gap-1 text-[10px] text-slate-300">
+                    <span
+                      className="w-2 h-2 rounded-sm inline-block"
+                      style={{ backgroundColor: item.colorDark, border: `1px solid ${item.strokeDark}` }}
+                    />
+                    {item.label}
+                  </span>
+                ))}
+              </div>
             </div>
 
             {/* SVG Interactive Curve */}
@@ -333,13 +345,36 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                 </linearGradient>
               </defs>
 
-              {/* Rain & Drizzle Bars at bottom */}
+              {/* Phase-colored Precipitation Bars at bottom */}
               {all48Slots.map((slot, idx) => {
-                const x = (idx / 47) * 940 + 10;
-                const isDrizzleRisk = slot.rainMm < 0.02 && slot.precipitationProbability >= 25;
-                const rawRainH = (slot.rainMm / maxRain) * 40;
-                const rainH = slot.rainMm >= 0.02
-                  ? Math.max(4, Math.min(40, rawRainH))
+                const denom = Math.max(1, all48Slots.length - 1);
+                const x = (idx / denom) * 940 + 10;
+                const phase = classifyPrecipitationPhase({
+                  rainMm: slot.rainMm,
+                  snowfallCm: slot.snowfallCm,
+                  temperature: slot.temperature,
+                  dewPoint: slot.dewPoint,
+                  wetBulbTemperature: slot.wetBulbTemperature,
+                  humidity: slot.humidity,
+                  weatherCode: slot.weatherCode,
+                  stationAltitude: station.altitude ?? 100,
+                  isotherm0Meters: slot.isotherm0Meters,
+                  snowRainLimitMeters: slot.snowRainLimitMeters,
+                  capeJkg: slot.convectiveCape ?? slot.capeJkg,
+                  liftedIndex: slot.liftedIndex,
+                  isWarmLayerAloft:
+                    typeof slot.isotherm0Meters === 'number' &&
+                    slot.isotherm0Meters > (station.altitude ?? 100) + 450 &&
+                    slot.temperature <= 0.2 &&
+                    (slot.snowfallCm ?? 0) <= 0.02 &&
+                    (slot.rainMm ?? 0) >= 0.05,
+                  isDark: true,
+                });
+                const isDrizzleRisk = slot.rainMm < 0.02 && (slot.snowfallCm ?? 0) < 0.05 && slot.precipitationProbability >= 25;
+                const visualAmount = Math.max(slot.rainMm || 0, phase.estimatedSnowCm * 0.85);
+                const rawRainH = (visualAmount / maxRain) * 42;
+                const rainH = visualAmount >= 0.02
+                  ? Math.max(5, Math.min(42, rawRainH))
                   : isDrizzleRisk
                     ? Math.max(3, Math.min(10, (slot.precipitationProbability / 100) * 12))
                     : 0;
@@ -351,10 +386,14 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                     y={110 - rainH}
                     width={12}
                     height={rainH}
-                    fill={isDrizzleRisk ? '#7dd3fc' : '#38bdf8'}
-                    opacity={isDrizzleRisk ? '0.45' : '0.7'}
+                    fill={isDrizzleRisk ? '#7dd3fc' : phase.barColorDark}
+                    stroke={isDrizzleRisk ? 'none' : phase.barStrokeDark}
+                    strokeWidth={isDrizzleRisk ? 0 : 0.8}
+                    opacity={isDrizzleRisk ? '0.45' : '0.88'}
                     rx="2"
-                  />
+                  >
+                    <title>{`${slot.hourLabel} · ${phase.label} · ${slot.rainMm} mm${phase.estimatedSnowCm >= 0.05 ? ` (~${phase.estimatedSnowCm} cm neige)` : ''}`}</title>
+                  </rect>
                 );
               })}
 
@@ -515,9 +554,30 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
               const richInfo = getRichWeatherInfo(slot.weatherCode, !isNight, slot.rainMm, slot.windGust);
               const isRain =
                 slot.rainMm >= 0.02 ||
+                (slot.snowfallCm ?? 0) >= 0.05 ||
                 slot.precipitationProbability >= 20 ||
-                [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99].includes(slot.weatherCode);
-              const isNewDay = idx === 0 || slot.dayDate !== displayedSlots[idx - 1]?.dayDate;
+                [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99].includes(slot.weatherCode);
+              const slotPhase = classifyPrecipitationPhase({
+                rainMm: slot.rainMm,
+                snowfallCm: slot.snowfallCm,
+                temperature: slot.temperature,
+                dewPoint: slot.dewPoint,
+                wetBulbTemperature: slot.wetBulbTemperature,
+                humidity: slot.humidity,
+                weatherCode: slot.weatherCode,
+                stationAltitude: station.altitude ?? 100,
+                isotherm0Meters: slot.isotherm0Meters,
+                snowRainLimitMeters: slot.snowRainLimitMeters,
+                capeJkg: slot.convectiveCape ?? slot.capeJkg,
+                liftedIndex: slot.liftedIndex,
+                isWarmLayerAloft:
+                  typeof slot.isotherm0Meters === 'number' &&
+                  slot.isotherm0Meters > (station.altitude ?? 100) + 450 &&
+                  slot.temperature <= 0.2 &&
+                  (slot.snowfallCm ?? 0) <= 0.02 &&
+                  (slot.rainMm ?? 0) >= 0.05,
+                isDark: true,
+              });
 
               return (
                 <div
@@ -555,9 +615,18 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
                     </span>
                   </div>
 
-                  {/* Bottom: Rain Probability & Short Weather Label */}
+                  {/* Bottom: Phase-colored Precipitation Badge & Short Label */}
                   <div className="flex flex-col items-center gap-0.5 w-full">
-                    {isRain ? (
+                    {slotPhase.id !== 'SEC' ? (
+                      <div className={`flex flex-col items-center gap-0.5 px-1.5 py-0.5 rounded-md border text-[9.5px] font-bold w-full text-center ${slotPhase.badgeDarkCls}`}>
+                        <span className="truncate max-w-[82px]">
+                          {slotPhase.estimatedSnowCm >= 0.05
+                            ? `~${slotPhase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm`
+                            : slotPhase.shortLabel}
+                        </span>
+                        <span className="text-[9px] opacity-85 tabular-nums">{slot.precipitationProbability}%</span>
+                      </div>
+                    ) : isRain ? (
                       <div className="flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/30 text-sky-300 text-[10px] font-bold">
                         <Droplets className="w-2.5 h-2.5 shrink-0" />
                         <span>{slot.precipitationProbability}%</span>
@@ -603,13 +672,46 @@ export const UnifiedHourly48hTrend: React.FC<UnifiedHourly48hTrendProps> = ({
             </span>
           </div>
           <div>
-            <span className="text-slate-400 block text-[10px]">Précipitations &amp; Risque</span>
-            <span className="font-bold text-sky-400 text-sm">
-              {displayedSlots[selectedSlotIndex].rainMm > 0 ? `${displayedSlots[selectedSlotIndex].rainMm} mm` : '0 mm (Sec)'}
-            </span>
-            <span className="text-slate-400 block text-[11px]">
-              Proba : {displayedSlots[selectedSlotIndex].precipitationProbability}%
-            </span>
+            {(() => {
+              const sel = displayedSlots[selectedSlotIndex];
+              const selPhase = classifyPrecipitationPhase({
+                rainMm: sel.rainMm,
+                snowfallCm: sel.snowfallCm,
+                temperature: sel.temperature,
+                dewPoint: sel.dewPoint,
+                wetBulbTemperature: sel.wetBulbTemperature,
+                humidity: sel.humidity,
+                weatherCode: sel.weatherCode,
+                stationAltitude: station.altitude ?? 100,
+                isotherm0Meters: sel.isotherm0Meters,
+                snowRainLimitMeters: sel.snowRainLimitMeters,
+                capeJkg: sel.convectiveCape ?? sel.capeJkg,
+                liftedIndex: sel.liftedIndex,
+                isWarmLayerAloft:
+                  typeof sel.isotherm0Meters === 'number' &&
+                  sel.isotherm0Meters > (station.altitude ?? 100) + 450 &&
+                  sel.temperature <= 0.2 &&
+                  (sel.snowfallCm ?? 0) <= 0.02 &&
+                  (sel.rainMm ?? 0) >= 0.05,
+                isDark: true,
+              });
+              return (
+                <>
+                  <span className="text-slate-400 block text-[10px]">Précipitations &amp; Type</span>
+                  <span className={`font-bold text-sm ${selPhase.id !== 'SEC' ? selPhase.textDarkCls : 'text-sky-400'}`}>
+                    {selPhase.estimatedSnowCm >= 0.05
+                      ? `~${selPhase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm neige`
+                      : sel.rainMm > 0
+                      ? `${sel.rainMm} mm`
+                      : '0 mm (Sec)'}
+                  </span>
+                  <span className="text-slate-400 block text-[11px]">
+                    {selPhase.id !== 'SEC' ? `${selPhase.label} · ` : ''}Proba : {sel.precipitationProbability}%
+                    {selPhase.radarDbz > 0 ? ` · ~${selPhase.radarDbz} dBZ` : ''}
+                  </span>
+                </>
+              );
+            })()}
           </div>
           <div>
             <span className="text-slate-400 block text-[10px]">Vent &amp; Rafales</span>
