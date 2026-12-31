@@ -593,8 +593,14 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
                   <Cell
                     key={`cell-${idx}`}
                     fill={entry.barColor}
-                    stroke={entry.rainMm > 0.01 ? entry.barStroke : 'none'}
-                    strokeWidth={entry.rainMm > 0.01 ? 1 : 0}
+                    stroke={entry.rainMm > 0.01 || entry.phaseId === 'NEIGE' || entry.phaseId === 'VERGLAS' ? entry.barStroke : 'none'}
+                    strokeWidth={
+                      entry.phaseId === 'NEIGE' || entry.phaseId === 'VERGLAS'
+                        ? 2.2
+                        : entry.rainMm > 0.01
+                        ? 1
+                        : 0
+                    }
                   />
                 ))}
               </Bar>

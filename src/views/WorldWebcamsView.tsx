@@ -105,7 +105,18 @@ const CATEGORIES = [
   { id: 'traffic', label: 'Routes & météo', icon: Car },
 ];
 
+function isSignedStorageUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('amazonaws.com') ||
+    lower.includes('x-amz-signature=') ||
+    lower.includes('x-amz-credential=') ||
+    lower.includes('signature=')
+  );
+}
+
 function appendCacheBuster(url: string, tick: number): string {
+  if (isSignedStorageUrl(url)) return url;
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}_rt=${tick}`;
 }
@@ -259,14 +270,29 @@ export const WorldWebcamsView: React.FC<WorldWebcamsViewProps> = ({ isLightMode 
   // Continuous 45s auto-refresh + immediate refresh when returning to tab (matches mountain webcam UX)
   useEffect(() => {
     if (!autoRefresh) return;
+    const retryHiddenCams = () => {
+      setImgStage((prev) => {
+        let changed = false;
+        const next: Record<string, 0 | 1 | 2> = { ...prev };
+        for (const [id, st] of Object.entries(prev)) {
+          if (st === 2) {
+            delete next[id];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         setLiveTick(Date.now());
+        retryHiddenCams();
       }
     }, 45000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         setLiveTick(Date.now());
+        retryHiddenCams();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -404,7 +430,7 @@ export const WorldWebcamsView: React.FC<WorldWebcamsViewProps> = ({ isLightMode 
     setLiveTick(Date.now());
     setImgStage({});
     setPage(1);
-    fetchCatalogPage(1, false, false);
+    fetchCatalogPage(1, false, true);
   };
 
   const visibleItems = useMemo(

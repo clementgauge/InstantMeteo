@@ -140,6 +140,15 @@ function appendCacheBuster(url: string | null | undefined, tick: number): string
   if (!url) return undefined;
   const trimmed = url.trim();
   if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) return trimmed || undefined;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.includes('amazonaws.com') ||
+    lower.includes('x-amz-signature=') ||
+    lower.includes('x-amz-credential=') ||
+    lower.includes('signature=')
+  ) {
+    return trimmed;
+  }
   const sep = trimmed.includes('?') ? '&' : '?';
   return `${trimmed}${sep}_cb=${tick}`;
 }

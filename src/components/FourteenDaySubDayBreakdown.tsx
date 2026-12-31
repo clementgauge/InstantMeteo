@@ -282,13 +282,13 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
           )}
           {presentPhases.has('VERGLAS') && (
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-extrabold ${
                 isLightMode
-                  ? 'bg-fuchsia-100 border-fuchsia-300 text-fuchsia-800'
-                  : 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'
+                  ? 'bg-rose-100 border-rose-500 text-rose-900'
+                  : 'bg-rose-600/35 border-rose-400 text-rose-100'
               }`}
             >
-              Verglas
+              ⚠️ Verglas
             </span>
           )}
           {presentPhases.has('GRESIL') && (
@@ -327,7 +327,16 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
                   style={{
                     height: `${heightPct}%`,
                     backgroundColor: fill,
-                    border: val > 0.01 ? `1px solid ${stroke}` : undefined,
+                    border:
+                      val > 0.01
+                        ? `${slot.phase.id === 'NEIGE' || slot.phase.id === 'VERGLAS' ? 2 : 1}px solid ${stroke}`
+                        : undefined,
+                    boxShadow:
+                      val > 0.01 && slot.phase.id === 'VERGLAS'
+                        ? '0 0 8px rgba(244,63,94,0.65)'
+                        : val > 0.01 && slot.phase.id === 'NEIGE'
+                        ? '0 0 6px rgba(103,232,249,0.55)'
+                        : undefined,
                   }}
                 />
               </div>
@@ -360,31 +369,41 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
       {/* Grille horizontale déroulable des créneaux */}
       <div className="flex gap-2 overflow-x-auto pb-1.5">
         {slots.map((slot) => {
-          const isSnow = slot.phase.id === 'NEIGE' || slot.phase.id === 'PLUIE_NEIGE';
+          const isPureSnow = slot.phase.id === 'NEIGE';
+          const isVerglas = slot.phase.id === 'VERGLAS';
+          const isSnow = isPureSnow || slot.phase.id === 'PLUIE_NEIGE';
           const isWet = slot.phase.id !== 'SEC';
           const badgeCls = isLightMode ? slot.phase.badgeLightCls : slot.phase.badgeDarkCls;
-          const borderActive = isWet
+          const borderActive = isVerglas
             ? isLightMode
-              ? 'border-slate-300'
-              : 'border-slate-700'
-            : borderCls;
+              ? 'border-rose-500 ring-1 ring-rose-400/40 bg-rose-50/90'
+              : 'border-rose-400 ring-1 ring-rose-500/40 bg-rose-950/45'
+            : isPureSnow
+            ? isLightMode
+              ? 'border-cyan-600 ring-1 ring-cyan-500/30 bg-cyan-50/70'
+              : 'border-cyan-300/80 ring-1 ring-white/25 bg-cyan-950/40'
+            : isWet
+            ? isLightMode
+              ? 'border-slate-300 bg-white'
+              : 'border-slate-700 bg-slate-950/60'
+            : `${borderCls} ${isLightMode ? 'bg-white' : 'bg-slate-950/60'}`;
 
           return (
             <div
               key={slot.key}
               className={`shrink-0 ${
-                isHourlyMode ? 'w-[92px]' : 'flex-1 min-w-[116px]'
-              } rounded-lg border p-2 flex flex-col justify-between gap-1.5 ${borderActive} ${
-                isLightMode ? 'bg-white' : 'bg-slate-950/60'
-              }`}
+                isHourlyMode ? 'w-[94px]' : 'flex-1 min-w-[118px]'
+              } rounded-lg border p-2 flex flex-col justify-between gap-1.5 ${borderActive}`}
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[11px] font-bold tabular-nums">{slot.label}</span>
                 <span className="text-xs font-extrabold tabular-nums">{formatTemp(slot.tempC)}</span>
               </div>
 
-              <div className={`inline-flex items-center justify-center rounded border px-1.5 py-0.5 text-[10px] font-semibold truncate ${badgeCls}`}>
-                {slot.phase.shortLabel}
+              <div className={`inline-flex items-center justify-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold truncate ${badgeCls}`}>
+                {isVerglas && <span>⚠️</span>}
+                {isPureSnow && <Snowflake className="h-2.5 w-2.5 shrink-0" />}
+                <span className="truncate">{slot.phase.shortLabel}</span>
               </div>
 
               <div className="space-y-0.5 text-[10.5px] tabular-nums">

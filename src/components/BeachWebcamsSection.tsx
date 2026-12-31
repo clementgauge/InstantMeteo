@@ -26,12 +26,23 @@ interface BeachWebcamsSectionProps {
 
 const RADIUS_OPTIONS = [15, 30, 60, 100];
 
+function isSignedStorageUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    lower.includes('amazonaws.com') ||
+    lower.includes('x-amz-signature=') ||
+    lower.includes('x-amz-credential=') ||
+    lower.includes('signature=')
+  );
+}
+
 function appendCacheBuster(url: string | null | undefined, tick: number): string | undefined {
   if (!url) return undefined;
   const trimmed = url.trim();
   if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
     return trimmed || undefined;
   }
+  if (isSignedStorageUrl(trimmed)) return trimmed;
   const sep = trimmed.includes('?') ? '&' : '?';
   return `${trimmed}${sep}_rt=${tick}`;
 }
@@ -86,14 +97,29 @@ export const BeachWebcamsSection: React.FC<BeachWebcamsSectionProps> = ({
 
   // Continuous 45s auto-refresh + immediate refresh when returning to the tab on mobile/desktop
   useEffect(() => {
+    const retryFailedCams = () => {
+      setImageStage((prev) => {
+        let changed = false;
+        const next: Record<string, 0 | 1 | 2> = { ...prev };
+        for (const [id, st] of Object.entries(prev)) {
+          if (st === 2) {
+            delete next[id];
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    };
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         setRefreshTick(Date.now());
+        retryFailedCams();
       }
     }, 45000);
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
         setRefreshTick(Date.now());
+        retryFailedCams();
       }
     };
     document.addEventListener('visibilitychange', onVisibility);

@@ -234,7 +234,7 @@ export const BeachWeatherView: React.FC<BeachWeatherViewProps> = ({
     const base = selectedBaseRef.current;
     setIsRefreshingWebcams(true);
     try {
-      const nextPayload = await fetchBeachWebcamsOnly(base, nextRadiusKm, false);
+      const nextPayload = await fetchBeachWebcamsOnly(base, nextRadiusKm, true);
       if (selectedBaseRef.current.id === base.id && nextPayload) {
         setWebcamOverride(nextPayload);
       }

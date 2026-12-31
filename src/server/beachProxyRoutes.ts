@@ -44,10 +44,10 @@ interface DynamicVeWebcamEntry {
 
 const MAX_STALE_MINUTES = 14 * 24 * 60; // 14 jours max pour écarter les caméras figées/hors-service
 const RESOLVE_CONCURRENCY = 8;
-const REQUEST_CACHE_TTL_MS = 60 * 1000;
+const REQUEST_CACHE_TTL_MS = 30 * 1000;
 const CAM_OK_CACHE_TTL_MS = 2 * 60 * 1000;
-const CAM_BAD_CACHE_TTL_MS = 15 * 60 * 1000;
-const VE_CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
+const CAM_BAD_CACHE_TTL_MS = 2 * 60 * 1000;
+const VE_CATALOG_TTL_MS = 30 * 60 * 1000;
 
 /**
  * Catalogue vérifié en direct de webcams côtières publiques & légales (Skaping, OT).

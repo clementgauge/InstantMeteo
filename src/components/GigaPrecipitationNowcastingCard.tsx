@@ -541,7 +541,13 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                         key={`cell-${idx}`}
                         fill={getIntensityBarColor(entry.rateMmH, entry.barColor)}
                         stroke={entry.rateMmH >= 0.02 && entry.barStroke ? entry.barStroke : 'none'}
-                        strokeWidth={entry.rateMmH >= 0.02 ? 1 : 0}
+                        strokeWidth={
+                          entry.rateMmH >= 0.02
+                            ? entry.phase === 'Neige' || entry.phase === 'Pluie verglaçante'
+                              ? 2.2
+                              : 1
+                            : 0
+                        }
                       />
                     ))}
                   </Bar>

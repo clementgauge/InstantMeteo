@@ -15,6 +15,7 @@ import {
   Droplets,
   Gauge,
   Sun,
+  Snowflake,
   X,
 } from 'lucide-react';
 import {
@@ -22,6 +23,7 @@ import {
   ComposedChart,
   Area,
   Bar,
+  Cell,
   Line,
   XAxis,
   YAxis,
@@ -33,6 +35,13 @@ import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast } from '..
 import { getNormalsForStation } from '../data/climateNormals';
 import { getThermalTierForTemp } from '../utils/thermalTiers';
 import { getRichWeatherInfo, getRainRiskExplanation, getHonestDayWeather } from '../utils/weatherIcons';
+import {
+  classifyPrecipitationPhase,
+  estimateSnowCm,
+  PRECIP_PHASE_LEGEND,
+  PrecipPhaseId,
+  PrecipPhaseInfo,
+} from '../utils/precipitationPhase';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
 
 interface GrandDayAndWeekDetailedForecastCardProps {
@@ -70,6 +79,124 @@ function getHourNumberSafe(h: HourlyForecast): number {
     }
   }
   return 0;
+}
+
+const PHASE_PRIORITY: Record<PrecipPhaseId, number> = {
+  SEC: 0,
+  PLUIE: 1,
+  PLUIE_NEIGE: 2,
+  NEIGE: 3,
+  GRESIL: 4,
+  VERGLAS: 5,
+};
+
+function resolveHourPhaseInfo(h: HourlyForecast, stationAltitude: number): PrecipPhaseInfo {
+  const rainMm = getRainMm(h);
+  const rawSnowCm = Math.max(0, Number(h.snowfallCm ?? 0));
+  return classifyPrecipitationPhase({
+    rainMm,
+    snowfallCm: rawSnowCm,
+    temperature: h.temperature,
+    dewPoint: h.dewPoint,
+    wetBulbTemperature: h.wetBulbTemperature,
+    humidity: h.humidity,
+    weatherCode: h.weatherCode,
+    stationAltitude,
+    isotherm0Meters: h.isotherm0Meters,
+    snowRainLimitMeters: h.snowRainLimitMeters,
+    capeJkg: h.convectiveCape ?? h.capeJkg,
+    liftedIndex: h.liftedIndex,
+    isWarmLayerAloft:
+      typeof h.isotherm0Meters === 'number' &&
+      h.isotherm0Meters > stationAltitude + 450 &&
+      h.temperature <= 0.2 &&
+      rawSnowCm <= 0.02 &&
+      rainMm >= 0.05,
+    isDark: true,
+  });
+}
+
+function getPhaseCellBadgeClasses(phaseId: PrecipPhaseId): string {
+  switch (phaseId) {
+    case 'VERGLAS':
+      return 'bg-rose-100 border-rose-500 text-rose-900 font-extrabold ring-1 ring-rose-400/40 dark:bg-rose-600/35 dark:border-rose-400 dark:text-rose-100 dark:ring-rose-400/35';
+    case 'GRESIL':
+      return 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-500/20 dark:border-amber-400/60 dark:text-amber-200';
+    case 'NEIGE':
+      return 'bg-cyan-50 border-cyan-600 text-cyan-950 font-extrabold ring-1 ring-cyan-500/30 dark:bg-white/25 dark:border-cyan-300 dark:text-white dark:ring-white/30';
+    case 'PLUIE_NEIGE':
+      return 'bg-violet-100 border-violet-400 text-violet-900 dark:bg-violet-500/25 dark:border-violet-400/60 dark:text-violet-200';
+    case 'PLUIE':
+      return 'bg-sky-50 border-sky-200 text-sky-800 dark:bg-sky-500/15 dark:border-sky-500/35 dark:text-sky-200';
+    default:
+      return 'bg-slate-100 border-slate-200 text-slate-600 dark:bg-slate-800/70 dark:border-slate-700 dark:text-slate-400';
+  }
+}
+
+function resolveDayPrecipSummary(
+  d: DailyForecast,
+  fallbackHours: HourlyForecast[],
+  stationAltitude: number
+) {
+  const hrs = d.hourlyList && d.hourlyList.length > 0 ? d.hourlyList : fallbackHours;
+  const rainMm = Math.max(0, Number((d.precipitationSumMm ?? d.rainMm ?? 0).toFixed(1)));
+  let snowFromHours = 0;
+  let dominantPhase: PrecipPhaseInfo | null = null;
+  const presentPhases = new Set<PrecipPhaseId>();
+
+  for (const h of hrs) {
+    const p = resolveHourPhaseInfo(h, stationAltitude);
+    snowFromHours += p.estimatedSnowCm;
+    if (p.id !== 'SEC') {
+      presentPhases.add(p.id);
+      if (!dominantPhase || PHASE_PRIORITY[p.id] > PHASE_PRIORITY[dominantPhase.id]) {
+        dominantPhase = p;
+      }
+    }
+  }
+
+  const rawSnow = Math.max(Number(d.snowfallCm ?? 0), snowFromHours);
+  const isSubZeroDayWithPrecip =
+    rainMm >= 0.1 && (d.tempMax <= 0.5 || (d.tempMin <= -1 && d.tempMax <= 2.2));
+  const fallbackSnow =
+    rawSnow < 0.1 && isSubZeroDayWithPrecip
+      ? estimateSnowCm(rainMm, (d.tempMin + d.tempMax) / 2, d.tempMax <= 0.5 ? 'NEIGE' : 'PLUIE_NEIGE')
+      : 0;
+  const snowCm = Number(Math.max(rawSnow, fallbackSnow).toFixed(1));
+
+  if (!dominantPhase) {
+    dominantPhase = classifyPrecipitationPhase({
+      rainMm,
+      snowfallCm: snowCm,
+      temperature: (d.tempMin + d.tempMax) / 2,
+      stationAltitude,
+      isotherm0Meters: d.isotherm0Meters,
+      snowRainLimitMeters: d.snowRainLimitMeters,
+      isDark: true,
+    });
+    if (dominantPhase.id !== 'SEC') presentPhases.add(dominantPhase.id);
+  }
+
+  if (snowCm >= 0.1 && dominantPhase.id === 'PLUIE') {
+    dominantPhase = classifyPrecipitationPhase({
+      rainMm,
+      snowfallCm: snowCm,
+      temperature: Math.min(d.tempMin, 0),
+      stationAltitude,
+      isDark: true,
+    });
+    presentPhases.add(dominantPhase.id);
+  }
+
+  return {
+    rainMm,
+    snowCm,
+    dominantPhase,
+    presentPhases,
+    hasVerglas: presentPhases.has('VERGLAS'),
+    hasGresil: presentPhases.has('GRESIL'),
+    hasRainSnow: presentPhases.has('PLUIE_NEIGE'),
+  };
 }
 
 export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetailedForecastCardProps> = ({
@@ -144,8 +271,10 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
     let peakWindSlot = next24Hours[0];
     let peakRainSlot = next24Hours[0];
     let rainTotalMm = 0;
+    let snowTotalCm = 0;
     let maxProbPct = 0;
     const rainyIndices: number[] = [];
+    const phasesSet = new Set<PrecipPhaseId>();
 
     next24Hours.forEach((h, idx) => {
       if (h.temperature < minSlot.temperature) minSlot = h;
@@ -154,13 +283,17 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
       const peakGust = peakWindSlot.windGust ?? peakWindSlot.windSpeed;
       if (gust > peakGust) peakWindSlot = h;
       const r = getRainMm(h);
+      const p = resolveHourPhaseInfo(h, station.altitude);
       rainTotalMm += r;
+      snowTotalCm += p.estimatedSnowCm;
+      if (p.id !== 'SEC') phasesSet.add(p.id);
       if (r > getRainMm(peakRainSlot)) peakRainSlot = h;
       if ((h.precipitationProbability ?? 0) > maxProbPct) maxProbPct = h.precipitationProbability ?? 0;
-      if (r >= 0.1) rainyIndices.push(idx);
+      if (r >= 0.1 || p.estimatedSnowCm >= 0.1) rainyIndices.push(idx);
     });
 
     rainTotalMm = Number(rainTotalMm.toFixed(1));
+    snowTotalCm = Number(snowTotalCm.toFixed(1));
     const maxRainMm = getRainMm(peakRainSlot);
 
     // Build contiguous main rain window description
@@ -184,11 +317,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
     const minPrefix = minSlot.dayIndex && minSlot.dayIndex > 0 ? `${minSlot.dayLabel} ` : '';
     const maxPrefix = maxSlot.dayIndex && maxSlot.dayIndex > 0 ? `${maxSlot.dayLabel} ` : '';
     const rainSentence =
-      rainTotalMm >= 0.2
-        ? `Pluie prévue (${rainTotalMm} mm), principalement ${rainWindowText.toLowerCase()}.`
-        : maxProbPct >= 35
-          ? `Temps globalement sec, faible risque d'ondée isolée (${maxProbPct} % max).`
-          : 'Aucune précipitation significative attendue sur les 24 prochaines heures.';
+      snowTotalCm >= 0.2
+        ? `Neige prévue (~${snowTotalCm.toFixed(1).replace('.', ',')} cm${phasesSet.has('VERGLAS') ? ', risque de verglas' : ''}), principalement ${rainWindowText.toLowerCase()}.`
+        : phasesSet.has('VERGLAS')
+          ? `Risque de verglas / pluie verglaçante (${rainTotalMm} mm), principalement ${rainWindowText.toLowerCase()}.`
+          : rainTotalMm >= 0.2
+            ? `Précipitations prévues (${rainTotalMm} mm), principalement ${rainWindowText.toLowerCase()}.`
+            : maxProbPct >= 35
+              ? `Temps globalement sec, faible risque d'ondée isolée (${maxProbPct} % max).`
+              : 'Aucune précipitation significative attendue sur les 24 prochaines heures.';
     const peakGustVal = Math.round(peakWindSlot.windGust ?? peakWindSlot.windSpeed);
     const windSentence =
       peakGustVal >= 50
@@ -213,6 +350,8 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
       maxLabel: `${maxPrefix}${maxSlot.hourLabel}`,
       tempDelta,
       rainTotalMm,
+      snowTotalCm,
+      phasesSet,
       maxRainMm,
       maxProbPct,
       rainWindowText,
@@ -223,14 +362,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
       maxModels,
       narrative: `Amplitude de ${tempDelta} °C (${formatTempCompact(minSlot.temperature)} → ${formatTempCompact(maxSlot.temperature)}). ${rainSentence}${windSentence}${avgConfPct !== null ? ` Fiabilité multi-modèles 24h : ${avgConfPct}% (${maxModels} modèles, écart moyen ±${((avgSpreadC ?? 0) / 2).toFixed(1).replace('.', ',')}°C).` : ''}`,
     };
-  }, [next24Hours, tempUnit]);
+  }, [next24Hours, tempUnit, station.altitude]);
 
-  // Real chart data derived strictly from next24Hours (NO hardcoded SVG paths)
+  // Real chart data derived strictly from next24Hours with exact precipitation phase colors
   const chartData = useMemo(() => {
     return next24Hours.map((h, idx) => {
       const hourNum = getHourNumberSafe(h);
       const isMidnight = idx > 0 && hourNum === 0;
       const rainMm = getRainMm(h);
+      const phase = resolveHourPhaseInfo(h, station.altitude);
       return {
         label: idx === 0 ? 'Direct' : isMidnight ? `${h.dayLabel} 00h` : h.hourLabel,
         shortLabel: idx === 0 ? 'Direct' : h.hourLabel,
@@ -239,13 +379,20 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
         feelsLike: toDisplayTemp(h.feelsLike ?? h.temperature),
         rainMm: Number(rainMm.toFixed(1)),
         rainProb: h.precipitationProbability ?? 0,
+        snowCm: phase.estimatedSnowCm,
+        phaseId: phase.id,
+        phaseLabel: phase.label,
+        phaseShortLabel: phase.shortLabel,
+        radarDbz: phase.radarDbz,
+        barColor: phase.barColorDark,
+        barStroke: phase.barStrokeDark,
         windSpeed: Math.round(h.windSpeed ?? 0),
         windGust: Math.round(h.windGust ?? h.windSpeed ?? 0),
         cloudCover: Math.round(h.cloudCover ?? 0),
         uvIndex: Number((h.uvIndex ?? 0).toFixed(1)),
       };
     });
-  }, [next24Hours, tempUnit]);
+  }, [next24Hours, tempUnit, station.altitude]);
 
   const maxChartRain = useMemo(() => Math.max(2, ...chartData.map((d) => d.rainMm)), [chartData]);
   const maxChartWind = useMemo(() => Math.max(25, ...chartData.map((d) => d.windGust)), [chartData]);
@@ -288,9 +435,22 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               <span>{d.feelsLike}°{tempUnit}</span>
             </div>
             <div className="flex justify-between gap-4">
-              <span className="text-cyan-300 font-sans">Pluie</span>
-              <span>{d.rainMm} mm ({d.rainProb} %)</span>
+              <span className="font-sans" style={{ color: d.phaseId === 'SEC' ? '#94a3b8' : d.barStroke }}>
+                {d.phaseId === 'SEC' ? 'Précipitations' : d.phaseLabel}
+              </span>
+              <span>
+                {d.snowCm >= 0.05
+                  ? `~${d.snowCm.toFixed(1).replace('.', ',')} cm (${d.rainMm} mm)`
+                  : `${d.rainMm} mm`}{' '}
+                · {d.rainProb} %
+              </span>
             </div>
+            {d.phaseId !== 'SEC' && d.radarDbz > 0 && (
+              <div className="flex justify-between gap-4 text-[10px] text-slate-400">
+                <span className="font-sans">Écho radar est.</span>
+                <span>{d.radarDbz} dBZ</span>
+              </div>
+            )}
           </>
         )}
         {curveFocus === 'wind' && (
@@ -377,9 +537,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
             <span className="inline-flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3.5 border-t-2 border-dashed border-sky-500" /> Ressenti (°{tempUnit})
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2.5 w-2.5 rounded-sm bg-cyan-500/70" /> Pluie (mm/h)
-            </span>
+            {PRECIP_PHASE_LEGEND.map((item) => (
+              <span key={item.id} className="inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: item.colorDark, border: `1px solid ${item.strokeDark}` }}
+                />
+                {item.label}
+              </span>
+            ))}
           </>
         )}
         {curveFocus === 'wind' && (
@@ -427,7 +593,29 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   hide
                 />
                 <ReferenceLine yAxisId="temp" x="Direct" stroke="#0284c7" strokeDasharray="2 2" strokeOpacity={0.6} />
-                <Bar yAxisId="rain" dataKey="rainMm" fill="#06b6d4" fillOpacity={0.55} radius={[3, 3, 0, 0]} maxBarSize={18} />
+                <Bar yAxisId="rain" dataKey="rainMm" radius={[3, 3, 0, 0]} maxBarSize={18}>
+                  {chartData.map((entry, idx) => (
+                    <Cell
+                      key={`phase-bar-${idx}`}
+                      fill={entry.barColor}
+                      fillOpacity={
+                        entry.phaseId === 'SEC'
+                          ? 0.2
+                          : entry.phaseId === 'NEIGE' || entry.phaseId === 'VERGLAS'
+                          ? 1
+                          : 0.85
+                      }
+                      stroke={entry.phaseId === 'SEC' ? 'transparent' : entry.barStroke}
+                      strokeWidth={
+                        entry.phaseId === 'SEC'
+                          ? 0
+                          : entry.phaseId === 'NEIGE' || entry.phaseId === 'VERGLAS'
+                          ? 2.2
+                          : 1
+                      }
+                    />
+                  ))}
+                </Bar>
                 <Area
                   yAxisId="temp"
                   type="monotone"
@@ -698,17 +886,38 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                     {formatTempCompact(h.feelsLike ?? h.temperature)}
                   </td>
                   <td className="py-2 px-3 whitespace-nowrap">
-                    <div className="flex items-center gap-2">
-                      <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0">
-                        <div
-                          className="h-full rounded-full bg-cyan-500"
-                          style={{ width: `${rainMm > 0 ? rainBarPct : Math.min(100, proba * 0.35)}%`, opacity: rainMm > 0 ? 1 : 0.35 }}
-                        />
-                      </div>
-                      <span className={rainMm >= 0.2 ? 'font-semibold text-cyan-700 dark:text-cyan-300' : 'text-slate-500 dark:text-slate-400'}>
-                        {rainMm > 0 ? `${rainMm} mm` : 'Sec'} · {proba}%
-                      </span>
-                    </div>
+                    {(() => {
+                      const phase = resolveHourPhaseInfo(h, station.altitude);
+                      const isSnow = phase.estimatedSnowCm >= 0.05;
+                      const isActive = phase.id !== 'SEC';
+                      return (
+                        <div className="flex items-center gap-2">
+                          <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${rainMm > 0 || isSnow ? rainBarPct : Math.min(100, proba * 0.35)}%`,
+                                backgroundColor: isActive ? phase.barColorDark : '#64748b',
+                                opacity: isActive ? 1 : 0.35,
+                              }}
+                            />
+                          </div>
+                          {isActive ? (
+                            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                              <span>{phase.shortLabel}</span>
+                              <span className="font-mono">
+                                {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : `${rainMm} mm`}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Sec · {proba}%
+                            </span>
+                          )}
+                          {isActive && <span className="text-[10px] text-slate-500 dark:text-slate-400">{proba}%</span>}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">
                     <span className={gust >= 50 ? 'font-semibold text-amber-700 dark:text-amber-300' : ''}>
@@ -783,10 +992,23 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               </div>
 
               <div className="space-y-1 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10px] font-mono tabular-nums">
-                <div className={`flex justify-between ${isRainy ? 'text-cyan-700 dark:text-cyan-300 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
-                  <span className="font-sans">Pluie</span>
-                  <span>{rainMm > 0 ? `${rainMm}mm` : `${h.precipitationProbability ?? 0}%`}</span>
-                </div>
+                {(() => {
+                  const phase = resolveHourPhaseInfo(h, station.altitude);
+                  const isSnow = phase.estimatedSnowCm >= 0.05;
+                  return (
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-sans text-slate-500 dark:text-slate-400 truncate">
+                        {phase.id !== 'SEC' ? phase.shortLabel : 'Pluie'}
+                      </span>
+                      <span
+                        className={phase.id !== 'SEC' ? 'font-semibold' : 'text-slate-500 dark:text-slate-400'}
+                        style={phase.id !== 'SEC' ? { color: phase.barStrokeDark } : undefined}
+                      >
+                        {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainMm > 0 ? `${rainMm}mm` : `${h.precipitationProbability ?? 0}%`}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="flex justify-between text-slate-500 dark:text-slate-400">
                   <span className="font-sans">Vent</span>
                   <span>{Math.round(h.windSpeed)} km/h</span>
@@ -1065,7 +1287,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               {daily.slice(0, 7).map((d, dIdx) => {
                 const isToday = dIdx === 0;
                 const honest = getHonestDayWeather(d);
-                const rainMm = d.precipitationSumMm ?? d.rainMm ?? 0;
+                const dayPrecip = resolveDayPrecipSummary(d, hourly.slice(dIdx * 24, (dIdx + 1) * 24), station.altitude);
                 return (
                   <button
                     key={dIdx}
@@ -1091,9 +1313,20 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                       <span className="text-slate-400">/</span>
                       <span className="text-amber-700 dark:text-amber-300 font-semibold">{formatTempCompact(d.tempMax)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                      <span>{rainMm > 0 ? `${rainMm} mm` : 'Sec'}</span>
-                      <span>{d.precipitationProbability}%</span>
+                    <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                      {dayPrecip.snowCm >= 0.1 ? (
+                        <span className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-semibold ${getPhaseCellBadgeClasses('NEIGE')}`}>
+                          <Snowflake className="h-2.5 w-2.5" />
+                          ~{dayPrecip.snowCm.toFixed(1).replace('.', ',')} cm
+                        </span>
+                      ) : dayPrecip.dominantPhase.id !== 'SEC' && dayPrecip.rainMm >= 0.1 ? (
+                        <span className={`inline-flex items-center gap-0.5 rounded border px-1 py-0.5 font-semibold ${getPhaseCellBadgeClasses(dayPrecip.dominantPhase.id)}`}>
+                          {dayPrecip.rainMm} mm
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400">Sec</span>
+                      )}
+                      <span className="text-slate-500 dark:text-slate-400">{d.precipitationProbability}%</span>
                     </div>
                   </button>
                 );
@@ -1133,7 +1366,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                 const isSelected = dIdx === selectedDayIdx;
                 const isToday = dIdx === 0;
                 const honestWeather = getHonestDayWeather(d);
-                const rainMm = d.precipitationSumMm ?? d.rainMm ?? 0;
+                const dayPrecip = resolveDayPrecipSummary(d, hourly.slice(dIdx * 24, (dIdx + 1) * 24), station.altitude);
                 return (
                   <button
                     key={dIdx}
@@ -1158,10 +1391,40 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                       <span className="text-sky-700 dark:text-sky-300">{formatTempCompact(d.tempMin)}</span>
                       <span className="text-amber-700 dark:text-amber-300 font-semibold">{formatTempCompact(d.tempMax)}</span>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                      <span>{rainMm > 0 ? `${rainMm} mm` : 'Sec'}</span>
-                      <span>{d.precipitationProbability}%</span>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-mono tabular-nums">
+                      {dayPrecip.snowCm >= 0.1 ? (
+                        <span className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 font-semibold ${getPhaseCellBadgeClasses('NEIGE')}`}>
+                          <Snowflake className="h-2.5 w-2.5" />
+                          ~{dayPrecip.snowCm.toFixed(1).replace('.', ',')} cm
+                        </span>
+                      ) : dayPrecip.dominantPhase.id !== 'SEC' && dayPrecip.rainMm >= 0.1 ? (
+                        <span className={`inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 font-semibold ${getPhaseCellBadgeClasses(dayPrecip.dominantPhase.id)}`}>
+                          {dayPrecip.rainMm} mm
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 dark:text-slate-400">Sec</span>
+                      )}
+                      <span className="text-slate-500 dark:text-slate-400">{d.precipitationProbability}%</span>
                     </div>
+                    {(dayPrecip.hasVerglas || dayPrecip.hasGresil || (dayPrecip.hasRainSnow && dayPrecip.snowCm < 0.1)) && (
+                      <div className="flex flex-wrap gap-1">
+                        {dayPrecip.hasVerglas && (
+                          <span className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold ${getPhaseCellBadgeClasses('VERGLAS')}`}>
+                            Verglas
+                          </span>
+                        )}
+                        {dayPrecip.hasGresil && (
+                          <span className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold ${getPhaseCellBadgeClasses('GRESIL')}`}>
+                            Grésil
+                          </span>
+                        )}
+                        {dayPrecip.hasRainSnow && dayPrecip.snowCm < 0.1 && (
+                          <span className={`rounded border px-1 py-0.5 text-[9.5px] font-semibold ${getPhaseCellBadgeClasses('PLUIE_NEIGE')}`}>
+                            Pluie-neige
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {typeof d.consensusConfidencePct === 'number' && (
                       <div className="space-y-0.5 pt-0.5">
                         <div className="h-1 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
@@ -1275,15 +1538,29 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   Écart {selectedDayAnomalyTMax >= 0 ? `+${selectedDayAnomalyTMax}` : selectedDayAnomalyTMax}°C vs normale
                 </span>
               </div>
-              <div className="bg-white dark:bg-slate-950 p-3">
-                <span className="text-slate-500 dark:text-slate-400 block">Précipitations</span>
-                <span className="text-base font-semibold font-mono tabular-nums text-cyan-700 dark:text-cyan-300 mt-0.5 block">
-                  {selectedDay.precipitationSumMm ?? selectedDay.rainMm ?? 0} mm
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Probabilité {selectedDay.precipitationProbability}% · Durée {selectedDay.precipitationHours ?? 0}h
-                </span>
-              </div>
+              {(() => {
+                const selectedPrecip = resolveDayPrecipSummary(selectedDay, selectedDayHours, station.altitude);
+                return (
+                  <div className="bg-white dark:bg-slate-950 p-3">
+                    <span className="text-slate-500 dark:text-slate-400 block">
+                      {selectedPrecip.snowCm >= 0.1 ? 'Neige & précip.' : 'Précipitations'}
+                    </span>
+                    <span className="text-base font-semibold font-mono tabular-nums text-slate-900 dark:text-white mt-0.5 block">
+                      {selectedPrecip.snowCm >= 0.1
+                        ? `~${selectedPrecip.snowCm.toFixed(1).replace('.', ',')} cm`
+                        : selectedPrecip.rainMm >= 0.1
+                        ? `${selectedPrecip.rainMm.toFixed(1).replace('.', ',')} mm`
+                        : 'Sec'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {selectedPrecip.snowCm >= 0.1 && selectedPrecip.rainMm >= 0.1
+                        ? `Éq. eau ${selectedPrecip.rainMm.toFixed(1).replace('.', ',')} mm · `
+                        : ''}
+                      Risque {selectedDay.precipitationProbability}% · Durée {selectedDay.precipitationHours ?? 0}h
+                    </span>
+                  </div>
+                );
+              })()}
               <div className="bg-white dark:bg-slate-950 p-3">
                 <span className="text-slate-500 dark:text-slate-400 block">Vent max (raf.)</span>
                 <span className="text-base font-semibold font-mono tabular-nums text-teal-700 dark:text-teal-300 mt-0.5 block">
@@ -1295,14 +1572,95 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               </div>
             </div>
 
+            {/* Mini histogramme 00h–23h coloré par phase (identique à la vue 14 jours) */}
+            {(() => {
+              const selectedPrecip = resolveDayPrecipSummary(selectedDay, selectedDayHours, station.altitude);
+              const hourEntries = selectedDayHours.map((h) => {
+                const rainMm = getRainMm(h);
+                const phase = resolveHourPhaseInfo(h, station.altitude);
+                return { h, rainMm, phase, visualVal: Math.max(rainMm, phase.estimatedSnowCm * 0.9) };
+              });
+              const maxVal = Math.max(0.5, ...hourEntries.map((x) => x.visualVal));
+              return (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5">
+                      <Clock className="h-3.5 w-3.5 text-sky-500" />
+                      Précipitations heure par heure (00h–23h)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold">
+                      {selectedPrecip.rainMm >= 0.1 && (
+                        <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${getPhaseCellBadgeClasses('PLUIE')}`}>
+                          {selectedPrecip.rainMm.toFixed(1).replace('.', ',')} mm
+                        </span>
+                      )}
+                      {selectedPrecip.snowCm >= 0.1 && (
+                        <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${getPhaseCellBadgeClasses('NEIGE')}`}>
+                          <Snowflake className="h-3 w-3" />
+                          ~{selectedPrecip.snowCm.toFixed(1).replace('.', ',')} cm de neige
+                        </span>
+                      )}
+                      {selectedPrecip.hasVerglas && (
+                        <span className={`inline-flex items-center rounded-md border px-2 py-0.5 ${getPhaseCellBadgeClasses('VERGLAS')}`}>
+                          Verglas
+                        </span>
+                      )}
+                      {selectedPrecip.hasGresil && (
+                        <span className={`inline-flex items-center rounded-md border px-2 py-0.5 ${getPhaseCellBadgeClasses('GRESIL')}`}>
+                          Grésil
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-end gap-[3px] h-14">
+                    {hourEntries.map(({ h, rainMm, phase, visualVal }, idx) => {
+                      const heightPct = visualVal > 0.01 ? Math.max(14, Math.round((visualVal / maxVal) * 100)) : 4;
+                      const title = `${h.hourLabel} · ${phase.label} · ${formatTemp(h.temperature)} · ${rainMm} mm${
+                        phase.estimatedSnowCm >= 0.1 ? ` / ~${phase.estimatedSnowCm} cm neige` : ''
+                      }`;
+                      return (
+                        <div key={`w-bar-${h.time || idx}`} title={title} className="flex-1 flex flex-col items-center justify-end h-full min-w-[6px]">
+                          <div
+                            className="w-full rounded-t-sm transition-all duration-200"
+                            style={{
+                              height: `${heightPct}%`,
+                              backgroundColor: phase.barColorDark,
+                              border: visualVal > 0.01 ? `1px solid ${phase.barStrokeDark}` : undefined,
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                    <span>{selectedDayHours[0]?.hourLabel || '00h'}</span>
+                    <span>{selectedDayHours[Math.floor(selectedDayHours.length / 2)]?.hourLabel || '12h'}</span>
+                    <span>{selectedDayHours[selectedDayHours.length - 1]?.hourLabel || '23h'}</span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-500 dark:text-slate-400">
+                    {PRECIP_PHASE_LEGEND.map((item) => (
+                      <span key={item.id} className="inline-flex items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-2.5 rounded-sm shrink-0"
+                          style={{ backgroundColor: item.colorDark, border: `1px solid ${item.strokeDark}` }}
+                        />
+                        <span>{item.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70">
-              <table className="w-full min-w-[540px] text-left text-xs border-collapse">
+              <table className="w-full min-w-[560px] text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60">
                     <th className="py-2 pl-3 pr-2 font-medium">Heure</th>
                     <th className="py-2 px-2 font-medium">Ciel</th>
                     <th className="py-2 px-2 font-medium text-right">Temp.</th>
-                    <th className="py-2 px-2 font-medium text-right">Pluie</th>
+                    <th className="py-2 px-2 font-medium text-right">Précipitations</th>
                     <th className="py-2 px-2 font-medium">Vent</th>
                     <th className="py-2 pl-2 pr-3 font-medium text-right">Nuages</th>
                   </tr>
@@ -1310,7 +1668,10 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono tabular-nums">
                   {selectedDayHours.map((h, hIdx) => {
                     const rainMm = getRainMm(h);
+                    const phase = resolveHourPhaseInfo(h, station.altitude);
                     const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, h.windGust);
+                    const isSnow = phase.estimatedSnowCm >= 0.05;
+                    const isActive = phase.id !== 'SEC';
                     return (
                       <tr key={hIdx} className="hover:bg-slate-50 dark:hover:bg-slate-900/60">
                         <td className="py-1.5 pl-3 pr-2 font-semibold text-slate-900 dark:text-white">{h.hourLabel}</td>
@@ -1321,8 +1682,20 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                           </div>
                         </td>
                         <td className="py-1.5 px-2 text-right font-semibold text-slate-900 dark:text-white">{formatTemp(h.temperature)}</td>
-                        <td className={`py-1.5 px-2 text-right ${rainMm >= 0.1 ? 'text-cyan-700 dark:text-cyan-300 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
-                          {rainMm > 0 ? `${rainMm} mm` : 'Sec'} · {h.precipitationProbability}%
+                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                          {isActive ? (
+                            <span className="inline-flex items-center justify-end gap-1.5">
+                              <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                                {phase.shortLabel}
+                                <span className="font-mono">
+                                  {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : `${rainMm} mm`}
+                                </span>
+                              </span>
+                              <span className="text-[10px] text-slate-500 dark:text-slate-400">{h.precipitationProbability}%</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 dark:text-slate-400">Sec · {h.precipitationProbability}%</span>
+                          )}
                         </td>
                         <td className="py-1.5 px-2 text-slate-600 dark:text-slate-300">
                           {Math.round(h.windSpeed)} km/h {h.windDirectionCompass || ''}
@@ -1393,18 +1766,29 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                     <div className="space-y-1">
                       {daySlice.map((h, hIdx) => {
                         const rainMm = getRainMm(h);
+                        const phase = resolveHourPhaseInfo(h, station.altitude);
                         const tier = getThermalTierForTemp(h.temperature);
                         const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, h.windGust);
+                        const isActive = phase.id !== 'SEC';
+                        const isSnow = phase.estimatedSnowCm >= 0.05;
+                        const activeCardCls =
+                          phase.id === 'VERGLAS'
+                            ? 'border-rose-500 ring-1 ring-rose-400/40 bg-rose-50/90 dark:bg-rose-950/45'
+                            : phase.id === 'GRESIL'
+                              ? 'border-amber-400/70 bg-amber-50/75 dark:bg-amber-950/30'
+                              : phase.id === 'NEIGE'
+                                ? 'border-cyan-500 ring-1 ring-cyan-400/30 bg-cyan-50/85 dark:border-cyan-300/80 dark:bg-cyan-950/35'
+                                : phase.id === 'PLUIE_NEIGE'
+                                  ? 'border-violet-400/70 bg-violet-50/75 dark:bg-violet-950/30'
+                                  : isActive
+                                    ? 'border-sky-400/50 bg-sky-50/60 dark:bg-sky-950/25'
+                                    : (h.thunderstormProbability ?? 0) >= 40
+                                      ? 'border-amber-400/50 bg-amber-50/70 dark:bg-amber-950/25'
+                                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70';
                         return (
                           <div
                             key={hIdx}
-                            className={`rounded-lg p-1.5 border text-[11px] font-mono tabular-nums ${
-                              rainMm >= 0.4
-                                ? 'border-cyan-400/50 bg-cyan-50/70 dark:bg-cyan-950/30'
-                                : (h.thunderstormProbability ?? 0) >= 40
-                                  ? 'border-amber-400/50 bg-amber-50/70 dark:bg-amber-950/25'
-                                  : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70'
-                            }`}
+                            className={`rounded-lg p-1.5 border text-[11px] font-mono tabular-nums ${activeCardCls}`}
                           >
                             <div className="flex items-center justify-between font-semibold">
                               <span className="text-slate-600 dark:text-slate-400">{h.hourLabel}</span>
@@ -1417,8 +1801,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                               </div>
                             )}
                             {(hourlyMetricFilter === 'all' || hourlyMetricFilter === 'rain') && (
-                              <div className={`flex justify-between text-[10px] ${rainMm >= 0.1 ? 'text-cyan-700 dark:text-cyan-300 font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
-                                <span>{rainMm > 0 ? `${rainMm} mm` : 'Sec'}</span>
+                              <div className={`flex justify-between gap-1 text-[10px] ${isActive ? 'font-semibold' : 'text-slate-500 dark:text-slate-400'}`}>
+                                <span
+                                  className="truncate"
+                                  style={isActive ? { color: phase.barStrokeDark } : undefined}
+                                >
+                                  {isActive
+                                    ? `${phase.shortLabel} ${isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')}cm` : `${rainMm}mm`}`
+                                    : 'Sec'}
+                                </span>
                                 <span>{h.precipitationProbability}%</span>
                               </div>
                             )}

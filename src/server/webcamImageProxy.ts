@@ -75,6 +75,24 @@ export function buildWebcamProxyUrl(rawUrl: string | null | undefined): string |
   return `/api/webcam-image?url=${encodeURIComponent(parsed.toString())}`;
 }
 
+function isSignedStorageUrl(u: URL): boolean {
+  const host = u.hostname.toLowerCase();
+  const qs = u.search.toLowerCase();
+  return (
+    host.includes('amazonaws.com') ||
+    qs.includes('x-amz-signature=') ||
+    qs.includes('x-amz-credential=') ||
+    qs.includes('signature=')
+  );
+}
+
+function buildFreshUpstreamUrl(u: URL): string {
+  if (isSignedStorageUrl(u)) return u.toString();
+  const copy = new URL(u.toString());
+  copy.searchParams.set('_t', String(Date.now()));
+  return copy.toString();
+}
+
 export function registerWebcamImageProxyRoute(app: Express) {
   app.get('/api/webcam-image', async (req, res) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
@@ -83,19 +101,33 @@ export function registerWebcamImageProxyRoute(app: Express) {
       return res.status(400).json({ error: 'URL image non autorisée' });
     }
 
+    const doFetch = (urlStr: string, withReferer: boolean, origin: string) => {
+      const headers: Record<string, string> = {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/*,*/*;q=0.8',
+        'Cache-Control': 'no-cache',
+        Pragma: 'no-cache',
+      };
+      if (withReferer) {
+        headers.Referer = `${origin}/`;
+      }
+      return fetch(urlStr, {
+        redirect: 'manual',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(9000),
+        headers,
+      });
+    };
+
     try {
       let currentUrl = parsed;
       let upstream: Response | null = null;
       for (let hop = 0; hop < 3; hop++) {
-        const r = await fetch(currentUrl.toString(), {
-          redirect: 'manual',
-          signal: AbortSignal.timeout(7000),
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-            Accept: 'image/avif,image/webp,image/apng,image/jpeg,image/*,*/*;q=0.8',
-            Referer: `${currentUrl.origin}/`,
-          },
-        });
+        const fetchTarget = buildFreshUpstreamUrl(currentUrl);
+        let r = await doFetch(fetchTarget, true, currentUrl.origin);
+        if (r.status === 403) {
+          r = await doFetch(fetchTarget, false, currentUrl.origin);
+        }
         if (r.status >= 300 && r.status < 400) {
           const loc = r.headers.get('location');
           if (!loc) return res.status(502).end();
@@ -128,7 +160,9 @@ export function registerWebcamImageProxyRoute(app: Express) {
       }
 
       res.setHeader('Content-Type', contentType.split(';')[0].trim());
-      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       const lastMod = upstream.headers.get('last-modified');

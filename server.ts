@@ -29,6 +29,7 @@ import { registerMountainProxyRoutes } from './src/server/mountainProxyRoutes';
 import { registerBeachProxyRoutes } from './src/server/beachProxyRoutes';
 import { registerWebcamImageProxyRoute } from './src/server/webcamImageProxy';
 import { registerWorldWebcamsRoutes } from './src/server/worldWebcamsRoutes';
+import { registerFieldRadarAssistantRoutes } from './src/server/fieldRadarAssistantRoutes';
 import {
   loadSncfGtfsRtAlerts,
   loadSncfGtfsRtTripUpdates,
@@ -5240,6 +5241,7 @@ async function startServer() {
   registerBeachProxyRoutes(app);
   registerWebcamImageProxyRoute(app);
   registerWorldWebcamsRoutes(app);
+  registerFieldRadarAssistantRoutes(app);
 
   // =============================================================
   // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)

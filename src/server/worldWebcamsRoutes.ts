@@ -51,8 +51,8 @@ interface WorldCatalogSnapshot {
   sourcesSummary: Record<string, number>;
 }
 
-const WORLD_CATALOG_TTL_MS = 6 * 60 * 60 * 1000;
-const WORLD_WINDY_EXTRA_TTL_MS = 30 * 60 * 1000;
+const WORLD_CATALOG_TTL_MS = 15 * 60 * 1000;
+const WORLD_WINDY_EXTRA_TTL_MS = 10 * 60 * 1000;
 const GEOCODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const GEOCODE_CACHE_MAX = 400;
 

@@ -94,6 +94,9 @@ import { MorningAudioBriefingCard } from '../components/MorningAudioBriefingCard
 import { ShareableWeatherCardModal } from '../components/ShareableWeatherCardModal';
 import { AuroraNightSkyCard } from '../components/AuroraNightSkyCard';
 import { isBlockVisible } from '../services/displayPreferencesService';
+import { StationVigilanceSpotlightBanner } from '../components/StationVigilanceSpotlightBanner';
+import { LiveKeyFactsStrip } from '../components/LiveKeyFactsStrip';
+import { FieldRadarAssistantCard } from '../components/FieldRadarAssistantCard';
 
 interface RealtimeViewProps {
   station: LocationPoint;
@@ -157,6 +160,14 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
   const [selectedDayIndexForAnalyzer, setSelectedDayIndexForAnalyzer] = useState<number>(0);
   const [isShareCardModalOpen, setIsShareCardModalOpen] = useState<boolean>(false);
   const [activeWinterModule, setActiveWinterModule] = useState<'NONE' | 'CLOUD' | 'SNOW' | 'FROST' | 'ALTITUDE'>('CLOUD');
+  const [aiPromptRequest, setAiPromptRequest] = useState<{ text: string; nonce: number } | null>(null);
+  const triggerFieldAi = (text: string) => {
+    setAiPromptRequest({ text, nonce: Date.now() });
+    const el = document.getElementById('field-radar-ai-assistant');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
   const initialGeoBackdrop = getClientGeographicBackdrop(
     station.name,
     station.region,
@@ -453,6 +464,18 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
       />
 
       {/* ========================================================================= */}
+      {/* 0b. VIGILANCES ACTIVES MISES EN AVANT DÈS L'OUVERTURE DE LA STATION       */}
+      {/* ========================================================================= */}
+      <StationVigilanceSpotlightBanner
+        station={station}
+        weather={weather}
+        hourly={hourly}
+        daily={daily}
+        onOpenVigilance={() => onNavigateTab?.('vigilance')}
+        onAskAi={triggerFieldAi}
+      />
+
+      {/* ========================================================================= */}
       {/* BANDEAU VEDETTE : DIRECT MÉTÉO (DESKTOP/TABLET)                           */}
       {/* ========================================================================= */}
       <div className="hidden sm:flex w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 p-3 sm:p-3.5 shadow-sm backdrop-blur-md flex-wrap items-center justify-between gap-3 transition-all">
@@ -470,6 +493,19 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById('field-radar-ai-assistant');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white border border-sky-400/40 text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Vérifier avec l'IA</span>
+          </button>
           <button
             onClick={() => onNavigateTab ? onNavigateTab('radar') : (onOpenGigaRadar ? onOpenGigaRadar() : null)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-white border border-slate-300 dark:border-slate-700 text-xs font-bold transition active:scale-95 cursor-pointer"
@@ -754,6 +790,25 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
         onOpenDayAnalyzer={handleOpenDayAnalyzer}
         onRecalibrate={onRecalibrate}
         onResetRecalibration={onResetRecalibration}
+      />
+
+      {/* ========================================================================= */}
+      {/* 1b. REPÈRES CLÉS (Durée pluie, distance perturbation, Iso 0°C, rafales)   */}
+      {/*     + ASSISTANT IA TERRAIN (Radar & Satellite en direct)                  */}
+      {/* ========================================================================= */}
+      <LiveKeyFactsStrip
+        station={station}
+        weather={weather}
+        hourly={hourly}
+        onOpenRadar={() => onNavigateTab ? onNavigateTab('radar') : (onOpenGigaRadar ? onOpenGigaRadar() : null)}
+        onAskAi={triggerFieldAi}
+      />
+
+      <FieldRadarAssistantCard
+        station={station}
+        weather={weather}
+        onOpenRadar={() => onNavigateTab ? onNavigateTab('radar') : (onOpenGigaRadar ? onOpenGigaRadar() : null)}
+        externalPrompt={aiPromptRequest}
       />
 
       {/* ========================================================================= */}

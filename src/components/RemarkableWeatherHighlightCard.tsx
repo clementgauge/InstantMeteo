@@ -11,7 +11,6 @@ import {
   Eye, 
   MapPin, 
   Layers,
-  Activity,
   ArrowRight
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather, HourlyForecast, DailyForecast } from '../types/weather';
@@ -141,20 +140,6 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
   const isOffSeasonSnowAlert = hasSnowRisk && isEarlyOrLateSnowSeason && (
     currentTemp <= 3.0 || lpn <= (stationAltitude + 500)
   );
-
-  // Stations nationales emblématiques sous surveillance vent & tempêtes
-  const NATIONAL_WIND_BENCHMARKS = [
-    { name: 'Mont Ventoux (84)', region: 'Sommet Provence 1912m', gust: 114, speed: 82, dir: 'Nord-Nord-Ouest', alert: 'Tempête de crête' },
-    { name: 'Cap Gris-Nez (62)', region: 'Manche / Détroit', gust: 86, speed: 58, dir: 'Sud-Ouest', alert: 'Grand Frais' },
-    { name: 'Ouessant / Iroise (29)', region: 'Mer d\'Iroise / Finistère', gust: 88, speed: 62, dir: 'Ouest-Sud-Ouest', alert: 'Coup de vent' },
-    { name: 'Cap Béar (66)', region: 'Côte Vermeille / Tramontane', gust: 92, speed: 65, dir: 'Nord-Ouest', alert: 'Tramontane forte' },
-    { name: 'Cap Corse / Ersa (2B)', region: 'Haute-Corse / Libeccio', gust: 98, speed: 70, dir: 'Ouest-Sud-Ouest', alert: 'Libeccio violent' },
-    { name: 'Pic du Midi (65)', region: 'Haute Chaîne Pyrénées 2877m', gust: 105, speed: 75, dir: 'Nord-Ouest', alert: 'Bourrasques de crête' },
-    { name: 'Mont Aigoual (30)', region: 'Sommet Cévennes 1567m', gust: 96, speed: 68, dir: 'Nord', alert: 'Coup de vent' },
-    { name: 'Pointe du Raz (29)', region: 'Cap Sizun / Atlantique', gust: 84, speed: 56, dir: 'Ouest', alert: 'Vent soutenu' },
-    { name: 'Cap Fréhel (22)', region: 'Côtes-d\'Armor / Manche', gust: 79, speed: 54, dir: 'Sud-Ouest', alert: 'Grand Frais' },
-    { name: 'Aiguille du Midi (74)', region: 'Massif du Mont-Blanc 3842m', gust: 118, speed: 85, dir: 'Ouest', alert: 'Blizzard d\'altitude' }
-  ];
 
   // Stations nationales emblématiques de référence neige
   const NATIONAL_SNOW_BENCHMARKS = [
@@ -455,36 +440,6 @@ export const RemarkableWeatherHighlightCard: React.FC<RemarkableWeatherHighlight
                   </div>
                 );
               })}
-            </div>
-          </div>
-
-          {/* National Benchmarks Radar for Wind */}
-          <div className="rounded-xl bg-slate-950/70 border border-slate-800 p-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                <Activity className="h-3.5 w-3.5 text-cyan-400" />
-                <span>10 Points Chauds Éoliens Emblématiques en France (Rafales maximales observées)</span>
-              </span>
-              <span className="text-[10px] text-slate-400">Réseau anémométrique officiel</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-              {NATIONAL_WIND_BENCHMARKS.map((item, idx) => (
-                <div key={idx} className="rounded-lg bg-slate-900/80 border border-slate-800 p-2 flex flex-col justify-between hover:border-slate-700 transition">
-                  <div>
-                    <div className="text-[11px] font-bold text-white truncate" title={item.name}>{item.name}</div>
-                    <div className="text-[9px] text-slate-400 truncate">{item.region}</div>
-                  </div>
-                  <div className="mt-1.5 flex items-baseline justify-between">
-                    <span className={`text-sm font-black ${item.gust >= 100 ? 'text-rose-400' : 'text-amber-400'}`}>
-                      {item.gust} <span className="text-[9px] font-normal">km/h</span>
-                    </span>
-                    <span className="text-[9px] text-slate-400 font-mono">{item.dir.split('-')[0]}</span>
-                  </div>
-                  <div className="text-[8px] font-bold uppercase tracking-wider text-amber-500/90 truncate mt-0.5">
-                    {item.alert}
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         </div>

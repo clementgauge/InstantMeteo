@@ -57,6 +57,11 @@ import {
   Target,
   Eye,
   SlidersHorizontal,
+  Zap,
+  CloudFog,
+  Mountain,
+  ThermometerSun,
+  AlertOctagon,
   X
 } from 'lucide-react';
 
@@ -73,6 +78,32 @@ export interface FourteenDayDetailedTrendsCardProps {
   isLightMode?: boolean;
 }
 
+interface DayAlertItem {
+  id: string;
+  label: string;
+  shortLabel: string;
+  severity: 1 | 2 | 3;
+  detail: string;
+  clsLight: string;
+  clsDark: string;
+  iconKey:
+    | 'verglas'
+    | 'orage'
+    | 'gresil'
+    | 'avalanche'
+    | 'canicule'
+    | 'grandFroid'
+    | 'neige'
+    | 'pluieNeige'
+    | 'pluie'
+    | 'vent'
+    | 'secheresse'
+    | 'brouillard'
+    | 'amplitude'
+    | 'uv'
+    | 'gel';
+}
+
 interface DayRiskFlags {
   gel: number;
   verglas: number;
@@ -80,6 +111,15 @@ interface DayRiskFlags {
   vent: number;
   neige: number;
   douceur: number;
+  orage: number;
+  gresil: number;
+  grandFroid: number;
+  brouillard: number;
+  amplitude: number;
+  uv: number;
+  avalanche: number;
+  secheresse: number;
+  alerts: DayAlertItem[];
   summary: string[];
 }
 
@@ -178,39 +218,315 @@ function getPlainConfidenceMeta(score: number, isLightMode: boolean): {
   };
 }
 
-function computeDayRisks(day: FourteenDayDayDetail, altitudeM: number): DayRiskFlags {
+function renderAlertIcon(iconKey: DayAlertItem['iconKey']) {
+  switch (iconKey) {
+    case 'verglas':
+      return <ThermometerSnowflake className="h-3 w-3 shrink-0" />;
+    case 'orage':
+      return <Zap className="h-3 w-3 shrink-0" />;
+    case 'gresil':
+      return <AlertOctagon className="h-3 w-3 shrink-0" />;
+    case 'avalanche':
+      return <Mountain className="h-3 w-3 shrink-0" />;
+    case 'canicule':
+      return <ThermometerSun className="h-3 w-3 shrink-0" />;
+    case 'grandFroid':
+    case 'gel':
+      return <Snowflake className="h-3 w-3 shrink-0" />;
+    case 'neige':
+      return <Snowflake className="h-3 w-3 shrink-0" />;
+    case 'pluieNeige':
+      return <CloudRain className="h-3 w-3 shrink-0" />;
+    case 'pluie':
+      return <Droplets className="h-3 w-3 shrink-0" />;
+    case 'vent':
+      return <Wind className="h-3 w-3 shrink-0" />;
+    case 'secheresse':
+      return <Flame className="h-3 w-3 shrink-0" />;
+    case 'brouillard':
+      return <CloudFog className="h-3 w-3 shrink-0" />;
+    case 'amplitude':
+      return <Thermometer className="h-3 w-3 shrink-0" />;
+    case 'uv':
+      return <Sun className="h-3 w-3 shrink-0" />;
+  }
+}
+
+function computeDayRisks(
+  day: FourteenDayDayDetail,
+  altitudeM: number,
+  matchedDaily?: DailyForecast,
+  resolvedSnowCm?: number
+): DayRiskFlags {
   const tMin = day.dominantScenario.tempMin;
   const tMax = day.dominantScenario.tempMax;
   const rain = day.dominantScenario.precipitationMm ?? 0;
   const gust = day.dominantScenario.windGustKmh ?? 0;
-  const snow = day.dominantScenario.snowfallCm ?? 0;
+  const sunH = day.dominantScenario.sunshineHours ?? 0;
+  const snowRaw = day.dominantScenario.snowfallCm ?? 0;
+  const snow = typeof resolvedSnowCm === 'number' ? resolvedSnowCm : snowRaw;
   const normalMax = day.previousYearComparison.normalTMax;
+  const wmoCode = matchedDaily?.weatherCode ?? day.dominantScenario.weatherCode ?? 0;
+  const hourlyList = matchedDaily?.hourlyList ?? [];
 
   const windAlert = altitudeM >= 1200 ? 60 : 50;
   const windStrong = altitudeM >= 1200 ? 85 : 70;
   const rainAlert = altitudeM >= 1000 ? 12 : 10;
   const rainStrong = altitudeM >= 1000 ? 28 : 22;
 
+  const hasVerglasHour = hourlyList.some((h) => h.precipPhaseId === 'VERGLAS');
+  const hasGresilHour = hourlyList.some((h) => h.precipPhaseId === 'GRESIL');
+  const hasRainSnowHour = hourlyList.some((h) => h.precipPhaseId === 'PLUIE_NEIGE');
+  const maxThunderProb = hourlyList.reduce((m, h) => Math.max(m, h.thunderstormProbability ?? 0), 0);
+  const maxCape = hourlyList.reduce((m, h) => Math.max(m, h.convectiveCape ?? h.capeJkg ?? 0), 0);
+  const hasFogHour = hourlyList.some(
+    (h) => h.weatherCode === 45 || h.weatherCode === 48
+  );
+  const maxHumidity = hourlyList.reduce((m, h) => Math.max(m, h.humidity ?? 0), 0);
+  const uvMax = matchedDaily?.uvIndexMax ?? hourlyList.reduce((m, h) => Math.max(m, h.uvIndex ?? 0), 0);
+
   const gel = tMin <= -10 ? 3 : tMin <= -5 ? 2 : tMin <= 0.5 ? 1 : 0;
-  const verglas = rain >= 0.4 && tMin <= 1.5 && tMin >= -4 ? (tMin <= 0 && rain >= 1 ? 2 : 1) : 0;
+  const grandFroid = tMin <= -10 || tMax <= -4 ? 3 : tMin <= -5 || tMax <= 0 ? 2 : 0;
+  const verglas =
+    hasVerglasHour || (rain >= 0.4 && tMin <= 1.2 && tMin >= -4 && snow < 0.5)
+      ? tMin <= 0 && rain >= 1
+        ? 3
+        : 2
+      : 0;
   const pluie = rain >= rainStrong + 15 ? 3 : rain >= rainStrong ? 2 : rain >= rainAlert ? 1 : 0;
   const vent = gust >= windStrong + 25 ? 3 : gust >= windStrong ? 2 : gust >= windAlert ? 1 : 0;
-  const neige = snow >= 20 ? 3 : snow >= 10 ? 2 : snow >= 2 ? 1 : 0;
-  const douceur = tMax >= 32 || tMax - normalMax >= 7 ? 2 : tMax >= 27 || tMax - normalMax >= 4.5 ? 1 : 0;
+  const neige = snow >= 20 ? 3 : snow >= 8 ? 2 : snow >= 1 ? 1 : 0;
+  const douceur = tMax >= 35 ? 3 : tMax >= 30 || tMax - normalMax >= 7 ? 2 : tMax >= 27 || tMax - normalMax >= 4.5 ? 1 : 0;
+  const orage =
+    wmoCode === 99 || wmoCode === 96 || maxThunderProb >= 65 || maxCape >= 1200
+      ? 3
+      : wmoCode === 95 || maxThunderProb >= 35 || maxCape >= 600
+      ? 2
+      : 0;
+  const gresil = hasGresilHour || wmoCode === 96 || wmoCode === 99 ? 2 : 0;
+  const brouillard =
+    hasFogHour || wmoCode === 45 || wmoCode === 48 || (gust < 18 && maxHumidity >= 94 && tMin <= 10 && rain < 1.5)
+      ? 1
+      : 0;
+  const amplitudeVal = tMax - tMin;
+  const amplitude = amplitudeVal >= 17 ? 2 : amplitudeVal >= 14 ? 1 : 0;
+  const uv = uvMax >= 8 ? 2 : uvMax >= 6 ? 1 : 0;
+  const avalanche =
+    altitudeM >= 1400 && (snow >= 20 || (snow >= 10 && gust >= 60) || (snow >= 5 && tMax >= 3))
+      ? snow >= 25 || (snow >= 15 && gust >= 70)
+        ? 3
+        : 2
+      : 0;
+  const secheresse =
+    tMax >= 30 && rain < 0.5 && (gust >= 30 || sunH >= 8)
+      ? 2
+      : tMax >= 27 && rain < 0.5 && (gust >= 25 || sunH >= 7)
+      ? 1
+      : 0;
 
-  const summary: string[] = [];
-  if (pluie >= 2) summary.push(`Forte pluie (${rain.toFixed(0)} mm)`);
-  else if (pluie === 1) summary.push(`Pluie notable (${rain.toFixed(0)} mm)`);
-  if (vent >= 2) summary.push(`Fortes rafales (${gust} km/h)`);
-  else if (vent === 1) summary.push(`Vent soutenu (${gust} km/h)`);
-  if (neige >= 2) summary.push(`Neige marquée (${snow.toFixed(0)} cm)`);
-  else if (neige === 1) summary.push(`Neige (${snow.toFixed(1)} cm)`);
-  if (verglas > 0) summary.push('Risque de verglas');
-  else if (gel >= 2) summary.push(`Forte gelée (${tMin.toFixed(0)}°C)`);
-  else if (gel === 1) summary.push(`Gelée matinale (${tMin.toFixed(0)}°C)`);
-  if (douceur >= 2) summary.push('Chaleur marquée');
+  const alerts: DayAlertItem[] = [];
 
-  return { gel, verglas, pluie, vent, neige, douceur, summary };
+  if (verglas > 0) {
+    alerts.push({
+      id: 'verglas',
+      label: 'Risque de verglas',
+      shortLabel: 'Verglas',
+      severity: verglas >= 3 ? 3 : 2,
+      detail: 'Pluie ou humidité sur sol froid : chaussées localement très glissantes.',
+      clsLight: 'bg-fuchsia-100 border-fuchsia-300 text-fuchsia-900',
+      clsDark: 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200',
+      iconKey: 'verglas',
+    });
+  }
+  if (orage > 0) {
+    alerts.push({
+      id: 'orage',
+      label: orage >= 3 ? 'Orages marqués' : 'Risque orageux',
+      shortLabel: orage >= 3 ? 'Orages' : 'Orage',
+      severity: orage >= 3 ? 3 : 2,
+      detail: `Instabilité convective${maxThunderProb >= 35 ? ` (${Math.round(maxThunderProb)}% max)` : ''} avec averses et rafales possibles.`,
+      clsLight: 'bg-amber-100 border-amber-400 text-amber-950',
+      clsDark: 'bg-amber-500/20 border-amber-400/55 text-amber-200',
+      iconKey: 'orage',
+    });
+  }
+  if (avalanche > 0) {
+    alerts.push({
+      id: 'avalanche',
+      label: avalanche >= 3 ? 'Risque avalanche élevé' : 'Neige instable en altitude',
+      shortLabel: 'Avalanche',
+      severity: avalanche >= 3 ? 3 : 2,
+      detail: `Secteur à ${altitudeM} m avec cumuls neigeux, vent ou redoux : prudence hors-piste.`,
+      clsLight: 'bg-rose-100 border-rose-300 text-rose-900',
+      clsDark: 'bg-rose-500/20 border-rose-400/50 text-rose-200',
+      iconKey: 'avalanche',
+    });
+  }
+  if (tMax >= 35 || tMax >= 30) {
+    alerts.push({
+      id: 'canicule',
+      label: tMax >= 35 ? 'Chaleur extrême / Canicule' : 'Forte chaleur',
+      shortLabel: tMax >= 35 ? 'Canicule' : 'Chaleur',
+      severity: tMax >= 35 ? 3 : 2,
+      detail: `Maximale prévue autour de ${Math.round(tMax)} °C : hydratez-vous et limitez les efforts aux heures chaudes.`,
+      clsLight: tMax >= 35 ? 'bg-red-100 border-red-400 text-red-900' : 'bg-orange-100 border-orange-300 text-orange-900',
+      clsDark: tMax >= 35 ? 'bg-red-500/20 border-red-400/55 text-red-200' : 'bg-orange-500/20 border-orange-400/50 text-orange-200',
+      iconKey: 'canicule',
+    });
+  }
+  if (gresil > 0) {
+    alerts.push({
+      id: 'gresil',
+      label: 'Grésil / Grêle possible',
+      shortLabel: 'Grésil',
+      severity: 2,
+      detail: 'Averses de granules de glace ou petite grêle possibles sous les noyaux actifs.',
+      clsLight: 'bg-amber-100 border-amber-300 text-amber-900',
+      clsDark: 'bg-amber-500/20 border-amber-400/45 text-amber-200',
+      iconKey: 'gresil',
+    });
+  }
+  if (neige > 0) {
+    alerts.push({
+      id: 'neige',
+      label: neige >= 3 ? `Fortes chutes de neige (~${snow.toFixed(0)} cm)` : neige === 2 ? `Neige marquée (~${snow.toFixed(1).replace('.', ',')} cm)` : `Chute de neige (~${snow.toFixed(1).replace('.', ',')} cm)`,
+      shortLabel: `~${snow.toFixed(snow >= 10 ? 0 : 1).replace('.', ',')} cm`,
+      severity: neige >= 3 ? 3 : neige === 2 ? 2 : 1,
+      detail: 'Conditions hivernales : prévoyez des équipements adaptés et vérifiez la circulation.',
+      clsLight: 'bg-sky-100 border-sky-400 text-sky-900',
+      clsDark: 'bg-sky-100/20 border-sky-200/55 text-sky-50',
+      iconKey: 'neige',
+    });
+  } else if (hasRainSnowHour) {
+    alerts.push({
+      id: 'pluieNeige',
+      label: 'Pluie et neige mêlées',
+      shortLabel: 'Pluie-neige',
+      severity: 1,
+      detail: 'Neige fondante temporaire selon l’altitude et la température.',
+      clsLight: 'bg-indigo-100 border-indigo-300 text-indigo-800',
+      clsDark: 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200',
+      iconKey: 'pluieNeige',
+    });
+  }
+  if (vent > 0) {
+    alerts.push({
+      id: 'vent',
+      label: vent >= 3 ? `Vent violent (${gust} km/h)` : vent === 2 ? `Fortes rafales (${gust} km/h)` : `Vent soutenu (${gust} km/h)`,
+      shortLabel: `${gust} km/h`,
+      severity: vent >= 3 ? 3 : vent === 2 ? 2 : 1,
+      detail: 'Rafales sensibles en extérieur : prudence sous les arbres et avec les objets légers.',
+      clsLight: vent >= 2 ? 'bg-orange-100 border-orange-300 text-orange-900' : 'bg-teal-50 border-teal-200 text-teal-800',
+      clsDark: vent >= 2 ? 'bg-orange-500/20 border-orange-400/45 text-orange-200' : 'bg-teal-500/15 border-teal-500/35 text-teal-300',
+      iconKey: 'vent',
+    });
+  }
+  if (pluie > 0) {
+    alerts.push({
+      id: 'pluie',
+      label: pluie >= 3 ? `Cumul très important (${rain.toFixed(0)} mm)` : pluie === 2 ? `Forte pluie (${rain.toFixed(0)} mm)` : `Pluie notable (${rain.toFixed(0)} mm)`,
+      shortLabel: `${rain.toFixed(0)} mm`,
+      severity: pluie >= 3 ? 3 : pluie === 2 ? 2 : 1,
+      detail: 'Accumulations d’eau possibles sur les points bas et visibilité réduite sur la route.',
+      clsLight: 'bg-blue-100 border-blue-300 text-blue-900',
+      clsDark: 'bg-blue-500/20 border-blue-400/45 text-blue-200',
+      iconKey: 'pluie',
+    });
+  }
+  if (grandFroid > 0) {
+    alerts.push({
+      id: 'grandFroid',
+      label: grandFroid >= 3 ? `Froid intense (${Math.round(tMin)} °C)` : `Grand froid / Gel sévère (${Math.round(tMin)} °C)`,
+      shortLabel: 'Grand froid',
+      severity: grandFroid >= 3 ? 3 : 2,
+      detail: 'Températures durablement négatives : protégez les canalisations, plantes et extrémités.',
+      clsLight: 'bg-cyan-100 border-cyan-400 text-cyan-950',
+      clsDark: 'bg-cyan-500/20 border-cyan-400/50 text-cyan-200',
+      iconKey: 'grandFroid',
+    });
+  } else if (gel === 1 && verglas === 0 && neige === 0) {
+    alerts.push({
+      id: 'gel',
+      label: `Gelée matinale (${tMin.toFixed(0)} °C)`,
+      shortLabel: 'Gel',
+      severity: 1,
+      detail: 'Gel faible possible en fin de nuit et au lever du jour (pare-brise, sols froids).',
+      clsLight: 'bg-sky-50 border-sky-200 text-sky-800',
+      clsDark: 'bg-sky-500/15 border-sky-500/30 text-sky-300',
+      iconKey: 'gel',
+    });
+  }
+  if (secheresse > 0) {
+    alerts.push({
+      id: 'secheresse',
+      label: secheresse >= 2 ? 'Risque incendie / Air très sec' : 'Temps chaud et sec',
+      shortLabel: 'Risque feu',
+      severity: secheresse >= 2 ? 2 : 1,
+      detail: 'Chaleur sèche combinée au vent : vigilance près de la végétation sensible.',
+      clsLight: 'bg-orange-50 border-orange-300 text-orange-900',
+      clsDark: 'bg-orange-500/15 border-orange-400/40 text-orange-200',
+      iconKey: 'secheresse',
+    });
+  }
+  if (brouillard > 0) {
+    alerts.push({
+      id: 'brouillard',
+      label: 'Brouillard / Visibilité réduite',
+      shortLabel: 'Brouillard',
+      severity: 1,
+      detail: 'Bancs de brume ou brouillard probables, surtout dans les vallées et tôt le matin.',
+      clsLight: 'bg-slate-200/80 border-slate-300 text-slate-800',
+      clsDark: 'bg-slate-700/60 border-slate-500/50 text-slate-200',
+      iconKey: 'brouillard',
+    });
+  }
+  if (uv > 0) {
+    alerts.push({
+      id: 'uv',
+      label: uv >= 2 ? `Indice UV très élevé (${Math.round(uvMax)})` : `Indice UV élevé (${Math.round(uvMax)})`,
+      shortLabel: `UV ${Math.round(uvMax)}`,
+      severity: uv >= 2 ? 2 : 1,
+      detail: 'Protection solaire, lunettes et casquette recommandées entre 11h et 16h.',
+      clsLight: 'bg-amber-50 border-amber-300 text-amber-900',
+      clsDark: 'bg-amber-500/15 border-amber-400/40 text-amber-200',
+      iconKey: 'uv',
+    });
+  }
+  if (amplitude > 0) {
+    alerts.push({
+      id: 'amplitude',
+      label: `Forte amplitude thermique (${Math.round(amplitudeVal)} °C)`,
+      shortLabel: `Δ${Math.round(amplitudeVal)}°`,
+      severity: 1,
+      detail: `Écart important entre le matin (${Math.round(tMin)} °C) et l’après-midi (${Math.round(tMax)} °C).`,
+      clsLight: 'bg-violet-100 border-violet-300 text-violet-900',
+      clsDark: 'bg-violet-500/20 border-violet-400/45 text-violet-200',
+      iconKey: 'amplitude',
+    });
+  }
+
+  alerts.sort((a, b) => b.severity - a.severity);
+
+  const summary = alerts.slice(0, 4).map((a) => a.label);
+
+  return {
+    gel,
+    verglas,
+    pluie,
+    vent,
+    neige,
+    douceur,
+    orage,
+    gresil,
+    grandFroid,
+    brouillard,
+    amplitude,
+    uv,
+    avalanche,
+    secheresse,
+    alerts,
+    summary,
+  };
 }
 
 function buildPlainDailyAdvice(day: FourteenDayDayDetail, risks: DayRiskFlags): PlainAdviceItem[] {
@@ -948,8 +1264,6 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
             const isOpen = Boolean(expandedDays[day.dayIndex]);
             const isSelected = day.dayIndex === selectedDay.dayIndex;
             const conf = getPlainConfidenceMeta(day.modelConsensusScorePct, isLightMode);
-            const risks = computeDayRisks(day, altitudeM);
-            const advice = buildPlainDailyAdvice(day, risks);
             const mc = day.multiModelConsensus;
             const rain = day.dominantScenario.precipitationMm ?? 0;
             const rainProb = day.dominantScenario.precipitationProbPct ?? 0;
@@ -969,6 +1283,8 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                 ? estimateSnowCm(rain, (tMin + tMax) / 2, tMax <= 0.5 ? 'NEIGE' : 'PLUIE_NEIGE')
                 : 0;
             const snowCm = Number(Math.max(rawSnowCm, fallbackSnowCm).toFixed(1));
+            const risks = computeDayRisks(day, altitudeM, matchedDaily, snowCm);
+            const advice = buildPlainDailyAdvice(day, risks);
             const hasVerglasHour = Boolean(
               matchedDaily?.hourlyList?.some(h => h.precipPhaseId === 'VERGLAS')
             );
@@ -1018,48 +1334,30 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                     })()}
                   </div>
 
-                  {/* Visual indicator icon pills */}
-                  <div className="hidden sm:flex items-center gap-1.5 flex-wrap max-w-[260px]">
-                    {snowCm >= 0.1 && (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${isLightMode ? 'bg-sky-100 border-sky-400 text-sky-900' : 'bg-sky-100/20 border-sky-200/55 text-sky-50'}`}>
-                        <Snowflake className="h-3 w-3" />
-                        ~{snowCm.toFixed(1).replace('.', ',')} cm
+                  {/* Visual indicator alert pills (all rich alert types, top 3 priority shown in compact row) */}
+                  <div className="hidden sm:flex items-center gap-1.5 flex-wrap max-w-[290px]">
+                    {risks.alerts.slice(0, 3).map((alert) => (
+                      <span
+                        key={alert.id}
+                        title={alert.label}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums ${isLightMode ? alert.clsLight : alert.clsDark}`}
+                      >
+                        {renderAlertIcon(alert.iconKey)}
+                        <span>{alert.shortLabel}</span>
+                      </span>
+                    ))}
+                    {risks.alerts.length > 3 && (
+                      <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${isLightMode ? 'bg-slate-100 border-slate-300 text-slate-700' : 'bg-slate-800 border-slate-700 text-slate-300'}`}>
+                        +{risks.alerts.length - 3}
                       </span>
                     )}
-                    {hasRainSnowHour && snowCm < 0.1 && (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-indigo-100 border-indigo-300 text-indigo-800' : 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'}`}>
-                        Pluie-neige
-                      </span>
-                    )}
-                    {hasGresilHour && (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-amber-500/20 border-amber-400/50 text-amber-200'}`}>
-                        Grésil
-                      </span>
-                    )}
-                    {(rain >= 0.4 || rainProb >= 30) && (
+                    {risks.alerts.length === 0 && (rain >= 0.4 || rainProb >= 30) && (
                       <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${isLightMode ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-blue-500/15 border-blue-500/30 text-sky-300'}`}>
                         <Droplets className="h-3 w-3" />
                         {rain >= 0.4 ? `${rain.toFixed(rain < 10 ? 1 : 0)} mm` : `${rainProb}%`}
                       </span>
                     )}
-                    {gust >= 40 && (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums ${isLightMode ? 'bg-teal-50 border-teal-200 text-teal-800' : 'bg-teal-500/15 border-teal-500/30 text-teal-300'}`}>
-                        <Wind className="h-3 w-3" />
-                        {gust} km/h
-                      </span>
-                    )}
-                    {hasVerglasHour || risks.verglas > 0 ? (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${isLightMode ? 'bg-fuchsia-100 border-fuchsia-300 text-fuchsia-800' : 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'}`}>
-                        <ThermometerSnowflake className="h-3 w-3" />
-                        Verglas
-                      </span>
-                    ) : risks.gel >= 1 && snowCm < 0.1 ? (
-                      <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${isLightMode ? 'bg-sky-50 border-sky-200 text-sky-800' : 'bg-sky-500/15 border-sky-500/30 text-sky-300'}`}>
-                        <Snowflake className="h-3 w-3" />
-                        Gel
-                      </span>
-                    ) : null}
-                    {sunH >= 5 && rain < 0.5 && (
+                    {risks.alerts.length < 3 && sunH >= 5 && rain < 0.5 && (
                       <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${isLightMode ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-amber-500/15 border-amber-500/30 text-amber-300'}`}>
                         <Sun className="h-3 w-3" />
                         {sunH.toFixed(0)}h
@@ -1160,6 +1458,30 @@ export const FourteenDayDetailedTrendsCard: React.FC<FourteenDayDetailedTrendsCa
                         </p>
                       </div>
                     </div>
+
+                    {/* Alertes & points de vigilance détaillés */}
+                    {risks.alerts.length > 0 && (
+                      <div className={`rounded-xl border p-3 space-y-2 ${subCardCls}`}>
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                          <span>Points de vigilance ({risks.alerts.length})</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {risks.alerts.map((alert) => (
+                            <div
+                              key={`detail-${alert.id}`}
+                              className={`rounded-lg border px-2.5 py-2 text-xs space-y-0.5 ${isLightMode ? alert.clsLight : alert.clsDark}`}
+                            >
+                              <div className="flex items-center gap-1.5 font-bold">
+                                {renderAlertIcon(alert.iconKey)}
+                                <span className="truncate">{alert.label}</span>
+                              </div>
+                              <p className="text-[11px] opacity-90 leading-snug">{alert.detail}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Détail créneau par créneau : heure par heure (J+0..J+4) puis toutes les 3h (J+5..J+14) */}
                     <FourteenDaySubDayBreakdown
