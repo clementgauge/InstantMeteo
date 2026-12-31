@@ -224,6 +224,32 @@ export const WEATHER_CODES_MAP: Record<number, WeatherCodeInfo> = {
     badgeBorder: "border-rose-500/50",
     description: "Épisode de verglas majeur avec lourdes charges sur arbres et câbles."
   },
+  68: {
+    code: 68,
+    label: "Pluie et neige mêlées faibles à modérées",
+    shortLabel: "Pluie-neige",
+    emoji: "🌨️💧",
+    nightEmoji: "🌨️💧",
+    iconName: "CloudSnow",
+    skyCondition: "Pluie et Neige Mêlées",
+    badgeBg: "bg-violet-600/25",
+    badgeText: "text-violet-200",
+    badgeBorder: "border-violet-400/50",
+    description: "Précipitations mixtes associant gouttes de pluie et flocons fondants."
+  },
+  69: {
+    code: 69,
+    label: "Forte pluie et neige mêlées soutenues",
+    shortLabel: "Forte Pluie-neige",
+    emoji: "🌨️🌧️",
+    nightEmoji: "🌨️🌧️",
+    iconName: "CloudSnow",
+    skyCondition: "Pluie-neige Soutenue",
+    badgeBg: "bg-violet-700/30",
+    badgeText: "text-violet-100",
+    badgeBorder: "border-violet-400/60",
+    description: "Passages soutenus de pluie et neige mêlées pouvant tenir dès les premiers reliefs."
+  },
   71: {
     code: 71,
     label: "Chute de neige faible intermittente ou continue",

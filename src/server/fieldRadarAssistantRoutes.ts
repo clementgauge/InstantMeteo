@@ -5,7 +5,45 @@ import {
   computeWetBulbTemp,
 } from '../utils/precipitationPhase';
 
-const FIELD_AI_MODEL = 'gemini-helium';
+const FIELD_AI_MODEL = 'gemini-3.5-flash-lite';
+
+let cachedRainViewer: { fetchedAt: number; data: any } | null = null;
+const RAINVIEWER_CACHE_MS = 90_000;
+
+async function fetchRainViewerCached(): Promise<any | null> {
+  if (cachedRainViewer && Date.now() - cachedRainViewer.fetchedAt < RAINVIEWER_CACHE_MS) {
+    return cachedRainViewer.data;
+  }
+  try {
+    const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!r.ok) return cachedRainViewer?.data ?? null;
+    const data = await r.json();
+    cachedRainViewer = { fetchedAt: Date.now(), data };
+    return data;
+  } catch {
+    return cachedRainViewer?.data ?? null;
+  }
+}
+
+function parseJsonLoose(raw: string): any {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Réponse IA invalide');
+  }
+}
 
 function getGeminiServerClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -243,12 +281,12 @@ const VERIFICATION_SCHEMA = {
   properties: {
     verdictTitle: {
       type: 'string',
-      description: 'Titre court et clair du verdict météo (max 8 mots).',
+      description: 'Titre court, humain et immédiatement compréhensible (max 8 mots, sans jargon).',
     },
     verdictTone: {
       type: 'string',
       enum: ['confirmed', 'possible', 'unlikely', 'watch', 'danger', 'calm'],
-      description: 'Ton du verdict selon la concordance terrain/radar/sat.',
+      description: 'Ton du verdict selon la situation réelle.',
     },
     confidencePct: {
       type: 'integer',
@@ -256,42 +294,42 @@ const VERIFICATION_SCHEMA = {
     },
     cautionNeeded: {
       type: 'boolean',
-      description: 'Vrai si le randonneur ou usager doit se méfier des conditions.',
+      description: 'Vrai s’il faut rester prudent en sortant ou en randonnée.',
     },
     directAnswer: {
       type: 'string',
       description:
-        'Réponse directe, précise et humaine en 2 à 4 phrases à la question de l’utilisateur.',
+        'Réponse directe, chaleureuse et très claire en 2 à 3 phrases courtes, compréhensible par tout le monde sans jargon météo.',
     },
     movementSummary: {
       type: 'string',
       description:
-        'Synthèse claire dans un rayon de 300 km : cellules qui se rapprochent, passent à côté (tangentielles) ou s’éloignent.',
+        'En 1 à 2 phrases simples : ce qui arrive vers vous dans les 300 km (avec distance et délai estimé), ce qui passe à côté et ce qui s’éloigne.',
     },
     drizzleAssessment: {
       type: 'string',
       description:
-        'Analyse fine de la bruine et des petites pluies (T-Td, nuages bas, HR%, risque que le radar rate les fines gouttelettes).',
+        'En 1 à 2 phrases simples : risque de bruine ou petite pluie fine, en précisant simplement si le radar peut la manquer.',
     },
     radarAnalysis: {
       type: 'string',
       description:
-        'Analyse détaillée des échos radar 300 km, distance, dBZ, température, bulbe humide et limite pluie-neige.',
+        'En 2 phrases claires : ce que montre la pluie/neige autour de vous et si l’air est assez froid pour des flocons ou du verglas (sans sigles techniques bruts).',
     },
     satelliteAnalysis: {
       type: 'string',
       description:
-        'Analyse des couches nuageuses basses/moyennes/hautes, de l’image satellite infrarouge et de la convection (CAPE).',
+        'En 1 à 2 phrases claires : aspect des nuages (bas, épais, éclaircies) et s’ils annoncent un vrai changement ou des orages.',
     },
     arrivalEstimate: {
       type: 'string',
       description:
-        'Estimation synthétique du temps d’arrivée ou d’éloignement de la dégradation.',
+        'Estimation simple du timing (ex: "Rien d’inquiétant avant 18h" ou "Premières gouttes d’ici 1h30 environ").',
     },
     fieldAdvice: {
       type: 'string',
       description:
-        'Conseil concret et pratique pour la randonnée ou le déplacement.',
+        'Conseil concret et rassurant pour s’habiller, partir en balade ou adapter sa sortie (1 à 2 phrases).',
     },
   },
   required: [
@@ -327,13 +365,31 @@ async function collectLiveEvidence300km(
     `&hourly=temperature_2m,precipitation,rain,snowfall,precipitation_probability,weather_code,freezing_level_height,cape,lifted_index,cloud_cover,cloud_cover_low,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m` +
     `&forecast_days=2&timezone=auto`;
 
-  const rvPromise = fetch('https://api.rainviewer.com/public/weather-maps.json', {
-    signal: AbortSignal.timeout(5000),
-  })
-    .then((r) => (r.ok ? r.json() : null))
-    .catch(() => null);
+  // Fire local forecast, 360° 300 km ring scan, and RainViewer ALL in parallel for maximum speed
+  const bearings8 = [0, 45, 90, 135, 180, 225, 270, 315];
+  const ringTargets: Array<{ distanceKm: number; bearingDeg: number }> = [
+    ...bearings8.map((b) => ({ distanceKm: 40, bearingDeg: b })),
+    ...bearings8.map((b) => ({ distanceKm: 120, bearingDeg: b })),
+    ...bearings8.map((b) => ({ distanceKm: 260, bearingDeg: b })),
+  ];
+  const coords = ringTargets.map((rt) => ({
+    ...rt,
+    ...offsetLatLon(lat, lon, rt.distanceKm, rt.bearingDeg),
+  }));
+  const ringUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${coords.map((c) => c.lat).join(',')}` +
+    `&longitude=${coords.map((c) => c.lon).join(',')}` +
+    `&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,cloud_cover_low,wind_gusts_10m,relative_humidity_2m,dew_point_2m` +
+    `&forecast_days=1`;
 
-  const localRes = await fetch(localUrl, { signal: AbortSignal.timeout(7000) });
+  const [localRes, ringDataRaw, rvData] = await Promise.all([
+    fetch(localUrl, { signal: AbortSignal.timeout(8000) }),
+    fetch(ringUrl, { signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
+    fetchRainViewerCached(),
+  ]);
+
   if (!localRes.ok) {
     throw new Error(`Impossible de joindre les données météo en direct (HTTP ${localRes.status})`);
   }
@@ -358,7 +414,7 @@ async function collectLiveEvidence300km(
   const curTemp = Number(cur.temperature_2m ?? 10);
   const curHumidity = Number(cur.relative_humidity_2m ?? 70);
   const curDew = Number(cur.dew_point_2m ?? curTemp - 4);
-  const curRain = Number(cur.rain ?? cur.precipitation ?? 0);
+  const curRain = Number(cur.precipitation ?? cur.rain ?? 0);
   const curSnow = Number(cur.snowfall ?? 0);
   const curWmo = Number(cur.weather_code ?? 0);
   const curCloud = Math.round(Number(cur.cloud_cover ?? 0));
@@ -492,39 +548,7 @@ async function collectLiveEvidence300km(
     }
   }
 
-  // Real 360° 300 km multi-ring radar scan (24 points in a single batch Open-Meteo call)
-  const bearings8 = [0, 45, 90, 135, 180, 225, 270, 315];
-  const bearingsFlow4 = [
-    Math.round(curWindDir),
-    Math.round((curWindDir + 40) % 360),
-    Math.round((curWindDir + 320) % 360),
-    Math.round((curWindDir + 180) % 360),
-  ];
-
-  const ringTargets: Array<{ distanceKm: number; bearingDeg: number }> = [
-    ...bearings8.map((b) => ({ distanceKm: 35, bearingDeg: b })),
-    ...bearings8.map((b) => ({ distanceKm: 100, bearingDeg: b })),
-    ...bearingsFlow4.map((b) => ({ distanceKm: 200, bearingDeg: b })),
-    ...bearingsFlow4.map((b) => ({ distanceKm: 300, bearingDeg: b })),
-  ];
-
-  const coords = ringTargets.map((rt) => ({
-    ...rt,
-    ...offsetLatLon(lat, lon, rt.distanceKm, rt.bearingDeg),
-  }));
-
-  const ringUrl =
-    `https://api.open-meteo.com/v1/forecast?latitude=${coords.map((c) => c.lat).join(',')}` +
-    `&longitude=${coords.map((c) => c.lon).join(',')}` +
-    `&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,cloud_cover_low,wind_gusts_10m,relative_humidity_2m,dew_point_2m` +
-    `&forecast_days=1`;
-
-  const [ringDataRaw, rvData] = await Promise.all([
-    fetch(ringUrl, { signal: AbortSignal.timeout(7000) })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null),
-    rvPromise,
-  ]);
+  // Ring data & RainViewer already fetched in parallel above
 
   const ringCells: RadarRingCell[] = [];
   if (ringDataRaw) {
@@ -646,20 +670,20 @@ async function collectLiveEvidence300km(
     (hasDrizzleSignature && curRain < 0.35) || isDrizzleCodeNow;
   const upwindDrizzleCellsCount = approachingEchoes.filter((c) => c.isDrizzleOrLight).length;
 
-  let statusLabel = 'Pas de signature de bruine';
-  let explanation = `Air relativement sec ou nuages bas insuffisants (écart T-Td de ${dewPointSpreadC}°C, nuages bas ${curCloudLow}%, HR ${Math.round(curHumidity)}%).`;
+  let statusLabel = 'Pas de bruine en vue';
+  let explanation = `L’air n’est pas assez humide ni chargé en nuages bas pour former de la bruine pour le moment (humidité ${Math.round(curHumidity)}%, nuages bas ${curCloudLow}%).`;
   if (isDrizzleCodeNow) {
-    statusLabel = 'Bruine active (peu visible radar)';
-    explanation = `Bruine signalée (WMO ${curWmo}, ${curRain.toFixed(2)} mm/h). Les fines gouttelettes passent souvent sous le faisceau radar : fiez-vous à la saturation (HR ${Math.round(curHumidity)}%, T-Td ${dewPointSpreadC}°C) et aux nuages bas (${curCloudLow}%).`;
+    statusLabel = 'Bruine en cours (discrète au radar)';
+    explanation = `Une bruine est bien signalée (${curRain.toFixed(1)} mm/h). Comme les gouttes sont très fines, elles apparaissent mal sur les radars : l’air est très humide (${Math.round(curHumidity)}%) sous des nuages bas (${curCloudLow}%).`;
   } else if (isLightRainCodeNow) {
     statusLabel = 'Petite pluie faible en cours';
-    explanation = `Pluie fine mesurée (${curRain.toFixed(2)} mm/h) avec HR ${Math.round(curHumidity)}% et T-Td ${dewPointSpreadC}°C. Intensité faible pouvant paraître pâle ou morcelée sur le radar.`;
+    explanation = `De petites pluies fines tombent actuellement (${curRain.toFixed(1)} mm/h, humidité ${Math.round(curHumidity)}%). Elles restent parfois pâles ou morcelées sur le radar.`;
   } else if (hasDrizzleSignature) {
-    statusLabel = 'Bruine possible (angle mort radar)';
-    explanation = `Couche basse très chargée (${curCloudLow}% nuages bas, HR ${Math.round(curHumidity)}%, T-Td ${dewPointSpreadC}°C). Même si le radar paraît vide, une bruine locale ou du crachin est possible.`;
+    statusLabel = 'Bruine possible (même sans écho radar)';
+    explanation = `Les nuages bas sont bien présents (${curCloudLow}%) et l’air est très humide (${Math.round(curHumidity)}%) : une petite bruine locale reste possible même si le radar paraît vide.`;
   } else if (lightPrecipHours24h > 0) {
-    statusLabel = `Pluie fine/bruine probable (${lightPrecipHours24h}h/24h)`;
-    explanation = `Au moins ${lightPrecipHours24h} créneau(x) horaire(s) sur 24h présentent des conditions de bruine ou pluie faible (nuages bas, forte humidité ou faibles cumuls).`;
+    statusLabel = `Bruine ou petite pluie possible (${lightPrecipHours24h}h/24h)`;
+    explanation = `Sur les prochaines 24h, environ ${lightPrecipHours24h} créneau(x) horaire(s) pourraient apporter une petite pluie fine ou un peu de bruine.`;
   }
 
   // Build RainViewer tile URL at zoom 6 (~300 km radius context)
@@ -863,40 +887,40 @@ const ENSEMBLE_5D_SCHEMA = {
   properties: {
     verdictTitle: {
       type: 'string',
-      description: 'Titre synthétique des 5 prochains jours (max 8 mots).',
+      description: 'Titre simple et parlant des 5 prochains jours (max 8 mots, sans jargon).',
     },
     confidencePct: {
       type: 'integer',
-      description: 'Confiance globale selon l’accord des modèles (30 à 97).',
+      description: 'Fiabilité globale selon l’accord des prévisions (30 à 97).',
     },
     directAnswer: {
       type: 'string',
       description:
-        'Réponse directe, chiffrée et très pratique à la question posée, en s’appuyant sur les probabilités multi-modèles sur 5 jours.',
+        'Réponse claire, chaleureuse et concrète en 2 à 3 phrases courtes à la question posée, comme si vous expliquiez la météo à un proche.',
     },
     rainAndSnowSummary: {
       type: 'string',
-      description: 'Probabilités de pluie, bruine, neige, gel ou verglas sur les 5 jours.',
+      description: 'En 1 à 2 phrases simples : quand il risque de pleuvoir, bruiner, neiger ou verglacer (avec quantités approximatives).',
     },
     tempAndHeatSummary: {
       type: 'string',
-      description: 'Évolution thermique, gelées et probabilités de dépasser 20°C, 25°C, 30°C ou 35°C.',
+      description: 'En 1 à 2 phrases simples : douceur ou fraîcheur attendue, risque de gel ou de dépasser 25/30 °C.',
     },
     sunAndOutdoorSummary: {
       type: 'string',
-      description: 'Ensoleillement, nébulosité, UV max et meilleurs créneaux pour sortir/randonner/étendre le linge/BBQ.',
+      description: 'En 1 à 2 phrases simples : place du soleil, besoin de lunettes/crème solaire et moments agréables dehors.',
     },
     windAndStormSummary: {
       type: 'string',
-      description: 'Rafales attendues, risque orageux (CAPE) et conseils de prudence.',
+      description: 'En 1 à 2 phrases simples : si ça souffle fort ou s’il y a un risque d’orage, sans termes techniques.',
     },
     bestDayAdvice: {
       type: 'string',
-      description: 'Quel jour privilégier pour les activités extérieures et pourquoi.',
+      description: 'Quel jour privilégier pour sortir, marcher ou planifier une activité, et pourquoi (1 phrase).',
     },
     biggestWatchout: {
       type: 'string',
-      description: 'Principal point de vigilance ou principale incertitude entre les modèles.',
+      description: 'Ce qu’il faut surveiller ou ce sur quoi les prévisions hésitent encore un peu (1 phrase).',
     },
   },
   required: [
@@ -924,7 +948,7 @@ async function collectEnsemble5dEvidence(
       `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,sunshine_duration,uv_index_max,wind_gusts_10m_max,cloud_cover_mean,weather_code` +
       `&hourly=cape,relative_humidity_2m,precipitation,temperature_2m` +
       `&forecast_days=5&timezone=auto&models=${spec.id}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`${spec.id} HTTP ${res.status}`);
     const data: any = await res.json();
     if (!data?.daily?.time?.length) throw new Error(`${spec.id} empty`);
@@ -1016,7 +1040,15 @@ async function collectEnsemble5dEvidence(
         (typeof tMin === 'number' && tMin <= 1.2 && typeof pSum === 'number' && pSum >= 0.5 && altitudeM >= 250);
       snowFlags.push(isSnow);
 
-      if (typeof tMin === 'number' && tMin <= 0.3 && typeof pSum === 'number' && pSum >= 0.5 && typeof tMax === 'number' && tMax >= 2) {
+      if (
+        typeof tMin === 'number' &&
+        tMin <= 0.3 &&
+        typeof pSum === 'number' &&
+        pSum >= 0.5 &&
+        typeof tMax === 'number' &&
+        tMax >= 2 &&
+        !(typeof sSum === 'number' && sSum >= pSum * 0.5)
+      ) {
         freezingRainRisk = true;
       }
 
@@ -1085,7 +1117,7 @@ async function collectEnsemble5dEvidence(
     return {
       date: dateStr,
       dayLabel: dIdx === 0 ? `Auj. (${formatDayFr(dateStr)})` : formatDayFr(dateStr),
-      modelsCount: okModels.length,
+      modelsCount: tMaxs.length || okModels.length,
       tMinMed,
       tMinMin: tMins.length ? Number(Math.min(...tMins).toFixed(1)) : tMinMed,
       tMinMax: tMins.length ? Number(Math.max(...tMins).toFixed(1)) : tMinMed,
@@ -1189,25 +1221,26 @@ function normalizePlaceKey(value: string): string {
 }
 
 const PLACE_STOPWORDS = new Set([
-  'moi', 'toi', 'nous', 'vous', 'lui', 'elle', 'eux', 'ici', 'la', 'le', 'les',
-  'demain', 'apres demain', 'aujourd hui', 'aujourdhui', 'ce soir', 'ce matin',
-  'midi', 'minuit', 'court', 'long', 'peine', 'propos', 'cause', 'partir',
-  'cote', 'droite', 'gauche', 'fond', 'plat', 'pied', 'velo', 'voiture',
-  'l heure', 'l ecran', 'l abri', 'l ombre', 'l exterieur', 'l interieur',
-  'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'votre',
-  'pluie', 'neige', 'bruine', 'verglas', 'gresil', 'orage', 'orages', 'vent',
-  'soleil', 'nuage', 'nuages', 'chaleur', 'froid', 'gel', 'radar', 'satellite',
-  'modele', 'modeles', 'prevision', 'previsions', 'terrain', 'rando', 'randonnee',
-  'mer', 'montagne', 'campagne', 'ville', 'zone', 'secteur', 'region', 'france',
-  'europe', 'monde', 'tout', 'tous', 'toute', 'toutes', 'plus', 'moins', 'peu',
-  'niveau', 'horizon', 'arrivee', 'depart', 'risque', 'temps', 'direct',
-  'km', '300 km', '5 jours', '24h', '3h', '30', '25', '20', '35', '5',
+  'moi', 'toi', 'nous', 'vous', 'lui', 'elle', 'eux', 'ici', 'la', 'le', 'les', 'un', 'une', 'des', 'du', 'de',
+  'demain', 'apres', 'aujourd', 'aujourdhui', 'hui', 'soir', 'matin', 'nuit', 'semaine', 'week', 'end',
+  'ce', 'cet', 'cette', 'ces', 'prochain', 'prochaine', 'prochains', 'prochaines', 'hier', 'maintenant',
+  'midi', 'minuit', 'court', 'long', 'peine', 'propos', 'cause', 'partir', 'moment', 'jour', 'jours',
+  'cote', 'droite', 'gauche', 'fond', 'plat', 'pied', 'velo', 'voiture', 'sortie', 'balade', 'dehors',
+  'heure', 'heures', 'ecran', 'abri', 'ombre', 'exterieur', 'interieur', 'autour', 'pres', 'loin',
+  'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', 'notre', 'votre', 'leur', 'leurs',
+  'pluie', 'pluies', 'neige', 'bruine', 'verglas', 'gresil', 'orage', 'orages', 'vent', 'rafale', 'rafales',
+  'soleil', 'nuage', 'nuages', 'chaleur', 'froid', 'gel', 'gelee', 'gelees', 'radar', 'radars', 'satellite',
+  'modele', 'modeles', 'prevision', 'previsions', 'terrain', 'rando', 'randonnee', 'petite', 'petites', 'gros', 'grosse',
+  'mer', 'montagne', 'campagne', 'ville', 'zone', 'secteur', 'region', 'france', 'meteo', 'couvert', 'gris',
+  'europe', 'monde', 'tout', 'tous', 'toute', 'toutes', 'plus', 'moins', 'peu', 'bien', 'tres', 'trop', 'rien',
+  'niveau', 'horizon', 'arrivee', 'depart', 'risque', 'temps', 'direct', 'rayon', 'distance', 'duree',
+  'km', '300', '5', '24h', '3h', '30', '25', '20', '35', 'degres', 'degre',
 ]);
 
 function extractPlaceCandidatesByRegex(question: string): string[] {
   const candidates: string[] = [];
   const patterns = [
-    /(?:^|\s)(?:à|a|sur|vers|pour|près de|pres de|autour de|du côté de|du cote de|en direction de|direction|d'|de)\s+([A-ZÀ-ÖØ-Ýa-zà-öø-ÿ][A-ZÀ-ÖØ-Ýa-zà-öø-ÿ'-]{1,28}(?:\s+(?:de|du|des|la|le|les|sur|en|l'|d')?\s*[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ][A-ZÀ-ÖØ-Ýa-zà-öø-ÿ'-]{1,22}){0,2})/gi,
+    /(?:^|\s)(?:à|a|vers|près de|pres de|autour de|du côté de|du cote de|en direction de|direction|sur)\s+([A-ZÀ-ÖØ-Ýa-zà-öø-ÿ][A-ZÀ-ÖØ-Ýa-zà-öø-ÿ'-]{1,28}(?:\s+(?:de|du|des|la|le|les|sur|en|l'|d')?\s*[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ][A-ZÀ-ÖØ-Ýa-zà-öø-ÿ'-]{1,22}){0,2})/gi,
   ];
   for (const re of patterns) {
     let match: RegExpExecArray | null;
@@ -1215,13 +1248,24 @@ function extractPlaceCandidatesByRegex(question: string): string[] {
       let raw = match[1].trim();
       // Trim trailing non-place words common in weather questions
       raw = raw.replace(
-        /\s+(demain|ce|cette|cet|hier|maintenant|actuellement|bientot|bientôt|pour|avec|dans|sur|sans|et|ou|est|va|si|quand|comment|risque|pluie|neige|bruine|verglas|orage|orages|vent|soleil|meteo|météo|il|on|je|tu|nous|vous)\b.*$/i,
+        /\s+(demain|ce|cette|cet|ces|les|des|un|une|hier|aujourd|aujourdhui|aujourd'hui|maintenant|actuellement|bientot|bientôt|prochain|prochaine|prochains|prochaines|pour|avec|dans|sur|sans|et|ou|est|va|si|quand|comment|risque|pluie|neige|bruine|verglas|orage|orages|vent|soleil|meteo|météo|il|on|je|tu|nous|vous|autour|pres|près)\b.*$/i,
         ''
       ).trim();
       const norm = normalizePlaceKey(raw);
-      if (norm.length >= 2 && norm.length <= 45 && !PLACE_STOPWORDS.has(norm)) {
-        candidates.push(raw);
+      if (norm.length < 2 || norm.length > 45) continue;
+      if (PLACE_STOPWORDS.has(norm)) continue;
+      // Reject if every word in the candidate is a stopword (e.g. "la bruine", "les 5 prochains")
+      const tokens = norm.split(/\s+/).filter(Boolean);
+      if (tokens.length === 0 || tokens.every((t) => PLACE_STOPWORDS.has(t))) continue;
+      // Also strip leading French article words if followed by a real place token
+      if (tokens.length >= 2 && /^(la|le|les|du|des)$/.test(tokens[0])) {
+        const rest = tokens.slice(1).join(' ');
+        if (!PLACE_STOPWORDS.has(rest) && rest.length >= 3) {
+          candidates.push(raw.replace(/^(?:la|le|les|du|des)\s+/i, '').trim());
+          continue;
+        }
       }
+      candidates.push(raw);
     }
   }
   return Array.from(new Set(candidates)).slice(0, 3);
@@ -1251,7 +1295,6 @@ async function extractPlaceWithGemini(question: string): Promise<string | null> 
       input: `Question météo : "${question}"`,
       system_instruction:
         'Extrais uniquement le nom géographique précis (ville, village, station, col, sommet, île) mentionné dans cette question météo en français. Ne retourne jamais "ici", "ma position", "la montagne", "France", "pluie", "neige", ni aucun mot générique.',
-      generation_config: { thinking_level: 'low' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -1261,7 +1304,7 @@ async function extractPlaceWithGemini(question: string): Promise<string | null> 
     });
     const raw = interaction.output_text?.trim();
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const parsed = parseJsonLoose(raw);
     const place = typeof parsed?.placeName === 'string' ? parsed.placeName.trim() : '';
     if (!parsed?.hasExplicitPlace || place.length < 2) return null;
     if (PLACE_STOPWORDS.has(normalizePlaceKey(place))) return null;
@@ -1278,7 +1321,7 @@ async function geocodePlaceCandidate(
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
       candidate
     )}&count=6&language=fr&format=json`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
     if (!res.ok) return null;
     const data: any = await res.json();
     const results: any[] = Array.isArray(data?.results) ? data.results : [];
@@ -1301,13 +1344,13 @@ async function geocodePlaceCandidate(
       return null;
     }
     const bestNorm = normalizePlaceKey(String(best.name || ''));
-    // Guard against random substring matches
-    if (
-      bestNorm !== candNorm &&
-      !bestNorm.includes(candNorm) &&
-      !candNorm.includes(bestNorm) &&
-      candNorm.length < 5
-    ) {
+    // Strict guard against unrelated fuzzy matches (e.g. "la bruine" -> "De Land")
+    const isStrongMatch =
+      bestNorm === candNorm ||
+      bestNorm.startsWith(`${candNorm} `) ||
+      bestNorm.startsWith(`${candNorm}-`) ||
+      (candNorm.length >= 5 && bestNorm.includes(candNorm));
+    if (!isStrongMatch) {
       return null;
     }
 
@@ -1343,31 +1386,45 @@ async function resolveTargetLocationFromQuestion(params: {
     return base;
   }
 
-  // Ask Gemini directly first for accurate natural-language extraction (handles "Bordeaux demain ?", "et à Nice ?", "Col du Galibier")
-  const geminiCandidate = await extractPlaceWithGemini(params.question);
+  // Fast path: check regex candidates + geocoding FIRST (~250ms, skips Gemini when user writes "à Chamonix", "vers Lille", etc.)
+  const fallbackNorm = normalizePlaceKey(params.fallbackName);
   const regexCandidates = extractPlaceCandidatesByRegex(params.question);
-  const candidates = Array.from(
-    new Set([geminiCandidate, ...regexCandidates].filter((c): c is string => Boolean(c && c.trim().length >= 2)))
-  );
-
-  for (const cand of candidates) {
-    const candNorm = normalizePlaceKey(cand);
-    const fallbackNorm = normalizePlaceKey(params.fallbackName);
-    if (candNorm === fallbackNorm) {
-      return base;
+  const tryCandidates = async (list: string[]): Promise<ResolvedLocation | null> => {
+    for (const cand of list) {
+      const candNorm = normalizePlaceKey(cand);
+      if (candNorm === fallbackNorm) return base;
+      const geo = await geocodePlaceCandidate(cand);
+      if (!geo) continue;
+      const distFromCurrentKm = haversineKm(params.fallbackLat, params.fallbackLon, geo.lat, geo.lon);
+      if (distFromCurrentKm <= 8 && normalizePlaceKey(geo.name) === fallbackNorm) {
+        return base;
+      }
+      return {
+        ...geo,
+        autoDetected: true,
+        previousName: params.fallbackName,
+      };
     }
-    const geo = await geocodePlaceCandidate(cand);
-    if (!geo) continue;
+    return null;
+  };
 
-    const distFromCurrentKm = haversineKm(params.fallbackLat, params.fallbackLon, geo.lat, geo.lon);
-    if (distFromCurrentKm <= 8 && normalizePlaceKey(geo.name) === fallbackNorm) {
-      return base;
-    }
-    return {
-      ...geo,
-      autoDetected: true,
-      previousName: params.fallbackName,
-    };
+  if (regexCandidates.length > 0) {
+    const fastHit = await tryCandidates(regexCandidates);
+    if (fastHit) return fastHit;
+  }
+
+  // Only call Gemini if no preposition-based place matched AND the question looks like it might name a place standalone
+  const trimmedQ = params.question.trim();
+  const hasMidSentenceCapital = /\s[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]{2,}/.test(trimmedQ);
+  const isVeryShortStandalone = trimmedQ.split(/\s+/).length <= 4 && /^[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ]/.test(trimmedQ);
+  if (!hasMidSentenceCapital && !isVeryShortStandalone) {
+    return base;
+  }
+
+  const geminiCandidate = await extractPlaceWithGemini(trimmedQ);
+  if (geminiCandidate) {
+    const hit = await tryCandidates([geminiCandidate]);
+    if (hit) return hit;
   }
 
   return base;
@@ -1478,45 +1535,45 @@ export function registerFieldRadarAssistantRoutes(app: Express) {
         return;
       }
 
-      const systemInstruction = `Tu es l'assistant météo de terrain ultra-précis d'Instant Météo (rayon d'analyse radar 300 km).
-Tu réponds en français clair, humain, précis et chiffré, en t'appuyant STRICTEMENT sur les données mesurées fournies :
-- Température, bulbe humide Tw, point de rosée, écart T-Td, isotherme 0 °C, altitude et phase de précipitation.
-- Trajectoires dans un rayon de 300 km : indique explicitement ce qui SE RAPPROCHE (avec distance, direction et ETA), ce qui passe TANGENTIELLEMENT et ce qui S'ÉLOIGNE.
-- BRUINE & PETITES PLUIES : si l'utilisateur parle de pluie ou de bruine, analyse toujours l'humidité, l'écart T-Td et les nuages bas (stratus). Explique si le radar risque de rater de fines gouttelettes (angle mort sous le faisceau radar).
-- Si l'utilisateur signale un écart (ex: pluie-neige vs pluie), vérifie physiquement avec Tw (pluie-neige probable dès Tw <= 1.5°C, neige quasi certaine si T <= 0.2°C), l'altitude et l'isotherme 0°C.
-- Donne des conseils pratiques et directs pour la randonnée ou les déplacements.`;
+      const systemInstruction = `Tu es l'assistant météo de terrain d'Instant Météo, chaleureux, clair et fiable, qui parle à des gens normaux (randonneurs, promeneurs, voyageurs) qui ne sont pas forcément météorologues.
+Règles de ton et de clarté :
+- Écris en français naturel, vivant et rassurant (ou clair et direct s'il faut faire attention), avec des phrases courtes.
+- ÉVITE le jargon brut (ne balance pas "Tw", "T−Td", "dBZ", "CAPE J/kg", "flux directeur", "tangentielles", "isotherme 0°C" sans l'expliquer simplement). Préfère : "limite du gel vers 1 400 m", "air très humide", "averses qui passent à côté", "pluie fine", "risque d'orage".
+- Appuie-toi STRICTEMENT sur les mesures réelles fournies (n'invente aucun chiffre).
+- Si l'utilisateur parle d'une autre ville, parle uniquement de cette ville.
+- Pour la pluie ou la bruine, dis simplement si une bruine fine risque de passer inaperçue sur le radar.
+- Pour un doute pluie / pluie-neige, tranche clairement en expliquant ce que ça donne concrètement au sol et en altitude.
+- Dans un rayon de 300 km, résume ce qui vient vers l'utilisateur (distance + délai estimé), ce qui passe à côté et ce qui s'éloigne.
+- Termine par un conseil très concret pour la sortie (vêtements, horaire, prudence).
+- Sois concis : pas de pavés, chaque rubrique doit se lire en 3 secondes.`;
 
       const fmtCell = (c: RadarRingCell) =>
-        `${c.distanceKm} km ${c.bearingCompass} (${c.phaseLabel}, ${c.rainMmH} mm/h, ${c.radarDbz} dBZ, T° ${c.tempC}°C${
-          c.etaMinutes !== null ? `, ETA ~${formatDurationMinutes(c.etaMinutes)}` : ''
+        `${c.distanceKm} km ${c.bearingCompass} (${c.phaseLabel}, ${c.rainMmH} mm/h, T° ${c.tempC}°C${
+          c.etaMinutes !== null ? `, arrivée ~${formatDurationMinutes(c.etaMinutes)}` : ''
         })`;
 
-      const prompt = `Localisation demandée : ${evidence.locationName} (${evidence.lat}, ${evidence.lon}, altitude ${evidence.altitudeM} m)
-${forecastClaim ? `Prévision actuellement affichée à l'écran : ${forecastClaim}\n` : ''}Question / observation de l'utilisateur : "${question}"
+      const prompt = `Lieu : ${evidence.locationName} (altitude ${evidence.altitudeM} m)
+${forecastClaim ? `Affiché à l'écran : ${forecastClaim}\n` : ''}Question : "${question}"
 
-DONNÉES EN DIRECT (RAYON 300 KM) :
-- Température : ${evidence.current.tempC}°C (ressenti ${evidence.current.feelsLikeC}°C), point de rosée : ${evidence.current.dewPointC}°C, écart T-Td : ${evidence.drizzleAnalysis.dewPointSpreadC}°C, bulbe humide Tw : ${evidence.current.wetBulbC}°C, humidité : ${evidence.current.humidityPct}%
-- Isotherme 0 °C : ${evidence.current.freezingLevelM !== null ? `${evidence.current.freezingLevelM} m` : 'indisponible'}
-- Conditions actuelles : ${evidence.current.weatherLabel} (code WMO ${evidence.current.weatherCode})
-- Précipitations locales : ${evidence.current.rainMmH} mm/h, neige estimée ${evidence.current.snowCmH} cm/h, phase : ${evidence.current.phaseLabel}, dBZ local : ${evidence.current.radarDbz} dBZ
-- Diagnostic bruine / petites pluies : ${evidence.drizzleAnalysis.statusLabel} — ${evidence.drizzleAnalysis.explanation} (angle mort radar : ${evidence.drizzleAnalysis.radarBlindspotWarning ? 'OUI' : 'non'}, ${evidence.drizzleAnalysis.lightPrecipHours24h}h humides fines/24h, ${evidence.drizzleAnalysis.upwindDrizzleCellsCount} cellule(s) fine(s) en approche)
-- Couches nuageuses : total ${evidence.current.cloudCoverPct}% (bas ${evidence.current.cloudLowPct}%, moyens ${evidence.current.cloudMidPct}%, hauts ${evidence.current.cloudHighPct}%)
-- Vent directeur : ${evidence.current.windSpeedKmh} km/h (rafales ${evidence.current.windGustKmh} km/h) venant du ${evidence.current.windDirCompass} (${evidence.current.windDirDeg}°), vitesse de déplacement des cellules estimée : ${evidence.current.steeringSpeedKmh} km/h
-- Instabilité convective (CAPE) : ${evidence.current.capeJkg} J/kg (max 24h : ${evidence.forecastSummary24h.maxCape24h} J/kg, ${evidence.forecastSummary24h.stormHoursCount} h orageuses)
-- Prévision 24h : durée humide ${evidence.forecastSummary24h.precipDurationLabel} (${evidence.forecastSummary24h.precipHoursCount} h), cumul ${evidence.forecastSummary24h.totalRainMm24h} mm / neige ~${evidence.forecastSummary24h.totalSnowCm24h} cm, phase dominante : ${evidence.forecastSummary24h.dominantPhase24h}, risque verglas : ${evidence.forecastSummary24h.hasVerglasRisk ? 'OUI' : 'non'}, grésil : ${evidence.forecastSummary24h.hasGresilRisk ? 'OUI' : 'non'}, neige : ${evidence.forecastSummary24h.hasSnowRisk ? 'OUI' : 'non'}
-- Prochaine arrivée horaire : ${evidence.forecastSummary24h.nextOnsetTime ? `vers ${evidence.forecastSummary24h.nextOnsetTime} (dans ~${evidence.forecastSummary24h.nextOnsetMinutesAway} min)` : 'aucune nouvelle salve sur les 24h'}
-- Fin estimée si précipitations en cours : ${evidence.forecastSummary24h.endTimeIfRaining ?? 'non applicable'}
-- SCAN RADAR 300 KM (${evidence.activeEchoesCount} écho(s) actif(s)) :
-  * SE RAPPROCHENT (${evidence.approachingEchoes.length}) : ${evidence.approachingEchoes.length > 0 ? evidence.approachingEchoes.map(fmtCell).join(' ; ') : 'aucune cellule en approche directe'}
-  * PASSENT TANGENTIELLEMENT (${evidence.tangentialEchoes.length}) : ${evidence.tangentialEchoes.length > 0 ? evidence.tangentialEchoes.map(fmtCell).join(' ; ') : 'aucune'}
-  * S'ÉLOIGNENT (${evidence.recedingEchoes.length}) : ${evidence.recedingEchoes.length > 0 ? evidence.recedingEchoes.map(fmtCell).join(' ; ') : 'aucune cellule en éloignement'}
-- Images RainViewer (zoom ${evidence.rainviewer.zoom}, vue ~300 km) : radar ${evidence.rainviewer.radarTimeIso ?? 'indisponible'}, satellite IR ${evidence.rainviewer.satelliteTimeIso ?? 'indisponible'}`;
+DONNÉES EN DIRECT (rayon 300 km) :
+- Température ${evidence.current.tempC}°C (ressenti ${evidence.current.feelsLikeC}°C), humidité ${evidence.current.humidityPct}%, écart rosée ${evidence.drizzleAnalysis.dewPointSpreadC}°C, air humide (Tw) ${evidence.current.wetBulbC}°C
+- Altitude du gel : ${evidence.current.freezingLevelM !== null ? `${evidence.current.freezingLevelM} m` : 'inconnue'} (lieu à ${evidence.altitudeM} m)
+- Temps actuel : ${evidence.current.weatherLabel}, pluie ${evidence.current.rainMmH} mm/h, neige ~${evidence.current.snowCmH} cm/h, nature : ${evidence.current.phaseLabel}
+- Bruine / pluie fine : ${evidence.drizzleAnalysis.statusLabel} (radar aveugle possible : ${evidence.drizzleAnalysis.radarBlindspotWarning ? 'OUI' : 'non'}, ${evidence.drizzleAnalysis.lightPrecipHours24h}h fines/24h)
+- Nuages : total ${evidence.current.cloudCoverPct}% (bas ${evidence.current.cloudLowPct}%, moyens ${evidence.current.cloudMidPct}%, hauts ${evidence.current.cloudHighPct}%)
+- Vent : ${evidence.current.windSpeedKmh} km/h (rafales ${evidence.current.windGustKmh} km/h) venant du ${evidence.current.windDirCompass}, déplacement des nuages ~${evidence.current.steeringSpeedKmh} km/h
+- Orages possibles : ${evidence.forecastSummary24h.stormHoursCount > 0 ? `${evidence.forecastSummary24h.stormHoursCount}h orageuses sur 24h` : evidence.current.capeJkg >= 400 ? 'instabilité modérée' : 'faible risque'}
+- 24 prochaines heures : durée humide ${evidence.forecastSummary24h.precipDurationLabel}, cumul ${evidence.forecastSummary24h.totalRainMm24h} mm / neige ~${evidence.forecastSummary24h.totalSnowCm24h} cm, principal type : ${evidence.forecastSummary24h.dominantPhase24h}, verglas : ${evidence.forecastSummary24h.hasVerglasRisk ? 'OUI' : 'non'}, neige : ${evidence.forecastSummary24h.hasSnowRisk ? 'OUI' : 'non'}, prochaine salve : ${evidence.forecastSummary24h.nextOnsetTime ? `vers ${evidence.forecastSummary24h.nextOnsetTime}` : 'aucune'}, fin si pluie en cours : ${evidence.forecastSummary24h.endTimeIfRaining ?? '—'}
+- Autour (300 km) :
+  * Vient vers vous (${evidence.approachingEchoes.length}) : ${evidence.approachingEchoes.length > 0 ? evidence.approachingEchoes.map(fmtCell).join(' ; ') : 'rien en approche directe'}
+  * Passe à côté (${evidence.tangentialEchoes.length}) : ${evidence.tangentialEchoes.length > 0 ? evidence.tangentialEchoes.map(fmtCell).join(' ; ') : 'rien'}
+  * S'éloigne (${evidence.recedingEchoes.length}) : ${evidence.recedingEchoes.length > 0 ? evidence.recedingEchoes.map(fmtCell).join(' ; ') : 'rien'}
+- Captures radar/satellite : ${evidence.rainviewer.radarTimeIso ? 'radar actif' : 'radar indispo'}, ${evidence.rainviewer.satelliteTimeIso ? 'satellite actif' : 'satellite indispo'}`;
 
       const interaction = await ai.interactions.create({
         model: FIELD_AI_MODEL,
         input: prompt,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -1536,7 +1593,7 @@ DONNÉES EN DIRECT (RAYON 300 KM) :
         return;
       }
 
-      const analysis = JSON.parse(rawText);
+      const analysis = parseJsonLoose(rawText);
       res.json({
         success: true,
         analysis,
@@ -1614,45 +1671,45 @@ DONNÉES EN DIRECT (RAYON 300 KM) :
         return;
       }
 
-      const systemInstruction = `Tu es l'analyste météo multi-modèles d'Instant Météo, spécialisé dans les synthèses pratiques sur les 5 prochains jours.
-Tu croises STRICTEMENT les chiffres réels issus de l'ensemble de modèles météo fournis (${evidence.modelsUsed.join(', ')}).
-Donne des réponses rapides, ultra-concrètes, chiffrées en pourcentages et fourchettes (min–médiane–max) pour aider au quotidien : pluie, bruine, neige, gel, verglas, risque de dépasser 20/25/30/35 °C, heures de soleil, UV, rafales de vent, orages, et meilleurs jours pour sortir.
-Mentionne clairement le niveau d'accord entre les modèles.`;
+      const systemInstruction = `Tu es l'assistant météo d'Instant Météo, chaleureux, clair et accessible à tous (pas besoin d'être météorologue pour te comprendre !).
+Tu résumes les 5 prochains jours en comparant plusieurs sources météo (${evidence.modelsUsed.join(', ')}).
+Règles de style :
+- Parle simplement et naturellement pour aider à organiser la semaine (balades, vêtements, trajet, linge, pique-nique).
+- Évite le jargon technique ("CAPE", "inter-modèles", "médiane", "synoptique"). Dis plutôt "les prévisions sont bien d'accord", "il y a une hésitation", "environ 3 chances sur 4", "autour de 12 °C".
+- Donne quand même les repères chiffrés utiles : pluie, bruine, neige, gel, verglas, chaleur >25/30 °C, heures de soleil, UV, rafales et orages.
+- Appuie-toi STRICTEMENT sur les chiffres réels fournis. Sois concis : chaque rubrique tient en 1 à 2 phrases faciles à lire.`;
 
       const daysTable = evidence.days
         .map(
           (d) =>
-            `${d.dayLabel} (${d.dominantLabel}, accord ${d.agreementPct}%, score plein air ${d.outdoorScore}/100) : ` +
-            `Tmin ${d.tMinMed}° (${d.tMinMin} à ${d.tMinMax}), Tmax ${d.tMaxMed}° (${d.tMaxMin} à ${d.tMaxMax}) | ` +
-            `Pluie ${d.rainProbModelsPct}% (med ${d.rainMedMm} mm, fourchette ${d.rainMinMm}–${d.rainMaxMm}, >=5mm ${d.rain5mmProbPct}%, bruine ${d.drizzleRiskPct}%) | ` +
-            `Neige ${d.snowProbPct}% (med ${d.snowMedCm} cm, max ${d.snowMaxCm} cm), Gel ${d.frostProbPct}% (fort ${d.hardFrostProbPct}%), Verglas ${d.freezingRainRisk ? 'OUI' : 'non'} | ` +
-            `>=20° ${d.warm20ProbPct}%, >=25° ${d.warm25ProbPct}%, >=30° ${d.hot30ProbPct}%, >=35° ${d.veryHot35ProbPct}% | ` +
-            `Soleil ${d.sunshineHoursMed}h (${d.sunshineHoursMin}–${d.sunshineHoursMax}h), nuages ${d.cloudMeanPct}%, journée ensoleillée ${d.sunnyDayProbPct}%, grise ${d.greyDayProbPct}%, UV max ${d.uvMax} | ` +
-            `Rafales ${d.gustMaxMedKmh} km/h (${d.gustMaxMinKmh}–${d.gustMaxHighKmh}, >=50 ${d.gust50ProbPct}%, >=70 ${d.gust70ProbPct}%), Orage ${d.stormProbPct}% (CAPE ${d.capeMaxMed})`
+            `${d.dayLabel} (${d.dominantLabel}, accord ${d.agreementPct}%, plein air ${d.outdoorScore}/100) : ` +
+            `Tmin ${d.tMinMed}° (${d.tMinMin}–${d.tMinMax}), Tmax ${d.tMaxMed}° (${d.tMaxMin}–${d.tMaxMax}) | ` +
+            `Pluie ${d.rainProbModelsPct}% (~${d.rainMedMm} mm, max ${d.rainMaxMm}, bruine ${d.drizzleRiskPct}%) | ` +
+            `Neige ${d.snowProbPct}% (~${d.snowMedCm} cm, max ${d.snowMaxCm}), Gel ${d.frostProbPct}%, Verglas ${d.freezingRainRisk ? 'OUI' : 'non'} | ` +
+            `>=25° ${d.warm25ProbPct}%, >=30° ${d.hot30ProbPct}% | ` +
+            `Soleil ${d.sunshineHoursMed}h, nuages ${d.cloudMeanPct}%, UV ${d.uvMax} | ` +
+            `Rafales ${d.gustMaxMedKmh} km/h (max ${d.gustMaxHighKmh}), Orage ${d.stormProbPct}%`
         )
         .join('\n');
 
-      const prompt = `Localisation : ${evidence.locationName} (${evidence.lat}, ${evidence.lon}, altitude ${evidence.altitudeM} m)
-Modèles comparés (${evidence.modelsUsed.length}) : ${evidence.modelsUsed.join(', ')}
-Question de l'utilisateur : "${question}"
+      const prompt = `Lieu : ${evidence.locationName} (altitude ${evidence.altitudeM} m)
+Question : "${question}"
 
-SYNTHÈSE 5 JOURS :
-- Accord moyen inter-modèles : ${evidence.periodHighlights.overallAgreementPct}%
-- Extrêmes : Tmin ${evidence.periodHighlights.minTempLowC}°C (${evidence.periodHighlights.coldestDayLabel}) / Tmax ${evidence.periodHighlights.maxTempPeakC}°C (${evidence.periodHighlights.hottestDayLabel})
-- Pluie totale médiane : ${evidence.periodHighlights.totalRainMedMm} mm (pic risque ${evidence.periodHighlights.anyRainRiskPct}%, jour le plus humide : ${evidence.periodHighlights.wettestDayLabel})
-- Neige max cumulée : ${evidence.periodHighlights.totalSnowMaxCm} cm (pic risque ${evidence.periodHighlights.maxSnowRiskPct}%)
-- Pic chaleur : >=25°C ${evidence.periodHighlights.maxWarm25ProbPct}%, >=30°C ${evidence.periodHighlights.maxHot30ProbPct}%
-- Pic gel : ${evidence.periodHighlights.maxFrostProbPct}% | Pic orage : ${evidence.periodHighlights.maxStormProbPct}% | Rafale max : ${evidence.periodHighlights.maxGustPeakKmh} km/h
+RÉSUMÉ 5 JOURS (${evidence.modelsUsed.length} sources météo comparées, accord moyen ${evidence.periodHighlights.overallAgreementPct}%) :
+- Températures : de ${evidence.periodHighlights.minTempLowC}°C (${evidence.periodHighlights.coldestDayLabel}) à ${evidence.periodHighlights.maxTempPeakC}°C (${evidence.periodHighlights.hottestDayLabel})
+- Pluie : ~${evidence.periodHighlights.totalRainMedMm} mm au total (jour le plus humide : ${evidence.periodHighlights.wettestDayLabel})
+- Neige max : ${evidence.periodHighlights.totalSnowMaxCm} cm (risque max ${evidence.periodHighlights.maxSnowRiskPct}%)
+- Chaleur : >25°C ${evidence.periodHighlights.maxWarm25ProbPct}%, >30°C ${evidence.periodHighlights.maxHot30ProbPct}%
+- Gel max : ${evidence.periodHighlights.maxFrostProbPct}% | Orage max : ${evidence.periodHighlights.maxStormProbPct}% | Rafale max : ${evidence.periodHighlights.maxGustPeakKmh} km/h
 - Jour le plus ensoleillé : ${evidence.periodHighlights.sunniestDayLabel}
 
-DÉTAIL JOUR PAR JOUR :
+JOUR PAR JOUR :
 ${daysTable}`;
 
       const interaction = await ai.interactions.create({
         model: FIELD_AI_MODEL,
         input: prompt,
         system_instruction: systemInstruction,
-        generation_config: { thinking_level: 'low' },
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -1672,7 +1729,7 @@ ${daysTable}`;
         return;
       }
 
-      const analysis = JSON.parse(rawText);
+      const analysis = parseJsonLoose(rawText);
       res.json({
         success: true,
         analysis,

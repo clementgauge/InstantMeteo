@@ -56,16 +56,25 @@ function buildIndicativeHourly(
   const maxGust = Math.max(8, day.dominantScenario.windGustKmh ?? 22);
 
   // Subtle diurnal temperature wave (min around 05h, max around 15h)
+  const rawWeights: number[] = [];
+  for (let h = 0; h < 24; h++) {
+    const precipWeight =
+      totalRain > 0.05 || totalSnowRaw > 0.05
+        ? Math.max(0.25, 0.5 + 0.5 * Math.sin(((h - 6) / 18) * Math.PI))
+        : 0;
+    rawWeights.push(precipWeight);
+  }
+  const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+
   const slots: ResolvedSlot[] = [];
   for (let h = 0; h < 24; h++) {
     const wave = 0.5 - 0.5 * Math.cos(((h - 5) / 24) * 2 * Math.PI);
     const tempC = Number((tMin + (tMax - tMin) * wave).toFixed(1));
-    // Gentle bell curve for precipitation probability & intensity when rain/snow exists
-    const precipWeight = totalRain > 0.05 || totalSnowRaw > 0.05 ? 0.5 + 0.5 * Math.sin(((h - 6) / 18) * Math.PI) : 0;
+    const precipWeight = rawWeights[h];
     const normRain =
-      totalRain > 0.05 ? Number(((totalRain / 16) * Math.max(0.25, precipWeight)).toFixed(2)) : 0;
+      totalRain > 0.05 ? Number(((totalRain * precipWeight) / weightSum).toFixed(2)) : 0;
     const normSnow =
-      totalSnowRaw > 0.05 ? Number(((totalSnowRaw / 16) * Math.max(0.25, precipWeight)).toFixed(2)) : 0;
+      totalSnowRaw > 0.05 ? Number(((totalSnowRaw * precipWeight) / weightSum).toFixed(2)) : 0;
     const gust = Math.round(maxGust * (0.68 + 0.32 * wave));
     const probPct =
       probPeak > 0
@@ -106,7 +115,7 @@ function buildRealHourly(
 ): ResolvedSlot[] {
   return hourlyList.map((h, idx) => {
     const label = h.hourLabel || `${String(h.hourNumber ?? idx).padStart(2, '0')}h`;
-    const rainMm = Math.max(0, Number(h.rainMm ?? h.precipitationMm ?? 0));
+    const rainMm = Math.max(0, Number(h.rainMm ?? 0), Number(h.precipitationMm ?? 0));
     const rawSnowCm = Math.max(0, Number(h.snowfallCm ?? 0));
     const phase = classifyPrecipitationPhase({
       rainMm,
@@ -175,7 +184,7 @@ function aggregateToThreeHour(hourlySlots: ResolvedSlot[]): ResolvedSlot[] {
       shortLabel,
       tempC: avgTemp,
       rainMm: sumRain,
-      snowCm: dominant.id === 'NEIGE' || dominant.id === 'PLUIE_NEIGE' ? sumSnow : 0,
+      snowCm: sumSnow >= 0.05 ? sumSnow : 0,
       probPct: maxProb,
       windGustKmh: maxGust,
       phase: { ...dominant, estimatedSnowCm: sumSnow },
@@ -183,6 +192,80 @@ function aggregateToThreeHour(hourlySlots: ResolvedSlot[]): ResolvedSlot[] {
     });
   }
   return out;
+}
+
+function reconcileHourlySlotsToDailyRain(
+  hourlySlots: ResolvedSlot[],
+  targetRainMm: number,
+  altitudeM: number,
+  dailyForecast: DailyForecast | undefined,
+  isLightMode: boolean
+): { slots: ResolvedSlot[]; adjustedSignificantly: boolean } {
+  const targetRain = Math.max(0, Number(targetRainMm.toFixed(1)));
+  const rawSum = hourlySlots.reduce((s, x) => s + Math.max(0, x.rainMm), 0);
+  const diff = Math.abs(rawSum - targetRain);
+  if (diff <= 0.3 || hourlySlots.length === 0) {
+    return { slots: hourlySlots, adjustedSignificantly: false };
+  }
+
+  const adjustedSignificantly =
+    targetRain >= 0.5 && (rawSum <= 0.05 || diff / Math.max(targetRain, rawSum) > 0.25);
+
+  let nextRains: number[];
+  if (targetRain < 0.05) {
+    nextRains = hourlySlots.map(() => 0);
+  } else if (rawSum > 0.05 && targetRain / rawSum <= 4) {
+    const factor = targetRain / rawSum;
+    nextRains = hourlySlots.map((x) => Math.max(0, x.rainMm) * factor);
+  } else {
+    const weights = hourlySlots.map((x, idx) => {
+      const wave = 0.5 + 0.5 * Math.sin(((idx - 6) / 18) * Math.PI);
+      const probW = Math.max(0, x.probPct / 100);
+      const wetBoost = x.rainMm > 0.02 ? 1.5 : 0.25;
+      return Math.max(0.05, wetBoost + probW * 0.9 + Math.max(0, wave) * 0.4);
+    });
+    const wSum = weights.reduce((a, b) => a + b, 0) || 1;
+    nextRains = weights.map((w) => (targetRain * w) / wSum);
+  }
+
+  const rounded = nextRains.map((v) => Math.max(0, Math.round(v * 10) / 10));
+  const roundedSum = rounded.reduce((a, b) => a + b, 0);
+  const rem = Number((targetRain - roundedSum).toFixed(1));
+  if (Math.abs(rem) >= 0.1 && targetRain >= 0.1) {
+    let peakIdx = 0;
+    for (let i = 1; i < rounded.length; i++) {
+      if (rounded[i] > rounded[peakIdx]) peakIdx = i;
+    }
+    rounded[peakIdx] = Math.max(0, Number((rounded[peakIdx] + rem).toFixed(1)));
+  }
+
+  const reconciled = hourlySlots.map((slot, idx) => {
+    const newRain = rounded[idx];
+    const scaledSnow =
+      newRain < 0.05
+        ? 0
+        : slot.rainMm > 0.05
+        ? Math.max(0, slot.snowCm * (newRain / slot.rainMm))
+        : 0;
+    const phase = classifyPrecipitationPhase({
+      rainMm: newRain,
+      snowfallCm: scaledSnow,
+      temperature: slot.tempC,
+      humidity: newRain > 0.05 ? 88 : 65,
+      stationAltitude: altitudeM,
+      isotherm0Meters: dailyForecast?.isotherm0Meters,
+      snowRainLimitMeters: dailyForecast?.snowRainLimitMeters,
+      isDark: !isLightMode,
+    });
+    return {
+      ...slot,
+      rainMm: Number(newRain.toFixed(newRain >= 1 ? 1 : 2)),
+      snowCm: phase.estimatedSnowCm,
+      phase,
+    };
+  });
+
+  return { slots: reconciled, adjustedSignificantly };
 }
 
 export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProps> = ({
@@ -194,13 +277,22 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
 }) => {
   const isHourlyMode = day.dayIndex <= 4; // J+0 to J+4 (5 next days) -> heure par heure
 
-  const { slots, isIndicative, totalSnowCm, totalRainMm, presentPhases } = useMemo(() => {
-    const rawHourly =
+  const { slots, isIndicative, adjustedToDailyTotal, totalSnowCm, totalRainMm, presentPhases } = useMemo(() => {
+    const baseHourly =
       dailyForecast?.hourlyList && dailyForecast.hourlyList.length >= 12
         ? buildRealHourly(dailyForecast.hourlyList.slice(0, 24), altitudeM, isLightMode)
         : buildIndicativeHourly(day, dailyForecast, altitudeM, isLightMode);
 
-    const finalSlots = isHourlyMode ? rawHourly : aggregateToThreeHour(rawHourly);
+    const targetRain = Math.max(0, day.dominantScenario.precipitationMm ?? 0);
+    const { slots: reconciledHourly, adjustedSignificantly } = reconcileHourlySlotsToDailyRain(
+      baseHourly,
+      targetRain,
+      altitudeM,
+      dailyForecast,
+      isLightMode
+    );
+
+    const finalSlots = isHourlyMode ? reconciledHourly : aggregateToThreeHour(reconciledHourly);
     const snowSum = Number(finalSlots.reduce((s, x) => s + x.snowCm, 0).toFixed(1));
     const rainSum = Number(finalSlots.reduce((s, x) => s + x.rainMm, 0).toFixed(1));
     const phases = new Set<PrecipPhaseId>();
@@ -210,7 +302,8 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
 
     return {
       slots: finalSlots,
-      isIndicative: rawHourly.every((s) => s.isIndicative),
+      isIndicative: baseHourly.every((s) => s.isIndicative),
+      adjustedToDailyTotal: adjustedSignificantly,
       totalSnowCm: snowSum,
       totalRainMm: rainSum,
       presentPhases: phases,
@@ -235,7 +328,7 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
   return (
     <div className={`rounded-xl border p-3.5 space-y-3 ${cardCls}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Clock className="h-4 w-4 text-sky-500 shrink-0" />
           <span className="text-xs font-bold">
             {isHourlyMode
@@ -251,6 +344,17 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
               }`}
             >
               Courbe indicative
+            </span>
+          )}
+          {!isIndicative && adjustedToDailyTotal && (
+            <span
+              className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                isLightMode
+                  ? 'bg-sky-50 border-sky-200 text-sky-800'
+                  : 'bg-sky-500/15 border-sky-500/30 text-sky-200'
+              }`}
+            >
+              Répartition ajustée sur le cumul du jour
             </span>
           )}
         </div>

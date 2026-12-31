@@ -22,9 +22,11 @@ export const DynamicSkyHeroArt: React.FC<DynamicSkyHeroArtProps> = ({
   const isPartlyCloudy = weatherCode === 2;
   const isOvercast = weatherCode === 3;
   const isFog = weatherCode === 45 || weatherCode === 48;
-  const isDrizzle = weatherCode >= 51 && weatherCode <= 57;
+  const isFreezing = weatherCode === 56 || weatherCode === 57 || weatherCode === 66 || weatherCode === 67;
+  const isSleet = weatherCode === 68 || weatherCode === 69;
+  const isDrizzle = weatherCode >= 51 && weatherCode <= 55;
   const isShowers = weatherCode === 80 || weatherCode === 81;
-  const isRain = (weatherCode >= 61 && weatherCode <= 67) || weatherCode === 82;
+  const isRain = (weatherCode >= 61 && weatherCode <= 65) || weatherCode === 82;
   const isSnow = (weatherCode >= 71 && weatherCode <= 77) || (weatherCode >= 85 && weatherCode <= 86);
   const isStorm = weatherCode >= 95;
 
@@ -206,6 +208,42 @@ export const DynamicSkyHeroArt: React.FC<DynamicSkyHeroArtProps> = ({
             <line x1="14" y1="20.5" x2="12.5" y2="25.2" className="motion-rain-drop-2" />
             <line x1="18.5" y1="20.5" x2="17" y2="25.2" className="motion-rain-drop-3" />
           </g>
+        </svg>
+      );
+    }
+
+    // 7b. Pluie verglaçante / Verglas (Codes 56, 57, 66, 67)
+    if (isFreezing) {
+      return (
+        <svg className={svgClass} viewBox="0 0 28 28" fill="none">
+          <path
+            d="M8.5 18H19.5C21.8 18 23.6 16.3 23.6 14.1C23.6 12.1 22 10.4 20 10.2C19.3 7.5 16.8 5.5 13.8 5.5C10.6 5.5 8 7.8 7.5 10.8C5.7 11.2 4.4 12.7 4.4 14.5C4.4 16.5 6.2 18 8.5 18Z"
+            fill="#cbd5e1"
+            stroke="#f43f5e"
+            strokeWidth="1.2"
+            className="motion-cloud-drift"
+          />
+          <line x1="9.5" y1="20.2" x2="8.2" y2="24.5" stroke="#fb7185" strokeWidth="2.1" strokeLinecap="round" className="motion-rain-drop-1" />
+          <polygon points="14,19.8 16.2,22.2 14,24.6 11.8,22.2" fill="#fda4af" stroke="#f43f5e" strokeWidth="0.9" />
+          <line x1="18.8" y1="20.2" x2="17.5" y2="24.5" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" className="motion-rain-drop-3" />
+        </svg>
+      );
+    }
+
+    // 7c. Pluie et neige mêlées (Codes 68, 69)
+    if (isSleet) {
+      return (
+        <svg className={svgClass} viewBox="0 0 28 28" fill="none">
+          <path
+            d="M8.5 18H19.5C21.8 18 23.6 16.3 23.6 14.1C23.6 12.1 22 10.4 20 10.2C19.3 7.5 16.8 5.5 13.8 5.5C10.6 5.5 8 7.8 7.5 10.8C5.7 11.2 4.4 12.7 4.4 14.5C4.4 16.5 6.2 18 8.5 18Z"
+            fill="#cbd5e1"
+            stroke="#8b5cf6"
+            strokeWidth="1.15"
+            className="motion-cloud-drift"
+          />
+          <line x1="9.5" y1="20.2" x2="8.1" y2="24.8" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" className="motion-rain-drop-1" />
+          <circle cx="14.2" cy="22.8" r="1.8" fill="#e0f2fe" stroke="#a78bfa" strokeWidth="0.9" className="motion-snow-flake" />
+          <line x1="19" y1="20.2" x2="17.6" y2="24.8" stroke="#38bdf8" strokeWidth="2.1" strokeLinecap="round" className="motion-rain-drop-3" />
         </svg>
       );
     }

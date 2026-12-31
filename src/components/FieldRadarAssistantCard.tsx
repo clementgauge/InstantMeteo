@@ -29,7 +29,7 @@ import {
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
 
-type AssistantMode = 'both' | 'radar300' | 'ensemble5d';
+type AssistantMode = '24h' | '5d';
 
 interface FieldRadarAssistantCardProps {
   station: LocationPoint;
@@ -244,57 +244,38 @@ interface Ensemble5dEvidence {
 const RADAR_QUICK_PROMPTS = [
   {
     short: 'Pluie ou pluie-neige ?',
-    text: "Les prévisions disent qu'il pleut mais j'ai l'impression qu'il y a de la pluie-neige : vérifie avec le radar, la température et l'altitude si c'est vrai.",
+    text: "On dirait qu'il y a de la pluie-neige dehors alors que l'appli annonce de la pluie : tu peux vérifier ?",
   },
   {
-    short: 'Bruine / petite pluie ?',
-    text: "Analyse finement s'il y a de la bruine ou des petites pluies (même faibles ou peu visibles sur le radar) actuellement et dans les prochaines heures.",
+    short: 'Bruine ou petite pluie ?',
+    text: "Est-ce qu'il y a de la bruine ou une petite pluie fine autour de moi ou dans les prochaines heures ?",
   },
   {
-    short: 'Trajectoires 300 km',
-    text: "Dans un rayon de 300 km, quelles perturbations se rapprochent, passent à côté ou s'éloignent, et dans combien de temps arrivent-elles ?",
+    short: 'Qu’est-ce qui arrive ?',
+    text: "Dans un rayon de 300 km, quelles averses arrivent vers moi, passent à côté ou s'éloignent, et dans combien de temps ?",
   },
   {
-    short: 'Nuages menaçants en rando',
-    text: "Je vois des nuages menaçants en randonnée : faut-il s'en méfier selon le radar 300 km et le satellite, et quel risque d'orage ou de rafales ?",
+    short: 'Nuages menaçants en balade',
+    text: "Je vois de gros nuages : est-ce que je dois m'inquiéter pour une sortie maintenant ?",
   },
 ];
 
 const ENSEMBLE_QUICK_PROMPTS = [
   {
-    short: 'Résumé pratique 5 jours',
-    text: 'Fais-moi un résumé pratique complet sur les 5 prochains jours : pluie, bruine, neige, chaleur, soleil, UV, vent, orages et meilleur jour pour sortir.',
+    short: 'Résumé simple 5 jours',
+    text: 'Quel temps va-t-il faire dans les 5 prochains jours ? Résume-moi tout simplement (pluie, neige, soleil, vent et meilleur jour).',
   },
   {
-    short: 'Risque pluie, bruine ou neige',
-    text: 'Quel est le risque de pluie, de bruine, de neige ou de verglas sur les 5 prochains jours selon l’ensemble des modèles, avec les cumuls et probabilités ?',
+    short: 'Pluie, neige ou verglas ?',
+    text: 'Est-ce qu’il va pleuvoir, neiger ou verglacer dans les 5 prochains jours, et quand ?',
   },
   {
-    short: 'Risque de dépasser 30 °C ?',
-    text: 'Quel est le risque de dépasser 25 °C, 30 °C ou 35 °C sur les 5 prochains jours, ou au contraire d’avoir des gelées ?',
+    short: 'Chaud (>30 °C) ou gelées ?',
+    text: 'Quel est le risque d’avoir chaud (25/30 °C) ou des gelées dans les 5 prochains jours ?',
   },
   {
-    short: 'Soleil, UV & meilleur créneau',
-    text: 'Quel sera l’ensoleillement, l’indice UV et quel est le meilleur jour sur les 5 prochains jours pour la randonnée ou les activités extérieures ?',
-  },
-];
-
-const BOTH_QUICK_PROMPTS = [
-  {
-    short: 'Bilan complet (300 km + 5j)',
-    text: 'Analyse complète : vérifie ce qui arrive dans un rayon de 300 km (pluie, bruine, pluie-neige, trajectoires et satellite) et résume les 5 prochains jours (risque >30°C, pluie, neige, soleil, UV, vent et orages).',
-  },
-  {
-    short: 'Pluie, bruine ou pluie-neige ?',
-    text: "Vérifie en direct s'il y a de la bruine, de la pluie ou de la pluie-neige autour de moi (rayon 300 km) et quel est le risque pluie/neige/verglas sur les 5 prochains jours.",
-  },
-  {
-    short: 'Rando & meilleur créneau',
-    text: "Faut-il se méfier des nuages ou dégradations actuellement dans un rayon de 300 km, et quel est le meilleur jour sur les 5 prochains jours pour sortir en extérieur ?",
-  },
-  {
-    short: 'Chaleur >30 °C, soleil & vent',
-    text: 'Fais un point sur les rafales, le soleil, l’UV et le risque de dépasser 25/30 °C sur 5 jours ainsi que la situation radar/satellite en direct.',
+    short: 'Meilleur jour pour sortir',
+    text: 'Quel sera le meilleur jour sur les 5 prochains jours pour profiter dehors, marcher ou prévoir une sortie ?',
   },
 ];
 
@@ -329,7 +310,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
   onOpenRadar,
   externalPrompt,
 }) => {
-  const [mode, setMode] = useState<AssistantMode>('both');
+  const [mode, setMode] = useState<AssistantMode>('24h');
   const [question, setQuestion] = useState('');
   const [customLoc, setCustomLoc] = useState<SearchLoc | null>(null);
   const [locQuery, setLocQuery] = useState('');
@@ -357,6 +338,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
   } | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const searchTimeoutRef = useRef<number | null>(null);
+  const requestSeqRef = useRef(0);
 
   const targetLoc: SearchLoc = customLoc || {
     name: station.name,
@@ -367,8 +349,16 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
   };
 
   useEffect(() => {
+    requestSeqRef.current += 1;
     setCustomLoc(null);
     setAutoDetectedInfo(null);
+    setAnalysis(null);
+    setEvidence(null);
+    setEnsembleAnalysis(null);
+    setEnsembleEvidence(null);
+    setErrorMsg(null);
+    setLastAsked('');
+    setLoading(false);
   }, [station.id]);
 
   useEffect(() => {
@@ -413,36 +403,39 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
     async (promptText: string, overrideMode?: AssistantMode, overrideLoc?: SearchLoc) => {
       const targetMode = overrideMode || mode;
       const q = promptText.trim();
-      if (!q && targetMode === 'radar300') return;
+      if (!q && targetMode === '24h') return;
+      const reqId = ++requestSeqRef.current;
       const initialLoc = overrideLoc || targetLoc;
       setLoading(true);
       setErrorMsg(null);
-      setAutoDetectedInfo(null);
       setLastAsked(
-        q ||
-          (targetMode === 'both'
-            ? 'Bilan complet : Radar 300 km + Ensemble multi-modèles 5 jours'
-            : 'Résumé pratique multi-modèles sur 5 jours')
+        q || 'Quel temps va-t-il faire dans les 5 prochains jours ?'
       );
 
-      const runRadar = targetMode === 'both' || targetMode === 'radar300';
-      const runEnsemble = targetMode === 'both' || targetMode === 'ensemble5d';
+      const applyResolvedLocation = (rl: any) => {
+        if (rl?.autoDetected && typeof rl.lat === 'number' && typeof rl.lon === 'number') {
+          const detected: SearchLoc = {
+            name: rl.name,
+            label: rl.label || rl.name,
+            lat: rl.lat,
+            lon: rl.lon,
+            altitude: typeof rl.altitude === 'number' ? rl.altitude : undefined,
+          };
+          setCustomLoc(detected);
+          setAutoDetectedInfo({
+            name: detected.name,
+            label: detected.label,
+            altitude: detected.altitude,
+            previousName: rl.previousName || initialLoc.name,
+          });
+        }
+      };
 
-      if (runRadar) {
-        setAnalysis(null);
-        setEvidence(null);
-      }
-      if (runEnsemble) {
-        setEnsembleAnalysis(null);
-        setEnsembleEvidence(null);
-      }
-
-      // Resolve target city ONCE if the user explicitly mentioned another city in their question
-      let activeLoc: SearchLoc = initialLoc;
-      let switchedCity = false;
-      if (q.length >= 3 && !overrideLoc) {
-        try {
-          const resolveRes = await fetch('/api/field-resolve-location', {
+      try {
+        if (targetMode === '24h') {
+          setAnalysis(null);
+          setEvidence(null);
+          const res = await fetch('/api/field-radar-verify', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -451,100 +444,64 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
               lon: initialLoc.lon,
               locationName: initialLoc.name,
               altitude: initialLoc.altitude,
+              skipAutoDetect: Boolean(overrideLoc),
+              forecastClaim:
+                !overrideLoc && !customLoc
+                  ? `${weather.weatherDescription}, ${weather.temperature}°C, ${weather.precipitation} mm/h`
+                  : undefined,
             }),
           });
-          if (resolveRes.ok) {
-            const resolveData = await resolveRes.json();
-            const rl = resolveData?.resolvedLocation;
-            if (rl?.autoDetected && typeof rl.lat === 'number' && typeof rl.lon === 'number') {
-              activeLoc = {
-                name: rl.name,
-                label: rl.label || rl.name,
-                lat: rl.lat,
-                lon: rl.lon,
-                altitude: typeof rl.altitude === 'number' ? rl.altitude : undefined,
-              };
-              switchedCity = true;
-              setCustomLoc(activeLoc);
-              setAutoDetectedInfo({
-                name: activeLoc.name,
-                label: activeLoc.label,
-                altitude: activeLoc.altitude,
-                previousName: rl.previousName || initialLoc.name,
-              });
-            }
+          const data: any = await res.json().catch(() => null);
+          if (reqId !== requestSeqRef.current) return;
+          if (data?.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
+          if (data?.evidence) setEvidence(data.evidence);
+          if (!res.ok || !data?.success) {
+            throw new Error(
+              data?.error ||
+                (res.status >= 500
+                  ? 'Le serveur météo met trop de temps à répondre. Réessayez dans un instant.'
+                  : 'Impossible d’analyser la situation en direct.')
+            );
           }
-        } catch {
-          // Proceed cleanly with current location if resolver is unreachable
+          setAnalysis(data.analysis);
+        } else {
+          setEnsembleAnalysis(null);
+          setEnsembleEvidence(null);
+          const res = await fetch('/api/field-ensemble-5d', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              question:
+                q ||
+                'Résume-moi simplement les 5 prochains jours : pluie, bruine, neige, verglas, chaleur, soleil, vent et meilleur jour pour sortir.',
+              lat: initialLoc.lat,
+              lon: initialLoc.lon,
+              locationName: initialLoc.name,
+              altitude: initialLoc.altitude,
+              skipAutoDetect: Boolean(overrideLoc),
+            }),
+          });
+          const data: any = await res.json().catch(() => null);
+          if (reqId !== requestSeqRef.current) return;
+          if (data?.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
+          if (data?.evidence) setEnsembleEvidence(data.evidence);
+          if (!res.ok || !data?.success) {
+            throw new Error(
+              data?.error ||
+                (res.status >= 500
+                  ? 'Le serveur météo met trop de temps à répondre. Réessayez dans un instant.'
+                  : 'Impossible d’obtenir le résumé des 5 prochains jours.')
+            );
+          }
+          setEnsembleAnalysis(data.analysis);
         }
-      }
-
-      const defaultRadarQ =
-        q ||
-        'Analyse radar 300 km (cellules qui approchent ou s’éloignent), bruine/petites pluies, phase pluie-neige et image satellite en direct.';
-      const defaultEnsembleQ =
-        q ||
-        'Résumé pratique complet sur les 5 prochains jours : pluie, bruine, neige, verglas, gel, chaleur >30°C, soleil, UV, rafales, orages et meilleur jour.';
-
-      const fetchRadar = async () => {
-        const res = await fetch('/api/field-radar-verify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            question: defaultRadarQ,
-            lat: activeLoc.lat,
-            lon: activeLoc.lon,
-            locationName: activeLoc.name,
-            altitude: activeLoc.altitude,
-            skipAutoDetect: true,
-            forecastClaim:
-              !switchedCity && !overrideLoc && !customLoc
-                ? `${weather.weatherDescription}, ${weather.temperature}°C, ${weather.precipitation} mm/h`
-                : undefined,
-          }),
-        });
-        const data = await res.json();
-        if (data?.evidence) setEvidence(data.evidence);
-        if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Impossible d’obtenir l’analyse radar 300 km.');
-        }
-        setAnalysis(data.analysis);
-      };
-
-      const fetchEnsemble = async () => {
-        const res = await fetch('/api/field-ensemble-5d', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            question: defaultEnsembleQ,
-            lat: activeLoc.lat,
-            lon: activeLoc.lon,
-            locationName: activeLoc.name,
-            altitude: activeLoc.altitude,
-            skipAutoDetect: true,
-          }),
-        });
-        const data = await res.json();
-        if (data?.evidence) setEnsembleEvidence(data.evidence);
-        if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Impossible d’obtenir la synthèse multi-modèles 5 jours.');
-        }
-        setEnsembleAnalysis(data.analysis);
-      };
-
-      try {
-        const tasks: Array<Promise<void>> = [];
-        if (runRadar) tasks.push(fetchRadar());
-        if (runEnsemble) tasks.push(fetchEnsemble());
-        const results = await Promise.allSettled(tasks);
-        const errors = results
-          .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-          .map((r) => (r.reason instanceof Error ? r.reason.message : 'Erreur réseau.'));
-        if (errors.length > 0) {
-          setErrorMsg(errors.join(' • '));
-        }
+      } catch (err: any) {
+        if (reqId !== requestSeqRef.current) return;
+        setErrorMsg(err?.message || 'Erreur réseau. Veuillez réessayer.');
       } finally {
-        setLoading(false);
+        if (reqId === requestSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [mode, targetLoc, customLoc, weather.weatherDescription, weather.temperature, weather.precipitation]
@@ -552,7 +509,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
 
   useEffect(() => {
     if (!externalPrompt?.text) return;
-    const desiredMode: AssistantMode = externalPrompt.mode || 'both';
+    const desiredMode: AssistantMode = externalPrompt.mode === '5d' ? '5d' : '24h';
     setMode(desiredMode);
     setQuestion(externalPrompt.text);
     cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -576,12 +533,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
     }
   };
 
-  const quickPrompts =
-    mode === 'both'
-      ? BOTH_QUICK_PROMPTS
-      : mode === 'radar300'
-      ? RADAR_QUICK_PROMPTS
-      : ENSEMBLE_QUICK_PROMPTS;
+  const quickPrompts = mode === '24h' ? RADAR_QUICK_PROMPTS : ENSEMBLE_QUICK_PROMPTS;
 
   return (
     <section
@@ -598,18 +550,14 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white tracking-tight">
-                Assistant météo IA — Unifié
+                Assistant météo
               </h3>
               <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-600/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30">
-                {mode === 'both'
-                  ? '300 km + 5 jours réunis'
-                  : mode === 'radar300'
-                  ? 'Rayon 300 km & bruine'
-                  : 'Multi-modèles 5 jours'}
+                {mode === '24h' ? 'Direct · 24h' : 'Tendance · 5 jours'}
               </span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-              Une seule question pour croiser en même temps le direct radar/satellite sur 300 km (trajectoires, bruine, pluie-neige) et l’ensemble des modèles sur 5 jours (pluie, neige, &gt;30 °C, soleil, UV, vent, orages).
+              Posez votre question en toute simplicité — vous pouvez même citer une autre ville (ex. « bruine à Lille ? »).
             </p>
           </div>
         </div>
@@ -656,6 +604,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                   type="button"
                   onClick={() => {
                     setCustomLoc(null);
+                    setAutoDetectedInfo(null);
                     setLocQuery('');
                     setLocResults([]);
                     setShowLocPicker(false);
@@ -681,6 +630,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                     type="button"
                     onClick={() => {
                       setCustomLoc(r);
+                      setAutoDetectedInfo(null);
                       setShowLocPicker(false);
                       setLocQuery('');
                       setLocResults([]);
@@ -699,53 +649,28 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
         </div>
       </div>
 
-      {/* Unified Mode Switcher (Combined default + individual focused tabs) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-950/80 border border-slate-300/70 dark:border-slate-800">
+      {/* Clean 2-Mode Switcher: 24h (Direct) vs 5 jours */}
+      <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-950/80 border border-slate-300/70 dark:border-slate-800">
         <button
           type="button"
           onClick={() => {
-            setMode('both');
+            setMode('24h');
             setErrorMsg(null);
           }}
-          className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition cursor-pointer ${
-            mode === 'both'
-              ? 'bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 text-white shadow-md'
-              : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-900'
-          }`}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Sparkles className="h-4 w-4 shrink-0" />
-            <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-black leading-tight truncate">
-                Complet (300 km + 5j)
-              </div>
-              <div className={`text-[10px] truncate ${mode === 'both' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                Les deux analyses réunies en 1 clic
-              </div>
-            </div>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMode('radar300');
-            setErrorMsg(null);
-          }}
-          className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition cursor-pointer ${
-            mode === 'radar300'
+          className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left transition cursor-pointer ${
+            mode === '24h'
               ? 'bg-gradient-to-r from-cyan-600 to-indigo-600 text-white shadow-md'
               : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-900'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Radar className="h-4 w-4 shrink-0" />
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-black leading-tight truncate">
-                Radar &amp; Terrain · 300 km
+                24h · En direct
               </div>
-              <div className={`text-[10px] truncate ${mode === 'radar300' ? 'text-cyan-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                Approche/éloigne, bruine, satellite
+              <div className={`text-[10px] sm:text-[11px] truncate ${mode === '24h' ? 'text-cyan-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                Radar 300 km, bruine, pluie/neige et satellite
               </div>
             </div>
           </div>
@@ -754,23 +679,23 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
         <button
           type="button"
           onClick={() => {
-            setMode('ensemble5d');
+            setMode('5d');
             setErrorMsg(null);
           }}
-          className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition cursor-pointer ${
-            mode === 'ensemble5d'
+          className={`flex items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-left transition cursor-pointer ${
+            mode === '5d'
               ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
               : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-900'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Layers className="h-4 w-4 shrink-0" />
             <div className="min-w-0">
               <div className="text-xs sm:text-sm font-black leading-tight truncate">
-                Modèles · 5 jours
+                5 jours · Prévisions
               </div>
-              <div className={`text-[10px] truncate ${mode === 'ensemble5d' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
-                Pluie, neige, &gt;30 °C, soleil, UV
+              <div className={`text-[10px] sm:text-[11px] truncate ${mode === '5d' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'}`}>
+                Pluie, neige, chaleur, soleil et meilleur jour
               </div>
             </div>
           </div>
@@ -808,32 +733,26 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           placeholder={
-            mode === 'both'
-              ? `Posez une question complète pour ${targetLoc.name} (direct radar 300 km + prévisions 5 jours…)`
-              : mode === 'radar300'
-              ? `Question terrain / radar 300 km pour ${targetLoc.name} (bruine, pluie-neige, cellule en approche…)`
-              : `Question pratique 5 jours pour ${targetLoc.name} (risque >30°C, pluie, neige, soleil, vent…)`
+            mode === '24h'
+              ? `Posez une question sur les prochaines 24h pour ${targetLoc.name} (bruine, pluie-neige, nuages…)`
+              : `Posez une question sur les 5 prochains jours pour ${targetLoc.name} (pluie, neige, soleil, chaleur…)`
           }
           className="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-indigo-500"
         />
         <button
           type="submit"
-          disabled={loading || (mode === 'radar300' && !question.trim())}
+          disabled={loading || (mode === '24h' && !question.trim())}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-4 py-2.5 text-sm font-bold transition cursor-pointer shrink-0 shadow-sm"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           <span>
             {loading
-              ? mode === 'both'
-                ? 'Analyse complète…'
-                : mode === 'radar300'
-                ? 'Scan 300 km…'
-                : 'Analyse modèles…'
-              : mode === 'both'
-              ? 'Tout analyser'
-              : mode === 'radar300'
-              ? 'Analyser 300 km'
-              : 'Lancer 5 jours'}
+              ? mode === '24h'
+                ? 'Vérification…'
+                : 'Analyse…'
+              : mode === '24h'
+              ? 'Vérifier 24h'
+              : 'Voir 5 jours'}
           </span>
         </button>
       </form>
@@ -844,13 +763,11 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
           <Loader2 className="h-5 w-5 animate-spin shrink-0" />
           <div>
             <div className="font-bold">
-              {mode === 'both'
-                ? 'Analyse simultanée : radar 300 km + satellite IR + ensemble multi-modèles 5 jours…'
-                : mode === 'radar300'
-                ? 'Scan radar 300 km, trajectoires approche/éloignement, bruine et satellite IR…'
-                : 'Comparaison multi-modèles (Météo-France, ECMWF, ICON, GFS) sur les 5 prochains jours…'}
+              {mode === '24h'
+                ? 'On regarde le radar autour de vous, les nuages et les prochaines 24h…'
+                : 'On compare plusieurs sources météo pour les 5 prochains jours…'}
             </div>
-            <div className="opacity-80 mt-0.5">Lieu analysé : {targetLoc.label}</div>
+            <div className="opacity-80 mt-0.5">Lieu : {targetLoc.label}</div>
           </div>
         </div>
       )}
@@ -863,14 +780,17 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
         </div>
       )}
 
-      {/* Auto-detected city banner */}
-      {autoDetectedInfo && !loading && (
+      {/* Active custom / auto-detected city banner */}
+      {(autoDetectedInfo || customLoc) && !loading && (
         <div className="rounded-xl border border-cyan-400/50 bg-cyan-50/80 dark:bg-cyan-950/30 px-3.5 py-2.5 text-xs text-cyan-950 dark:text-cyan-100 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <MapPin className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
             <span className="truncate">
-              Lieu détecté dans votre question : <strong>{autoDetectedInfo.label}</strong>
-              {autoDetectedInfo.altitude !== undefined ? ` (${autoDetectedInfo.altitude} m)` : ''}
+              {autoDetectedInfo ? 'Lieu détecté dans votre question : ' : 'Analyse sur un autre lieu : '}
+              <strong>{(autoDetectedInfo || customLoc)?.label}</strong>
+              {(autoDetectedInfo || customLoc)?.altitude !== undefined
+                ? ` (${(autoDetectedInfo || customLoc)?.altitude} m)`
+                : ''}
             </span>
           </div>
           <button
@@ -887,16 +807,9 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
         </div>
       )}
 
-      {/* ================= MODE 1 RESULTS: RADAR & TERRAIN 300 KM ================= */}
-      {(mode === 'both' || mode === 'radar300') && (analysis || evidence) && !loading && (
+      {/* ================= MODE 1 RESULTS: 24H EN DIRECT ================= */}
+      {mode === '24h' && (analysis || evidence) && !loading && (
         <div className="space-y-3.5 pt-1">
-          {mode === 'both' && (
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-cyan-700 dark:text-cyan-400 pt-1">
-              <Radar className="h-4 w-4" />
-              <span>1 · Direct Radar &amp; Terrain (rayon 300 km)</span>
-              <span className="h-px flex-1 bg-cyan-500/25" />
-            </div>
-          )}
           {analysis && (
             <div className={`rounded-xl border p-4 space-y-2.5 ${toneStyle(analysis.verdictTone)}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -930,60 +843,62 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
             </div>
           )}
 
-          {/* Measured live telemetry grid */}
+          {/* Measured live telemetry grid — human-friendly labels */}
           {evidence && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-xs">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Temp. / Tw</div>
+                <div className="text-[10px] font-semibold text-slate-500">Temp. / Ressenti</div>
                 <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
-                  {evidence.current.tempC}°C / {evidence.current.wetBulbC}°C
+                  {evidence.current.tempC}°C / {evidence.current.feelsLikeC}°C
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Iso 0 °C / Alt.</div>
+                <div className="text-[10px] font-semibold text-slate-500">Limite gel / Alt.</div>
                 <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
                   {evidence.current.freezingLevelM !== null ? `${evidence.current.freezingLevelM} m` : '—'} / {evidence.altitudeM} m
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Phase / T−Td</div>
+                <div className="text-[10px] font-semibold text-slate-500">Ce qui tombe</div>
                 <div className="font-black text-slate-900 dark:text-white truncate mt-0.5 flex items-center gap-1">
                   {evidence.current.snowCmH >= 0.05 && <Snowflake className="h-3 w-3 text-cyan-400 shrink-0" />}
-                  <span className="truncate">{evidence.current.phaseLabel} · {evidence.drizzleAnalysis.dewPointSpreadC}°</span>
+                  <span className="truncate">{evidence.current.phaseLabel}</span>
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Durée (24h)</div>
+                <div className="text-[10px] font-semibold text-slate-500">Pluie sur 24h</div>
                 <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
                   {evidence.forecastSummary24h.precipDurationLabel}
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Rayon 300 km</div>
+                <div className="text-[10px] font-semibold text-slate-500">Dans les 300 km</div>
                 <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5 truncate">
-                  {evidence.approachingEchoes.length} appr. · {evidence.recedingEchoes.length} éloig.
+                  {evidence.approachingEchoes.length} vers vous · {evidence.recedingEchoes.length} loin
                 </div>
               </div>
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-2.5">
-                <div className="text-[10px] font-semibold text-slate-500">Flux &amp; CAPE</div>
-                <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5 flex items-center gap-1">
+                <div className="text-[10px] font-semibold text-slate-500">Vent &amp; orage</div>
+                <div className="font-black text-slate-900 dark:text-white tabular-nums mt-0.5 flex items-center gap-1 truncate">
                   <Compass className="h-3 w-3 text-teal-500 shrink-0" />
-                  <span>{evidence.current.windDirCompass} · {evidence.current.capeJkg} J</span>
+                  <span className="truncate">
+                    {evidence.current.windGustKmh} km/h · {evidence.forecastSummary24h.stormHoursCount > 0 ? 'Orage possible' : 'Calme'}
+                  </span>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 300 km Trajectory Breakdown (Approaching vs Tangential vs Receding) */}
+          {/* 300 km Trajectory Breakdown */}
           {evidence && (
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                   <Radar className="h-4 w-4 text-cyan-500" />
-                  Trajectoires des précipitations dans un rayon de 300 km (flux {evidence.current.windDirCompass} ~{evidence.current.steeringSpeedKmh} km/h)
+                  Ce qui bouge autour de vous (rayon 300 km · vent d’{evidence.current.windDirCompass})
                 </div>
                 <span className="text-[10px] font-mono text-slate-500">
-                  {evidence.activeEchoesCount} écho(s) détecté(s)
+                  {evidence.activeEchoesCount} zone(s) active(s)
                 </span>
               </div>
 
@@ -998,10 +913,10 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                 <div className="rounded-lg border border-amber-400/40 bg-amber-50/60 dark:bg-amber-950/20 p-2.5 space-y-1.5">
                   <div className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
                     <ArrowDownLeft className="h-3.5 w-3.5" />
-                    Se rapproche ({evidence.approachingEchoes.length})
+                    Vient vers vous ({evidence.approachingEchoes.length})
                   </div>
                   {evidence.approachingEchoes.length === 0 ? (
-                    <div className="text-slate-500">Aucune cellule en approche directe.</div>
+                    <div className="text-slate-500">Rien ne fonce droit sur vous.</div>
                   ) : (
                     evidence.approachingEchoes.slice(0, 4).map((c, idx) => (
                       <div key={`app-${idx}`} className="flex items-center justify-between gap-2">
@@ -1024,7 +939,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                     Passe à côté ({evidence.tangentialEchoes.length})
                   </div>
                   {evidence.tangentialEchoes.length === 0 ? (
-                    <div className="text-slate-500">Rien en passage tangentiel.</div>
+                    <div className="text-slate-500">Rien qui passe à côté.</div>
                   ) : (
                     evidence.tangentialEchoes.slice(0, 4).map((c, idx) => (
                       <div key={`tan-${idx}`} className="flex items-center justify-between gap-2">
@@ -1045,7 +960,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                     S’éloigne ({evidence.recedingEchoes.length})
                   </div>
                   {evidence.recedingEchoes.length === 0 ? (
-                    <div className="text-slate-500">Aucune cellule en éloignement.</div>
+                    <div className="text-slate-500">Rien qui s’éloigne.</div>
                   ) : (
                     evidence.recedingEchoes.slice(0, 4).map((c, idx) => (
                       <div key={`rec-${idx}`} className="flex items-center justify-between gap-2">
@@ -1074,10 +989,10 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
               <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
                 <span className="inline-flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
                   <Droplets className="h-4 w-4" />
-                  Bruine &amp; petites pluies — {evidence.drizzleAnalysis.statusLabel}
+                  Bruine et petites pluies — {evidence.drizzleAnalysis.statusLabel}
                 </span>
                 <span className="text-[10px] font-mono opacity-80">
-                  HR {evidence.current.humidityPct}% · T−Td {evidence.drizzleAnalysis.dewPointSpreadC}°C · Nuages bas {evidence.current.cloudLowPct}%
+                  Humidité {evidence.current.humidityPct}% · Nuages bas {evidence.current.cloudLowPct}%
                 </span>
               </div>
               <p className="leading-relaxed opacity-90">
@@ -1093,7 +1008,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                 <div className="flex items-center justify-between gap-2 text-xs font-bold text-cyan-700 dark:text-cyan-400">
                   <span className="inline-flex items-center gap-1.5">
                     <Radar className="h-4 w-4" />
-                    Analyse Radar 300 km Pluie / Neige
+                    Radar pluie / neige (300 km)
                   </span>
                   {evidence?.rainviewer.radarTimeIso && (
                     <span className="text-[10px] font-mono text-slate-500">
@@ -1134,7 +1049,7 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                 <div className="flex items-center justify-between gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-400">
                   <span className="inline-flex items-center gap-1.5">
                     <Satellite className="h-4 w-4" />
-                    Analyse Satellite Infrarouge &amp; Nuages
+                    Nuages &amp; image satellite
                   </span>
                   {evidence?.rainviewer.satelliteTimeIso && (
                     <span className="text-[10px] font-mono text-slate-500">
@@ -1177,16 +1092,9 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
         </div>
       )}
 
-      {/* ================= MODE 2 RESULTS: ENSEMBLE MULTI-MODÈLES 5 JOURS ================= */}
-      {(mode === 'both' || mode === 'ensemble5d') && (ensembleAnalysis || ensembleEvidence) && !loading && (
+      {/* ================= MODE 2 RESULTS: 5 JOURS PRÉVISIONS ================= */}
+      {mode === '5d' && (ensembleAnalysis || ensembleEvidence) && !loading && (
         <div className="space-y-3.5 pt-1">
-          {mode === 'both' && (
-            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-400 pt-3 border-t border-slate-200 dark:border-slate-800">
-              <Layers className="h-4 w-4" />
-              <span>2 · Ensemble multi-modèles sur 5 jours</span>
-              <span className="h-px flex-1 bg-indigo-500/25" />
-            </div>
-          )}
           {/* Executive AI Summary */}
           {ensembleAnalysis && ensembleEvidence && (
             <div className="rounded-xl border border-indigo-400/50 bg-indigo-50/70 dark:bg-indigo-950/35 p-4 space-y-2.5 text-slate-900 dark:text-slate-100">
@@ -1273,9 +1181,16 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
                       <div className="font-black text-slate-900 dark:text-white leading-tight">{d.dayLabel}</div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400">{d.dominantLabel}</div>
                     </div>
-                    <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200 shrink-0">
-                      {d.agreementPct}% acc.
-                    </span>
+                    <div className="flex flex-col items-end gap-0.5 shrink-0">
+                      <span className="rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-700 dark:text-slate-200">
+                        Fiable {d.agreementPct}%
+                      </span>
+                      {d.modelsCount < ensembleEvidence.modelsUsed.length && (
+                        <span className="text-[9px] font-mono text-slate-400 dark:text-slate-500">
+                          {d.modelsCount}/{ensembleEvidence.modelsUsed.length} sources
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {/* Temps */}

@@ -926,8 +926,8 @@ export async function fetchMultiModelConsensusForStation(
           min,
           max,
           count,
-          rainSum: rainCnt >= 2 ? rainSum : undefined,
-          snowSum: snowCnt >= 2 ? snowSum : undefined,
+          rainSum: rainCnt >= 18 ? rainSum : undefined,
+          snowSum: snowCnt >= 18 ? snowSum : undefined,
           windMax: windMax > -Infinity ? windMax : undefined,
           gustMax: gustMax > -Infinity ? gustMax : undefined
         };
@@ -1158,7 +1158,13 @@ export async function fetchMultiModelConsensusForStation(
             avg3Tn = rawTn !== null ? Number((rawTn + shiftMin).toFixed(1)) : Number(hrAvgMin.toFixed(1));
 
             // 3-run 0.50/0.30/0.20 smoothing for rain, snow, wind & gusts
-            const blend3 = (v0: number | undefined, v1: number | undefined, v2: number | undefined, fallback: number | null) => {
+            const blend3 = (
+              v0: number | undefined,
+              v1: number | undefined,
+              v2: number | undefined,
+              fallback: number | null,
+              isCumulative = false
+            ) => {
               if (fallback === null && v0 === undefined) return null;
               const arr = [
                 { v: v0, w: 0.50 },
@@ -1168,12 +1174,19 @@ export async function fetchMultiModelConsensusForStation(
               if (arr.length < 2 || v0 === undefined) return fallback;
               const wSum = arr.reduce((a, b) => a + b.w, 0);
               const hrWeighted = arr.reduce((a, b) => a + b.v * b.w, 0) / wSum;
+              if (isCumulative) {
+                const blended = Math.max(0, hrWeighted);
+                if (fallback === null) return blended;
+                const capHigh = Math.max(fallback * 1.6, fallback + 5);
+                const capLow = Math.max(0, Math.min(fallback * 0.4, fallback - 5));
+                return Math.max(capLow, Math.min(capHigh, blended));
+              }
               return fallback !== null ? Math.max(0, fallback + (hrWeighted - v0)) : Math.max(0, hrWeighted);
             };
 
-            const rSm = blend3(prevEntry.r0.rainSum, prevEntry.r1?.rainSum, prevEntry.r2?.rainSum, rawRain);
+            const rSm = blend3(prevEntry.r0.rainSum, prevEntry.r1?.rainSum, prevEntry.r2?.rainSum, rawRain, true);
             if (rSm !== null) smoothedRain = Number(rSm.toFixed(1));
-            const snSm = blend3(prevEntry.r0.snowSum, prevEntry.r1?.snowSum, prevEntry.r2?.snowSum, rawSnow);
+            const snSm = blend3(prevEntry.r0.snowSum, prevEntry.r1?.snowSum, prevEntry.r2?.snowSum, rawSnow, true);
             if (snSm !== null) smoothedSnow = Number(snSm.toFixed(1));
             const wSm = blend3(prevEntry.r0.windMax, prevEntry.r1?.windMax, prevEntry.r2?.windMax, rawWind);
             if (wSm !== null) smoothedWind = Math.round(wSm);
@@ -1566,14 +1579,23 @@ export async function fetchMultiModelConsensusForStation(
       const ensSpreadMin = ensP90Min - ensP10Min;
       const minSpreadC = Number(Math.max(detSpreadMin, ensSpreadMin).toFixed(1));
 
-      const weightedRain = computeWeightedMean(detWeightedRain, detWeightedRainWeights);
       const sortedDetRain = [...detRainVals].sort((a, b) => a - b);
       const sortedAllEnsRain = [...allEnsembleRainValues].sort((a, b) => a - b);
+
+      // Winsorize extreme outlier deterministic rain values so one runaway model cannot inflate daily totals
+      const detRainMedian = sortedDetRain.length > 0 ? quantile(sortedDetRain, 0.5) : 0;
+      const shouldWinsorizeRain = detWeightedRain.length >= 4 && detRainMedian < 25;
+      const rainOutlierCap = Math.max(15, detRainMedian * 3.5);
+      const safeDetWeightedRain = shouldWinsorizeRain
+        ? detWeightedRain.map(v => Math.min(v, rainOutlierCap))
+        : detWeightedRain;
+
+      const weightedRain = computeWeightedMean(safeDetWeightedRain, detWeightedRainWeights);
 
       const detRainConsensus = weightedRain !== null
         ? Math.max(0, weightedRain)
         : sortedDetRain.length > 0
-        ? quantile(sortedDetRain, 0.5)
+        ? detRainMedian
         : 0;
 
       const ensRainMedian = ensembleSystemMediansRain.length > 0

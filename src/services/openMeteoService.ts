@@ -3633,6 +3633,136 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
           tMean = Math.round(((tMin + tMax) / 2) * 10) / 10;
         }
 
+        // Reconcile hourly precipitation values with daily rainSum (single-model hourly vs multi-model daily consensus)
+        if (dayHourlyList.length >= 6) {
+          const targetRain = Math.max(0, Number((rainSum || 0).toFixed(1)));
+          const rawHourlyRainSum = dayHourlyList.reduce((acc, h) => acc + Math.max(0, h.rainMm || 0), 0);
+          const diff = Math.abs(rawHourlyRainSum - targetRain);
+          let nextRains: number[] | null = null;
+
+          if (targetRain < 0.05 && rawHourlyRainSum > 0.05) {
+            nextRains = dayHourlyList.map(() => 0);
+          } else if (diff > 0.25 && targetRain >= 0.05) {
+            if (rawHourlyRainSum > 0.05) {
+              const scaleFactor = targetRain / rawHourlyRainSum;
+              if (scaleFactor <= 4) {
+                nextRains = dayHourlyList.map(h => Math.max(0, h.rainMm || 0) * scaleFactor);
+              } else {
+                // Avoid turning a single drizzle hour into a fake wall of rain: blend existing shape with prob/humidity weights
+                const probWeights = dayHourlyList.map(h => {
+                  const p = Math.max(0, (h.precipitationProbability || 0) / 100);
+                  const hum = Math.max(0, ((h.humidity || 60) - 50) / 50);
+                  const cloud = Math.max(0, (h.cloudCover || 40) / 100);
+                  const base = (h.rainMm || 0) > 0.02 ? 1.8 : 0.2 + p * 0.9 + hum * 0.4 + cloud * 0.3;
+                  return Math.max(0.05, base);
+                });
+                const wTotal = probWeights.reduce((a, b) => a + b, 0) || 1;
+                nextRains = probWeights.map(w => (targetRain * w) / wTotal);
+              }
+            } else {
+              // Raw hourly series is completely dry while daily consensus indicates rain: distribute by probability/humidity/cloud
+              const probWeights = dayHourlyList.map(h => {
+                const p = Math.max(0, (h.precipitationProbability || 0) / 100);
+                const hum = Math.max(0, ((h.humidity || 60) - 55) / 45);
+                const cloud = Math.max(0, (h.cloudCover || 40) / 100);
+                return Math.max(0.02, p * 1.4 + hum * 0.5 + cloud * 0.3);
+              });
+              const wTotal = probWeights.reduce((a, b) => a + b, 0) || 1;
+              nextRains = probWeights.map(w => (targetRain * w) / wTotal);
+            }
+          }
+
+          if (nextRains) {
+            // Round to 0.1 mm and assign any tiny rounding remainder to the wettest hour
+            const rounded = nextRains.map(v => Math.max(0, Math.round(v * 10) / 10));
+            const roundedSum = rounded.reduce((a, b) => a + b, 0);
+            const remainder = Number((targetRain - roundedSum).toFixed(1));
+            if (Math.abs(remainder) >= 0.1 && targetRain >= 0.1) {
+              let peakIdx = 0;
+              for (let i = 1; i < rounded.length; i++) {
+                if (rounded[i] > rounded[peakIdx]) peakIdx = i;
+              }
+              rounded[peakIdx] = Math.max(0, Number((rounded[peakIdx] + remainder).toFixed(1)));
+            }
+
+            for (let i = 0; i < dayHourlyList.length; i++) {
+              const hObj = dayHourlyList[i];
+              const prevRain = Math.max(0, hObj.rainMm || 0);
+              const newRain = rounded[i];
+              hObj.rainMm = newRain;
+              hObj.precipitationMm = newRain;
+              hObj.precipVolumeLitersM2 = newRain;
+
+              const changedSignificantly = Math.abs(newRain - prevRain) >= 0.2;
+              if (changedSignificantly) {
+                const hRainDiag = getRainIntensityDiagnostic(newRain, hObj.precipitationProbability || 0);
+                const hRainRisk = getRainRiskExplanation(hObj.precipitationProbability || 0, newRain, 1);
+                const scaledRawSnow =
+                  newRain < 0.05
+                    ? 0
+                    : prevRain > 0.05
+                    ? Math.max(0, (hObj.snowfallCm || 0) * (newRain / prevRain))
+                    : 0;
+                const hPhase = classifyPrecipitationPhase({
+                  rainMm: newRain,
+                  snowfallCm: scaledRawSnow,
+                  temperature: hObj.temperature,
+                  dewPoint: hObj.dewPoint,
+                  wetBulbTemperature: hObj.wetBulbTemperature,
+                  humidity: hObj.humidity ?? 70,
+                  weatherCode: hObj.weatherCode,
+                  stationAltitude: alt,
+                  isotherm0Meters: hObj.isotherm0Meters,
+                  snowRainLimitMeters: hObj.snowRainLimitMeters,
+                  capeJkg: hObj.convectiveCape ?? 50,
+                  liftedIndex: hObj.liftedIndex ?? 3.0,
+                  isWarmLayerAloft:
+                    typeof hObj.isotherm0Meters === 'number' &&
+                    hObj.isotherm0Meters > alt + 450 &&
+                    hObj.temperature <= 0.2 &&
+                    scaledRawSnow <= 0.02 &&
+                    newRain >= 0.05,
+                  isDark: true,
+                });
+                hObj.snowfallCm = hPhase.estimatedSnowCm;
+                hObj.precipPhaseId = hPhase.id;
+                hObj.precipPhaseLabel = hPhase.label;
+                hObj.rainIntensityLabel =
+                  hPhase.id !== 'SEC' && hPhase.id !== 'PLUIE' ? hPhase.label : hRainDiag.label;
+                hObj.rainRiskSummary = hRainRisk.shortSummaryBadge;
+                if (hPhase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(hObj.weatherCode)) {
+                  hObj.weatherCode = newRain >= 1.5 ? 67 : 66;
+                } else if (hPhase.id === 'NEIGE' && hObj.weatherCode < 70) {
+                  hObj.weatherCode = hObj.snowfallCm >= 2.0 ? 75 : hObj.snowfallCm >= 0.7 ? 73 : 71;
+                } else if (hPhase.id === 'PLUIE_NEIGE' && hObj.weatherCode !== 68 && hObj.weatherCode !== 69) {
+                  hObj.weatherCode = newRain >= 1.5 ? 69 : 68;
+                } else if (hPhase.id === 'GRESIL' && hObj.weatherCode < 70) {
+                  hObj.weatherCode = 77;
+                } else if (hPhase.id === 'PLUIE' && (hObj.weatherCode <= 3 || hObj.weatherCode === 45 || hObj.weatherCode === 48)) {
+                  hObj.weatherCode = newRain >= 1.5 ? 63 : newRain >= 0.25 ? 61 : 51;
+                } else if (newRain < 0.05 && [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 71, 73, 75, 77, 80, 81, 82].includes(hObj.weatherCode)) {
+                  hObj.weatherCode = (hObj.cloudCover ?? 50) >= 80 ? 3 : (hObj.cloudCover ?? 50) >= 45 ? 2 : 1;
+                }
+                hObj.weatherDescription = getWeatherDescription(hObj.weatherCode, hObj.isDay ?? true).label;
+              }
+
+              const matchingRollIdx = hourly.findIndex(r => r.time === hObj.time);
+              if (matchingRollIdx !== -1) {
+                hourly[matchingRollIdx].rainMm = hObj.rainMm;
+                hourly[matchingRollIdx].precipitationMm = hObj.precipitationMm;
+                hourly[matchingRollIdx].precipVolumeLitersM2 = hObj.precipVolumeLitersM2;
+                hourly[matchingRollIdx].snowfallCm = hObj.snowfallCm;
+                hourly[matchingRollIdx].precipPhaseId = hObj.precipPhaseId;
+                hourly[matchingRollIdx].precipPhaseLabel = hObj.precipPhaseLabel;
+                hourly[matchingRollIdx].rainIntensityLabel = hObj.rainIntensityLabel;
+                hourly[matchingRollIdx].rainRiskSummary = hObj.rainRiskSummary;
+                hourly[matchingRollIdx].weatherCode = hObj.weatherCode;
+                hourly[matchingRollIdx].weatherDescription = hObj.weatherDescription;
+              }
+            }
+          }
+        }
+
         // Compute hourly micro-trends for this day using finalized harmonized temperatures
         for (let idx = 0; idx < dayHourlyList.length; idx++) {
           const prev = idx > 0 ? dayHourlyList[idx - 1] : undefined;

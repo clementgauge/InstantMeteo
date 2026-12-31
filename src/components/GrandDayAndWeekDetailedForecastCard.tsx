@@ -835,7 +835,20 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
             const rainMm = getRainMm(h);
             const proba = h.precipitationProbability ?? 0;
             const gust = Math.round(h.windGust ?? h.windSpeed);
-            const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, gust);
+            const phase = resolveHourPhaseInfo(h, station.altitude);
+            const visualCode =
+              phase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(h.weatherCode)
+                ? (rainMm >= 1.5 ? 67 : 66)
+                : phase.id === 'PLUIE_NEIGE' && h.weatherCode !== 68 && h.weatherCode !== 69
+                  ? (rainMm >= 1.5 ? 69 : 68)
+                  : phase.id === 'NEIGE' && h.weatherCode < 70
+                    ? (phase.estimatedSnowCm >= 2 ? 75 : phase.estimatedSnowCm >= 0.7 ? 73 : 71)
+                    : phase.id === 'GRESIL' && h.weatherCode < 70
+                      ? 77
+                      : phase.id === 'PLUIE' && (h.weatherCode <= 3 || h.weatherCode === 45 || h.weatherCode === 48)
+                        ? (rainMm >= 1.5 ? 63 : rainMm >= 0.25 ? 61 : 51)
+                        : h.weatherCode;
+            const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, gust);
             const isSelected = selectedHourIdx === globalIdx;
             const maxRainBar = Math.max(4, next24Summary?.maxRainMm ?? 4);
             const rainBarPct = rainMm > 0 ? Math.min(100, Math.max(8, (rainMm / maxRainBar) * 100)) : 0;
@@ -872,7 +885,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   <td className="py-2 px-2 font-sans">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="shrink-0">
-                        <DynamicSkyHeroArt weatherCode={h.weatherCode} isDay={h.isDay ?? true} size="xs" />
+                        <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
                       </span>
                       <span className="text-slate-700 dark:text-slate-200 truncate max-w-[140px]" title={rich.detailedLabel}>
                         {rich.shortLabel}
@@ -887,9 +900,9 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   </td>
                   <td className="py-2 px-3 whitespace-nowrap">
                     {(() => {
-                      const phase = resolveHourPhaseInfo(h, station.altitude);
                       const isSnow = phase.estimatedSnowCm >= 0.05;
                       const isActive = phase.id !== 'SEC';
+                      const rainText = rainMm >= 0.05 ? `${rainMm.toFixed(1).replace('.', ',')} mm` : 'Traces';
                       return (
                         <div className="flex items-center gap-2">
                           <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0">
@@ -906,7 +919,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                             <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
                               <span>{phase.shortLabel}</span>
                               <span className="font-mono">
-                                {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : `${rainMm} mm`}
+                                {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainText}
                               </span>
                             </span>
                           ) : (
@@ -1669,15 +1682,28 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   {selectedDayHours.map((h, hIdx) => {
                     const rainMm = getRainMm(h);
                     const phase = resolveHourPhaseInfo(h, station.altitude);
-                    const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, h.windGust);
+                    const visualCode =
+                      phase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(h.weatherCode)
+                        ? (rainMm >= 1.5 ? 67 : 66)
+                        : phase.id === 'PLUIE_NEIGE' && h.weatherCode !== 68 && h.weatherCode !== 69
+                          ? (rainMm >= 1.5 ? 69 : 68)
+                          : phase.id === 'NEIGE' && h.weatherCode < 70
+                            ? (phase.estimatedSnowCm >= 2 ? 75 : phase.estimatedSnowCm >= 0.7 ? 73 : 71)
+                            : phase.id === 'GRESIL' && h.weatherCode < 70
+                              ? 77
+                              : phase.id === 'PLUIE' && (h.weatherCode <= 3 || h.weatherCode === 45 || h.weatherCode === 48)
+                                ? (rainMm >= 1.5 ? 63 : rainMm >= 0.25 ? 61 : 51)
+                                : h.weatherCode;
+                    const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
                     const isSnow = phase.estimatedSnowCm >= 0.05;
                     const isActive = phase.id !== 'SEC';
+                    const rainText = rainMm >= 0.05 ? `${rainMm.toFixed(1).replace('.', ',')} mm` : 'Traces';
                     return (
                       <tr key={hIdx} className="hover:bg-slate-50 dark:hover:bg-slate-900/60">
                         <td className="py-1.5 pl-3 pr-2 font-semibold text-slate-900 dark:text-white">{h.hourLabel}</td>
                         <td className="py-1.5 px-2 font-sans">
                           <div className="flex items-center gap-1.5">
-                            <DynamicSkyHeroArt weatherCode={h.weatherCode} isDay={h.isDay ?? true} size="xs" />
+                            <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
                             <span className="text-slate-700 dark:text-slate-300 truncate max-w-[130px]">{rich.shortLabel}</span>
                           </div>
                         </td>
@@ -1688,7 +1714,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                               <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
                                 {phase.shortLabel}
                                 <span className="font-mono">
-                                  {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : `${rainMm} mm`}
+                                  {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainText}
                                 </span>
                               </span>
                               <span className="text-[10px] text-slate-500 dark:text-slate-400">{h.precipitationProbability}%</span>
