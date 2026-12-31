@@ -6,9 +6,11 @@ import {
 } from '../types/weather';
 import {
   classifyPrecipitationPhase,
+  formatPrecipQuantity,
   PRECIP_PHASE_LEGEND,
   PrecipPhaseId,
   PrecipPhaseInfo,
+  resolveCoherentPrecipRisk,
 } from '../utils/precipitationPhase';
 import { Clock, CloudRain, Snowflake, Wind } from 'lucide-react';
 
@@ -511,24 +513,29 @@ export const FourteenDaySubDayBreakdown: React.FC<FourteenDaySubDayBreakdownProp
               </div>
 
               <div className="space-y-0.5 text-[10.5px] tabular-nums">
-                {slot.snowCm >= 0.05 ? (
-                  <div className={`font-bold flex items-center justify-between ${isLightMode ? 'text-sky-800' : 'text-sky-100'}`}>
-                    <span className="inline-flex items-center gap-0.5">
-                      <Snowflake className="h-2.5 w-2.5" />
-                      Neige
-                    </span>
-                    <span>~{slot.snowCm.toFixed(1).replace('.', ',')} cm</span>
-                  </div>
-                ) : isSnow ? (
-                  <div className={`font-medium ${isLightMode ? 'text-indigo-700' : 'text-indigo-300'}`}>
-                    Flocons épars
-                  </div>
-                ) : null}
-
-                <div className={`flex items-center justify-between ${mutedCls}`}>
-                  <span>{slot.rainMm >= 0.05 ? `${slot.rainMm.toFixed(slot.rainMm >= 1 ? 1 : 2).replace('.', ',')} mm` : 'Sec'}</span>
-                  {slot.probPct >= 15 && <span className="font-semibold">{slot.probPct}%</span>}
-                </div>
+                {(() => {
+                  const qty = formatPrecipQuantity(slot.phase, slot.rainMm);
+                  const risk = resolveCoherentPrecipRisk(slot.probPct, slot.phase, slot.rainMm);
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={`font-bold ${slot.phase.id === 'NEIGE' ? (isLightMode ? 'text-sky-800' : 'text-sky-100') : slot.phase.id === 'VERGLAS' ? (isLightMode ? 'text-rose-800' : 'text-rose-200') : mutedCls}`}>
+                          {qty.primary}
+                        </span>
+                        {risk.pct >= 15 && (
+                          <span className={`text-[9.5px] font-sans ${risk.toneCls}`}>
+                            {risk.pct}%
+                          </span>
+                        )}
+                      </div>
+                      {qty.secondary && (
+                        <div className={`text-[9.5px] font-sans ${mutedCls}`}>
+                          {qty.secondary}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 <div className={`flex items-center gap-1 text-[10px] ${mutedCls}`}>
                   <Wind className="h-2.5 w-2.5 shrink-0" />

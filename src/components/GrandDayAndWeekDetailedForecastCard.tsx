@@ -38,9 +38,12 @@ import { getRichWeatherInfo, getRainRiskExplanation, getHonestDayWeather } from 
 import {
   classifyPrecipitationPhase,
   estimateSnowCm,
+  formatPrecipQuantity,
   PRECIP_PHASE_LEGEND,
   PrecipPhaseId,
   PrecipPhaseInfo,
+  resolveCoherentPrecipRisk,
+  resolveVisualWeatherCodeForPhase,
 } from '../utils/precipitationPhase';
 import { DynamicSkyHeroArt } from './DynamicSkyHeroArt';
 
@@ -815,14 +818,15 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
   // Ultra-clear Table View (default)
   const renderHourlyTable = (rows: HourlyForecast[], offset = 0) => (
     <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70">
-      <table className="w-full min-w-[600px] text-left text-xs border-collapse">
+      <table className="w-full min-w-[680px] text-left text-xs border-collapse">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/60">
             <th className="py-2.5 pl-3.5 pr-2 font-medium">Heure</th>
             <th className="py-2.5 px-2 font-medium">Conditions</th>
             <th className="py-2.5 px-2 font-medium text-right">Temp.</th>
             <th className="py-2.5 px-2 font-medium text-right">Ressenti</th>
-            <th className="py-2.5 px-3 font-medium">Pluie &amp; risque</th>
+            <th className="py-2.5 px-2.5 font-medium">Précip. &amp; qté</th>
+            <th className="py-2.5 px-2.5 font-medium">Risque</th>
             <th className="py-2.5 px-2 font-medium">Vent (raf.)</th>
             <th className="py-2.5 pl-2 pr-3.5 font-medium text-right">Nuages</th>
           </tr>
@@ -833,31 +837,25 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
             const prev = globalIdx > 0 ? next24Hours[globalIdx - 1] : null;
             const isNewDay = prev && h.dayIndex !== prev.dayIndex;
             const rainMm = getRainMm(h);
-            const proba = h.precipitationProbability ?? 0;
             const gust = Math.round(h.windGust ?? h.windSpeed);
             const phase = resolveHourPhaseInfo(h, station.altitude);
-            const visualCode =
-              phase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(h.weatherCode)
-                ? (rainMm >= 1.5 ? 67 : 66)
-                : phase.id === 'PLUIE_NEIGE' && h.weatherCode !== 68 && h.weatherCode !== 69
-                  ? (rainMm >= 1.5 ? 69 : 68)
-                  : phase.id === 'NEIGE' && h.weatherCode < 70
-                    ? (phase.estimatedSnowCm >= 2 ? 75 : phase.estimatedSnowCm >= 0.7 ? 73 : 71)
-                    : phase.id === 'GRESIL' && h.weatherCode < 70
-                      ? 77
-                      : phase.id === 'PLUIE' && (h.weatherCode <= 3 || h.weatherCode === 45 || h.weatherCode === 48)
-                        ? (rainMm >= 1.5 ? 63 : rainMm >= 0.25 ? 61 : 51)
-                        : h.weatherCode;
+            const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
             const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, gust);
+            const qty = formatPrecipQuantity(phase, rainMm);
+            const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
+            const isActive = phase.id !== 'SEC';
             const isSelected = selectedHourIdx === globalIdx;
-            const maxRainBar = Math.max(4, next24Summary?.maxRainMm ?? 4);
-            const rainBarPct = rainMm > 0 ? Math.min(100, Math.max(8, (rainMm / maxRainBar) * 100)) : 0;
+            const maxRainBar = Math.max(3, next24Summary?.maxRainMm ?? 3);
+            const barVal = Math.max(rainMm, phase.estimatedSnowCm * 0.85);
+            const barWidthPct = isActive
+              ? Math.min(100, Math.max(12, (barVal / maxRainBar) * 100))
+              : Math.min(35, Math.max(0, risk.pct * 0.35));
 
             return (
               <React.Fragment key={h.time || globalIdx}>
                 {isNewDay && (
                   <tr className="bg-slate-100/90 dark:bg-slate-900/90">
-                    <td colSpan={7} className="py-1.5 px-3.5 font-sans text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <td colSpan={8} className="py-1.5 px-3.5 font-sans text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                       {h.dayLabel}
                     </td>
                   </tr>
@@ -898,39 +896,46 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   <td className="py-2 px-2 text-right text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     {formatTempCompact(h.feelsLike ?? h.temperature)}
                   </td>
-                  <td className="py-2 px-3 whitespace-nowrap">
-                    {(() => {
-                      const isSnow = phase.estimatedSnowCm >= 0.05;
-                      const isActive = phase.id !== 'SEC';
-                      const rainText = rainMm >= 0.05 ? `${rainMm.toFixed(1).replace('.', ',')} mm` : 'Traces';
-                      return (
-                        <div className="flex items-center gap-2">
-                          <div className="w-12 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${rainMm > 0 || isSnow ? rainBarPct : Math.min(100, proba * 0.35)}%`,
-                                backgroundColor: isActive ? phase.barColorDark : '#64748b',
-                                opacity: isActive ? 1 : 0.35,
-                              }}
-                            />
-                          </div>
-                          {isActive ? (
-                            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
-                              <span>{phase.shortLabel}</span>
-                              <span className="font-mono">
-                                {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainText}
-                              </span>
-                            </span>
-                          ) : (
-                            <span className="text-slate-500 dark:text-slate-400">
-                              Sec · {proba}%
-                            </span>
-                          )}
-                          {isActive && <span className="text-[10px] text-slate-500 dark:text-slate-400">{proba}%</span>}
+                  <td className="py-2 px-2.5 whitespace-nowrap">
+                    {isActive ? (
+                      <div className="flex flex-col gap-0.5">
+                        <span className={`inline-flex items-center gap-1.5 w-fit rounded border px-1.5 py-0.5 text-[10.5px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                          <span>{phase.shortLabel}</span>
+                          <span className="font-mono">{qty.primary}</span>
+                        </span>
+                        {qty.secondary && (
+                          <span className="text-[9.5px] text-slate-500 dark:text-slate-400 pl-0.5 font-sans">
+                            {qty.secondary}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                        Sec · 0 mm
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 px-2.5 whitespace-nowrap">
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center gap-1.5">
+                        <div className="w-10 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden shrink-0">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${barWidthPct}%`,
+                              backgroundColor: isActive ? phase.barColorDark : risk.isUncertainDry ? '#f59e0b' : '#64748b',
+                              opacity: isActive ? 1 : risk.isUncertainDry ? 0.7 : 0.35,
+                            }}
+                          />
                         </div>
-                      );
-                    })()}
+                        <span className={`text-[10.5px] font-sans ${risk.toneCls}`}>
+                          {risk.riskLabel}
+                        </span>
+                      </div>
+                      <span className="text-[9.5px] text-slate-500 dark:text-slate-400 font-sans">
+                        {risk.tierLabel}
+                      </span>
+                    </div>
                   </td>
                   <td className="py-2 px-2 whitespace-nowrap text-slate-700 dark:text-slate-300">
                     <span className={gust >= 50 ? 'font-semibold text-amber-700 dark:text-amber-300' : ''}>
@@ -959,9 +964,13 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
         const prev = i > 0 ? next24Hours[i - 1] : null;
         const isNewDay = prev && h.dayIndex !== prev.dayIndex;
         const rainMm = getRainMm(h);
-        const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, h.windGust);
+        const phase = resolveHourPhaseInfo(h, station.altitude);
+        const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
+        const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
+        const qty = formatPrecipQuantity(phase, rainMm);
+        const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
         const isSelected = selectedHourIdx === i;
-        const isRainy = rainMm >= 0.1;
+        const isWet = phase.id !== 'SEC';
 
         return (
           <React.Fragment key={h.time || i}>
@@ -975,12 +984,12 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
             <button
               type="button"
               onClick={() => setSelectedHourIdx(isSelected ? null : i)}
-              className={`snap-start min-w-[116px] flex-shrink-0 rounded-xl border p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
+              className={`snap-start min-w-[122px] flex-shrink-0 rounded-xl border p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2 ${
                 isSelected
                   ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/50'
                   : i === 0
                     ? 'border-sky-400/70 bg-sky-50/60 dark:bg-sky-950/25'
-                    : isRainy
+                    : isWet
                       ? 'border-cyan-300/80 dark:border-cyan-700/60 bg-cyan-50/40 dark:bg-cyan-950/20'
                       : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/70 hover:border-slate-300 dark:hover:border-slate-700'
               }`}
@@ -989,7 +998,7 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                 <span className={`text-xs font-semibold font-mono tabular-nums ${i === 0 ? 'text-sky-700 dark:text-sky-300' : 'text-slate-900 dark:text-white'}`}>
                   {i === 0 ? 'Direct' : h.hourLabel}
                 </span>
-                <DynamicSkyHeroArt weatherCode={h.weatherCode} isDay={h.isDay ?? true} size="xs" />
+                <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
               </div>
 
               <div>
@@ -1005,23 +1014,23 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               </div>
 
               <div className="space-y-1 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[10px] font-mono tabular-nums">
-                {(() => {
-                  const phase = resolveHourPhaseInfo(h, station.altitude);
-                  const isSnow = phase.estimatedSnowCm >= 0.05;
-                  return (
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-sans text-slate-500 dark:text-slate-400 truncate">
-                        {phase.id !== 'SEC' ? phase.shortLabel : 'Pluie'}
-                      </span>
-                      <span
-                        className={phase.id !== 'SEC' ? 'font-semibold' : 'text-slate-500 dark:text-slate-400'}
-                        style={phase.id !== 'SEC' ? { color: phase.barStrokeDark } : undefined}
-                      >
-                        {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainMm > 0 ? `${rainMm}mm` : `${h.precipitationProbability ?? 0}%`}
-                      </span>
-                    </div>
-                  );
-                })()}
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-sans text-slate-500 dark:text-slate-400 truncate">
+                    {isWet ? phase.shortLabel : 'Sec'}
+                  </span>
+                  <span
+                    className={isWet ? 'font-semibold' : 'text-slate-500 dark:text-slate-400'}
+                    style={isWet ? { color: phase.barStrokeDark } : undefined}
+                  >
+                    {isWet ? qty.primary : risk.riskLabel}
+                  </span>
+                </div>
+                {isWet && (
+                  <div className="flex items-center justify-between text-[9.5px] font-sans">
+                    <span className="text-slate-500 dark:text-slate-400 truncate">{qty.secondary || risk.tierLabel}</span>
+                    <span className={risk.toneCls}>{risk.pct}%</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-500 dark:text-slate-400">
                   <span className="font-sans">Vent</span>
                   <span>{Math.round(h.windSpeed)} km/h</span>
@@ -1667,13 +1676,14 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
             })()}
 
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70">
-              <table className="w-full min-w-[560px] text-left text-xs border-collapse">
+              <table className="w-full min-w-[640px] text-left text-xs border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60">
                     <th className="py-2 pl-3 pr-2 font-medium">Heure</th>
                     <th className="py-2 px-2 font-medium">Ciel</th>
                     <th className="py-2 px-2 font-medium text-right">Temp.</th>
-                    <th className="py-2 px-2 font-medium text-right">Précipitations</th>
+                    <th className="py-2 px-2.5 font-medium">Précip. &amp; qté</th>
+                    <th className="py-2 px-2.5 font-medium">Risque</th>
                     <th className="py-2 px-2 font-medium">Vent</th>
                     <th className="py-2 pl-2 pr-3 font-medium text-right">Nuages</th>
                   </tr>
@@ -1682,22 +1692,11 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                   {selectedDayHours.map((h, hIdx) => {
                     const rainMm = getRainMm(h);
                     const phase = resolveHourPhaseInfo(h, station.altitude);
-                    const visualCode =
-                      phase.id === 'VERGLAS' && ![56, 57, 66, 67].includes(h.weatherCode)
-                        ? (rainMm >= 1.5 ? 67 : 66)
-                        : phase.id === 'PLUIE_NEIGE' && h.weatherCode !== 68 && h.weatherCode !== 69
-                          ? (rainMm >= 1.5 ? 69 : 68)
-                          : phase.id === 'NEIGE' && h.weatherCode < 70
-                            ? (phase.estimatedSnowCm >= 2 ? 75 : phase.estimatedSnowCm >= 0.7 ? 73 : 71)
-                            : phase.id === 'GRESIL' && h.weatherCode < 70
-                              ? 77
-                              : phase.id === 'PLUIE' && (h.weatherCode <= 3 || h.weatherCode === 45 || h.weatherCode === 48)
-                                ? (rainMm >= 1.5 ? 63 : rainMm >= 0.25 ? 61 : 51)
-                                : h.weatherCode;
+                    const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
                     const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
-                    const isSnow = phase.estimatedSnowCm >= 0.05;
+                    const qty = formatPrecipQuantity(phase, rainMm);
+                    const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
                     const isActive = phase.id !== 'SEC';
-                    const rainText = rainMm >= 0.05 ? `${rainMm.toFixed(1).replace('.', ',')} mm` : 'Traces';
                     return (
                       <tr key={hIdx} className="hover:bg-slate-50 dark:hover:bg-slate-900/60">
                         <td className="py-1.5 pl-3 pr-2 font-semibold text-slate-900 dark:text-white">{h.hourLabel}</td>
@@ -1708,20 +1707,28 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                           </div>
                         </td>
                         <td className="py-1.5 px-2 text-right font-semibold text-slate-900 dark:text-white">{formatTemp(h.temperature)}</td>
-                        <td className="py-1.5 px-2 text-right whitespace-nowrap">
+                        <td className="py-1.5 px-2.5 whitespace-nowrap">
                           {isActive ? (
-                            <span className="inline-flex items-center justify-end gap-1.5">
-                              <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
-                                {phase.shortLabel}
-                                <span className="font-mono">
-                                  {isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')} cm` : rainText}
-                                </span>
+                            <div className="flex flex-col gap-0.5">
+                              <span className={`inline-flex items-center gap-1.5 w-fit rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                                <span>{phase.shortLabel}</span>
+                                <span className="font-mono">{qty.primary}</span>
                               </span>
-                              <span className="text-[10px] text-slate-500 dark:text-slate-400">{h.precipitationProbability}%</span>
-                            </span>
+                              {qty.secondary && (
+                                <span className="text-[9.5px] text-slate-500 dark:text-slate-400 pl-0.5 font-sans">
+                                  {qty.secondary}
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <span className="text-slate-500 dark:text-slate-400">Sec · {h.precipitationProbability}%</span>
+                            <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Sec · 0 mm</span>
                           )}
+                        </td>
+                        <td className="py-1.5 px-2.5 whitespace-nowrap font-sans">
+                          <div className="flex flex-col leading-tight">
+                            <span className={`text-[10.5px] ${risk.toneCls}`}>{risk.riskLabel}</span>
+                            <span className="text-[9.5px] text-slate-500 dark:text-slate-400">{risk.tierLabel}</span>
+                          </div>
                         </td>
                         <td className="py-1.5 px-2 text-slate-600 dark:text-slate-300">
                           {Math.round(h.windSpeed)} km/h {h.windDirectionCompass || ''}
@@ -1793,10 +1800,12 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                       {daySlice.map((h, hIdx) => {
                         const rainMm = getRainMm(h);
                         const phase = resolveHourPhaseInfo(h, station.altitude);
+                        const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
                         const tier = getThermalTierForTemp(h.temperature);
-                        const rich = getRichWeatherInfo(h.weatherCode, h.isDay, rainMm, h.windGust);
+                        const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
+                        const qty = formatPrecipQuantity(phase, rainMm);
+                        const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
                         const isActive = phase.id !== 'SEC';
-                        const isSnow = phase.estimatedSnowCm >= 0.05;
                         const activeCardCls =
                           phase.id === 'VERGLAS'
                             ? 'border-rose-500 ring-1 ring-rose-400/40 bg-rose-50/90 dark:bg-rose-950/45'
@@ -1833,10 +1842,10 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
                                   style={isActive ? { color: phase.barStrokeDark } : undefined}
                                 >
                                   {isActive
-                                    ? `${phase.shortLabel} ${isSnow ? `~${phase.estimatedSnowCm.toFixed(1).replace('.', ',')}cm` : `${rainMm}mm`}`
+                                    ? `${phase.shortLabel} ${qty.primary}`
                                     : 'Sec'}
                                 </span>
-                                <span>{h.precipitationProbability}%</span>
+                                <span className={risk.toneCls}>{risk.pct}%</span>
                               </div>
                             )}
                             {(hourlyMetricFilter === 'all' || hourlyMetricFilter === 'wind') && (

@@ -188,12 +188,24 @@ export function estimateSnowCm(
 }
 
 function getRainIntensityLabel(mm: number, isDrizzleCode: boolean): string {
-  if (mm < 0.02) return 'Temps sec';
-  if (isDrizzleCode || mm < 0.35) return 'Bruine / traces';
-  if (mm < 1.2) return 'Pluie faible';
-  if (mm < 4.0) return 'Pluie modérée';
-  if (mm < 10.0) return 'Forte pluie';
+  if (mm < 0.01) return 'Temps sec';
+  if (mm < 0.05) return 'Traces / bruine';
+  if (isDrizzleCode && mm < 0.35) return 'Bruine';
+  if (mm < 0.25) return 'Bruine';
+  if (mm < 1.0) return 'Pluie faible';
+  if (mm < 3.5) return 'Pluie modérée';
+  if (mm < 8.0) return 'Forte pluie';
   return 'Averse intense';
+}
+
+function getRainShortLabel(mm: number, isDrizzleCode: boolean): string {
+  if (mm < 0.05) return 'Bruine';
+  if (isDrizzleCode && mm < 0.35) return 'Bruine';
+  if (mm < 0.25) return 'Bruine';
+  if (mm < 1.0) return 'Pluie faible';
+  if (mm < 3.5) return 'Pluie mod.';
+  if (mm < 8.0) return 'Forte pluie';
+  return 'Pluie forte';
 }
 
 export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhaseInfo {
@@ -293,22 +305,23 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
   ) {
     id = 'GRESIL';
   }
-  // 3. NEIGE FRANCHE (par température négative ou proche de 0 °C, la majorité des précipitations est de la neige)
+  // 3. NEIGE FRANCHE (température froide, Tw <= 0, ou large majorité neigeuse confirmée par le modèle)
   else if (
     isSnowWmo ||
-    (rawSnowCm >= 0.08 && (rainMm <= 0.05 || rawSnowCm >= rainMm * 0.55)) ||
-    ((tempC <= 0.2 || wetBulbC <= 0.0 || (lpn !== undefined && alt >= lpn + 80)) &&
+    (rawSnowCm >= 0.08 && (rainMm <= 0.05 || rawSnowCm >= rainMm * 0.75 || tempC <= 0.3)) ||
+    ((tempC <= 0.2 || wetBulbC <= 0.0 || (lpn !== undefined && alt >= lpn + 80 && tempC <= 1.2)) &&
       (rainMm >= 0.02 || rawSnowCm >= 0.02))
   ) {
     id = 'NEIGE';
   }
-  // 4. PLUIE-NEIGE / NEIGE FONDANTE
+  // 4. PLUIE-NEIGE / NEIGE FONDANTE (seuils réalistes pour éviter les bascules parasites à +2,8 °C sans neige)
   else if (
     isMixedWmo ||
-    (rawSnowCm >= 0.04 && rainMm >= 0.04) ||
+    (rawSnowCm >= 0.05 && rainMm >= 0.05) ||
     (tempC > 0.2 &&
-      tempC <= 3.0 &&
-      (wetBulbC <= 1.5 || (lpn !== undefined && alt >= lpn - 220)) &&
+      tempC <= 2.5 &&
+      ((wetBulbC <= 1.0 && (lpn === undefined || alt >= lpn - 140)) ||
+        (lpn !== undefined && alt >= lpn - 80 && wetBulbC <= 1.4)) &&
       rainMm >= 0.03)
   ) {
     id = 'PLUIE_NEIGE';
@@ -379,10 +392,18 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
         : estimatedSnowCm >= 0.2
         ? 'Neige faible'
         : 'Quelques flocons';
+    const snowShortLabel =
+      estimatedSnowCm >= 2.5
+        ? 'Neige forte'
+        : estimatedSnowCm >= 0.8
+        ? 'Neige mod.'
+        : estimatedSnowCm >= 0.2
+        ? 'Neige faible'
+        : 'Flocons';
     return {
       id,
       label: intensityLabel,
-      shortLabel: 'Neige',
+      shortLabel: snowShortLabel,
       barColor: isDark ? '#f8fafc' : '#ecfeff',
       barColorDark: '#f8fafc',
       barColorLight: '#ecfeff',
@@ -432,8 +453,9 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
 
   // PLUIE (nuance de bleu selon l'intensité)
   const isHeavy = rainMm >= 3.5;
-  const isLight = isDrizzleWmo || rainMm < 0.35;
+  const isLight = (isDrizzleWmo && rainMm < 0.35) || rainMm < 0.25;
   const intensityLabel = getRainIntensityLabel(rainMm, isDrizzleWmo);
+  const shortLabel = getRainShortLabel(rainMm, isDrizzleWmo);
   const barColorDark = isHeavy ? '#2563eb' : isLight ? '#7dd3fc' : '#0ea5e9';
   const barColorLight = isHeavy ? '#1d4ed8' : isLight ? '#38bdf8' : '#0284c7';
   const barStrokeDark = isHeavy ? '#60a5fa' : isLight ? '#bae6fd' : '#38bdf8';
@@ -442,7 +464,7 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
   return {
     id: 'PLUIE',
     label: intensityLabel,
-    shortLabel: isLight ? 'Bruine' : 'Pluie',
+    shortLabel,
     barColor: isDark ? barColorDark : barColorLight,
     barColorDark,
     barColorLight,
@@ -463,6 +485,200 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
       : 'Précipitations liquides régulières détectées au radar.',
     wetBulbC,
     intensityLabel,
+  };
+}
+
+/**
+ * Synchronise le code météo WMO affiché (icône + libellé Conditions) avec la phase réelle
+ * de précipitation pour éviter toute incohérence visuelle (ex. soleil/Variable sous pluie-neige).
+ */
+export function resolveVisualWeatherCodeForPhase(
+  rawWeatherCode: number,
+  phase: PrecipPhaseInfo,
+  rainMm: number
+): number {
+  if (phase.id === 'VERGLAS') {
+    return [56, 57, 66, 67].includes(rawWeatherCode)
+      ? rawWeatherCode
+      : rainMm >= 1.5
+      ? 67
+      : 66;
+  }
+  if (phase.id === 'PLUIE_NEIGE') {
+    return rawWeatherCode === 68 || rawWeatherCode === 69
+      ? rawWeatherCode
+      : rainMm >= 1.5
+      ? 69
+      : 68;
+  }
+  if (phase.id === 'NEIGE') {
+    if (rawWeatherCode >= 71 && rawWeatherCode <= 75) return rawWeatherCode;
+    if (rawWeatherCode === 85 || rawWeatherCode === 86) return rawWeatherCode;
+    return phase.estimatedSnowCm >= 2.5 ? 75 : phase.estimatedSnowCm >= 0.8 ? 73 : 71;
+  }
+  if (phase.id === 'GRESIL') {
+    return [77, 87, 88, 96, 99].includes(rawWeatherCode) ? rawWeatherCode : 77;
+  }
+  if (phase.id === 'PLUIE') {
+    if ([80, 81, 82, 95].includes(rawWeatherCode) && rainMm >= 0.1) return rawWeatherCode;
+    if (rainMm >= 3.5) return 65;
+    if (rainMm >= 1.0) return 63;
+    if (rainMm >= 0.25) return 61;
+    return 51;
+  }
+  // SEC : ne jamais laisser traîner un code de précipitation
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 71, 73, 75, 77, 80, 81, 82, 85, 86].includes(rawWeatherCode)) {
+    return 3;
+  }
+  return rawWeatherCode;
+}
+
+export function formatMmFr(val: number): string {
+  const safe = Math.max(0, Number.isFinite(val) ? val : 0);
+  if (safe > 0 && safe < 0.1) return `${safe.toFixed(2).replace('.', ',')} mm`;
+  return `${safe.toFixed(1).replace('.', ',')} mm`;
+}
+
+export function formatCmFr(val: number): string {
+  const safe = Math.max(0, Number.isFinite(val) ? val : 0);
+  return `${safe.toFixed(1).replace('.', ',')} cm`;
+}
+
+export interface FormattedPrecipQuantity {
+  primary: string;
+  secondary: string | null;
+  compact: string;
+}
+
+/**
+ * Formate précisément la quantité de précipitation selon le type (pluie, bruine, neige + éq. eau,
+ * pluie-neige avec neige fondante estimée, grésil, verglas).
+ */
+export function formatPrecipQuantity(
+  phase: PrecipPhaseInfo,
+  rainMm: number
+): FormattedPrecipQuantity {
+  const r = Math.max(0, Number.isFinite(rainMm) ? rainMm : 0);
+  const s = Math.max(0, phase.estimatedSnowCm || 0);
+
+  if (phase.id === 'SEC') {
+    return { primary: 'Sec', secondary: null, compact: 'Sec' };
+  }
+  if (phase.id === 'NEIGE') {
+    const primary = s >= 0.1 ? `~${formatCmFr(s)}` : 'Flocons';
+    const secondary = r >= 0.05 ? `${formatMmFr(r)} éq.` : null;
+    return { primary, secondary, compact: primary };
+  }
+  if (phase.id === 'PLUIE_NEIGE') {
+    const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+    const secondary = s >= 0.1 ? `~${formatCmFr(s)} neige` : 'flocons mêlés';
+    return { primary, secondary, compact: s >= 0.1 ? `${primary} · ~${formatCmFr(s)}` : primary };
+  }
+  if (phase.id === 'VERGLAS') {
+    const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+    return { primary, secondary: 'risque glissant', compact: primary };
+  }
+  if (phase.id === 'GRESIL') {
+    const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+    const secondary = s >= 0.1 ? `~${formatCmFr(s)}` : 'bill. glace';
+    return { primary, secondary, compact: primary };
+  }
+  // PLUIE / BRUINE
+  const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+  return { primary, secondary: null, compact: primary };
+}
+
+export interface CoherentPrecipRisk {
+  pct: number;
+  tierLabel: string;
+  riskLabel: string;
+  isUncertainDry: boolean;
+  toneCls: string;
+}
+
+/**
+ * Calcule un pourcentage et un libellé de risque strictement cohérents avec la phase et
+ * la quantité prévues (ex. fini "Pluie modérée 2,9 mm · 10%" ou "Sec · 70%" sans explication).
+ */
+export function resolveCoherentPrecipRisk(
+  rawProbPct: number | undefined,
+  phase: PrecipPhaseInfo,
+  rainMm: number
+): CoherentPrecipRisk {
+  const raw = Number.isFinite(rawProbPct) ? Math.max(0, Math.min(100, Math.round(rawProbPct as number))) : 0;
+  const r = Math.max(0, Number.isFinite(rainMm) ? rainMm : 0);
+  const s = Math.max(0, phase.estimatedSnowCm || 0);
+
+  if (phase.id === 'SEC') {
+    if (raw >= 40) {
+      return {
+        pct: raw,
+        tierLabel: 'Averse isolée possible',
+        riskLabel: `Incert. ${raw}%`,
+        isUncertainDry: true,
+        toneCls: 'text-amber-600 dark:text-amber-400',
+      };
+    }
+    if (raw >= 15) {
+      return {
+        pct: raw,
+        tierLabel: 'Faible',
+        riskLabel: `Risque ${raw}%`,
+        isUncertainDry: false,
+        toneCls: 'text-slate-500 dark:text-slate-400',
+      };
+    }
+    return {
+      pct: raw,
+      tierLabel: 'Très faible',
+      riskLabel: raw > 0 ? `≤ ${Math.max(10, raw)}%` : '0%',
+      isUncertainDry: false,
+      toneCls: 'text-slate-400 dark:text-slate-500',
+    };
+  }
+
+  let floor = 20;
+  if (r >= 3.0 || s >= 2.0) floor = 85;
+  else if (r >= 1.0 || s >= 0.7) floor = 70;
+  else if (r >= 0.3 || s >= 0.2) floor = 55;
+  else if (r >= 0.05 || s >= 0.05) floor = 35;
+
+  const pct = Math.max(floor, raw);
+  const tierLabel =
+    pct >= 85 ? 'Quasi certain' : pct >= 65 ? 'Probable' : pct >= 40 ? 'Modéré' : 'Faible';
+
+  const typeNoun =
+    phase.id === 'VERGLAS'
+      ? 'Verglas'
+      : phase.id === 'GRESIL'
+      ? 'Grésil'
+      : phase.id === 'NEIGE'
+      ? 'Neige'
+      : phase.id === 'PLUIE_NEIGE'
+      ? 'Mixte'
+      : phase.shortLabel === 'Bruine'
+      ? 'Bruine'
+      : 'Pluie';
+
+  const toneCls =
+    phase.id === 'VERGLAS'
+      ? 'text-rose-700 dark:text-rose-300 font-semibold'
+      : phase.id === 'GRESIL'
+      ? 'text-amber-700 dark:text-amber-300 font-semibold'
+      : phase.id === 'NEIGE'
+      ? 'text-cyan-700 dark:text-cyan-200 font-semibold'
+      : phase.id === 'PLUIE_NEIGE'
+      ? 'text-violet-700 dark:text-violet-300 font-semibold'
+      : pct >= 70
+      ? 'text-sky-700 dark:text-sky-300 font-semibold'
+      : 'text-slate-600 dark:text-slate-300';
+
+  return {
+    pct,
+    tierLabel,
+    riskLabel: `${typeNoun} ${pct}%`,
+    isUncertainDry: false,
+    toneCls,
   };
 }
 
