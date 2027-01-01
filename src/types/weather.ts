@@ -138,10 +138,10 @@ export interface NowcastingSlot {
   intensityCategory: 'SEC' | 'BRUINE_TRACES' | 'PLUIE_FAIBLE' | 'PLUIE_MODEREE' | 'PLUIE_FORTE' | 'AVERSE_VIOLENTE' | 'ORAGE_GRELE';
   intensityLabel: string;
   colorClass: string;
-  microphysicsPhase: 'Sec' | 'Bruine' | 'Pluie' | 'Averse orageuse' | 'Grésil / Grêle' | 'Pluie-Neige' | 'Neige' | 'Pluie verglaçante';
+  microphysicsPhase: 'Sec' | 'Bruine' | 'Pluie' | 'Averse orageuse' | 'Grêle' | 'Grésil / Grêle' | 'Pluie-Neige' | 'Neige' | 'Pluie verglaçante';
   windSpeedKmh: number;
   windGustKmh: number;
-  precipPhaseId?: 'SEC' | 'PLUIE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'VERGLAS';
+  precipPhaseId?: 'SEC' | 'BRUINE' | 'PLUIE' | 'ORAGE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'GRELE' | 'VERGLAS';
   snowfallCm?: number;
   temperature?: number;
   dewPoint?: number;
@@ -1115,7 +1115,7 @@ export interface HourlyForecast {
   consensusConfidencePct?: number;
   wetModelsCount?: number;
   modelsWithRainCount?: number;
-  precipPhaseId?: 'SEC' | 'PLUIE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'VERGLAS';
+  precipPhaseId?: 'SEC' | 'BRUINE' | 'PLUIE' | 'ORAGE' | 'PLUIE_NEIGE' | 'NEIGE' | 'GRESIL' | 'GRELE' | 'VERGLAS';
   precipPhaseLabel?: string;
 }
 

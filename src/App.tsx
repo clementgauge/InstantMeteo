@@ -66,6 +66,7 @@ import { ensurePlayerProfileRestored } from './services/competitiveGameService';
 import { isAdminAuthenticated } from './services/cloudflareD1Service';
 import { isPageVisible } from './services/displayPreferencesService';
 import { UpdateNotificationPrompt } from './components/UpdateNotificationPrompt';
+import { NewYearCountdownOverlay } from './components/NewYearCountdownOverlay';
 import { BottomIconCarousel } from './components/BottomIconCarousel';
 import { DynamicWeatherAffiliateBanner } from './components/DynamicWeatherAffiliateBanner';
 import { AffiliateStoreFooter } from './components/AffiliateStoreFooter';
@@ -1512,30 +1513,7 @@ function WeatherApp() {
             )}
 
             {activeTab === 'vigilance' && (
-              <div className="space-y-6">
-                {/* EN-TÊTE H1 SÉMANTIQUE : CARTE OFFICIELLE DE VIGILANCE */}
-                <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg backdrop-blur-md">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
-                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                        <span>Dispositif National de Sécurité Civile &bull; Actualisation 24h/24</span>
-                      </div>
-                      <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1">
-                        Suivi des risques météorologiques par département ({currentStation.name})
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl leading-relaxed">
-                        Suivi en direct des 12 risques météo sur les 101 départements français : orages violents, crues, canicule, grand froid, neige-verglas et vent violent pour <strong>{currentStation.name}</strong> ({currentStation.department}).
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 self-start md:self-auto shrink-0">
-                      <span className="px-3 py-1 rounded-xl bg-amber-950/80 border border-amber-800 text-xs font-bold text-amber-200">
-                        12 Phénomènes Météo-France
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
+              <div className="space-y-4">
                 <Suspense fallback={<LazyViewFallback />}>
                   <MultiDayVigilanceMatrixCard
                     station={currentStation}
@@ -2243,6 +2221,25 @@ function WeatherApp() {
         onOpenPseudoModal={() => setIsPseudoModalOpen(true)}
         onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
       />
+
+      {/* Automatic December 31 10s Countdown & Midnight Fireworks */}
+      <NewYearCountdownOverlay />
+      {(() => {
+        const d = new Date();
+        const isFestive = (d.getMonth() === 11 && d.getDate() >= 28) || (d.getMonth() === 0 && d.getDate() <= 7);
+        if (!isFestive) return null;
+        return (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('instant_meteo_test_nye'))}
+            title="Lancer le décompte de 10 s et les feux d'artifices du Nouvel An"
+            className="fixed bottom-4 left-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500/90 to-rose-500/90 hover:from-amber-400 hover:to-rose-400 border border-amber-200/60 px-3 py-1.5 text-[11px] font-black text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-95 cursor-pointer backdrop-blur"
+          >
+            <span>🎆</span>
+            <span className="hidden sm:inline">Décompte 10 s</span>
+          </button>
+        );
+      })()}
 
       {/* Pseudo Creation Modal */}
       <PseudoModal

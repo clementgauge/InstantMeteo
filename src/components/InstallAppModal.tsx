@@ -22,7 +22,7 @@ import { markAndroidApkDownloaded } from '../utils/apkDetection';
 const APK_METADATA = {
   fileName: 'Instant-Meteo.apk',
   sizeLabel: '85 Ko (86 827 octets)',
-  version: '2.5.9',
+  version: '2.6.0',
   packageName: 'com.climafrance.precision',
   certSubject: 'CN=InstantMeteoFrance (valide jusqu’en 2054)',
   sha256: '81:7F:0D:A7:85:F3:2C:5D:DC:1C:80:B6:44:22:5E:32:53:7F:B4:BD:9A:21:8F:78:36:9D:20:56:A6:D2:4F:12',
@@ -82,10 +82,31 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     tabLink.click();
   };
 
-  const handleApkDownloadClick = () => {
+  const handleApkDownloadClick = async (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
     markAndroidApkDownloaded();
     setApkDownloaded(true);
-    setTimeout(() => setApkDownloaded(false), 4000);
+    try {
+      const res = await fetch('/Instant-Meteo.apk', { cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && !contentType.includes('text/html')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = 'Instant-Meteo.apk';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      } else {
+        // Fallback vers la route de téléchargement directe du serveur
+        window.location.href = '/Instant-Meteo.apk';
+      }
+    } catch {
+      window.location.href = '/Instant-Meteo.apk';
+    }
+    setTimeout(() => setApkDownloaded(false), 5000);
   };
 
   const handleCopySha = async () => {

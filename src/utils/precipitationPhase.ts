@@ -1,9 +1,12 @@
 export type PrecipPhaseId =
   | 'SEC'
+  | 'BRUINE'
   | 'PLUIE'
+  | 'ORAGE'
   | 'PLUIE_NEIGE'
   | 'NEIGE'
   | 'GRESIL'
+  | 'GRELE'
   | 'VERGLAS';
 
 export interface PrecipPhaseInput {
@@ -60,12 +63,44 @@ export interface PrecipPhaseLegendItem {
 
 export const PRECIP_PHASE_LEGEND: PrecipPhaseLegendItem[] = [
   {
+    id: 'BRUINE',
+    label: 'Bruine',
+    colorDark: '#67e8f9',
+    colorLight: '#06b6d4',
+    strokeDark: '#cffafe',
+    strokeLight: '#0e7490',
+  },
+  {
     id: 'PLUIE',
-    label: 'Pluie / Bruine',
+    label: 'Pluie',
     colorDark: '#0ea5e9',
     colorLight: '#0284c7',
     strokeDark: '#38bdf8',
     strokeLight: '#0369a1',
+  },
+  {
+    id: 'ORAGE',
+    label: 'Orage / Averse',
+    colorDark: '#6366f1',
+    colorLight: '#4f46e5',
+    strokeDark: '#a5b4fc',
+    strokeLight: '#3730a3',
+  },
+  {
+    id: 'GRELE',
+    label: 'Grêle',
+    colorDark: '#f97316',
+    colorLight: '#ea580c',
+    strokeDark: '#fed7aa',
+    strokeLight: '#9a3412',
+  },
+  {
+    id: 'GRESIL',
+    label: 'Grésil',
+    colorDark: '#f59e0b',
+    colorLight: '#d97706',
+    strokeDark: '#fbbf24',
+    strokeLight: '#b45309',
   },
   {
     id: 'PLUIE_NEIGE',
@@ -82,14 +117,6 @@ export const PRECIP_PHASE_LEGEND: PrecipPhaseLegendItem[] = [
     colorLight: '#ecfeff',
     strokeDark: '#22d3ee',
     strokeLight: '#0891b2',
-  },
-  {
-    id: 'GRESIL',
-    label: 'Grésil',
-    colorDark: '#f59e0b',
-    colorLight: '#d97706',
-    strokeDark: '#fbbf24',
-    strokeLight: '#b45309',
   },
   {
     id: 'VERGLAS',
@@ -133,7 +160,11 @@ export function estimateRadarDbz(
   const r = Math.max(0.05, rateMmH);
   // Relation Z-R de Marshall-Palmer adaptée à la phase
   const z =
-    phase === 'GRESIL'
+    phase === 'GRELE'
+      ? 600 * Math.pow(r, 1.8)
+      : phase === 'ORAGE'
+      ? 380 * Math.pow(r, 1.7)
+      : phase === 'GRESIL'
       ? 350 * Math.pow(r, 1.7)
       : phase === 'VERGLAS'
       ? 240 * Math.pow(r, 1.6)
@@ -141,6 +172,8 @@ export function estimateRadarDbz(
       ? 280 * Math.pow(r, 1.65)
       : phase === 'NEIGE'
       ? 140 * Math.pow(r, 2.0)
+      : phase === 'BRUINE'
+      ? 120 * Math.pow(r, 1.45)
       : 200 * Math.pow(r, 1.6);
   const dbz = 10 * Math.log10(Math.max(1, z));
   return Math.max(8, Math.min(68, Math.round(dbz)));
@@ -165,7 +198,14 @@ export function estimateSnowCm(
       ? providedSnowCm
       : 0;
 
-  if (phase === 'SEC' || phase === 'PLUIE' || phase === 'VERGLAS') {
+  if (
+    phase === 'SEC' ||
+    phase === 'BRUINE' ||
+    phase === 'PLUIE' ||
+    phase === 'ORAGE' ||
+    phase === 'GRELE' ||
+    phase === 'VERGLAS'
+  ) {
     return 0;
   }
   if (phase === 'GRESIL') {
@@ -239,14 +279,17 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
   const isWarmLayerAloft = Boolean(input.isWarmLayerAloft);
 
   const isFreezingWmo = [56, 57, 66, 67].includes(code);
-  const isSleetOrHailWmo = [77, 87, 88, 96, 99].includes(code);
+  const isHailWmo = [96, 99].includes(code);
+  const isSleetWmo = [77, 87, 88].includes(code);
   const isSnowWmo = [71, 73, 75, 85, 86].includes(code);
   const isMixedWmo = [68, 69].includes(code);
+  const isStormWmo = [95].includes(code);
   const isConvectiveWmo = [80, 81, 82, 95].includes(code);
   const isDrizzleWmo = [51, 53, 55].includes(code);
   const isWetWmo =
     isFreezingWmo ||
-    isSleetOrHailWmo ||
+    isHailWmo ||
+    isSleetWmo ||
     isSnowWmo ||
     isMixedWmo ||
     [51, 53, 55, 61, 63, 65, 80, 81, 82, 95].includes(code);
@@ -282,17 +325,24 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
 
   let id: PrecipPhaseId = 'PLUIE';
 
-  // 1. VERGLAS / PLUIE VERGLAÇANTE (uniquement si code WMO explicite ou forte inversion/langue douce confirmée en altitude)
+  // 1. VERGLAS / PLUIE VERGLAÇANTE (priorité sécurité maximale)
   const strongWarmNoseAloft =
     isWarmLayerAloft ||
     (iso0 !== undefined && iso0 > alt + 450 && tempC <= 0.2 && rawSnowCm <= 0.02 && rainMm >= 0.05);
   if (isFreezingWmo || (strongWarmNoseAloft && rainMm >= 0.05 && tempC <= 0.2)) {
     id = 'VERGLAS';
   }
-  // 2. GRÉSIL / GRANULES DE GLACE / GRÊLE CONVECTIVE
+  // 2. GRÊLE CONVECTIVE (code WMO 96/99 ou cellule convective très énergétique + fort écho)
   else if (
-    isSleetOrHailWmo ||
-    (prelimDbz >= 45 && (cape >= 400 || liftedIndex <= -2) && rainMm >= 5.0) ||
+    isHailWmo ||
+    ((cape >= 650 || liftedIndex <= -3.5) && (rainMm >= 4.0 || prelimDbz >= 48) && tempC >= 4) ||
+    (isStormWmo && (cape >= 450 || liftedIndex <= -2.5) && rainMm >= 5.0)
+  ) {
+    id = 'GRELE';
+  }
+  // 3. GRÉSIL / GRANULES DE GLACE (neige roulée / billes de glace près de 0–2 °C)
+  else if (
+    isSleetWmo ||
     (rainMm >= 0.08 &&
       tempC >= -0.5 &&
       tempC <= 1.5 &&
@@ -305,7 +355,7 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
   ) {
     id = 'GRESIL';
   }
-  // 3. NEIGE FRANCHE (température froide, Tw <= 0, ou large majorité neigeuse confirmée par le modèle)
+  // 4. NEIGE FRANCHE
   else if (
     isSnowWmo ||
     (rawSnowCm >= 0.08 && (rainMm <= 0.05 || rawSnowCm >= rainMm * 0.75 || tempC <= 0.3)) ||
@@ -314,7 +364,7 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
   ) {
     id = 'NEIGE';
   }
-  // 4. PLUIE-NEIGE / NEIGE FONDANTE (seuils réalistes pour éviter les bascules parasites à +2,8 °C sans neige)
+  // 5. PLUIE-NEIGE / NEIGE FONDANTE
   else if (
     isMixedWmo ||
     (rawSnowCm >= 0.05 && rainMm >= 0.05) ||
@@ -325,6 +375,18 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
       rainMm >= 0.03)
   ) {
     id = 'PLUIE_NEIGE';
+  }
+  // 6. ORAGE / FORTE AVERSE CONVECTIVE
+  else if (
+    isStormWmo ||
+    (isConvectiveWmo && (rainMm >= 3.5 || cape >= 280)) ||
+    (rainMm >= 8.0 && (cape >= 200 || liftedIndex <= -1))
+  ) {
+    id = 'ORAGE';
+  }
+  // 7. BRUINE / CRACHIN (précipitation très fine de nuages bas)
+  else if ((isDrizzleWmo && rainMm < 0.5) || (rainMm < 0.22 && !isConvectiveWmo)) {
+    id = 'BRUINE';
   } else {
     id = 'PLUIE';
   }
@@ -356,12 +418,83 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
     };
   }
 
-  if (id === 'GRESIL') {
-    const isHail = isSleetOrHailWmo && cape >= 350 && tempC >= 5;
+  if (id === 'GRELE') {
     return {
       id,
-      label: isHail ? 'Grêle / averses fortes' : 'Grésil',
-      shortLabel: isHail ? 'Grêle' : 'Grésil',
+      label: rainMm >= 8.0 ? 'Orage de grêle' : 'Risque de grêle',
+      shortLabel: 'Grêle',
+      barColor: isDark ? '#f97316' : '#ea580c',
+      barColorDark: '#f97316',
+      barColorLight: '#ea580c',
+      barStroke: isDark ? '#fed7aa' : '#9a3412',
+      barStrokeDark: '#fed7aa',
+      barStrokeLight: '#9a3412',
+      dotColor: '#f97316',
+      textDarkCls: 'text-orange-200',
+      textLightCls: 'text-orange-800',
+      badgeDarkCls: 'bg-orange-500/30 text-orange-100 border-orange-400/80 ring-1 ring-orange-400/40',
+      badgeLightCls: 'bg-orange-100 text-orange-900 border-orange-500 ring-1 ring-orange-400/40',
+      estimatedSnowCm: 0,
+      radarDbz,
+      radarNote: 'Cellule convective très énergétique (fort dBZ) : risque sérieux de grêlons.',
+      wetBulbC,
+      intensityLabel: rainMm >= 8.0 ? 'Forte averse de grêle' : 'Averse à risque de grêle',
+    };
+  }
+
+  if (id === 'ORAGE') {
+    return {
+      id,
+      label: rainMm >= 8.0 ? 'Averse orageuse forte' : 'Orage / averse',
+      shortLabel: 'Orage',
+      barColor: isDark ? '#6366f1' : '#4f46e5',
+      barColorDark: '#6366f1',
+      barColorLight: '#4f46e5',
+      barStroke: isDark ? '#a5b4fc' : '#3730a3',
+      barStrokeDark: '#a5b4fc',
+      barStrokeLight: '#3730a3',
+      dotColor: '#6366f1',
+      textDarkCls: 'text-indigo-200',
+      textLightCls: 'text-indigo-800',
+      badgeDarkCls: 'bg-indigo-500/30 text-indigo-100 border-indigo-400/70',
+      badgeLightCls: 'bg-indigo-100 text-indigo-900 border-indigo-400',
+      estimatedSnowCm: 0,
+      radarDbz,
+      radarNote: 'Convection active : averses soutenues, rafales et éclairs possibles.',
+      wetBulbC,
+      intensityLabel: rainMm >= 10.0 ? 'Orage violent' : 'Averse orageuse',
+    };
+  }
+
+  if (id === 'BRUINE') {
+    return {
+      id,
+      label: rainMm < 0.05 ? 'Traces / bruine' : 'Bruine',
+      shortLabel: 'Bruine',
+      barColor: isDark ? '#67e8f9' : '#06b6d4',
+      barColorDark: '#67e8f9',
+      barColorLight: '#06b6d4',
+      barStroke: isDark ? '#cffafe' : '#0e7490',
+      barStrokeDark: '#cffafe',
+      barStrokeLight: '#0e7490',
+      dotColor: '#67e8f9',
+      textDarkCls: 'text-cyan-200',
+      textLightCls: 'text-cyan-800',
+      badgeDarkCls: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/40',
+      badgeLightCls: 'bg-cyan-50 text-cyan-800 border-cyan-300',
+      estimatedSnowCm: 0,
+      radarDbz,
+      radarNote: 'Gouttelettes très fines sous nuages bas : souvent sous-détectées par les radars.',
+      wetBulbC,
+      intensityLabel: rainMm < 0.05 ? 'Traces / crachin' : 'Bruine fine',
+    };
+  }
+
+  if (id === 'GRESIL') {
+    return {
+      id,
+      label: 'Grésil',
+      shortLabel: 'Grésil',
       barColor: isDark ? '#f59e0b' : '#d97706',
       barColorDark: '#f59e0b',
       barColorLight: '#d97706',
@@ -375,9 +508,7 @@ export function classifyPrecipitationPhase(input: PrecipPhaseInput): PrecipPhase
       badgeLightCls: 'bg-amber-100 text-amber-800 border-amber-300',
       estimatedSnowCm,
       radarDbz,
-      radarNote: isHail
-        ? 'Noyau convectif très réflectif : chutes de grêle possibles sous cellule.'
-        : 'Échos granuleux en zone de regel : billes de glace ou grésil probables.',
+      radarNote: 'Échos granuleux en zone de regel : billes de glace ou neige roulée probables.',
       wetBulbC,
       intensityLabel: rainMm >= 2.0 ? 'Averses de grésil soutenues' : 'Averses de grésil',
     };
@@ -516,8 +647,17 @@ export function resolveVisualWeatherCodeForPhase(
     if (rawWeatherCode === 85 || rawWeatherCode === 86) return rawWeatherCode;
     return phase.estimatedSnowCm >= 2.5 ? 75 : phase.estimatedSnowCm >= 0.8 ? 73 : 71;
   }
+  if (phase.id === 'GRELE') {
+    return rawWeatherCode === 96 || rawWeatherCode === 99 ? rawWeatherCode : rainMm >= 8 ? 99 : 96;
+  }
+  if (phase.id === 'ORAGE') {
+    return rawWeatherCode === 95 || [81, 82].includes(rawWeatherCode) ? rawWeatherCode : 95;
+  }
   if (phase.id === 'GRESIL') {
-    return [77, 87, 88, 96, 99].includes(rawWeatherCode) ? rawWeatherCode : 77;
+    return [77, 87, 88].includes(rawWeatherCode) ? rawWeatherCode : 77;
+  }
+  if (phase.id === 'BRUINE') {
+    return [51, 53, 55].includes(rawWeatherCode) ? rawWeatherCode : 51;
   }
   if (phase.id === 'PLUIE') {
     if ([80, 81, 82, 95].includes(rawWeatherCode) && rainMm >= 0.1) return rawWeatherCode;
@@ -527,7 +667,7 @@ export function resolveVisualWeatherCodeForPhase(
     return 51;
   }
   // SEC : ne jamais laisser traîner un code de précipitation
-  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 71, 73, 75, 77, 80, 81, 82, 85, 86].includes(rawWeatherCode)) {
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 68, 69, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99].includes(rawWeatherCode)) {
     return 3;
   }
   return rawWeatherCode;
@@ -577,6 +717,14 @@ export function formatPrecipQuantity(
   if (phase.id === 'VERGLAS') {
     const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
     return { primary, secondary: 'risque glissant', compact: primary };
+  }
+  if (phase.id === 'GRELE') {
+    const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+    return { primary, secondary: 'risque grêlons', compact: primary };
+  }
+  if (phase.id === 'ORAGE') {
+    const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
+    return { primary, secondary: 'averse convective', compact: primary };
   }
   if (phase.id === 'GRESIL') {
     const primary = r >= 0.02 ? formatMmFr(r) : 'Traces';
@@ -650,25 +798,35 @@ export function resolveCoherentPrecipRisk(
   const typeNoun =
     phase.id === 'VERGLAS'
       ? 'Verglas'
+      : phase.id === 'GRELE'
+      ? 'Grêle'
+      : phase.id === 'ORAGE'
+      ? 'Orage'
       : phase.id === 'GRESIL'
       ? 'Grésil'
       : phase.id === 'NEIGE'
       ? 'Neige'
       : phase.id === 'PLUIE_NEIGE'
       ? 'Mixte'
-      : phase.shortLabel === 'Bruine'
+      : phase.id === 'BRUINE'
       ? 'Bruine'
       : 'Pluie';
 
   const toneCls =
     phase.id === 'VERGLAS'
       ? 'text-rose-700 dark:text-rose-300 font-semibold'
+      : phase.id === 'GRELE'
+      ? 'text-orange-700 dark:text-orange-300 font-semibold'
+      : phase.id === 'ORAGE'
+      ? 'text-indigo-700 dark:text-indigo-300 font-semibold'
       : phase.id === 'GRESIL'
       ? 'text-amber-700 dark:text-amber-300 font-semibold'
       : phase.id === 'NEIGE'
       ? 'text-cyan-700 dark:text-cyan-200 font-semibold'
       : phase.id === 'PLUIE_NEIGE'
       ? 'text-violet-700 dark:text-violet-300 font-semibold'
+      : phase.id === 'BRUINE'
+      ? 'text-cyan-600 dark:text-cyan-300 font-medium'
       : pct >= 70
       ? 'text-sky-700 dark:text-sky-300 font-semibold'
       : 'text-slate-600 dark:text-slate-300';

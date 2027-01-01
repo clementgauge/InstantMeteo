@@ -121,10 +121,11 @@ export const UpdateNotificationPrompt: React.FC<UpdateNotificationPromptProps> =
             <button
               type="button"
               onClick={() => applyAppUpdate(updateInfo)}
-              className="p-1 rounded-lg bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 cursor-pointer"
-              title="Actualiser"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/25 border border-cyan-400/60 text-cyan-100 font-bold text-[10px] cursor-pointer"
+              title="Mettre à jour immédiatement sans réinstaller l'APK"
             >
               <RefreshCw className="h-3 w-3 text-cyan-300" />
+              <span>MàJ</span>
             </button>
           </div>
         </div>
@@ -203,11 +204,11 @@ export const UpdateNotificationPrompt: React.FC<UpdateNotificationPromptProps> =
               <button
                 type="button"
                 onClick={() => applyAppUpdate(updateInfo)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 font-bold text-[10px] transition cursor-pointer"
-                title="Actualiser"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-400/60 text-cyan-100 font-bold text-[10px] transition cursor-pointer"
+                title="Mettre à jour maintenant sans réinstaller l'APK"
               >
                 <RefreshCw className="h-3 w-3 text-cyan-300" />
-                <span>Actualiser</span>
+                <span>Mettre à jour</span>
               </button>
               <button
                 type="button"
@@ -241,6 +242,9 @@ export const UpdateNotificationPrompt: React.FC<UpdateNotificationPromptProps> =
                   </li>
                 ))}
               </ul>
+              <p className="text-[10.5px] text-emerald-300/95 font-semibold leading-snug pt-1">
+                Mise à jour directe sur toutes les anciennes versions : cliquez sur « Mettre à jour » pour appliquer les nouveautés sans réinstaller le fichier APK.
+              </p>
             </div>
           )}
 

@@ -45,10 +45,13 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
     setQuestion('');
     setIsAsking(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 9000);
     try {
       const res = await fetch('/api/ask-climatologist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           station,
           weather,
@@ -81,6 +84,7 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
         { sender: 'ai', text: `Concernant ${station.name}, les conditions météo actuelles restent stables. Prenez soin de vous !` }
       ]);
     } finally {
+      window.clearTimeout(timeoutId);
       setIsAsking(false);
     }
   };

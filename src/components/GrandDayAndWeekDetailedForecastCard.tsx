@@ -86,11 +86,14 @@ function getHourNumberSafe(h: HourlyForecast): number {
 
 const PHASE_PRIORITY: Record<PrecipPhaseId, number> = {
   SEC: 0,
-  PLUIE: 1,
-  PLUIE_NEIGE: 2,
-  NEIGE: 3,
-  GRESIL: 4,
-  VERGLAS: 5,
+  BRUINE: 1,
+  PLUIE: 2,
+  PLUIE_NEIGE: 3,
+  NEIGE: 4,
+  ORAGE: 5,
+  GRESIL: 6,
+  GRELE: 7,
+  VERGLAS: 8,
 };
 
 function resolveHourPhaseInfo(h: HourlyForecast, stationAltitude: number): PrecipPhaseInfo {
@@ -123,12 +126,18 @@ function getPhaseCellBadgeClasses(phaseId: PrecipPhaseId): string {
   switch (phaseId) {
     case 'VERGLAS':
       return 'bg-rose-100 border-rose-500 text-rose-900 font-extrabold ring-1 ring-rose-400/40 dark:bg-rose-600/35 dark:border-rose-400 dark:text-rose-100 dark:ring-rose-400/35';
+    case 'GRELE':
+      return 'bg-orange-100 border-orange-500 text-orange-900 font-extrabold ring-1 ring-orange-400/40 dark:bg-orange-500/30 dark:border-orange-400 dark:text-orange-100 dark:ring-orange-400/35';
+    case 'ORAGE':
+      return 'bg-indigo-100 border-indigo-400 text-indigo-900 font-semibold dark:bg-indigo-500/30 dark:border-indigo-400/70 dark:text-indigo-100';
     case 'GRESIL':
       return 'bg-amber-100 border-amber-400 text-amber-900 dark:bg-amber-500/20 dark:border-amber-400/60 dark:text-amber-200';
     case 'NEIGE':
       return 'bg-cyan-50 border-cyan-600 text-cyan-950 font-extrabold ring-1 ring-cyan-500/30 dark:bg-white/25 dark:border-cyan-300 dark:text-white dark:ring-white/30';
     case 'PLUIE_NEIGE':
       return 'bg-violet-100 border-violet-400 text-violet-900 dark:bg-violet-500/25 dark:border-violet-400/60 dark:text-violet-200';
+    case 'BRUINE':
+      return 'bg-cyan-50 border-cyan-300 text-cyan-800 dark:bg-cyan-500/15 dark:border-cyan-400/40 dark:text-cyan-200';
     case 'PLUIE':
       return 'bg-sky-50 border-sky-200 text-sky-800 dark:bg-sky-500/15 dark:border-sky-500/35 dark:text-sky-200';
     default:

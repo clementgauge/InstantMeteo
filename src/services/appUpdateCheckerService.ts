@@ -276,10 +276,17 @@ export async function initAppUpdateChecker(): Promise<void> {
       previousActiveBuild = localStorage.getItem(ACTIVE_BUILD_KEY);
     } catch (_) {}
 
-    // Dans l'APK Android, si le build serveur a changé depuis le dernier lancement, purger & recharger immédiatement
+    // Dans l'APK Android, si le build serveur a changé depuis le dernier lancement, purger & recharger automatiquement
+    // tout en laissant la notification s'afficher pour que l'utilisateur voie la mise à jour sans réinstaller l'APK
     if (isApk && previousActiveBuild && initial.buildId && previousActiveBuild !== initial.buildId) {
       const reloaded = await triggerAutoUpdateIfNeeded(initial, true);
       if (reloaded) return;
+      // Si le rechargement vient déjà d'avoir lieu dans cette session, on force l'affichage de la notice
+      currentVersionInfo = initial;
+      if (!isUpdateAlreadyDismissed(initial)) {
+        notifyUpdateAvailable(initial, true);
+      }
+      return;
     }
 
     try {

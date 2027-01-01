@@ -145,11 +145,14 @@ export const TodayPrecipitationDiagnosticCard: React.FC<TodayPrecipitationDiagno
 
   const phasePriority: Record<PrecipPhaseId, number> = {
     SEC: 0,
-    PLUIE: 1,
-    PLUIE_NEIGE: 2,
-    NEIGE: 3,
-    GRESIL: 4,
-    VERGLAS: 5,
+    BRUINE: 1,
+    PLUIE: 2,
+    PLUIE_NEIGE: 3,
+    NEIGE: 4,
+    ORAGE: 5,
+    GRESIL: 6,
+    GRELE: 7,
+    VERGLAS: 8,
   };
 
   // Hourly timeline for chart (24 hours of today) with exact phase classification

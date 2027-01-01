@@ -1,15 +1,29 @@
 {
-  "version": "2.5.8",
-  "buildId": "build-20261218-258",
-  "updatedAt": "2026-12-18T17:30:00.000Z",
-  "title": "Mises à jour auto APK/Web, Trafic SkyMap & Neige stabilisée",
-  "changelog": "Mise à jour automatique de l'application (APK/WebView & PWA sans cache bloqué), délais de trafic réalistes et couleurs proportionnelles bleu → jaune → orange → rouge sur SkyMap, et stabilisation de la hauteur de neige sans chute.",
+  "version": "2.6.0",
+  "buildId": "build-20270101-260",
+  "updatedAt": "2027-01-01T01:40:00.000Z",
+  "title": "IA Direct Multi-Modèles, Grêle & Faisceaux 1h/3h, Bulletin 4 Semaines Régional & Monde, Feux d'artifices Nouvel An",
+  "changelog": "Assistant IA Direct surpuissant (jusqu'à 12 modèles météo croisés), nouveaux types de précipitations (grêle, bruine, orage) reflétés sur les faisceaux 1h et 3h, bulletin à 4 semaines avec vraies données par région de France et par pays, APK direct avec mise à jour sans réinstallation, et décompte du Nouvel An avec feux d'artifices.",
   "changes": [
-    "🔄 Mises à jour automatiques APK & PWA : purge auto du cache, rechargement intelligent et zéro vieille version figée",
-    "🗺️ SkyMap trajet : délais bouchons réalistes (fin des +20/+40 min excessifs) et tracé bleu → jaune → orange → rouge",
-    "❄️ Neige montagne : hauteur de neige stabilisée qui n'augmente plus sans chute de neige"
+    "🎆 Nouvel An : décompte automatique de 10 s avant minuit le 31 décembre et feux d'artifices « Bonne Année » à 00h00",
+    "🤖 IA Direct surpuissante : croisement de jusqu'à 12 modèles météo en temps réel (AROME, ARPEGE, ECMWF, ICON, GFS, GEM, UKMO, JMA, KNMI, MET Norway…)",
+    "🌨️ Faisceaux 1h & 3h par type de précipitation : ajout de la grêle, bruine, averse/orage, pluie-neige, neige, grésil et verglas",
+    "🌍 Bulletin 4 semaines réel : bilan détaillé des 13 régions françaises et de 13 grands pays du monde",
+    "📦 APK Android en téléchargement direct (.apk) + alerte automatique de mise à jour sans réinstaller sur les anciennes versions"
   ],
   "history": [
+    {
+      "version": "2.5.8",
+      "buildId": "build-20261218-258",
+      "updatedAt": "2026-12-18T17:30:00.000Z",
+      "title": "Mises à jour auto APK/Web, Trafic SkyMap & Neige stabilisée",
+      "changelog": "Mise à jour automatique de l'application (APK/WebView & PWA sans cache bloqué), délais de trafic réalistes et couleurs proportionnelles bleu → jaune → orange → rouge sur SkyMap, et stabilisation de la hauteur de neige sans chute.",
+      "changes": [
+        "🔄 Mises à jour automatiques APK & PWA : purge auto du cache, rechargement intelligent et zéro vieille version figée",
+        "🗺️ SkyMap trajet : délais bouchons réalistes (fin des +20/+40 min excessifs) et tracé bleu → jaune → orange → rouge",
+        "❄️ Neige montagne : hauteur de neige stabilisée qui n'augmente plus sans chute de neige"
+      ]
+    },
     {
       "version": "2.5.7",
       "buildId": "build-20261216-257",

@@ -5,10 +5,13 @@ export async function generateClimateDiagnostic(
   weather: CurrentWeather,
   anomaly: ClimateAnomaly
 ): Promise<AiDiagnostic> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 9000);
   try {
     const res = await fetch('/api/diagnose', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify({ station, weather, anomaly })
     });
 
@@ -28,6 +31,8 @@ export async function generateClimateDiagnostic(
     }
   } catch (err) {
     console.warn('Utilisation du moteur de diagnostic local optimisé:', err);
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 
   return generateLocalIntelligentDiagnostic(station, weather, anomaly);

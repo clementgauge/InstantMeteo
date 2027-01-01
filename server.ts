@@ -30,6 +30,8 @@ import { registerBeachProxyRoutes } from './src/server/beachProxyRoutes';
 import { registerWebcamImageProxyRoute } from './src/server/webcamImageProxy';
 import { registerWorldWebcamsRoutes } from './src/server/worldWebcamsRoutes';
 import { registerFieldRadarAssistantRoutes } from './src/server/fieldRadarAssistantRoutes';
+import { registerFourWeekBulletinRoute } from './src/server/fourWeekBulletinRoute';
+import { registerPrefectureBulletinsRoute } from './src/server/prefectureBulletinsRoute';
 import {
   loadSncfGtfsRtAlerts,
   loadSncfGtfsRtTripUpdates,
@@ -60,7 +62,70 @@ try {
   // Ignore si .env indisponible
 }
 
-const MODEL_FAST = process.env.GEMINI_MODEL_FAST || 'gemini-4-hydrogen';
+const MODEL_FAST = process.env.GEMINI_MODEL_FAST || 'gemini-3.5-flash-lite';
+const AI_ROUTE_TIMEOUT_MS = 5000;
+const diagnoseCache = new Map<string, { ts: number; data: any }>();
+const climatologistCache = new Map<string, { ts: number; answer: string }>();
+
+async function withServerTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timeout after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function parseAiJsonLoose(raw: string): any {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('Invalid JSON response');
+  }
+}
+
+function setBoundedCache<T>(map: Map<string, T>, key: string, value: T, maxSize = 150): void {
+  if (map.size >= maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
+
+const DIAGNOSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    summary: { type: 'string' },
+    healthAdvice: { type: 'array', items: { type: 'string' } },
+    agricultureImpact: { type: 'string' },
+    energyImpact: { type: 'string' },
+    extremeRiskLevel: { type: 'string', enum: ['FAIBLE', 'MODÉRÉ', 'ÉLEVÉ', 'EXTRÊME'] },
+    vigilanceMessage: { type: 'string' },
+  },
+  required: [
+    'summary',
+    'healthAdvice',
+    'agricultureImpact',
+    'energyImpact',
+    'extremeRiskLevel',
+    'vigilanceMessage',
+  ],
+};
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
 // Lazy initialization du client Gemini côté serveur (sécurisation stricte des clés)
@@ -238,18 +303,29 @@ app.use((req, res, next) => {
       return;
     }
 
+    const isReadOnlyCachedGet =
+      req.method === 'GET' &&
+      (req.path === '/api/health' ||
+        req.path === '/api/open-meteo/forecast' ||
+        req.path === '/api/four-week-bulletin' ||
+        req.path === '/api/prefecture-bulletins' ||
+        req.path === '/api/city-photo' ||
+        req.path === '/api/stats/realtime');
+
     const now = Date.now();
-    const rateData = ipRequestCounts.get(clientIp);
-    if (!rateData || now > rateData.resetTime) {
-      ipRequestCounts.set(clientIp, { count: 1, resetTime: now + 60000 });
-    } else {
-      rateData.count++;
-      if (rateData.count > 240) {
-        res.status(429).json({
-          error: 'Limite de requêtes atteinte. Protection anti-scraping active.',
-          status: 429
-        });
-        return;
+    if (!isReadOnlyCachedGet) {
+      const rateData = ipRequestCounts.get(clientIp);
+      if (!rateData || now > rateData.resetTime) {
+        ipRequestCounts.set(clientIp, { count: 1, resetTime: now + 60000 });
+      } else {
+        rateData.count++;
+        if (rateData.count > 1200) {
+          res.status(429).json({
+            error: 'Limite de requêtes atteinte. Protection anti-scraping active.',
+            status: 429
+          });
+          return;
+        }
       }
     }
 
@@ -649,51 +725,59 @@ app.post('/api/diagnose', async (req, res) => {
       return;
     }
 
+    const cacheKey = `${String(station.name || '').toLowerCase()}|${Math.round(Number(weather.temperature) || 0)}|${Math.round(Number(weather.windSpeed) || 0)}|${String(weather.weatherDescription || '')}|${Math.round(Number(anomaly?.tempAnomaly) || 0)}`;
+    const cached = diagnoseCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 5 * 60 * 1000) {
+      res.json({ success: true, diagnostic: cached.data, cached: true });
+      return;
+    }
+
     const ai = getGeminiClient();
     if (!ai) {
       res.json({ success: false, fallback: true, message: 'Clé API non configurée sur le serveur' });
       return;
     }
 
-    const prompt = `Tu rédiges le point météo pour un site météo français grand public, avec le ton naturel, posé et direct d'un prévisionniste humain (jamais robotique, pas de formules toutes faites, aucune mention d'IA, d'algorithme ou de modèle de langage).
-Rédige un bulletin clair et concret pour la station suivante en France :
-- Station : ${station.name} (${station.department || ''}, ${station.region || ''})
-- Climat régional : ${station.climateZone || 'Tempéré océanique'}
-- Température actuelle : ${weather.temperature}°C (Ressentie : ${weather.feelsLike}°C, Min: ${weather.tempMin}°C, Max: ${weather.tempMax}°C)
-- Normale de saison 1991-2020 : ${anomaly?.normalTemp || 15}°C
-- Écart thermique (Anomalie) : ${anomaly?.tempAnomaly > 0 ? '+' : ''}${anomaly?.tempAnomaly || 0}°C
-- Humidité : ${weather.humidity}%, Vent : ${weather.windSpeed} km/h, Indice UV : ${weather.uvIndex}
-- Qualité de l'air : AQI ${weather.airQualityAqi} (${weather.airQualityLabel})
-- Conditions : ${weather.weatherDescription}
-- Record historique de la station : Max ${station.allTimeRecordMax || 40}°C / Min ${station.allTimeRecordMin || -15}°C
+    const systemInstruction = `Tu rédiges le point météo pour un site météo français grand public, avec le ton naturel, posé et direct d'un prévisionniste humain (jamais robotique, pas de formules toutes faites, aucune mention d'IA, d'algorithme ou de modèle de langage). Sois concis et précis.`;
 
-Fournis une réponse au format JSON strict avec les clés suivantes :
-{
-  "summary": "Résumé concis de la situation météo-climatique (2 phrases claires sans jargon).",
-  "healthAdvice": [
-    "Conseil santé n°1 pratique et bienveillant (notamment pour les seniors/personnes sensibles)",
-    "Conseil santé n°2 sur l'aération, l'hydratation ou les horaires de sortie",
-    "Conseil santé n°3 sur l'exposition UV ou la qualité de l'air"
-  ],
-  "agricultureImpact": "Impact direct sur les cultures locales, les jardins, la végétation ou la réserve en eau du sol.",
-  "energyImpact": "Conséquence sur la consommation électrique / chauffage ou climatisation.",
-  "extremeRiskLevel": "FAIBLE" | "MODÉRÉ" | "ÉLEVÉ" | "EXTRÊME",
-  "vigilanceMessage": "Consigne clé de vigilance ou message rassurant pour les prochaines 24 heures."
-}`;
+    const prompt = `Station : ${station.name} (${station.department || ''}, ${station.region || ''})
+Climat régional : ${station.climateZone || 'Tempéré océanique'}
+Température : ${weather.temperature}°C (ressentie ${weather.feelsLike}°C, min ${weather.tempMin}°C, max ${weather.tempMax}°C)
+Normale 1991-2020 : ${anomaly?.normalTemp || 15}°C (écart ${anomaly?.tempAnomaly > 0 ? '+' : ''}${anomaly?.tempAnomaly || 0}°C)
+Humidité : ${weather.humidity}%, Vent : ${weather.windSpeed} km/h, UV : ${weather.uvIndex}
+Qualité de l'air : AQI ${weather.airQualityAqi} (${weather.airQualityLabel})
+Conditions : ${weather.weatherDescription}
+Records : max ${station.allTimeRecordMax || 40}°C / min ${station.allTimeRecordMin || -15}°C
 
-    const response = await ai.models.generateContent({
-      model: MODEL_FAST,
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-      }
-    });
+Remplis :
+- summary : 2 phrases claires sur la situation actuelle.
+- healthAdvice : 3 conseils santé courts et pratiques.
+- agricultureImpact : 1 phrase sur le jardin/cultures/sols.
+- energyImpact : 1 phrase sur chauffage/clim/consommation.
+- extremeRiskLevel : FAIBLE, MODÉRÉ, ÉLEVÉ ou EXTRÊME.
+- vigilanceMessage : 1 consigne clé pour les 24h.`;
 
-    const responseText = response.text || '{}';
-    const diagnostic = JSON.parse(responseText);
+    const interaction = await withServerTimeout(
+      ai.interactions.create({
+        model: MODEL_FAST,
+        input: prompt,
+        system_instruction: systemInstruction,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: DIAGNOSE_SCHEMA,
+        },
+        store: false,
+      }),
+      AI_ROUTE_TIMEOUT_MS
+    );
+
+    const responseText = interaction.output_text?.trim() || '{}';
+    const diagnostic = parseAiJsonLoose(responseText);
+    setBoundedCache(diagnoseCache, cacheKey, { ts: Date.now(), data: diagnostic });
     res.json({ success: true, diagnostic });
   } catch (err: any) {
-    console.error('Erreur API Gemini serveur:', err);
+    console.warn('Fallback /api/diagnose:', err?.message || err);
     res.json({ success: false, fallback: true, message: 'Service de diagnostic temporairement indisponible' });
   }
 });
@@ -707,35 +791,51 @@ app.post('/api/ask-climatologist', async (req, res) => {
       return;
     }
 
+    const cleanQ = String(question).trim().slice(0, 400);
+    const cacheKey = `${String(station.name || '').toLowerCase()}|${Math.round(Number(weather.temperature) || 0)}|${String(weather.weatherDescription || '')}|${cleanQ.toLowerCase()}`;
+    const cached = climatologistCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 3 * 60 * 1000) {
+      res.json({ success: true, answer: cached.answer, cached: true });
+      return;
+    }
+
     const ai = getGeminiClient();
     if (!ai) {
-      res.json({ 
-        success: false, 
-        fallback: true, 
-        answer: `Pour la station de ${station.name} (${weather.temperature}°C actuels), il est recommandé de suivre les consignes habituelles : bien s'hydrater, aérer en matinée et profiter des moments doux de la journée.` 
+      res.json({
+        success: false,
+        fallback: true,
+        answer: `Pour la station de ${station.name} (${weather.temperature}°C actuels), il est recommandé de suivre les consignes habituelles : bien s'hydrater, aérer en matinée et profiter des moments doux de la journée.`,
       });
       return;
     }
 
-    const prompt = `Un visiteur pose une question pratique à l'équipe météo d'Instant Météo :
-Station actuelle : ${station.name} (${station.department || ''})
+    const prompt = `Station : ${station.name} (${station.department || ''})
 Conditions : ${weather.temperature}°C (${weather.weatherDescription || ''}), humidité ${weather.humidity}%, vent ${weather.windSpeed} km/h, UV ${weather.uvIndex}.
-Question du visiteur : "${question}"
-Réponds comme un vrai prévisionniste français : ton simple, chaleureux et direct, en 3 ou 4 phrases courtes, sans jargon, sans formules automatiques et sans jamais mentionner d'IA.`;
+Question : "${cleanQ}"`;
 
-    const resp = await ai.models.generateContent({
-      model: MODEL_FAST,
-      contents: prompt
-    });
+    const interaction = await withServerTimeout(
+      ai.interactions.create({
+        model: MODEL_FAST,
+        input: prompt,
+        system_instruction:
+          "Réponds comme un vrai prévisionniste français : ton simple, chaleureux et direct, en 2 ou 3 phrases courtes, sans jargon et sans jamais mentionner d'IA.",
+        store: false,
+      }),
+      AI_ROUTE_TIMEOUT_MS
+    );
 
-    const answer = resp.text || "Nos experts météo restent à votre disposition pour toute précision.";
+    const answer =
+      interaction.output_text?.trim() ||
+      'Nos experts météo restent à votre disposition pour toute précision.';
+    setBoundedCache(climatologistCache, cacheKey, { ts: Date.now(), answer });
     res.json({ success: true, answer });
   } catch (err: any) {
-    console.error('Erreur conversation climatologue:', err);
-    res.json({ 
-      success: false, 
-      fallback: true, 
-      answer: `Pour la station de ${station.name} (${weather.temperature}°C actuels), il est recommandé de suivre les consignes habituelles : aérer en matinée, boire de l'eau régulièrement et profiter des moments doux de la journée.` 
+    console.warn('Fallback /api/ask-climatologist:', err?.message || err);
+    const { station, weather } = req.body || {};
+    res.json({
+      success: false,
+      fallback: true,
+      answer: `Pour la station de ${station?.name || 'votre commune'} (${weather?.temperature ?? '—'}°C actuels), il est recommandé de suivre les consignes habituelles : aérer en matinée, adapter sa tenue et profiter des moments doux de la journée.`,
     });
   }
 });
@@ -2312,44 +2412,67 @@ app.get('/api/city-photo', async (req, res) => {
 
   const cacheKey = `${city.toLowerCase()}_${country.toLowerCase()}`;
   const cached = cityPhotoCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < 3600000 * 24) { // 24h cache
+  if (cached && Date.now() - cached.timestamp < 3600000 * 24) { // 24h cache (fallback uses shorter TTL via backdated timestamp)
     res.json({ url: cached.url, photoUrl: cached.url, city, fromCache: true });
     return;
   }
 
   try {
-    // 1. Recherche via l'API Wikipedia en français puis anglais
-    const searchTerms = [`${city} ${country}`, city, `${city} panorama`];
+    // 1. Recherche via l'API Wikipedia en français puis anglais (avec arrêt immédiat en cas de timeout)
+    const attempts = [
+      { lang: 'fr', term: `${city} ${country}`.trim() },
+      { lang: 'fr', term: city },
+      { lang: 'en', term: `${city} ${country}`.trim() },
+    ];
     let photoUrl = '';
+    let timedOut = false;
 
-    for (const term of searchTerms) {
-      const wikiUrl = `https://fr.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&generator=search&gsrsearch=${encodeURIComponent(term)}&gsrlimit=1&pithumbsize=1920&origin=*`;
-      const response = await fetch(wikiUrl, {
-        headers: { 'User-Agent': 'InstantMeteo/2.5 (contact@instantmeteo.fr)' },
-        signal: AbortSignal.timeout(3000)
-      });
-      if (response.ok) {
-        const data = await response.json();
-        const pages = data?.query?.pages;
-        if (pages) {
-          const firstPageKey = Object.keys(pages)[0];
-          const page = pages[firstPageKey];
-          if (page?.thumbnail?.source) {
-            photoUrl = page.thumbnail.source;
-            break;
+    for (const { lang, term } of attempts) {
+      if (timedOut) break;
+      try {
+        const wikiUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&prop=pageimages&generator=search&gsrsearch=${encodeURIComponent(term)}&gsrlimit=1&pithumbsize=1920&origin=*`;
+        const response = await fetch(wikiUrl, {
+          headers: { 'User-Agent': 'InstantMeteo/2.6 (contact@instantmeteo.fr)' },
+          signal: AbortSignal.timeout(5500),
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const pages = data?.query?.pages;
+          if (pages) {
+            const firstPageKey = Object.keys(pages)[0];
+            const page = pages[firstPageKey];
+            if (page?.thumbnail?.source) {
+              photoUrl = page.thumbnail.source;
+              break;
+            }
           }
+        }
+      } catch (fetchErr: any) {
+        const errName = fetchErr?.name || '';
+        if (errName === 'TimeoutError' || errName === 'AbortError') {
+          timedOut = true;
+          break;
         }
       }
     }
 
     if (!photoUrl) {
-      photoUrl = defaultGeoPhoto;
+      // Cache le repli pendant 15 min seulement (évite les timeouts répétés tout en retentant plus tard)
+      const fifteenMinBackdate = Date.now() - (3600000 * 24 - 15 * 60 * 1000);
+      cityPhotoCache.set(cacheKey, { url: defaultGeoPhoto, timestamp: fifteenMinBackdate });
+      res.json({ url: defaultGeoPhoto, photoUrl: defaultGeoPhoto, city, country, fallback: true });
+      return;
     }
 
     cityPhotoCache.set(cacheKey, { url: photoUrl, timestamp: Date.now() });
     res.json({ url: photoUrl, photoUrl, city, country });
-  } catch (err) {
-    console.warn('Erreur récupération photo ville:', err);
+  } catch (err: any) {
+    const errName = err?.name || '';
+    if (errName !== 'TimeoutError' && errName !== 'AbortError') {
+      console.warn('Erreur récupération photo ville:', err?.message || err);
+    }
+    const fifteenMinBackdate = Date.now() - (3600000 * 24 - 15 * 60 * 1000);
+    cityPhotoCache.set(cacheKey, { url: defaultGeoPhoto, timestamp: fifteenMinBackdate });
     res.json({ url: defaultGeoPhoto, photoUrl: defaultGeoPhoto, city, fallback: true });
   }
 });
@@ -4085,9 +4208,12 @@ async function startServer() {
     return res.json({ ok: true, entry, totalCount: worldAltRegistry.size });
   });
 
-  // Proxy cache serveur pour Open-Meteo forecast (résilience anti-429 / réseau navigateur)
+  // Proxy cache serveur pour Open-Meteo forecast (résilience anti-429 / déduplication / stale fallback)
   const openMeteoProxyCache = new Map<string, { fetchedAt: number; payload: any }>();
-  const OPEN_METEO_PROXY_TTL_MS = 120 * 1000;
+  const openMeteoInFlight = new Map<string, Promise<any>>();
+  const OPEN_METEO_PROXY_TTL_MS = 5 * 60 * 1000;
+  const OPEN_METEO_STALE_TTL_MS = 24 * 60 * 60 * 1000;
+  let openMeteoCooldownUntil = 0;
   const ALLOWED_OM_PARAMS = new Set([
     'latitude',
     'longitude',
@@ -4104,7 +4230,7 @@ async function startServer() {
 
   app.get('/api/open-meteo/forecast', async (req, res) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    res.setHeader('Cache-Control', 'public, max-age=120');
+    res.setHeader('Cache-Control', 'public, max-age=300');
 
     const lat = Number(req.query.latitude);
     const lon = Number(req.query.longitude);
@@ -4115,7 +4241,9 @@ async function startServer() {
     const forwardParams = new URLSearchParams();
     for (const [key, val] of Object.entries(req.query)) {
       if (ALLOWED_OM_PARAMS.has(key) && typeof val === 'string' && val.length <= 2000) {
-        forwardParams.set(key, val);
+        if (key === 'latitude') forwardParams.set(key, lat.toFixed(2));
+        else if (key === 'longitude') forwardParams.set(key, lon.toFixed(2));
+        else forwardParams.set(key, val);
       }
     }
     const cacheKey = forwardParams.toString();
@@ -4125,26 +4253,56 @@ async function startServer() {
       return res.json(cached.payload);
     }
 
-    try {
-      const upstream = await fetch(`https://api.open-meteo.com/v1/forecast?${cacheKey}`, {
-        signal: AbortSignal.timeout(9000),
-        headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.5' },
-      });
-      if (!upstream.ok) {
-        if (cached) return res.json(cached.payload);
-        return res.status(upstream.status).json({ error: `Open-Meteo HTTP ${upstream.status}` });
-      }
-      const payload = await upstream.json();
-      if (openMeteoProxyCache.size > 400) {
-        const oldestKey = openMeteoProxyCache.keys().next().value;
-        if (oldestKey) openMeteoProxyCache.delete(oldestKey);
-      }
-      openMeteoProxyCache.set(cacheKey, { fetchedAt: now, payload });
-      return res.json(payload);
-    } catch {
-      if (cached) return res.json(cached.payload);
-      return res.status(502).json({ error: 'Open-Meteo upstream unreachable' });
+    // During upstream 429 cooldown, serve stale cache immediately without hitting Open-Meteo
+    if (now < openMeteoCooldownUntil && cached && now - cached.fetchedAt < OPEN_METEO_STALE_TTL_MS) {
+      res.setHeader('X-Cache-Status', 'stale-cooldown');
+      return res.json(cached.payload);
     }
+
+    let pending = openMeteoInFlight.get(cacheKey);
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const upstream = await fetch(`https://api.open-meteo.com/v1/forecast?${cacheKey}`, {
+            signal: AbortSignal.timeout(9000),
+            headers: { 'Accept': 'application/json', 'User-Agent': 'InstantMeteo/2.6' },
+          });
+          if (upstream.status === 429) {
+            openMeteoCooldownUntil = Date.now() + 45_000;
+            return { ok: false, status: 429 };
+          }
+          if (!upstream.ok) {
+            return { ok: false, status: upstream.status };
+          }
+          const payload = await upstream.json();
+          if (openMeteoProxyCache.size > 600) {
+            const oldestKey = openMeteoProxyCache.keys().next().value;
+            if (oldestKey) openMeteoProxyCache.delete(oldestKey);
+          }
+          openMeteoProxyCache.set(cacheKey, { fetchedAt: Date.now(), payload });
+          return { ok: true, payload };
+        } catch {
+          return { ok: false, status: 502 };
+        } finally {
+          openMeteoInFlight.delete(cacheKey);
+        }
+      })();
+      openMeteoInFlight.set(cacheKey, pending);
+    }
+
+    const result = await pending;
+    if (result.ok) {
+      return res.json(result.payload);
+    }
+    if (cached && Date.now() - cached.fetchedAt < OPEN_METEO_STALE_TTL_MS) {
+      res.setHeader('X-Cache-Status', 'stale-fallback');
+      return res.json(cached.payload);
+    }
+    return res.status(result.status === 429 ? 503 : result.status || 502).json({
+      error: result.status === 429
+        ? 'Source météo momentanément très sollicitée, réessayez dans quelques secondes.'
+        : `Open-Meteo HTTP ${result.status || 502}`,
+    });
   });
 
   // API temps réel des stations de ski (LiftRadar Europe + SkiRadar France Data.gouv)
@@ -5242,6 +5400,8 @@ async function startServer() {
   registerWebcamImageProxyRoute(app);
   registerWorldWebcamsRoutes(app);
   registerFieldRadarAssistantRoutes(app);
+  registerFourWeekBulletinRoute(app);
+  registerPrefectureBulletinsRoute(app);
 
   // =============================================================
   // API TRANSPORTS PUBLICS TEMPS RÉEL (PRIM IDFM + MOBILITÉ FRANCE PAN + IDFM OPEN DATA)
@@ -7746,13 +7906,28 @@ async function startServer() {
             '**/node_modules/**',
             '**/.git/**',
             '**/.bun/**',
+            '**/dist/**',
+            '**/data/**',
+            '/proc/**',
             '/root/.bun/**',
             /[\\/]\.bun[\\/]/,
+            /[\\/]dist(?:[\\/]|$)/,
+            /[\\/]data(?:[\\/]|$)/,
           ],
         },
       },
       appType: 'custom',
     });
+
+    // Avoid crashing the dev server if chokidar/fs.watch hits transient ESRCH/ENOENT on rebuilt files
+    if (vite.watcher && typeof vite.watcher.on === 'function') {
+      vite.watcher.on('error', (err: NodeJS.ErrnoException) => {
+        if (err && (err.code === 'ESRCH' || err.code === 'ENOENT' || err.code === 'EMFILE')) {
+          return;
+        }
+        console.warn('[Vite watcher]', err?.message || err);
+      });
+    }
 
     app.use(async (req, res, next) => {
       if (

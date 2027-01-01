@@ -543,9 +543,9 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                         stroke={entry.rateMmH >= 0.02 && entry.barStroke ? entry.barStroke : 'none'}
                         strokeWidth={
                           entry.rateMmH >= 0.02
-                            ? entry.phase === 'Neige' || entry.phase === 'Pluie verglaçante'
-                              ? 2.2
-                              : 1
+                            ? entry.phaseId === 'NEIGE' || entry.phaseId === 'VERGLAS' || entry.phaseId === 'GRELE'
+                              ? 2.4
+                              : 1.2
                             : 0
                         }
                       />
@@ -597,13 +597,21 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                         ? `${slot.rainRateMmH}`
                         : 'Sec'}
                     </span>
-                    <span className="text-[10px] opacity-85">
+                    <span className="text-[10px] opacity-90 font-semibold">
                       {(slot.snowfallCm ?? 0) >= 0.05
                         ? 'cm neige'
                         : slot.precipPhaseId === 'VERGLAS'
                         ? 'Verglas'
+                        : slot.precipPhaseId === 'GRELE'
+                        ? 'Grêle'
+                        : slot.precipPhaseId === 'ORAGE'
+                        ? 'Orage'
                         : slot.precipPhaseId === 'GRESIL'
                         ? 'Grésil'
+                        : slot.precipPhaseId === 'PLUIE_NEIGE'
+                        ? 'Pluie-n.'
+                        : slot.precipPhaseId === 'BRUINE'
+                        ? 'Bruine'
                         : slot.rainRateMmH > 0
                         ? 'mm/h'
                         : `${slot.probabilityPct}%`}
@@ -641,8 +649,22 @@ export const GigaPrecipitationNowcastingCard: React.FC<GigaPrecipitationNowcasti
                     <span className="text-[11px] font-semibold leading-tight">
                       {slot.rainRateMmH > 0 ? `${slot.rainRateMmH} mm/h` : 'Sec'}
                     </span>
-                    <span className="text-[10px] opacity-80">
-                      {slot.probabilityPct}% · +{slot.minutes}m
+                    <span className="text-[10px] opacity-90 font-semibold">
+                      {slot.precipPhaseId === 'VERGLAS'
+                        ? 'Verglas'
+                        : slot.precipPhaseId === 'GRELE'
+                        ? 'Grêle'
+                        : slot.precipPhaseId === 'ORAGE'
+                        ? 'Orage'
+                        : slot.precipPhaseId === 'GRESIL'
+                        ? 'Grésil'
+                        : slot.precipPhaseId === 'PLUIE_NEIGE'
+                        ? 'Pluie-n.'
+                        : slot.precipPhaseId === 'NEIGE'
+                        ? 'Neige'
+                        : slot.precipPhaseId === 'BRUINE'
+                        ? 'Bruine'
+                        : `${slot.probabilityPct}% · +${slot.minutes}m`}
                     </span>
                   </button>
                 );

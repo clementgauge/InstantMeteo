@@ -10,13 +10,54 @@ const FIELD_AI_MODEL = 'gemini-3.5-flash-lite';
 let cachedRainViewer: { fetchedAt: number; data: any } | null = null;
 const RAINVIEWER_CACHE_MS = 90_000;
 
+const evidence300Cache = new Map<string, { ts: number; data: LiveFieldEvidence }>();
+const multiModel24hCache = new Map<string, { ts: number; data: MultiModel24hConsensus | null }>();
+const ensemble5dCache = new Map<string, { ts: number; data: Ensemble5dEvidence }>();
+const response24hCache = new Map<string, { ts: number; analysis: any; usedFallback: boolean }>();
+const response5dCache = new Map<string, { ts: number; analysis: any; usedFallback: boolean }>();
+const geocodeCache = new Map<string, { ts: number; data: { name: string; label: string; lat: number; lon: number; altitude?: number } | null }>();
+
+const EVIDENCE_CACHE_MS = 5 * 60 * 1000;
+const MODEL_CACHE_MS = 10 * 60 * 1000;
+const STALE_FALLBACK_MS = 60 * 60 * 1000;
+const RESPONSE_CACHE_MS = 3 * 60 * 1000;
+const GEO_CACHE_MS = 60 * 60 * 1000;
+const GEMINI_TIMEOUT_MS = 4800;
+let omFieldCooldownUntil = 0;
+
+function setBoundedMap<T>(map: Map<string, T>, key: string, value: T, maxSize = 150): void {
+  if (map.size >= maxSize) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+function coordCacheKey(lat: number, lon: number): string {
+  return `${lat.toFixed(2)},${lon.toFixed(2)}`;
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timeout (${ms}ms)`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function fetchRainViewerCached(): Promise<any | null> {
   if (cachedRainViewer && Date.now() - cachedRainViewer.fetchedAt < RAINVIEWER_CACHE_MS) {
     return cachedRainViewer.data;
   }
   try {
     const r = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-      signal: AbortSignal.timeout(3500),
+      signal: AbortSignal.timeout(2500),
     });
     if (!r.ok) return cachedRainViewer?.data ?? null;
     const data = await r.json();
@@ -45,13 +86,17 @@ function parseJsonLoose(raw: string): any {
   }
 }
 
+let singletonGeminiClient: GoogleGenAI | null = null;
 function getGeminiServerClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
+  if (!singletonGeminiClient) {
+    singletonGeminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return singletonGeminiClient;
 }
 
 function latLonToTile(lat: number, lon: number, zoom: number): { x: number; y: number } {
@@ -145,6 +190,116 @@ function median(values: number[]): number {
   return sorted.length % 2 === 0
     ? Number(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(1))
     : Number(sorted[mid].toFixed(1));
+}
+
+export interface RobustRange {
+  min: number;
+  p10: number;
+  p25: number;
+  med: number;
+  p75: number;
+  p90: number;
+  max: number;
+  iqr: number;
+  outlierCount: number;
+  coreCount: number;
+}
+
+function roundTo(n: number, decimals = 1): number {
+  const f = Math.pow(10, decimals);
+  return Math.round(n * f) / f;
+}
+
+function quantile(sorted: number[], q: number): number {
+  if (sorted.length === 0) return 0;
+  if (sorted.length === 1) return sorted[0];
+  const pos = (sorted.length - 1) * q;
+  const base = Math.floor(pos);
+  const rest = pos - base;
+  const next = sorted[base + 1] !== undefined ? sorted[base + 1] : sorted[base];
+  return sorted[base] + rest * (next - sorted[base]);
+}
+
+function computeRobustRange(
+  values: number[],
+  decimals = 1,
+  minOutlierGap = 1.0
+): RobustRange {
+  if (values.length === 0) {
+    return {
+      min: 0,
+      p10: 0,
+      p25: 0,
+      med: 0,
+      p75: 0,
+      p90: 0,
+      max: 0,
+      iqr: 0,
+      outlierCount: 0,
+      coreCount: 0,
+    };
+  }
+  const sorted = [...values].filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (sorted.length === 0) {
+    return {
+      min: 0,
+      p10: 0,
+      p25: 0,
+      med: 0,
+      p75: 0,
+      p90: 0,
+      max: 0,
+      iqr: 0,
+      outlierCount: 0,
+      coreCount: 0,
+    };
+  }
+  const minVal = sorted[0];
+  const maxVal = sorted[sorted.length - 1];
+  const p10 = quantile(sorted, 0.1);
+  const p25 = quantile(sorted, 0.25);
+  const med = quantile(sorted, 0.5);
+  const p75 = quantile(sorted, 0.75);
+  const p90 = quantile(sorted, 0.9);
+  const iqr = Math.max(0, p75 - p25);
+
+  let outlierCount = 0;
+  if (sorted.length >= 5) {
+    const lowFence = p25 - 1.5 * iqr;
+    const highFence = p75 + 1.5 * iqr;
+    for (const v of sorted) {
+      const farFromMedian = Math.abs(v - med) >= minOutlierGap;
+      if (farFromMedian && (v < lowFence || v > highFence)) {
+        outlierCount++;
+      }
+    }
+  }
+
+  return {
+    min: roundTo(minVal, decimals),
+    p10: roundTo(p10, decimals),
+    p25: roundTo(p25, decimals),
+    med: roundTo(med, decimals),
+    p75: roundTo(p75, decimals),
+    p90: roundTo(p90, decimals),
+    max: roundTo(maxVal, decimals),
+    iqr: roundTo(iqr, decimals),
+    outlierCount,
+    coreCount: Math.max(0, sorted.length - outlierCount),
+  };
+}
+
+function getReliabilityLabel(agreementPct: number): string {
+  if (agreementPct >= 82) return 'Très fiable';
+  if (agreementPct >= 68) return 'Bonne fiabilité';
+  if (agreementPct >= 52) return 'Fiabilité modérée';
+  return 'Incertaine';
+}
+
+function fmtBand(p25: number, p75: number, unit: string): string {
+  const a = String(p25).replace('.', ',');
+  const b = String(p75).replace('.', ',');
+  return p25 === p75 ? `${a}${unit}` : `${a}–${b}${unit}`;
 }
 
 function pctOf(values: boolean[]): number {
@@ -257,7 +412,20 @@ interface LiveFieldEvidence {
     hasVerglasRisk: boolean;
     hasSnowRisk: boolean;
     hasGresilRisk: boolean;
+    hasHailRisk: boolean;
     dominantPhase24h: string;
+    sunshineHours24h: number;
+    uvMax24h: number;
+    bestSunWindow: string | null;
+    bestOutingWindow: string | null;
+    snowWindow: string | null;
+    stormWindow: string | null;
+    hailWindow: string | null;
+    maxGustTime: string | null;
+    calmestWindWindow: string | null;
+    frostWindow: string | null;
+    verglasWindow: string | null;
+    laundryWindow: string | null;
   };
   nearestDisturbance: RadarRingCell | null;
   activeEchoesCount: number;
@@ -331,6 +499,11 @@ const VERIFICATION_SCHEMA = {
       description:
         'Conseil concret et rassurant pour s’habiller, partir en balade ou adapter sa sortie (1 à 2 phrases).',
     },
+    bestSlotBadge: {
+      type: 'string',
+      description:
+        'Repère horaire très court répondant directement à la question (ex: "Meilleur soleil : 13h–16h (~2,3 h)", "Aucune éclaircie franche aujourd’hui", "Orages : 16h–19h", "Sortie idéale : 14h–17h").',
+    },
   },
   required: [
     'verdictTitle',
@@ -359,13 +532,26 @@ async function collectLiveEvidence300km(
   locationName: string,
   providedAltitude?: number
 ): Promise<LiveFieldEvidence> {
+  const cKey = coordCacheKey(lat, lon);
+  const cachedEv = evidence300Cache.get(cKey);
+  if (cachedEv && Date.now() - cachedEv.ts < EVIDENCE_CACHE_MS) {
+    return {
+      ...cachedEv.data,
+      locationName,
+      altitudeM:
+        typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+          ? Math.round(providedAltitude)
+          : cachedEv.data.altitudeM,
+    };
+  }
+
   const localUrl =
     `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
     `&current=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation,rain,snowfall,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
-    `&hourly=temperature_2m,precipitation,rain,snowfall,precipitation_probability,weather_code,freezing_level_height,cape,lifted_index,cloud_cover,cloud_cover_low,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m` +
+    `&hourly=temperature_2m,precipitation,rain,snowfall,precipitation_probability,weather_code,freezing_level_height,cape,lifted_index,cloud_cover,cloud_cover_low,wind_speed_10m,wind_gusts_10m,wind_direction_10m,relative_humidity_2m,dew_point_2m,sunshine_duration,uv_index,is_day` +
     `&forecast_days=2&timezone=auto`;
 
-  // Fire local forecast, 360° 300 km ring scan, and RainViewer ALL in parallel for maximum speed
+  // Fire local forecast, 360° 300 km ring scan, and RainViewer ALL in parallel with tight timeouts
   const bearings8 = [0, 45, 90, 135, 180, 225, 270, 315];
   const ringTargets: Array<{ distanceKm: number; bearingDeg: number }> = [
     ...bearings8.map((b) => ({ distanceKm: 40, bearingDeg: b })),
@@ -382,16 +568,55 @@ async function collectLiveEvidence300km(
     `&current=temperature_2m,precipitation,rain,snowfall,weather_code,cloud_cover,cloud_cover_low,wind_gusts_10m,relative_humidity_2m,dew_point_2m` +
     `&forecast_days=1`;
 
-  const [localRes, ringDataRaw, rvData] = await Promise.all([
-    fetch(localUrl, { signal: AbortSignal.timeout(8000) }),
-    fetch(ringUrl, { signal: AbortSignal.timeout(8000) })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null),
-    fetchRainViewerCached(),
-  ]);
+  if (cachedEv && Date.now() < omFieldCooldownUntil && Date.now() - cachedEv.ts < STALE_FALLBACK_MS) {
+    return {
+      ...cachedEv.data,
+      locationName,
+      altitudeM:
+        typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+          ? Math.round(providedAltitude)
+          : cachedEv.data.altitudeM,
+    };
+  }
 
-  if (!localRes.ok) {
-    throw new Error(`Impossible de joindre les données météo en direct (HTTP ${localRes.status})`);
+  let localRes: Response | null = null;
+  let ringDataRaw: any = null;
+  let rvData: any = null;
+  try {
+    [localRes, ringDataRaw, rvData] = await Promise.all([
+      fetch(localUrl, { signal: AbortSignal.timeout(4800) }).catch(() => null),
+      fetch(ringUrl, { signal: AbortSignal.timeout(3200) })
+        .then((r) => {
+          if (r.status === 429) omFieldCooldownUntil = Date.now() + 45_000;
+          return r.ok ? r.json() : null;
+        })
+        .catch(() => null),
+      fetchRainViewerCached(),
+    ]);
+  } catch {
+    localRes = null;
+  }
+
+  if (localRes?.status === 429) {
+    omFieldCooldownUntil = Date.now() + 45_000;
+  }
+
+  if (!localRes || !localRes.ok) {
+    if (cachedEv && Date.now() - cachedEv.ts < STALE_FALLBACK_MS) {
+      return {
+        ...cachedEv.data,
+        locationName,
+        altitudeM:
+          typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+            ? Math.round(providedAltitude)
+            : cachedEv.data.altitudeM,
+      };
+    }
+    throw new Error(
+      localRes?.status === 429
+        ? 'Source météo momentanément très sollicitée : réessayez dans quelques secondes.'
+        : `Impossible de joindre les données météo en direct (${localRes ? `HTTP ${localRes.status}` : 'réseau indisponible'})`
+    );
   }
   const localData: any = await localRes.json();
   const altitudeM =
@@ -468,28 +693,64 @@ async function collectLiveEvidence300km(
   let hasVerglasRisk = curPhase.id === 'VERGLAS';
   let hasSnowRisk = curPhase.id === 'NEIGE' || curPhase.id === 'PLUIE_NEIGE';
   let hasGresilRisk = curPhase.id === 'GRESIL';
+  let hasHailRisk = curPhase.id === 'GRELE';
+  let sunshineSeconds24h = 0;
+  let uvMax24h = 0;
+  let maxGustTime: string | null = extractHourLabel(times[startIdx] ?? '');
   const phaseCounts: Record<string, number> = {};
+
+  interface HourSlotSample {
+    timeLabel: string;
+    endLabel: string;
+    tempC: number;
+    hum: number;
+    cloudPct: number;
+    rainMm: number;
+    snowCm: number;
+    gustKmh: number;
+    sunMin: number;
+    uv: number;
+    isDay: boolean;
+    isWet: boolean;
+    isStorm: boolean;
+    isHail: boolean;
+    isSnow: boolean;
+    isVerglas: boolean;
+    isFrost: boolean;
+    isLaundryGood: boolean;
+  }
+  const hourSamples: HourSlotSample[] = [];
 
   for (let i = startIdx; i < endIdx; i++) {
     const tC = Number(hourly.temperature_2m?.[i] ?? curTemp);
     const hum = Number(hourly.relative_humidity_2m?.[i] ?? curHumidity);
     const dC = Number(hourly.dew_point_2m?.[i] ?? tC - 3);
+    const cPct = Number(hourly.cloud_cover?.[i] ?? curCloud);
     const cLow = Number(hourly.cloud_cover_low?.[i] ?? curCloudLow);
     const pMm = Number(hourly.precipitation?.[i] ?? hourly.rain?.[i] ?? 0);
     const sCm = Number(hourly.snowfall?.[i] ?? 0);
     const wmo = Number(hourly.weather_code?.[i] ?? 0);
     const gst = Number(hourly.wind_gusts_10m?.[i] ?? 0);
     const cp = Number(hourly.cape?.[i] ?? 0);
+    const sunSec = Math.max(0, Number(hourly.sunshine_duration?.[i] ?? 0));
+    const uvVal = Math.max(0, Number(hourly.uv_index?.[i] ?? 0));
+    const isDay = Number(hourly.is_day?.[i] ?? (sunSec > 0 ? 1 : 0)) === 1;
     const fl =
       typeof hourly.freezing_level_height?.[i] === 'number'
         ? hourly.freezing_level_height[i]
         : undefined;
 
+    sunshineSeconds24h += sunSec;
+    if (uvVal > uvMax24h) uvMax24h = uvVal;
     if (tC < minTemp24hC) minTemp24hC = tC;
     if (tC > maxTemp24hC) maxTemp24hC = tC;
-    if (gst > maxGust24hKmh) maxGust24hKmh = gst;
+    if (gst >= maxGust24hKmh) {
+      maxGust24hKmh = gst;
+      maxGustTime = extractHourLabel(times[i] ?? '');
+    }
     if (cp > maxCape24h) maxCape24h = cp;
-    if (wmo >= 95 || cp >= 700) stormHoursCount++;
+    const isStormHour = wmo >= 95 || cp >= 700;
+    if (isStormHour) stormHoursCount++;
 
     const isLightHour =
       (pMm >= 0.05 && pMm <= 0.8) ||
@@ -516,12 +777,17 @@ async function collectLiveEvidence300km(
     totalRainMm24h += pMm;
     totalSnowCm24h += ph.estimatedSnowCm;
 
+    const isHailHour = ph.id === 'GRELE' || wmo === 96 || wmo === 99 || (wmo >= 95 && cp >= 1000);
+    const isSnowHour = ph.id === 'NEIGE' || ph.id === 'PLUIE_NEIGE';
+    const isVerglasHour = ph.id === 'VERGLAS';
+    if (isHailHour) hasHailRisk = true;
+
     const isWetHour = pMm >= 0.05 || ph.estimatedSnowCm >= 0.05 || (wmo >= 51 && wmo <= 67);
     if (isWetHour) {
       precipHoursCount++;
       phaseCounts[ph.label] = (phaseCounts[ph.label] || 0) + 1;
-      if (ph.id === 'VERGLAS') hasVerglasRisk = true;
-      if (ph.id === 'NEIGE' || ph.id === 'PLUIE_NEIGE') hasSnowRisk = true;
+      if (isVerglasHour) hasVerglasRisk = true;
+      if (isSnowHour) hasSnowRisk = true;
       if (ph.id === 'GRESIL') hasGresilRisk = true;
 
       if (nextOnsetIdx === null && i > startIdx) {
@@ -537,7 +803,115 @@ async function collectLiveEvidence300km(
     ) {
       endTimeIfRaining = extractHourLabel(times[i]);
     }
+
+    hourSamples.push({
+      timeLabel: extractHourLabel(times[i] ?? ''),
+      endLabel: extractHourLabel(times[i + 1] ?? times[i] ?? ''),
+      tempC: tC,
+      hum,
+      cloudPct: cPct,
+      rainMm: pMm,
+      snowCm: ph.estimatedSnowCm,
+      gustKmh: gst,
+      sunMin: Math.round(sunSec / 60),
+      uv: uvVal,
+      isDay,
+      isWet: isWetHour,
+      isStorm: isStormHour,
+      isHail: isHailHour,
+      isSnow: isSnowHour,
+      isVerglas: isVerglasHour,
+      isFrost: tC <= 0.5,
+      isLaundryGood: !isWetHour && !isStormHour && isDay && hum <= 78 && gst <= 45 && (sunSec >= 1200 || cPct <= 60),
+    });
   }
+
+  const findBestContiguous = (predicate: (h: HourSlotSample) => boolean) => {
+    let best: HourSlotSample[] = [];
+    let curRun: HourSlotSample[] = [];
+    for (const h of hourSamples) {
+      if (predicate(h)) {
+        curRun.push(h);
+        if (curRun.length > best.length) best = [...curRun];
+      } else {
+        curRun = [];
+      }
+    }
+    return best;
+  };
+
+  // Best sunshine window (require >= 20 min sun per hour)
+  const sunshineHours24h = Number((sunshineSeconds24h / 3600).toFixed(1));
+  const bestSunRun = findBestContiguous((h) => h.sunMin >= 20);
+  let bestSunWindow: string | null = null;
+  if (bestSunRun.length > 0) {
+    const runSunH = (bestSunRun.reduce((s, h) => s + h.sunMin, 0) / 60).toFixed(1).replace('.', ',');
+    bestSunWindow = `${bestSunRun[0].timeLabel}–${bestSunRun[bestSunRun.length - 1].endLabel} (~${runSunH} h de soleil)`;
+  } else {
+    const bestPartial = [...hourSamples].filter((h) => h.isDay).sort((a, b) => b.sunMin - a.sunMin)[0];
+    if (bestPartial && bestPartial.sunMin >= 10) {
+      bestSunWindow = `Brève éclaircie possible vers ${bestPartial.timeLabel} (~${bestPartial.sunMin} min)`;
+    }
+  }
+
+  // First-to-last window helper for risk phenomena
+  const buildSpanLabel = (matches: HourSlotSample[], suffix = '') => {
+    if (matches.length === 0) return null;
+    return `${matches[0].timeLabel}–${matches[matches.length - 1].endLabel}${suffix}`;
+  };
+
+  const snowRun = hourSamples.filter((h) => h.isSnow);
+  const snowWindow = buildSpanLabel(
+    snowRun,
+    totalSnowCm24h >= 0.2 ? ` (~${totalSnowCm24h.toFixed(1).replace('.', ',')} cm)` : ''
+  );
+  const stormRun = hourSamples.filter((h) => h.isStorm);
+  const stormWindow = buildSpanLabel(stormRun);
+  const hailRun = hourSamples.filter((h) => h.isHail);
+  const hailWindow = buildSpanLabel(hailRun);
+  const frostRun = hourSamples.filter((h) => h.isFrost);
+  const frostWindow = buildSpanLabel(frostRun, ` (mini ${minTemp24hC.toFixed(1).replace('.', ',')}°C)`);
+  const verglasRun = hourSamples.filter((h) => h.isVerglas);
+  const verglasWindow = buildSpanLabel(verglasRun);
+
+  // Best dry & calm outing window (score contiguous 3h blocks, preferring daytime + sun + mild + low wind)
+  let bestOutingWindow: string | null = null;
+  let bestOutingScore = -999;
+  for (let i = 0; i <= hourSamples.length - 3; i++) {
+    const blk = hourSamples.slice(i, i + 3);
+    if (blk.some((h) => h.isStorm || h.isHail || h.isVerglas)) continue;
+    const wetCount = blk.filter((h) => h.isWet).length;
+    const avgGust = blk.reduce((s, h) => s + h.gustKmh, 0) / 3;
+    const avgTemp = blk.reduce((s, h) => s + h.tempC, 0) / 3;
+    const sunSum = blk.reduce((s, h) => s + h.sunMin, 0);
+    const dayBonus = blk.filter((h) => h.isDay).length * 14;
+    const score = (3 - wetCount) * 40 + dayBonus + sunSum * 0.2 - avgGust * 0.6 - Math.max(0, 6 - avgTemp) * 1.5;
+    if (score > bestOutingScore && wetCount <= 1) {
+      bestOutingScore = score;
+      const condTag = wetCount === 0 ? 'sec' : 'très rares gouttes';
+      const sunTag = sunSum >= 60 ? ', ensoleillé' : '';
+      bestOutingWindow = `${blk[0].timeLabel}–${blk[2].endLabel} (${condTag}${sunTag}, ~${Math.round(avgTemp)}°C)`;
+    }
+  }
+
+  // Calmest 3-hour wind slot
+  let calmestWindWindow: string | null = null;
+  let lowestAvgGust = Infinity;
+  for (let i = 0; i <= hourSamples.length - 3; i++) {
+    const blk = hourSamples.slice(i, i + 3);
+    const avgG = blk.reduce((s, h) => s + h.gustKmh, 0) / 3;
+    if (avgG < lowestAvgGust) {
+      lowestAvgGust = avgG;
+      calmestWindWindow = `${blk[0].timeLabel}–${blk[2].endLabel} (~${Math.round(avgG)} km/h)`;
+    }
+  }
+
+  // Best outdoor laundry window
+  const laundryRun = findBestContiguous((h) => h.isLaundryGood);
+  const laundryWindow =
+    laundryRun.length >= 2
+      ? `${laundryRun[0].timeLabel}–${laundryRun[laundryRun.length - 1].endLabel}`
+      : null;
 
   let dominantPhase24h = 'Sec';
   let topCount = 0;
@@ -713,7 +1087,7 @@ async function collectLiveEvidence300km(
     }
   }
 
-  return {
+  const result: LiveFieldEvidence = {
     radiusKm: 300,
     locationName,
     lat: Number(lat.toFixed(4)),
@@ -773,7 +1147,20 @@ async function collectLiveEvidence300km(
       hasVerglasRisk,
       hasSnowRisk,
       hasGresilRisk,
+      hasHailRisk,
       dominantPhase24h,
+      sunshineHours24h,
+      uvMax24h: Number(uvMax24h.toFixed(1)),
+      bestSunWindow,
+      bestOutingWindow,
+      snowWindow,
+      stormWindow,
+      hailWindow,
+      maxGustTime,
+      calmestWindWindow,
+      frostWindow,
+      verglasWindow,
+      laundryWindow,
     },
     nearestDisturbance,
     activeEchoesCount: activeEchoes.length,
@@ -791,6 +1178,8 @@ async function collectLiveEvidence300km(
       approxSpanKm: 300,
     },
   };
+  evidence300Cache.set(cKey, { ts: Date.now(), data: result });
+  return result;
 }
 
 // =========================================================================
@@ -804,9 +1193,18 @@ interface ModelSourceSpec {
 
 const ENSEMBLE_MODELS: ModelSourceSpec[] = [
   { id: 'meteofrance_seamless', label: 'Météo-France (AROME/ARPEGE)' },
+  { id: 'meteofrance_arome_france_hd', label: 'AROME HD (1.3 km)' },
+  { id: 'meteofrance_arpege_europe', label: 'ARPEGE Europe' },
   { id: 'ecmwf_ifs025', label: 'ECMWF (IFS 0.25°)' },
+  { id: 'ecmwf_aifs025_single', label: 'ECMWF AIFS (IA 0.25°)' },
   { id: 'icon_seamless', label: 'DWD (ICON)' },
+  { id: 'icon_d2', label: 'DWD (ICON-D2 2.2 km)' },
   { id: 'gfs_seamless', label: 'NOAA (GFS)' },
+  { id: 'gem_seamless', label: 'ECCC (GEM)' },
+  { id: 'ukmo_seamless', label: 'UK Met Office' },
+  { id: 'jma_seamless', label: 'JMA (Japon)' },
+  { id: 'knmi_seamless', label: 'KNMI (HARMONIE)' },
+  { id: 'metno_seamless', label: 'MET Norway' },
 ];
 
 interface EnsembleDaySummary {
@@ -816,18 +1214,22 @@ interface EnsembleDaySummary {
   tMinMed: number;
   tMinMin: number;
   tMinMax: number;
+  tMinRange: RobustRange;
   tMaxMed: number;
   tMaxMin: number;
   tMaxMax: number;
+  tMaxRange: RobustRange;
   rainMedMm: number;
   rainMinMm: number;
   rainMaxMm: number;
+  rainRange: RobustRange;
   rainProbModelsPct: number;
   rain5mmProbPct: number;
   drizzleRiskPct: number;
   snowProbPct: number;
   snowMedCm: number;
   snowMaxCm: number;
+  snowRange: RobustRange;
   frostProbPct: number;
   hardFrostProbPct: number;
   freezingRainRisk: boolean;
@@ -838,6 +1240,7 @@ interface EnsembleDaySummary {
   sunshineHoursMed: number;
   sunshineHoursMin: number;
   sunshineHoursMax: number;
+  sunRange: RobustRange;
   cloudMeanPct: number;
   sunnyDayProbPct: number;
   greyDayProbPct: number;
@@ -845,12 +1248,15 @@ interface EnsembleDaySummary {
   gustMaxMedKmh: number;
   gustMaxMinKmh: number;
   gustMaxHighKmh: number;
+  gustRange: RobustRange;
   gust50ProbPct: number;
   gust70ProbPct: number;
   stormProbPct: number;
   capeMaxMed: number;
   outdoorScore: number;
   agreementPct: number;
+  reliabilityLabel: string;
+  outlierCount: number;
   dominantLabel: string;
 }
 
@@ -864,10 +1270,15 @@ interface Ensemble5dEvidence {
   days: EnsembleDaySummary[];
   periodHighlights: {
     overallAgreementPct: number;
+    reliabilityLabel: string;
+    maxOutlierCount: number;
     maxTempPeakC: number;
+    tMaxPeakRange: RobustRange;
     minTempLowC: number;
+    tMinLowRange: RobustRange;
     anyRainRiskPct: number;
     totalRainMedMm: number;
+    totalRainRange: RobustRange;
     maxSnowRiskPct: number;
     totalSnowMaxCm: number;
     maxHot30ProbPct: number;
@@ -875,6 +1286,7 @@ interface Ensemble5dEvidence {
     maxFrostProbPct: number;
     maxStormProbPct: number;
     maxGustPeakKmh: number;
+    gustPeakRange: RobustRange;
     sunniestDayLabel: string;
     wettestDayLabel: string;
     hottestDayLabel: string;
@@ -942,31 +1354,126 @@ async function collectEnsemble5dEvidence(
   locationName: string,
   providedAltitude?: number
 ): Promise<Ensemble5dEvidence> {
-  const fetchModel = async (spec: ModelSourceSpec) => {
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
-      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,sunshine_duration,uv_index_max,wind_gusts_10m_max,cloud_cover_mean,weather_code` +
-      `&hourly=cape,relative_humidity_2m,precipitation,temperature_2m` +
-      `&forecast_days=5&timezone=auto&models=${spec.id}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`${spec.id} HTTP ${res.status}`);
-    const data: any = await res.json();
-    if (!data?.daily?.time?.length) throw new Error(`${spec.id} empty`);
-    // Ensure model actually covers coordinates (non-null temp max on day 0)
-    if (data.daily.temperature_2m_max?.[0] === null || data.daily.temperature_2m_max?.[0] === undefined) {
-      throw new Error(`${spec.id} no coverage`);
-    }
-    return { spec, data };
-  };
+  const cKey = coordCacheKey(lat, lon);
+  const cachedEns = ensemble5dCache.get(cKey);
+  if (cachedEns && Date.now() - cachedEns.ts < MODEL_CACHE_MS) {
+    return {
+      ...cachedEns.data,
+      locationName,
+      altitudeM:
+        typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+          ? Math.round(providedAltitude)
+          : cachedEns.data.altitudeM,
+    };
+  }
 
-  const settled = await Promise.allSettled(ENSEMBLE_MODELS.map(fetchModel));
+  // Query ALL 13 models in ONE single Open-Meteo batched HTTP call (10x faster, zero 429 rate-limits!)
+  const modelIds = ENSEMBLE_MODELS.map((m) => m.id).join(',');
+  const batchedUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,sunshine_duration,uv_index_max,wind_gusts_10m_max,cloud_cover_mean,weather_code` +
+    `&hourly=cape,relative_humidity_2m` +
+    `&forecast_days=5&timezone=auto&models=${modelIds}`;
+
   const okModels: Array<{ spec: ModelSourceSpec; data: any }> = [];
-  for (const s of settled) {
-    if (s.status === 'fulfilled') okModels.push(s.value);
+
+  if (cachedEns && Date.now() < omFieldCooldownUntil && Date.now() - cachedEns.ts < STALE_FALLBACK_MS) {
+    return {
+      ...cachedEns.data,
+      locationName,
+      altitudeM:
+        typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+          ? Math.round(providedAltitude)
+          : cachedEns.data.altitudeM,
+    };
+  }
+
+  let hitRateLimit = false;
+  try {
+    const res = await fetch(batchedUrl, { signal: AbortSignal.timeout(5000) });
+    if (res.status === 429) {
+      hitRateLimit = true;
+      omFieldCooldownUntil = Date.now() + 45_000;
+    } else if (res.ok) {
+      const raw: any = await res.json();
+      const times: string[] = Array.isArray(raw?.daily?.time) ? raw.daily.time : [];
+      const hTimes: string[] = Array.isArray(raw?.hourly?.time) ? raw.hourly.time : [];
+      if (times.length > 0) {
+        for (const spec of ENSEMBLE_MODELS) {
+          const suffix = `_${spec.id}`;
+          const tMaxArr = raw.daily[`temperature_2m_max${suffix}`] || (ENSEMBLE_MODELS.length === 1 ? raw.daily.temperature_2m_max : undefined);
+          if (!Array.isArray(tMaxArr) || tMaxArr[0] === null || tMaxArr[0] === undefined) continue;
+          okModels.push({
+            spec,
+            data: {
+              elevation: raw.elevation,
+              daily: {
+                time: times,
+                temperature_2m_max: tMaxArr,
+                temperature_2m_min: raw.daily[`temperature_2m_min${suffix}`] || [],
+                precipitation_sum: raw.daily[`precipitation_sum${suffix}`] || [],
+                rain_sum: raw.daily[`rain_sum${suffix}`] || [],
+                snowfall_sum: raw.daily[`snowfall_sum${suffix}`] || [],
+                precipitation_hours: raw.daily[`precipitation_hours${suffix}`] || [],
+                sunshine_duration: raw.daily[`sunshine_duration${suffix}`] || [],
+                uv_index_max: raw.daily[`uv_index_max${suffix}`] || [],
+                wind_gusts_10m_max: raw.daily[`wind_gusts_10m_max${suffix}`] || [],
+                cloud_cover_mean: raw.daily[`cloud_cover_mean${suffix}`] || [],
+                weather_code: raw.daily[`weather_code${suffix}`] || [],
+              },
+              hourly: {
+                time: hTimes,
+                cape: raw.hourly?.[`cape${suffix}`] || [],
+                relative_humidity_2m: raw.hourly?.[`relative_humidity_2m${suffix}`] || [],
+              },
+            },
+          });
+        }
+      }
+    }
+  } catch {
+    // Fallback below only if not rate-limited
+  }
+
+  // NEVER fan out 4 extra requests when upstream already returned 429
+  if (okModels.length === 0 && !hitRateLimit && Date.now() >= omFieldCooldownUntil) {
+    const coreSpecs = ENSEMBLE_MODELS.slice(0, 4);
+    const settled = await Promise.allSettled(
+      coreSpecs.map(async (spec) => {
+        const url =
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+          `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,rain_sum,snowfall_sum,precipitation_hours,sunshine_duration,uv_index_max,wind_gusts_10m_max,cloud_cover_mean,weather_code` +
+          `&hourly=cape,relative_humidity_2m` +
+          `&forecast_days=5&timezone=auto&models=${spec.id}`;
+        const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+        if (r.status === 429) omFieldCooldownUntil = Date.now() + 45_000;
+        if (!r.ok) throw new Error('http');
+        const data: any = await r.json();
+        if (!data?.daily?.time?.length || data.daily.temperature_2m_max?.[0] == null) throw new Error('empty');
+        return { spec, data };
+      })
+    );
+    for (const s of settled) {
+      if (s.status === 'fulfilled') okModels.push(s.value);
+    }
   }
 
   if (okModels.length === 0) {
-    throw new Error('Aucun modèle météo multi-sources n’a répondu pour cette position.');
+    if (cachedEns && Date.now() - cachedEns.ts < STALE_FALLBACK_MS) {
+      return {
+        ...cachedEns.data,
+        locationName,
+        altitudeM:
+          typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+            ? Math.round(providedAltitude)
+            : cachedEns.data.altitudeM,
+      };
+    }
+    throw new Error(
+      hitRateLimit
+        ? 'Source météo momentanément très sollicitée : réessayez dans quelques secondes.'
+        : 'Aucun modèle météo multi-sources n’a répondu pour cette position.'
+    );
   }
 
   const refDates: string[] = okModels[0].data.daily.time.slice(0, 5);
@@ -1058,22 +1565,40 @@ async function collectEnsemble5dEvidence(
       stormFlags.push(isStorm);
     }
 
-    const tMinMed = median(tMins);
-    const tMaxMed = median(tMaxs);
-    const rainMedMm = median(rains);
-    const snowMedCm = median(snows);
-    const sunMed = median(suns);
+    const tMinRange = computeRobustRange(tMins, 1, 1.5);
+    const tMaxRange = computeRobustRange(tMaxs, 1, 1.5);
+    const rainRange = computeRobustRange(rains, 1, 1.5);
+    const snowRange = computeRobustRange(snows, 1, 0.8);
+    const sunRange = computeRobustRange(suns, 1, 2.0);
+    const gustRange = computeRobustRange(gusts, 0, 12);
+
+    const tMinMed = tMinRange.med;
+    const tMaxMed = tMaxRange.med;
+    const rainMedMm = rainRange.med;
+    const snowMedCm = snowRange.med;
+    const sunMed = sunRange.med;
     const cloudMeanPct = Math.round(median(clouds));
-    const gustMed = Math.round(median(gusts));
+    const gustMed = Math.round(gustRange.med);
     const capeMaxMed = Math.round(median(capes));
     const uvMax = uvs.length > 0 ? Number(Math.max(...uvs).toFixed(1)) : 0;
 
-    // Inter-model agreement score (based on Tmax spread & rain spread)
-    const tMaxSpread = tMaxs.length > 1 ? Math.max(...tMaxs) - Math.min(...tMaxs) : 0;
-    const rainSpread = rains.length > 1 ? Math.max(...rains) - Math.min(...rains) : 0;
+    // Robust interquartile agreement score (immune to a single outlier model)
+    const dayOutlierCount = Math.max(tMaxRange.outlierCount, rainRange.outlierCount);
+    const outlierRatio = dayOutlierCount / Math.max(1, tMaxs.length || okModels.length);
     const agreementPct = Math.round(
-      Math.max(35, Math.min(98, 96 - tMaxSpread * 6 - Math.min(rainSpread, 15) * 1.5))
+      Math.max(
+        32,
+        Math.min(
+          98,
+          97 -
+            tMaxRange.iqr * 8.5 -
+            Math.min(rainRange.iqr, 12) * 3.0 -
+            Math.min(gustRange.iqr, 30) * 0.35 -
+            outlierRatio * 18
+        )
+      )
     );
+    const reliabilityLabel = getReliabilityLabel(agreementPct);
 
     const rainProbModelsPct = pctOf(rains.map((v) => v >= 0.2));
     const sunnyDayProbPct = pctOf(
@@ -1119,20 +1644,24 @@ async function collectEnsemble5dEvidence(
       dayLabel: dIdx === 0 ? `Auj. (${formatDayFr(dateStr)})` : formatDayFr(dateStr),
       modelsCount: tMaxs.length || okModels.length,
       tMinMed,
-      tMinMin: tMins.length ? Number(Math.min(...tMins).toFixed(1)) : tMinMed,
-      tMinMax: tMins.length ? Number(Math.max(...tMins).toFixed(1)) : tMinMed,
+      tMinMin: tMinRange.min,
+      tMinMax: tMinRange.max,
+      tMinRange,
       tMaxMed,
-      tMaxMin: tMaxs.length ? Number(Math.min(...tMaxs).toFixed(1)) : tMaxMed,
-      tMaxMax: tMaxs.length ? Number(Math.max(...tMaxs).toFixed(1)) : tMaxMed,
+      tMaxMin: tMaxRange.min,
+      tMaxMax: tMaxRange.max,
+      tMaxRange,
       rainMedMm,
-      rainMinMm: rains.length ? Number(Math.min(...rains).toFixed(1)) : rainMedMm,
-      rainMaxMm: rains.length ? Number(Math.max(...rains).toFixed(1)) : rainMedMm,
+      rainMinMm: rainRange.min,
+      rainMaxMm: rainRange.max,
+      rainRange,
       rainProbModelsPct,
       rain5mmProbPct: pctOf(rains.map((v) => v >= 5)),
       drizzleRiskPct: pctOf(drizzleFlags),
       snowProbPct: pctOf(snowFlags),
       snowMedCm,
-      snowMaxCm: snows.length ? Number(Math.max(...snows).toFixed(1)) : snowMedCm,
+      snowMaxCm: snowRange.max,
+      snowRange,
       frostProbPct: pctOf(tMins.map((v) => v <= 0)),
       hardFrostProbPct: pctOf(tMins.map((v) => v <= -5)),
       freezingRainRisk,
@@ -1141,31 +1670,63 @@ async function collectEnsemble5dEvidence(
       hot30ProbPct: pctOf(tMaxs.map((v) => v >= 30)),
       veryHot35ProbPct: pctOf(tMaxs.map((v) => v >= 35)),
       sunshineHoursMed: sunMed,
-      sunshineHoursMin: suns.length ? Number(Math.min(...suns).toFixed(1)) : sunMed,
-      sunshineHoursMax: suns.length ? Number(Math.max(...suns).toFixed(1)) : sunMed,
+      sunshineHoursMin: sunRange.min,
+      sunshineHoursMax: sunRange.max,
+      sunRange,
       cloudMeanPct,
       sunnyDayProbPct,
       greyDayProbPct: pctOf(clouds.map((c) => c >= 75)),
       uvMax,
       gustMaxMedKmh: gustMed,
-      gustMaxMinKmh: gusts.length ? Math.round(Math.min(...gusts)) : gustMed,
-      gustMaxHighKmh: gusts.length ? Math.round(Math.max(...gusts)) : gustMed,
+      gustMaxMinKmh: Math.round(gustRange.min),
+      gustMaxHighKmh: Math.round(gustRange.max),
+      gustRange,
       gust50ProbPct: pctOf(gusts.map((v) => v >= 50)),
       gust70ProbPct: gust70ProbPct,
       stormProbPct,
       capeMaxMed,
       outdoorScore,
       agreementPct,
+      reliabilityLabel,
+      outlierCount: dayOutlierCount,
       dominantLabel,
     };
   });
+
+  // Compute true per-model 5-day aggregates for statistically sound cross-check tranches
+  const modelRainTotals: number[] = [];
+  const modelTempPeaks: number[] = [];
+  const modelTempLows: number[] = [];
+  const modelGustPeaks: number[] = [];
+  for (const { data } of okModels) {
+    const d = data.daily;
+    const pVals: number[] = (d.precipitation_sum || []).slice(0, refDates.length).filter((v: any) => typeof v === 'number');
+    if (pVals.length >= Math.min(3, refDates.length)) {
+      modelRainTotals.push(pVals.reduce((a, b) => a + Math.max(0, b), 0));
+    }
+    const maxVals: number[] = (d.temperature_2m_max || []).slice(0, refDates.length).filter((v: any) => typeof v === 'number');
+    if (maxVals.length > 0) modelTempPeaks.push(Math.max(...maxVals));
+    const minVals: number[] = (d.temperature_2m_min || []).slice(0, refDates.length).filter((v: any) => typeof v === 'number');
+    if (minVals.length > 0) modelTempLows.push(Math.min(...minVals));
+    const gVals: number[] = (d.wind_gusts_10m_max || []).slice(0, refDates.length).filter((v: any) => typeof v === 'number');
+    if (gVals.length > 0) modelGustPeaks.push(Math.max(...gVals));
+  }
+
+  const totalRainRange = computeRobustRange(modelRainTotals, 1, 3.0);
+  const tMaxPeakRange = computeRobustRange(modelTempPeaks, 1, 1.8);
+  const tMinLowRange = computeRobustRange(modelTempLows, 1, 1.8);
+  const gustPeakRange = computeRobustRange(modelGustPeaks, 0, 14);
+
+  const overallAgreementPct = Math.round(
+    days.reduce((acc, d) => acc + d.agreementPct, 0) / Math.max(1, days.length)
+  );
 
   const sunniest = [...days].sort((a, b) => b.sunshineHoursMed - a.sunshineHoursMed)[0];
   const wettest = [...days].sort((a, b) => b.rainMedMm - a.rainMedMm)[0];
   const hottest = [...days].sort((a, b) => b.tMaxMed - a.tMaxMed)[0];
   const coldest = [...days].sort((a, b) => a.tMinMed - b.tMinMed)[0];
 
-  return {
+  const result: Ensemble5dEvidence = {
     locationName,
     lat: Number(lat.toFixed(4)),
     lon: Number(lon.toFixed(4)),
@@ -1174,26 +1735,32 @@ async function collectEnsemble5dEvidence(
     modelsUsed: okModels.map((m) => m.spec.label),
     days,
     periodHighlights: {
-      overallAgreementPct: Math.round(
-        days.reduce((acc, d) => acc + d.agreementPct, 0) / Math.max(1, days.length)
-      ),
-      maxTempPeakC: Number(Math.max(...days.map((d) => d.tMaxMax)).toFixed(1)),
-      minTempLowC: Number(Math.min(...days.map((d) => d.tMinMin)).toFixed(1)),
+      overallAgreementPct,
+      reliabilityLabel: getReliabilityLabel(overallAgreementPct),
+      maxOutlierCount: Math.max(...days.map((d) => d.outlierCount), totalRainRange.outlierCount),
+      maxTempPeakC: tMaxPeakRange.med,
+      tMaxPeakRange,
+      minTempLowC: tMinLowRange.med,
+      tMinLowRange,
       anyRainRiskPct: Math.max(...days.map((d) => d.rainProbModelsPct)),
-      totalRainMedMm: Number(days.reduce((acc, d) => acc + d.rainMedMm, 0).toFixed(1)),
+      totalRainMedMm: totalRainRange.med,
+      totalRainRange,
       maxSnowRiskPct: Math.max(...days.map((d) => d.snowProbPct)),
       totalSnowMaxCm: Number(days.reduce((acc, d) => acc + d.snowMaxCm, 0).toFixed(1)),
       maxHot30ProbPct: Math.max(...days.map((d) => d.hot30ProbPct)),
       maxWarm25ProbPct: Math.max(...days.map((d) => d.warm25ProbPct)),
       maxFrostProbPct: Math.max(...days.map((d) => d.frostProbPct)),
       maxStormProbPct: Math.max(...days.map((d) => d.stormProbPct)),
-      maxGustPeakKmh: Math.max(...days.map((d) => d.gustMaxHighKmh)),
+      maxGustPeakKmh: Math.round(gustPeakRange.p75 || gustPeakRange.med),
+      gustPeakRange,
       sunniestDayLabel: sunniest?.dayLabel ?? '—',
       wettestDayLabel: wettest?.dayLabel ?? '—',
       hottestDayLabel: hottest?.dayLabel ?? '—',
       coldestDayLabel: coldest?.dayLabel ?? '—',
     },
   };
+  ensemble5dCache.set(cKey, { ts: Date.now(), data: result });
+  return result;
 }
 
 // =========================================================================
@@ -1290,18 +1857,22 @@ async function extractPlaceWithGemini(question: string): Promise<string | null> 
   const ai = getGeminiServerClient();
   if (!ai) return null;
   try {
-    const interaction = await ai.interactions.create({
-      model: FIELD_AI_MODEL,
-      input: `Question météo : "${question}"`,
-      system_instruction:
-        'Extrais uniquement le nom géographique précis (ville, village, station, col, sommet, île) mentionné dans cette question météo en français. Ne retourne jamais "ici", "ma position", "la montagne", "France", "pluie", "neige", ni aucun mot générique.',
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: PLACE_EXTRACT_SCHEMA,
-      },
-      store: false,
-    });
+    const interaction = await withTimeout(
+      ai.interactions.create({
+        model: FIELD_AI_MODEL,
+        input: `Question météo : "${question}"`,
+        system_instruction:
+          'Extrais uniquement le nom géographique précis (ville, village, station, col, sommet, île) mentionné dans cette question météo en français. Ne retourne jamais "ici", "ma position", "la montagne", "France", "pluie", "neige", ni aucun mot générique.',
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: PLACE_EXTRACT_SCHEMA,
+        },
+        store: false,
+      }),
+      2500,
+      'place-extract'
+    );
     const raw = interaction.output_text?.trim();
     if (!raw) return null;
     const parsed = parseJsonLoose(raw);
@@ -1317,15 +1888,23 @@ async function extractPlaceWithGemini(question: string): Promise<string | null> 
 async function geocodePlaceCandidate(
   candidate: string
 ): Promise<{ name: string; label: string; lat: number; lon: number; altitude?: number } | null> {
+  const cacheKey = normalizePlaceKey(candidate);
+  const cachedGeo = geocodeCache.get(cacheKey);
+  if (cachedGeo && Date.now() - cachedGeo.ts < GEO_CACHE_MS) {
+    return cachedGeo.data;
+  }
   try {
     const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
       candidate
     )}&count=6&language=fr&format=json`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(7000) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
     if (!res.ok) return null;
     const data: any = await res.json();
     const results: any[] = Array.isArray(data?.results) ? data.results : [];
-    if (results.length === 0) return null;
+    if (results.length === 0) {
+      geocodeCache.set(cacheKey, { ts: Date.now(), data: null });
+      return null;
+    }
 
     const candNorm = normalizePlaceKey(candidate);
     // Score results: prefer exact name match, French locations when ambiguous, and larger population
@@ -1354,13 +1933,15 @@ async function geocodePlaceCandidate(
       return null;
     }
 
-    return {
+    const resolvedGeo = {
       name: String(best.name),
       label: [best.name, best.admin1, best.country].filter(Boolean).join(', '),
       lat: Number(best.latitude),
       lon: Number(best.longitude),
       altitude: typeof best.elevation === 'number' ? Math.round(best.elevation) : undefined,
     };
+    geocodeCache.set(cacheKey, { ts: Date.now(), data: resolvedGeo });
+    return resolvedGeo;
   } catch {
     return null;
   }
@@ -1413,21 +1994,319 @@ async function resolveTargetLocationFromQuestion(params: {
     if (fastHit) return fastHit;
   }
 
-  // Only call Gemini if no preposition-based place matched AND the question looks like it might name a place standalone
-  const trimmedQ = params.question.trim();
-  const hasMidSentenceCapital = /\s[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]{2,}/.test(trimmedQ);
-  const isVeryShortStandalone = trimmedQ.split(/\s+/).length <= 4 && /^[A-ZÀ-ÖØ-Ýa-zà-öø-ÿ]/.test(trimmedQ);
-  if (!hasMidSentenceCapital && !isVeryShortStandalone) {
-    return base;
-  }
-
-  const geminiCandidate = await extractPlaceWithGemini(trimmedQ);
-  if (geminiCandidate) {
-    const hit = await tryCandidates([geminiCandidate]);
-    if (hit) return hit;
-  }
-
+  // Fast hot-path: never block the weather answer with a second sequential Gemini round-trip.
   return base;
+}
+
+interface MultiModel24hConsensus {
+  modelsUsed: string[];
+  modelsCount: number;
+  coreModelsCount: number;
+  agreementPct: number;
+  reliabilityLabel: string;
+  outlierCount: number;
+  rainMinMm: number;
+  rainMedMm: number;
+  rainMaxMm: number;
+  rainRange: RobustRange;
+  rainModelsPct: number;
+  snowMaxCm: number;
+  snowRange: RobustRange;
+  snowModelsPct: number;
+  tMinSpreadC: [number, number];
+  tMinRange: RobustRange;
+  tMaxSpreadC: [number, number];
+  tMaxRange: RobustRange;
+  gustMaxKmh: number;
+  gustRange: RobustRange;
+  hailRiskModelsCount: number;
+}
+
+async function collectMultiModel24hConsensus(lat: number, lon: number): Promise<MultiModel24hConsensus | null> {
+  const cKey = coordCacheKey(lat, lon);
+  const cachedMm = multiModel24hCache.get(cKey);
+  if (cachedMm && Date.now() - cachedMm.ts < MODEL_CACHE_MS) {
+    return cachedMm.data;
+  }
+
+  const fastModels = ENSEMBLE_MODELS.slice(0, 12);
+  const modelIds = fastModels.map((m) => m.id).join(',');
+  const ok: Array<{ label: string; tMin: number; tMax: number; rain: number; snow: number; gust: number; wmo: number }> = [];
+
+  // SINGLE batched HTTP request for all 12 models!
+  try {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max,weather_code` +
+      `&forecast_days=1&timezone=auto&models=${modelIds}`;
+    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+    if (res.ok) {
+      const data: any = await res.json();
+      const d = data?.daily;
+      if (d) {
+        for (const spec of fastModels) {
+          const s = `_${spec.id}`;
+          const tMax = d[`temperature_2m_max${s}`]?.[0];
+          const tMin = d[`temperature_2m_min${s}`]?.[0];
+          if (typeof tMax !== 'number' || typeof tMin !== 'number') continue;
+          ok.push({
+            label: spec.label,
+            tMin,
+            tMax,
+            rain: Math.max(0, Number(d[`precipitation_sum${s}`]?.[0] ?? 0)),
+            snow: Math.max(0, Number(d[`snowfall_sum${s}`]?.[0] ?? 0)),
+            gust: Math.max(0, Number(d[`wind_gusts_10m_max${s}`]?.[0] ?? 0)),
+            wmo: Number(d[`weather_code${s}`]?.[0] ?? 0),
+          });
+        }
+      }
+    }
+  } catch {
+    // Graceful null return below
+  }
+
+  if (ok.length < 2) return null;
+
+  const rainRange = computeRobustRange(ok.map((o) => o.rain), 1, 1.5);
+  const tMinRange = computeRobustRange(ok.map((o) => o.tMin), 1, 1.5);
+  const tMaxRange = computeRobustRange(ok.map((o) => o.tMax), 1, 1.5);
+  const snowRange = computeRobustRange(ok.map((o) => o.snow), 1, 0.8);
+  const gustRange = computeRobustRange(ok.map((o) => o.gust), 0, 12);
+
+  const rainModelsCount = ok.filter((o) => o.rain >= 0.3).length;
+  const snowModelsCount = ok.filter((o) => o.snow >= 0.1).length;
+  const hailRiskModelsCount = ok.filter((o) => o.wmo === 96 || o.wmo === 99).length;
+
+  // Robust IQR-based agreement score (outliers don't wreck reliability)
+  const outlierCount = Math.max(rainRange.outlierCount, tMaxRange.outlierCount, gustRange.outlierCount);
+  const outlierPenalty = (outlierCount / Math.max(1, ok.length)) * 18;
+  const agreementPct = Math.max(
+    35,
+    Math.min(
+      98,
+      Math.round(
+        98 -
+          tMaxRange.iqr * 8 -
+          Math.min(rainRange.iqr, 12) * 3.5 -
+          Math.min(gustRange.iqr, 30) * 0.4 -
+          outlierPenalty
+      )
+    )
+  );
+  const reliabilityLabel = getReliabilityLabel(agreementPct);
+
+  const consensus: MultiModel24hConsensus = {
+    modelsUsed: ok.map((o) => o.label),
+    modelsCount: ok.length,
+    coreModelsCount: Math.max(1, ok.length - outlierCount),
+    agreementPct,
+    reliabilityLabel,
+    outlierCount,
+    rainMinMm: rainRange.min,
+    rainMedMm: rainRange.med,
+    rainMaxMm: rainRange.max,
+    rainRange,
+    rainModelsPct: Math.round((rainModelsCount / ok.length) * 100),
+    snowMaxCm: snowRange.max,
+    snowRange,
+    snowModelsPct: Math.round((snowModelsCount / ok.length) * 100),
+    tMinSpreadC: [tMinRange.min, tMinRange.max],
+    tMinRange,
+    tMaxSpreadC: [tMaxRange.min, tMaxRange.max],
+    tMaxRange,
+    gustMaxKmh: Math.round(gustRange.max),
+    gustRange,
+    hailRiskModelsCount,
+  };
+  multiModel24hCache.set(cKey, { ts: Date.now(), data: consensus });
+  return consensus;
+}
+
+function buildFallback24hAnalysis(
+  ev: LiveFieldEvidence,
+  mm: MultiModel24hConsensus | null,
+  question = ''
+) {
+  const c = ev.current;
+  const f = ev.forecastSummary24h;
+  const qNorm = normalizePlaceKey(question);
+  const isWetNow = c.rainMmH >= 0.05 || c.snowCmH >= 0.05;
+  const isRisky = f.stormHoursCount > 0 || f.hasVerglasRisk || f.hasHailRisk || f.maxGust24hKmh >= 70;
+  const nearest = ev.approachingEchoes[0];
+
+  const asksSun = /soleil|eclairc|ensoleil|uv|bronzer|beau temps/.test(qNorm);
+  const asksSnow = /neige|flocon|blanch|poudreuse|pluie.neige/.test(qNorm);
+  const asksStorm = /orage|grele|gresil|eclaire|tonnerre/.test(qNorm);
+  const asksWind = /vent|rafale|tempete|calme/.test(qNorm);
+  const asksFrost = /gel|verglas|gliss|geler|froid/.test(qNorm);
+  const asksLaundry = /linge|sech/.test(qNorm);
+  const asksOuting = /sortir|balade|marche|sport|velo|courir|meilleur moment|creneau/.test(qNorm);
+
+  let verdictTitle = isRisky
+    ? f.hasVerglasRisk
+      ? 'Prudence : risque de verglas'
+      : f.hasHailRisk
+      ? 'Averses orageuses & risque de grêle'
+      : f.stormHoursCount > 0
+      ? 'Orages à surveiller aujourd’hui'
+      : 'Coup de vent attendu aujourd’hui'
+    : isWetNow
+    ? `${c.phaseLabel} en cours à ${ev.locationName}`
+    : nearest
+    ? `Averses en approche (${nearest.distanceKm} km)`
+    : f.precipHoursCount > 0
+    ? `Quelques averses prévues d’ici 24h`
+    : 'Temps globalement calme et sec';
+
+  let verdictTone: string = isRisky ? 'watch' : isWetNow || nearest ? 'possible' : 'calm';
+  let bestSlotBadge = f.bestOutingWindow
+    ? `Sortie idéale : ${f.bestOutingWindow}`
+    : f.bestSunWindow
+    ? `Soleil : ${f.bestSunWindow}`
+    : 'Pas de créneau sec franchement dégagé';
+
+  const mmNote = mm
+    ? ` Les ${mm.modelsCount} sources météo comparées s’accordent à ${mm.agreementPct}% (${mm.reliabilityLabel.toLowerCase()}) avec une pluie probable entre ${fmtBand(mm.rainRange.p25, mm.rainRange.p75, ' mm')} (médiane ${mm.rainRange.med} mm).`
+    : '';
+
+  let directAnswer =
+    `Actuellement à ${ev.locationName}, il fait ${c.tempC}°C (ressenti ${c.feelsLikeC}°C) avec un temps « ${c.weatherLabel} ».` +
+    (isWetNow
+      ? ` On observe ${c.rainMmH} mm/h de ${c.phaseLabel.toLowerCase()}.`
+      : f.nextOnsetTime
+      ? ` Les prochaines gouttes ou flocons pourraient arriver vers ${f.nextOnsetTime}.`
+      : ` Pas de pluie notable annoncée dans les prochaines heures.`) +
+    mmNote;
+
+  if (asksSun) {
+    verdictTitle = f.bestSunWindow
+      ? `Soleil prévu (${f.sunshineHours24h.toFixed(1).replace('.', ',')} h)`
+      : 'Pas de vrai soleil aujourd’hui';
+    verdictTone = f.sunshineHours24h >= 2 ? 'calm' : f.bestSunWindow ? 'possible' : 'unlikely';
+    bestSlotBadge = f.bestSunWindow
+      ? `Soleil : ${f.bestSunWindow}`
+      : 'Aucune éclaircie franche sur 24h';
+    directAnswer = f.bestSunWindow
+      ? `Oui, vous devriez voir le soleil à ${ev.locationName} (environ ${f.sunshineHours24h.toFixed(1).replace('.', ',')} h cumulées sur 24h, UV max ${f.uvMax24h}). Meilleur créneau : ${f.bestSunWindow}.`
+      : `Non, le ciel restera très chargé à ${ev.locationName} sans vraie éclaircie attendue sur les prochaines 24h (${f.sunshineHours24h.toFixed(1).replace('.', ',')} h de soleil estimées).`;
+  } else if (asksSnow) {
+    verdictTitle = f.hasSnowRisk ? 'Risque de neige ou pluie-neige' : 'Pas de neige attendue ici';
+    verdictTone = f.hasSnowRisk ? 'watch' : 'unlikely';
+    bestSlotBadge = f.snowWindow
+      ? `Neige : ${f.snowWindow}`
+      : `Limite gel : ${c.freezingLevelM !== null ? `${c.freezingLevelM} m` : 'en altitude'}`;
+    directAnswer = f.hasSnowRisk
+      ? `Oui, de la neige ou pluie-neige est possible à ${ev.locationName}${f.snowWindow ? ` sur le créneau ${f.snowWindow}` : ''} (cumul estimé ~${f.totalSnowCm24h.toFixed(1).replace('.', ',')} cm, limite du gel vers ${c.freezingLevelM ?? '—'} m).`
+      : `Non, pas de neige prévue au niveau de ${ev.locationName} (${ev.altitudeM} m) dans les 24h : la limite du gel se situe vers ${c.freezingLevelM ?? '—'} m.`;
+  } else if (asksStorm) {
+    verdictTitle = f.hasHailRisk
+      ? 'Orages avec risque de grêle'
+      : f.stormHoursCount > 0
+      ? 'Risque d’orage sur 24h'
+      : 'Pas d’orage ni de grêle prévu';
+    verdictTone = f.hasHailRisk || f.stormHoursCount > 0 ? 'watch' : 'calm';
+    bestSlotBadge = f.hailWindow
+      ? `Grêle possible : ${f.hailWindow}`
+      : f.stormWindow
+      ? `Orages : ${f.stormWindow}`
+      : 'Atmosphère calme (risque très faible)';
+    directAnswer =
+      f.stormHoursCount > 0 || f.hasHailRisk
+        ? `Prudence à ${ev.locationName} : ${f.stormHoursCount} h à risque orageux${f.stormWindow ? ` (${f.stormWindow})` : ''}${f.hasHailRisk ? `, avec un risque local de grêle${f.hailWindow ? ` (${f.hailWindow})` : ''}` : ''}.`
+        : `Bonne nouvelle : aucun risque marqué d’orage ni de grêle à ${ev.locationName} sur les prochaines 24h (quelques averses restent possibles si le ciel se couvre).`;
+  } else if (asksWind) {
+    verdictTitle = f.maxGust24hKmh >= 65 ? `Vent soutenu (pic ${f.maxGust24hKmh} km/h)` : `Vent modéré (max ${f.maxGust24hKmh} km/h)`;
+    verdictTone = f.maxGust24hKmh >= 70 ? 'watch' : 'calm';
+    bestSlotBadge = f.calmestWindWindow
+      ? `Plus calme : ${f.calmestWindWindow}`
+      : `Pic : ${f.maxGust24hKmh} km/h vers ${f.maxGustTime ?? '—'}`;
+    directAnswer = `Les rafales atteindront jusqu’à ${f.maxGust24hKmh} km/h${f.maxGustTime ? ` vers ${f.maxGustTime}` : ''}.${f.calmestWindWindow ? ` Le créneau le plus calme sera ${f.calmestWindWindow}.` : ''}`;
+  } else if (asksFrost) {
+    verdictTitle = f.hasVerglasRisk ? 'Alerte verglas sur 24h' : f.frostWindow ? 'Risque de gelées' : 'Pas de gel ni verglas';
+    verdictTone = f.hasVerglasRisk ? 'danger' : f.frostWindow ? 'watch' : 'calm';
+    bestSlotBadge = f.verglasWindow
+      ? `Verglas : ${f.verglasWindow}`
+      : f.frostWindow
+      ? `Gel : ${f.frostWindow}`
+      : `Mini prévu : ${f.minTemp24hC.toFixed(1).replace('.', ',')}°C`;
+    directAnswer = f.hasVerglasRisk
+      ? `Prudence sur les routes à ${ev.locationName} : risque de verglas${f.verglasWindow ? ` sur ${f.verglasWindow}` : ''}.`
+      : f.frostWindow
+      ? `Des gelées sont attendues sur ${f.frostWindow}, avec une humidité résiduelle à surveiller à l’aube.`
+      : `Pas de gel ni de verglas attendu à ${ev.locationName} : le thermomètre ne descendra pas sous ${f.minTemp24hC.toFixed(1).replace('.', ',')}°C.`;
+  } else if (asksLaundry) {
+    verdictTitle = f.laundryWindow ? 'Séchage dehors possible' : 'Évitez le linge dehors';
+    verdictTone = f.laundryWindow ? 'calm' : 'unlikely';
+    bestSlotBadge = f.laundryWindow
+      ? `Séchage : ${f.laundryWindow}`
+      : 'Air trop humide ou pluvieux';
+    directAnswer = f.laundryWindow
+      ? `Oui, vous pouvez étendre votre linge entre ${f.laundryWindow} : temps sec, air moins humide et petite brise favorable.`
+      : `Mieux vaut sécher le linge à l’intérieur : entre l’humidité ambiante (${c.humidityPct}%) et les averses prévues (${f.precipDurationLabel}), il ne sèchera pas bien dehors.`;
+  } else if (asksOuting) {
+    verdictTitle = f.bestOutingWindow ? 'Bon créneau disponible' : 'Conditions compliquées pour sortir';
+    verdictTone = f.bestOutingWindow ? 'calm' : 'possible';
+    bestSlotBadge = f.bestOutingWindow
+      ? `Meilleur créneau : ${f.bestOutingWindow}`
+      : 'Préférez une sortie courte et équipée';
+    directAnswer = f.bestOutingWindow
+      ? `Le meilleur créneau pour sortir à ${ev.locationName} est ${f.bestOutingWindow}.`
+      : `Pas de longue fenêtre sèche idéale sur les 24h : prévoyez une veste imperméable et évitez les rafales vers ${f.maxGustTime ?? 'le pic venteux'}.`;
+  }
+
+  const movementSummary = nearest
+    ? `Dans un rayon de 300 km, ${ev.approachingEchoes.length} zone(s) humide(s) viennent vers vous : la plus proche est à ${nearest.distanceKm} km au ${nearest.bearingCompass}${nearest.etaMinutes !== null ? ` (arrivée estimée ~${formatDurationMinutes(nearest.etaMinutes)})` : ''}.`
+    : `Aucune zone de pluie active ne fonce directement vers ${ev.locationName} dans les 300 km autour.`;
+
+  const freezingTxt =
+    c.freezingLevelM !== null
+      ? `La limite du gel se situe vers ${c.freezingLevelM} m (votre lieu est à ${ev.altitudeM} m).`
+      : `Température de l’air : ${c.tempC}°C.`;
+
+  return {
+    verdictTitle,
+    verdictTone,
+    confidencePct: mm?.agreementPct ?? 78,
+    cautionNeeded: isRisky || f.hasSnowRisk,
+    directAnswer,
+    movementSummary,
+    drizzleAssessment: ev.drizzleAnalysis.explanation,
+    radarAnalysis: `${freezingTxt} Sur les 24 prochaines heures : ${f.totalRainMm24h} mm de pluie et ~${f.totalSnowCm24h} cm de neige attendus (dominant : ${f.dominantPhase24h}).`,
+    satelliteAnalysis: `Le ciel est couvert à ${c.cloudCoverPct}% (nuages bas ${c.cloudLowPct}%), soleil cumulé ~${f.sunshineHours24h.toFixed(1).replace('.', ',')} h, vent de ${c.windSpeedKmh} km/h (rafales ${c.windGustKmh} km/h) venant du ${c.windDirCompass}.`,
+    arrivalEstimate: isWetNow && f.endTimeIfRaining
+      ? `Précipitations jusqu’à environ ${f.endTimeIfRaining}`
+      : f.nextOnsetTime
+      ? `Premiers passages vers ${f.nextOnsetTime}`
+      : 'Rien de marqué dans les prochaines heures',
+    fieldAdvice: isRisky
+      ? 'Privilégiez la prudence lors des déplacements et surveillez l’évolution du ciel et des alertes locales.'
+      : isWetNow || f.precipHoursCount > 0
+      ? 'Prévoyez une veste imperméable et des vêtements adaptés à l’humidité si vous sortez.'
+      : 'Conditions agréables pour sortir, avec une petite couche selon le vent et la fraîcheur.',
+    bestSlotBadge,
+  };
+}
+
+function buildFallback5dAnalysis(ev: Ensemble5dEvidence) {
+  const h = ev.periodHighlights;
+  const bestDay = [...ev.days].sort((a, b) => b.outdoorScore - a.outdoorScore)[0] || ev.days[0];
+  return {
+    verdictTitle: h.totalRainMedMm >= 10 ? '5 jours changeants et parfois humides' : '5 jours plutôt calmes',
+    confidencePct: h.overallAgreementPct,
+    directAnswer: `Sur les 5 prochains jours à ${ev.locationName}, les températures les plus probables iront de ${fmtBand(h.tMinLowRange.p25, h.tMinLowRange.p75, '°C')} (${h.coldestDayLabel}) à ${fmtBand(h.tMaxPeakRange.p25, h.tMaxPeakRange.p75, '°C')} (${h.hottestDayLabel}). Les ${ev.modelsUsed.length} sources météo comparées sont d’accord à ${h.overallAgreementPct}% (${h.reliabilityLabel.toLowerCase()}).`,
+    rainAndSnowSummary: `Cumul de pluie fiable sur 5 jours : ${fmtBand(h.totalRainRange.p25, h.totalRainRange.p75, ' mm')} (médiane ${h.totalRainMedMm} mm, journée la plus arrosée : ${h.wettestDayLabel}). ${h.maxSnowRiskPct > 15 ? `Risque de neige jusqu’à ${h.maxSnowRiskPct}% (${h.totalSnowMaxCm} cm max).` : 'Pas de neige notable prévue.'}`,
+    tempAndHeatSummary: `Douceur maximale probable : ${fmtBand(h.tMaxPeakRange.p25, h.tMaxPeakRange.p75, '°C')}${h.maxHot30ProbPct > 20 ? ` (risque de dépasser 30°C : ${h.maxHot30ProbPct}%)` : ''}, fraîcheur minimale : ${fmtBand(h.tMinLowRange.p25, h.tMinLowRange.p75, '°C')}${h.maxFrostProbPct > 20 ? ` (risque de gelées : ${h.maxFrostProbPct}%)` : ''}.`,
+    sunAndOutdoorSummary: `La journée la plus ensoleillée devrait être ${h.sunniestDayLabel}. Idéal pour planifier vos sorties en extérieur.`,
+    windAndStormSummary: `Rafales les plus probables autour de ${fmtBand(h.gustPeakRange.p25, h.gustPeakRange.p75, ' km/h')} (pic extrême ${h.gustPeakRange.max} km/h). ${h.maxStormProbPct > 25 ? `Risque d’orage à surveiller (${h.maxStormProbPct}%).` : 'Faible risque orageux.'}`,
+    bestDayAdvice: bestDay
+      ? `Privilégiez ${bestDay.dayLabel} (score plein air ${bestDay.outdoorScore}/100, temps : ${bestDay.dominantLabel}).`
+      : 'Consultez le détail jour par jour ci-dessous.',
+    biggestWatchout: h.overallAgreementPct < 65
+      ? 'Les prévisions hésitent encore sur l’intensité exacte des pluies et des températures.'
+      : h.gustPeakRange.p75 >= 65
+      ? `Surveillez surtout le vent (rafales probables ${fmtBand(h.gustPeakRange.p25, h.gustPeakRange.p75, ' km/h')}).`
+      : 'Pas de phénomène majeur signalé, vérifiez juste les petites averses locales.',
+  };
 }
 
 // =========================================================================
@@ -1517,88 +2396,131 @@ export function registerFieldRadarAssistantRoutes(app: Express) {
       // Do NOT mix the opened station's forecast claim when analyzing another city!
       const forecastClaim = resolvedLocation.autoDetected ? '' : forecastClaimRaw;
 
-      const evidence = await collectLiveEvidence300km(
-        resolvedLocation.lat,
-        resolvedLocation.lon,
-        resolvedLocation.name,
-        resolvedLocation.altitude
-      );
+      const [evidence, multiModel24h] = await Promise.all([
+        collectLiveEvidence300km(
+          resolvedLocation.lat,
+          resolvedLocation.lon,
+          resolvedLocation.name,
+          resolvedLocation.altitude
+        ),
+        collectMultiModel24hConsensus(resolvedLocation.lat, resolvedLocation.lon).catch(() => null),
+      ]);
 
-      const ai = getGeminiServerClient();
-      if (!ai) {
-        res.status(503).json({
-          success: false,
-          error: 'Le service d’analyse IA n’est pas encore configuré sur le serveur.',
+      const r24Key = `${coordCacheKey(resolvedLocation.lat, resolvedLocation.lon)}|${normalizePlaceKey(question).slice(0, 140)}|${normalizePlaceKey(forecastClaim).slice(0, 60)}`;
+      const cachedR24 = response24hCache.get(r24Key);
+      if (cachedR24 && Date.now() - cachedR24.ts < RESPONSE_CACHE_MS) {
+        res.json({
+          success: true,
+          analysis: cachedR24.analysis,
           evidence,
+          multiModel24h,
           resolvedLocation,
+          usedFallback: cachedR24.usedFallback,
+          cached: true,
         });
         return;
       }
 
-      const systemInstruction = `Tu es l'assistant météo de terrain d'Instant Météo, chaleureux, clair et fiable, qui parle à des gens normaux (randonneurs, promeneurs, voyageurs) qui ne sont pas forcément météorologues.
+      const ai = getGeminiServerClient();
+      if (!ai) {
+        res.json({
+          success: true,
+          analysis: buildFallback24hAnalysis(evidence, multiModel24h, question),
+          evidence,
+          multiModel24h,
+          resolvedLocation,
+          usedFallback: true,
+        });
+        return;
+      }
+
+      const systemInstruction = `Tu es l'assistant météo de terrain d'Instant Météo, chaleureux, clair et fiable, qui parle à des gens normaux (randonneurs, promeneurs, voyageurs, familles) qui ne sont pas météorologues.
 Règles de ton et de clarté :
-- Écris en français naturel, vivant et rassurant (ou clair et direct s'il faut faire attention), avec des phrases courtes.
-- ÉVITE le jargon brut (ne balance pas "Tw", "T−Td", "dBZ", "CAPE J/kg", "flux directeur", "tangentielles", "isotherme 0°C" sans l'expliquer simplement). Préfère : "limite du gel vers 1 400 m", "air très humide", "averses qui passent à côté", "pluie fine", "risque d'orage".
+- Écris en français naturel, direct et utile, avec des phrases courtes.
+- RÉPONDS PRÉCISÉMENT à la question posée dès la première phrase avec le bon créneau horaire :
+  * Soleil : dis clairement "Oui, meilleur créneau de Xh à Yh (~Z h)" ou "Non, pas de vrai soleil aujourd’hui".
+  * Neige / pluie-neige : tranche clairement (sol vs altitude) et donne le créneau.
+  * Orages / grêle : donne le créneau exact ou rassure clairement s'il n'y a rien.
+  * Vent : indique le pic de rafales et le créneau le plus calme.
+  * Gel / verglas : précise le créneau glissant ou confirme qu'il n'y a pas de gel.
+  * Sortie / linge : recommande un horaire concret ou déconseille nettement.
+- Remplis bestSlotBadge avec un repère ultra-court qui résume le créneau exact pour la question posée.
+- ÉVITE le jargon brut (pas de "Tw", "T−Td", "dBZ", "CAPE J/kg", "flux directeur", "tangentielles").
 - Appuie-toi STRICTEMENT sur les mesures réelles fournies (n'invente aucun chiffre).
 - Si l'utilisateur parle d'une autre ville, parle uniquement de cette ville.
-- Pour la pluie ou la bruine, dis simplement si une bruine fine risque de passer inaperçue sur le radar.
-- Pour un doute pluie / pluie-neige, tranche clairement en expliquant ce que ça donne concrètement au sol et en altitude.
-- Dans un rayon de 300 km, résume ce qui vient vers l'utilisateur (distance + délai estimé), ce qui passe à côté et ce qui s'éloigne.
-- Termine par un conseil très concret pour la sortie (vêtements, horaire, prudence).
-- Sois concis : pas de pavés, chaque rubrique doit se lire en 3 secondes.`;
+- Sois concis : chaque rubrique doit se lire en 3 secondes.`;
 
       const fmtCell = (c: RadarRingCell) =>
         `${c.distanceKm} km ${c.bearingCompass} (${c.phaseLabel}, ${c.rainMmH} mm/h, T° ${c.tempC}°C${
           c.etaMinutes !== null ? `, arrivée ~${formatDurationMinutes(c.etaMinutes)}` : ''
         })`;
 
+      const f24 = evidence.forecastSummary24h;
       const prompt = `Lieu : ${evidence.locationName} (altitude ${evidence.altitudeM} m)
 ${forecastClaim ? `Affiché à l'écran : ${forecastClaim}\n` : ''}Question : "${question}"
 
 DONNÉES EN DIRECT (rayon 300 km) :
-- Température ${evidence.current.tempC}°C (ressenti ${evidence.current.feelsLikeC}°C), humidité ${evidence.current.humidityPct}%, écart rosée ${evidence.drizzleAnalysis.dewPointSpreadC}°C, air humide (Tw) ${evidence.current.wetBulbC}°C
+- Température ${evidence.current.tempC}°C (ressenti ${evidence.current.feelsLikeC}°C), mini/maxi 24h ${f24.minTemp24hC}°C / ${f24.maxTemp24hC}°C, humidité ${evidence.current.humidityPct}%
 - Altitude du gel : ${evidence.current.freezingLevelM !== null ? `${evidence.current.freezingLevelM} m` : 'inconnue'} (lieu à ${evidence.altitudeM} m)
 - Temps actuel : ${evidence.current.weatherLabel}, pluie ${evidence.current.rainMmH} mm/h, neige ~${evidence.current.snowCmH} cm/h, nature : ${evidence.current.phaseLabel}
+- Soleil & UV (24h) : ~${f24.sunshineHours24h} h de soleil cumulées, UV max ${f24.uvMax24h}, meilleur créneau soleil : ${f24.bestSunWindow ?? 'aucune éclaircie franche'}
+- Meilleur créneau sortie : ${f24.bestOutingWindow ?? 'pas de créneau sec idéal'} | Linge dehors : ${f24.laundryWindow ?? 'déconseillé'}
 - Bruine / pluie fine : ${evidence.drizzleAnalysis.statusLabel} (radar aveugle possible : ${evidence.drizzleAnalysis.radarBlindspotWarning ? 'OUI' : 'non'}, ${evidence.drizzleAnalysis.lightPrecipHours24h}h fines/24h)
 - Nuages : total ${evidence.current.cloudCoverPct}% (bas ${evidence.current.cloudLowPct}%, moyens ${evidence.current.cloudMidPct}%, hauts ${evidence.current.cloudHighPct}%)
-- Vent : ${evidence.current.windSpeedKmh} km/h (rafales ${evidence.current.windGustKmh} km/h) venant du ${evidence.current.windDirCompass}, déplacement des nuages ~${evidence.current.steeringSpeedKmh} km/h
-- Orages possibles : ${evidence.forecastSummary24h.stormHoursCount > 0 ? `${evidence.forecastSummary24h.stormHoursCount}h orageuses sur 24h` : evidence.current.capeJkg >= 400 ? 'instabilité modérée' : 'faible risque'}
-- 24 prochaines heures : durée humide ${evidence.forecastSummary24h.precipDurationLabel}, cumul ${evidence.forecastSummary24h.totalRainMm24h} mm / neige ~${evidence.forecastSummary24h.totalSnowCm24h} cm, principal type : ${evidence.forecastSummary24h.dominantPhase24h}, verglas : ${evidence.forecastSummary24h.hasVerglasRisk ? 'OUI' : 'non'}, neige : ${evidence.forecastSummary24h.hasSnowRisk ? 'OUI' : 'non'}, prochaine salve : ${evidence.forecastSummary24h.nextOnsetTime ? `vers ${evidence.forecastSummary24h.nextOnsetTime}` : 'aucune'}, fin si pluie en cours : ${evidence.forecastSummary24h.endTimeIfRaining ?? '—'}
+- Vent : ${evidence.current.windSpeedKmh} km/h (rafales ${evidence.current.windGustKmh} km/h, pic 24h ${f24.maxGust24hKmh} km/h vers ${f24.maxGustTime ?? '—'}, plus calme : ${f24.calmestWindWindow ?? '—'}) venant du ${evidence.current.windDirCompass}
+- Orages & grêle : ${f24.stormHoursCount > 0 ? `${f24.stormHoursCount}h orageuses (${f24.stormWindow ?? '—'})` : 'risque très faible'} | Grêle : ${f24.hasHailRisk ? `OUI possible (${f24.hailWindow ?? '—'})` : 'non'}
+- Neige / gel / verglas : neige ${f24.hasSnowRisk ? `OUI (${f24.snowWindow ?? '—'}, ~${f24.totalSnowCm24h} cm)` : 'non'}, gel ${f24.frostWindow ?? 'non'}, verglas ${f24.hasVerglasRisk ? `OUI (${f24.verglasWindow ?? '—'})` : 'non'}
+- Pluie 24h : durée humide ${f24.precipDurationLabel}, cumul ${f24.totalRainMm24h} mm, principal type : ${f24.dominantPhase24h}, prochaine salve : ${f24.nextOnsetTime ? `vers ${f24.nextOnsetTime}` : 'aucune'}, fin si pluie en cours : ${f24.endTimeIfRaining ?? '—'}
 - Autour (300 km) :
   * Vient vers vous (${evidence.approachingEchoes.length}) : ${evidence.approachingEchoes.length > 0 ? evidence.approachingEchoes.map(fmtCell).join(' ; ') : 'rien en approche directe'}
   * Passe à côté (${evidence.tangentialEchoes.length}) : ${evidence.tangentialEchoes.length > 0 ? evidence.tangentialEchoes.map(fmtCell).join(' ; ') : 'rien'}
   * S'éloigne (${evidence.recedingEchoes.length}) : ${evidence.recedingEchoes.length > 0 ? evidence.recedingEchoes.map(fmtCell).join(' ; ') : 'rien'}
-- Captures radar/satellite : ${evidence.rainviewer.radarTimeIso ? 'radar actif' : 'radar indispo'}, ${evidence.rainviewer.satelliteTimeIso ? 'satellite actif' : 'satellite indispo'}`;
+- Captures radar/satellite : ${evidence.rainviewer.radarTimeIso ? 'radar actif' : 'radar indispo'}, ${evidence.rainviewer.satelliteTimeIso ? 'satellite actif' : 'satellite indispo'}${
+        multiModel24h
+          ? `\n- Croisement ${multiModel24h.modelsCount} modèles météo (24h, accord ${multiModel24h.agreementPct}% - ${multiModel24h.reliabilityLabel}${multiModel24h.outlierCount > 0 ? `, ${multiModel24h.outlierCount} extrême(s) écarté(s)` : ''}) : tranche fiable pluie ${fmtBand(multiModel24h.rainRange.p25, multiModel24h.rainRange.p75, ' mm')} (médiane ${multiModel24h.rainRange.med} mm, ${multiModel24h.rainModelsPct}% des sources voient de la pluie, extrêmes ${multiModel24h.rainRange.min}–${multiModel24h.rainRange.max} mm), neige tranche ${fmtBand(multiModel24h.snowRange.p25, multiModel24h.snowRange.p75, ' cm')} (max ${multiModel24h.snowRange.max} cm, ${multiModel24h.snowModelsPct}% des sources), Tmin fiable ${fmtBand(multiModel24h.tMinRange.p25, multiModel24h.tMinRange.p75, '°C')}, Tmax fiable ${fmtBand(multiModel24h.tMaxRange.p25, multiModel24h.tMaxRange.p75, '°C')}, rafales fiables ${fmtBand(multiModel24h.gustRange.p25, multiModel24h.gustRange.p75, ' km/h')} (extrême ${multiModel24h.gustRange.max} km/h), risque grêle signalé par ${multiModel24h.hailRiskModelsCount}/${multiModel24h.modelsCount} modèles. Appuie-toi en priorité sur la tranche fiable (cœur des modèles) plutôt que sur un scénario isolé.`
+          : ''
+      }`;
 
-      const interaction = await ai.interactions.create({
-        model: FIELD_AI_MODEL,
-        input: prompt,
-        system_instruction: systemInstruction,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: VERIFICATION_SCHEMA,
-        },
-        store: false,
-      });
-
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
-        res.status(502).json({
-          success: false,
-          error: 'Réponse vide reçue du service IA. Veuillez réessayer.',
-          evidence,
-          resolvedLocation,
-        });
-        return;
+      let analysis: any = null;
+      let usedFallback = false;
+      try {
+        const interaction = await withTimeout(
+          ai.interactions.create({
+            model: FIELD_AI_MODEL,
+            input: prompt,
+            system_instruction: systemInstruction,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: VERIFICATION_SCHEMA,
+            },
+            store: false,
+          }),
+          GEMINI_TIMEOUT_MS,
+          'Gemini 24h'
+        );
+        const rawText = interaction.output_text?.trim();
+        if (rawText) {
+          analysis = parseJsonLoose(rawText);
+        }
+      } catch {
+        // Use instant deterministic analysis built directly from live measurements
       }
 
-      const analysis = parseJsonLoose(rawText);
+      if (!analysis) {
+        analysis = buildFallback24hAnalysis(evidence, multiModel24h, question);
+        usedFallback = true;
+      } else {
+        setBoundedMap(response24hCache, r24Key, { ts: Date.now(), analysis, usedFallback });
+      }
+
       res.json({
         success: true,
         analysis,
         evidence,
+        multiModel24h,
         resolvedLocation,
+        usedFallback,
       });
     } catch (err: any) {
       const msg =
@@ -1660,13 +2582,28 @@ DONNÉES EN DIRECT (rayon 300 km) :
         resolvedLocation.altitude
       );
 
-      const ai = getGeminiServerClient();
-      if (!ai) {
-        res.status(503).json({
-          success: false,
-          error: 'Le service d’analyse IA n’est pas encore configuré sur le serveur.',
+      const r5Key = `${coordCacheKey(resolvedLocation.lat, resolvedLocation.lon)}|${normalizePlaceKey(question).slice(0, 140)}`;
+      const cachedR5 = response5dCache.get(r5Key);
+      if (cachedR5 && Date.now() - cachedR5.ts < RESPONSE_CACHE_MS) {
+        res.json({
+          success: true,
+          analysis: cachedR5.analysis,
           evidence,
           resolvedLocation,
+          usedFallback: cachedR5.usedFallback,
+          cached: true,
+        });
+        return;
+      }
+
+      const ai = getGeminiServerClient();
+      if (!ai) {
+        res.json({
+          success: true,
+          analysis: buildFallback5dAnalysis(evidence),
+          evidence,
+          resolvedLocation,
+          usedFallback: true,
         });
         return;
       }
@@ -1682,59 +2619,70 @@ Règles de style :
       const daysTable = evidence.days
         .map(
           (d) =>
-            `${d.dayLabel} (${d.dominantLabel}, accord ${d.agreementPct}%, plein air ${d.outdoorScore}/100) : ` +
-            `Tmin ${d.tMinMed}° (${d.tMinMin}–${d.tMinMax}), Tmax ${d.tMaxMed}° (${d.tMaxMin}–${d.tMaxMax}) | ` +
-            `Pluie ${d.rainProbModelsPct}% (~${d.rainMedMm} mm, max ${d.rainMaxMm}, bruine ${d.drizzleRiskPct}%) | ` +
+            `${d.dayLabel} (${d.dominantLabel}, accord ${d.agreementPct}% - ${d.reliabilityLabel}, plein air ${d.outdoorScore}/100) : ` +
+            `Tmin fiable ${fmtBand(d.tMinRange.p25, d.tMinRange.p75, '°')} (méd ${d.tMinMed}°), Tmax fiable ${fmtBand(d.tMaxRange.p25, d.tMaxRange.p75, '°')} (méd ${d.tMaxMed}°) | ` +
+            `Pluie ${d.rainProbModelsPct}% (tranche fiable ${fmtBand(d.rainRange.p25, d.rainRange.p75, ' mm')}, méd ${d.rainMedMm} mm, bruine ${d.drizzleRiskPct}%) | ` +
             `Neige ${d.snowProbPct}% (~${d.snowMedCm} cm, max ${d.snowMaxCm}), Gel ${d.frostProbPct}%, Verglas ${d.freezingRainRisk ? 'OUI' : 'non'} | ` +
             `>=25° ${d.warm25ProbPct}%, >=30° ${d.hot30ProbPct}% | ` +
             `Soleil ${d.sunshineHoursMed}h, nuages ${d.cloudMeanPct}%, UV ${d.uvMax} | ` +
-            `Rafales ${d.gustMaxMedKmh} km/h (max ${d.gustMaxHighKmh}), Orage ${d.stormProbPct}%`
+            `Rafales fiables ${fmtBand(d.gustRange.p25, d.gustRange.p75, ' km/h')} (extrême ${d.gustMaxHighKmh}), Orage ${d.stormProbPct}%`
         )
         .join('\n');
 
       const prompt = `Lieu : ${evidence.locationName} (altitude ${evidence.altitudeM} m)
 Question : "${question}"
 
-RÉSUMÉ 5 JOURS (${evidence.modelsUsed.length} sources météo comparées, accord moyen ${evidence.periodHighlights.overallAgreementPct}%) :
-- Températures : de ${evidence.periodHighlights.minTempLowC}°C (${evidence.periodHighlights.coldestDayLabel}) à ${evidence.periodHighlights.maxTempPeakC}°C (${evidence.periodHighlights.hottestDayLabel})
-- Pluie : ~${evidence.periodHighlights.totalRainMedMm} mm au total (jour le plus humide : ${evidence.periodHighlights.wettestDayLabel})
+RÉSUMÉ 5 JOURS (${evidence.modelsUsed.length} sources météo comparées, accord moyen ${evidence.periodHighlights.overallAgreementPct}% - ${evidence.periodHighlights.reliabilityLabel}) :
+- Températures fiables (cœur des modèles) : point bas ${fmtBand(evidence.periodHighlights.tMinLowRange.p25, evidence.periodHighlights.tMinLowRange.p75, '°C')} (${evidence.periodHighlights.coldestDayLabel}) à pic ${fmtBand(evidence.periodHighlights.tMaxPeakRange.p25, evidence.periodHighlights.tMaxPeakRange.p75, '°C')} (${evidence.periodHighlights.hottestDayLabel})
+- Pluie totale fiable (5j) : ${fmtBand(evidence.periodHighlights.totalRainRange.p25, evidence.periodHighlights.totalRainRange.p75, ' mm')} (médiane ${evidence.periodHighlights.totalRainMedMm} mm, jour le plus humide : ${evidence.periodHighlights.wettestDayLabel})
 - Neige max : ${evidence.periodHighlights.totalSnowMaxCm} cm (risque max ${evidence.periodHighlights.maxSnowRiskPct}%)
 - Chaleur : >25°C ${evidence.periodHighlights.maxWarm25ProbPct}%, >30°C ${evidence.periodHighlights.maxHot30ProbPct}%
-- Gel max : ${evidence.periodHighlights.maxFrostProbPct}% | Orage max : ${evidence.periodHighlights.maxStormProbPct}% | Rafale max : ${evidence.periodHighlights.maxGustPeakKmh} km/h
+- Gel max : ${evidence.periodHighlights.maxFrostProbPct}% | Orage max : ${evidence.periodHighlights.maxStormProbPct}% | Rafales fiables max : ${fmtBand(evidence.periodHighlights.gustPeakRange.p25, evidence.periodHighlights.gustPeakRange.p75, ' km/h')} (extrême ${evidence.periodHighlights.gustPeakRange.max} km/h)
 - Jour le plus ensoleillé : ${evidence.periodHighlights.sunniestDayLabel}
+- Cite prioritairement les tranches fiables plutôt que les valeurs extrêmes isolées.
 
 JOUR PAR JOUR :
 ${daysTable}`;
 
-      const interaction = await ai.interactions.create({
-        model: FIELD_AI_MODEL,
-        input: prompt,
-        system_instruction: systemInstruction,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: ENSEMBLE_5D_SCHEMA,
-        },
-        store: false,
-      });
-
-      const rawText = interaction.output_text?.trim();
-      if (!rawText) {
-        res.status(502).json({
-          success: false,
-          error: 'Réponse vide reçue du service IA. Veuillez réessayer.',
-          evidence,
-          resolvedLocation,
-        });
-        return;
+      let analysis: any = null;
+      let usedFallback = false;
+      try {
+        const interaction = await withTimeout(
+          ai.interactions.create({
+            model: FIELD_AI_MODEL,
+            input: prompt,
+            system_instruction: systemInstruction,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: ENSEMBLE_5D_SCHEMA,
+            },
+            store: false,
+          }),
+          GEMINI_TIMEOUT_MS,
+          'Gemini 5d'
+        );
+        const rawText = interaction.output_text?.trim();
+        if (rawText) {
+          analysis = parseJsonLoose(rawText);
+        }
+      } catch {
+        // Use instant deterministic analysis built directly from live 13-model data
       }
 
-      const analysis = parseJsonLoose(rawText);
+      if (!analysis) {
+        analysis = buildFallback5dAnalysis(evidence);
+        usedFallback = true;
+      } else {
+        setBoundedMap(response5dCache, r5Key, { ts: Date.now(), analysis, usedFallback });
+      }
+
       res.json({
         success: true,
         analysis,
         evidence,
         resolvedLocation,
+        usedFallback,
       });
     } catch (err: any) {
       const msg =

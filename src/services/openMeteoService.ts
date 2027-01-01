@@ -1170,6 +1170,14 @@ export function calculateNowcastingThreeHour(
       cat = rateMmH >= 3.5 ? 'PLUIE_FORTE' : rateMmH >= 1.0 ? 'PLUIE_MODEREE' : 'BRUINE_TRACES';
       label = `${phaseInfo.label} (${rateMmH} mm/h)`;
       microphysicsPhase = 'Pluie verglaçante';
+    } else if (phaseInfo.id === 'GRELE') {
+      cat = 'ORAGE_GRELE';
+      label = `${phaseInfo.label} (${rateMmH} mm/h)`;
+      microphysicsPhase = 'Grêle';
+    } else if (phaseInfo.id === 'ORAGE') {
+      cat = rateMmH >= 8.0 ? 'AVERSE_VIOLENTE' : 'PLUIE_FORTE';
+      label = `${phaseInfo.label} (${rateMmH} mm/h)`;
+      microphysicsPhase = 'Averse orageuse';
     } else if (phaseInfo.id === 'GRESIL') {
       cat = rateMmH >= 8.0 ? 'ORAGE_GRELE' : rateMmH >= 3.5 ? 'PLUIE_FORTE' : 'PLUIE_MODEREE';
       label = `${phaseInfo.label} (${rateMmH} mm/h)`;
@@ -1191,6 +1199,10 @@ export function calculateNowcastingThreeHour(
       cat = rateMmH >= 3.5 ? 'PLUIE_FORTE' : rateMmH >= 1.0 ? 'PLUIE_MODEREE' : 'PLUIE_FAIBLE';
       label = `Pluie-neige (${rateMmH} mm/h)`;
       microphysicsPhase = 'Pluie-Neige';
+    } else if (phaseInfo.id === 'BRUINE') {
+      cat = 'BRUINE_TRACES';
+      label = rateMmH >= 0.05 ? `Bruine (${rateMmH} mm/h)` : `Traces / bruine`;
+      microphysicsPhase = 'Bruine';
     } else if (phaseInfo.id === 'PLUIE') {
       if (rateMmH >= 20.0) {
         cat = 'ORAGE_GRELE';
@@ -1582,27 +1594,28 @@ async function fetchPrimaryOpenMeteoWeather(
   const fullQuery = `latitude=${lat}&longitude=${lon}&elevation=${alt}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,snowfall,snow_depth,weather_code,surface_pressure,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m&minutely_15=precipitation,precipitation_probability,weather_code,rain,snowfall&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,snowfall,snow_depth,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,pressure_msl,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,direct_radiation,diffuse_radiation,uv_index,freezing_level_height,${pressureSoundingVars},cape,lifted_index,convective_inhibition,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunshine_duration,et0_fao_evapotranspiration&timezone=auto&forecast_days=16&past_days=2`;
   const weatherUrl = `https://api.open-meteo.com/v1/forecast?${fullQuery}`;
 
-  // 1. Direct Open-Meteo full fetch first (real-time browser fetch directly from api.open-meteo.com)
-  let data: any = await fetchJsonWithTimeoutResilient(weatherUrl, 9500);
-  if (data) return data;
-
-  // 2. Short backoff + retry direct Open-Meteo full fetch
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  data = await fetchJsonWithTimeoutResilient(weatherUrl, 9500);
-  if (data) return data;
-
-  // 3. Simplified direct Open-Meteo fallback (without minutely_15 & past_days=2)
+  const isHttpOrigin = typeof window !== 'undefined' && window.location.protocol.startsWith('http');
   const liteQuery = `latitude=${lat}&longitude=${lon}&elevation=${alt}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,snowfall,snow_depth,weather_code,surface_pressure,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,snowfall,snow_depth,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,pressure_msl,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,direct_radiation,diffuse_radiation,uv_index,freezing_level_height,${pressureSoundingVars},cape,lifted_index,convective_inhibition,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,daylight_duration,precipitation_sum,precipitation_probability_max,uv_index_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunshine_duration,et0_fao_evapotranspiration&timezone=auto&forecast_days=7`;
-  data = await fetchJsonWithTimeoutResilient(`https://api.open-meteo.com/v1/forecast?${liteQuery}`, 9500);
-  if (data) return data;
 
-  // 4. Last-resort same-origin proxy fallback if direct Open-Meteo was blocked or failed
-  if (typeof window !== 'undefined' && window.location.protocol.startsWith('http')) {
+  let data: any = null;
+
+  // 1. Cached same-origin server proxy FIRST (5-min cache, dedup, stale fallback against 429!)
+  if (isHttpOrigin) {
     data = await fetchJsonWithTimeoutResilient(`/api/open-meteo/forecast?${fullQuery}`, 9000);
     if (data) return data;
+  }
+
+  // 2. Single direct Open-Meteo fallback (e.g. if APK/standalone or proxy unreachable)
+  data = await fetchJsonWithTimeoutResilient(weatherUrl, 9000);
+  if (data) return data;
+
+  // 3. Lite fallback via cached proxy first, then direct
+  if (isHttpOrigin) {
     data = await fetchJsonWithTimeoutResilient(`/api/open-meteo/forecast?${liteQuery}`, 9000);
     if (data) return data;
   }
+  data = await fetchJsonWithTimeoutResilient(`https://api.open-meteo.com/v1/forecast?${liteQuery}`, 9000);
+  if (data) return data;
 
   throw new Error('Erreur Open-Meteo: toutes les tentatives ont échoué');
 }
