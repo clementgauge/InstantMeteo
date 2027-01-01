@@ -1,15 +1,18 @@
 {
   "version": "2.6.0",
   "buildId": "build-20270101-260",
+  "apkVersion": "2.6.0",
+  "apkVersionCode": 7,
+  "apkUrl": "/Instant-Meteo.apk",
+  "apkInPlaceUpdate": true,
   "updatedAt": "2027-01-01T01:40:00.000Z",
-  "title": "IA Direct Multi-Modèles, Grêle & Faisceaux 1h/3h, Bulletin 4 Semaines Régional & Monde, Feux d'artifices Nouvel An",
-  "changelog": "Assistant IA Direct surpuissant (jusqu'à 12 modèles météo croisés), nouveaux types de précipitations (grêle, bruine, orage) reflétés sur les faisceaux 1h et 3h, bulletin à 4 semaines avec vraies données par région de France et par pays, APK direct avec mise à jour sans réinstallation, et décompte du Nouvel An avec feux d'artifices.",
+  "title": "Application Android WebView native & Mise à jour sans désinstaller",
+  "changelog": "Nouvelle notification de mise à jour sur place (sans désinstaller ni réinstaller), projet Android WebView plein écran avec installateur OTA intégré, IA Direct multi-modèles accélérée et bulletin 4 semaines France & Monde.",
   "changes": [
-    "🎆 Nouvel An : décompte automatique de 10 s avant minuit le 31 décembre et feux d'artifices « Bonne Année » à 00h00",
-    "🤖 IA Direct surpuissante : croisement de jusqu'à 12 modèles météo en temps réel (AROME, ARPEGE, ECMWF, ICON, GFS, GEM, UKMO, JMA, KNMI, MET Norway…)",
-    "🌨️ Faisceaux 1h & 3h par type de précipitation : ajout de la grêle, bruine, averse/orage, pluie-neige, neige, grésil et verglas",
-    "🌍 Bulletin 4 semaines réel : bilan détaillé des 13 régions françaises et de 13 grands pays du monde",
-    "📦 APK Android en téléchargement direct (.apk) + alerte automatique de mise à jour sans réinstaller sur les anciennes versions"
+    "Mise à jour sur place : nouvelle bannière dédiée permettant de mettre à jour sans désinstaller ni perdre vos réglages",
+    "Application Android native (WebView plein écran) : projet prêt avec installateur intégré et pont JavaScript InstantMeteoNative",
+    "IA Direct multi-modèles : réponses plus rapides, fenêtres 24h précises (soleil, neige, orages, grêle, vent, gel)",
+    "Bulletin 4 semaines : 13 régions françaises et 50 pays avec filtres par continent"
   ],
   "history": [
     {

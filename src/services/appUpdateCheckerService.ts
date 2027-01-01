@@ -19,11 +19,40 @@ export interface AppVersionInfo {
   version: string;
   buildId: string;
   updatedAt: string;
+  apkVersion?: string;
+  apkVersionCode?: number;
+  apkUrl?: string;
+  apkInPlaceUpdate?: boolean;
   title?: string;
   changelog?: string;
   changes?: string[];
   modifiedComponents?: string[];
   history?: AppVersionRelease[];
+}
+
+export interface InstantMeteoNativeBridge {
+  getAppVersion?: () => string;
+  getVersionCode?: () => number;
+  isNativeApp?: () => boolean;
+  canInstallUpdates?: () => boolean;
+  openInstallPermissionSettings?: () => void;
+  downloadAndInstallUpdate?: (apkUrl: string, versionName: string) => void;
+}
+
+export function getNativeAndroidBridge(): InstantMeteoNativeBridge | null {
+  if (typeof window === 'undefined') return null;
+  const bridge = (window as unknown as { InstantMeteoNative?: InstantMeteoNativeBridge }).InstantMeteoNative;
+  if (!bridge || typeof bridge.downloadAndInstallUpdate !== 'function') return null;
+  return bridge;
+}
+
+export function isNativeApkUpgradeAvailable(info: AppVersionInfo | null): boolean {
+  if (!info) return false;
+  const bridge = getNativeAndroidBridge();
+  if (!bridge || typeof bridge.getVersionCode !== 'function') return false;
+  const serverCode = Number(info.apkVersionCode || 0);
+  const currentCode = Number(bridge.getVersionCode() || 0);
+  return serverCode > 0 && serverCode > currentCode;
 }
 
 const CHECK_INTERVAL_MS = 20000; // Vérification toutes les 20s
