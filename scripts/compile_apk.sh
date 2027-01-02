@@ -48,8 +48,11 @@ echo "Using ANDROID_JAR=$ANDROID_JAR"
 mkdir -p "$BIN_DIR" ./public ./downloads "$(dirname "$KEYSTORE")"
 
 echo "1. Generating R.java with aapt..."
+rm -rf "$BIN_DIR/gen"
+mkdir -p "$BIN_DIR/gen"
+find "$PROJECT_DIR/src" -name "R.java" -delete
 aapt package -f -m \
-  -J "$PROJECT_DIR/src" \
+  -J "$BIN_DIR/gen" \
   -M "$PROJECT_DIR/AndroidManifest.xml" \
   -S "$PROJECT_DIR/res" \
   -I "$ANDROID_JAR"
@@ -57,8 +60,8 @@ aapt package -f -m \
 echo "2. Compiling Java sources (MainActivity + ApkFileProvider + R)..."
 javac --release 8 -d "$BIN_DIR" \
   -cp "$ANDROID_JAR" \
-  -sourcepath "$PROJECT_DIR/src" \
-  $(find "$PROJECT_DIR/src" -name "*.java")
+  -sourcepath "$PROJECT_DIR/src:$BIN_DIR/gen" \
+  $(find "$PROJECT_DIR/src" "$BIN_DIR/gen" -name "*.java")
 
 echo "3. Converting bytecode to classes.dex..."
 if command -v d8 >/dev/null 2>&1; then

@@ -89,8 +89,9 @@ aapt2 link \
 echo "3. Compiling Java sources..."
 javac --release 8 -d "$AAB_WORK/classes" \
   -cp "$ANDROID_JAR" \
-  -sourcepath "$PROJECT_DIR/src:$AAB_WORK/gen" \
-  $(find "$PROJECT_DIR/src" "$AAB_WORK/gen" -name "*.java")
+  -sourcepath "$AAB_WORK/gen:$PROJECT_DIR/src" \
+  $(find "$PROJECT_DIR/src" -name "*.java" ! -name "R.java") \
+  $(find "$AAB_WORK/gen" -name "*.java")
 
 echo "4. Converting bytecode to classes.dex..."
 if command -v d8 >/dev/null 2>&1; then
