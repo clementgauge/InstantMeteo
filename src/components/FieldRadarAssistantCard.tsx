@@ -187,6 +187,53 @@ interface VerificationEvidence {
     zoom: number;
     approxSpanKm: number;
   };
+  radarPixelAnalysis?: {
+    available: boolean;
+    frameCountUsed: number;
+    latestTimeIso: string | null;
+    tileUrl: string | null;
+    zoom: number;
+    kmPerPixel: number;
+    overStation: {
+      wetRatioPct: number;
+      wetPixels: number;
+      totalPixels: number;
+      maxDbzEstimate: number;
+      intensityLevel: 'none' | 'light' | 'moderate' | 'heavy' | 'severe';
+      intensityLabel: string;
+    };
+    nearby25km: {
+      wetRatioPct: number;
+      wetPixels: number;
+      totalPixels: number;
+      maxDbzEstimate: number;
+      intensityLevel: 'none' | 'light' | 'moderate' | 'heavy' | 'severe';
+      intensityLabel: string;
+    };
+    ring60km: {
+      wetRatioPct: number;
+      intensityLabel: string;
+    };
+    ring120km: {
+      wetRatioPct: number;
+      intensityLabel: string;
+    };
+    nearestWetCell: {
+      distanceKm: number;
+      bearingDeg: number;
+      bearingCompass: string;
+      dbzEstimate: number;
+      intensityLevel: 'none' | 'light' | 'moderate' | 'heavy' | 'severe';
+      intensityLabel: string;
+    } | null;
+    trend: 'approaching' | 'intensifying' | 'steady' | 'clearing' | 'dry';
+    trendLabel: string;
+    radarHasRainNow: boolean;
+    radarHasNearbyRain: boolean;
+    summaryText: string;
+    radarVsForecastMismatch: boolean;
+    mismatchSummary: string | null;
+  };
 }
 
 // ---------- Mode 2: Ensemble 5 jours types ----------
@@ -1097,6 +1144,84 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
               </div>
             </div>
           )}
+
+          {/* 1b. Live Doppler Radar Pixel Verification vs 24h Forecast */}
+          {evidence?.radarPixelAnalysis?.available && (() => {
+            const rp = evidence.radarPixelAnalysis!;
+            const isMismatch = rp.radarVsForecastMismatch;
+            const isActive = rp.radarHasRainNow || rp.radarHasNearbyRain;
+            const boxCls = isMismatch
+              ? 'border-amber-500/70 bg-amber-50 dark:bg-amber-950/35 text-amber-950 dark:text-amber-100'
+              : isActive
+              ? 'border-sky-400/60 bg-sky-50/80 dark:bg-sky-950/30 text-sky-950 dark:text-sky-100'
+              : 'border-emerald-400/45 bg-emerald-50/60 dark:bg-emerald-950/20 text-emerald-950 dark:text-emerald-100';
+            return (
+              <div className={`rounded-xl border p-3.5 space-y-2.5 text-xs ${boxCls}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-black">
+                    {isMismatch ? (
+                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    ) : (
+                      <Radar className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                    )}
+                    <span>
+                      {isMismatch
+                        ? 'Radar en direct prioritaire : pluie vue sur le radar mais absente de la courbe 24h'
+                        : isActive
+                        ? 'Radar Doppler en direct : précipitations confirmées'
+                        : 'Radar Doppler en direct : aucun écho au-dessus de vous'}
+                    </span>
+                  </div>
+                  {rp.latestTimeIso && (
+                    <span className="text-[10px] font-mono opacity-80 shrink-0">
+                      Image {formatTimeFr(rp.latestTimeIso)} · {rp.frameCountUsed} frames
+                    </span>
+                  )}
+                </div>
+
+                <p className="leading-relaxed font-medium opacity-95">
+                  {rp.mismatchSummary || rp.summaryText}
+                </p>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  <div className="rounded-lg bg-white/70 dark:bg-slate-950/60 border border-black/5 dark:border-white/10 p-2">
+                    <div className="text-[10px] opacity-75">Sur la ville (0–12 km)</div>
+                    <div className="font-black mt-0.5 tabular-nums">
+                      {rp.radarHasRainNow ? `${rp.overStation.wetRatioPct}% · ${rp.overStation.intensityLabel}` : 'Sec (0 écho)'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white/70 dark:bg-slate-950/60 border border-black/5 dark:border-white/10 p-2">
+                    <div className="text-[10px] opacity-75">Proche (0–25 km)</div>
+                    <div className="font-black mt-0.5 tabular-nums">
+                      {rp.nearby25km.wetRatioPct > 0 ? `${rp.nearby25km.wetRatioPct}% humide` : 'Sec'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white/70 dark:bg-slate-950/60 border border-black/5 dark:border-white/10 p-2">
+                    <div className="text-[10px] opacity-75">Cellule la plus proche</div>
+                    <div className="font-black mt-0.5 truncate">
+                      {rp.nearestWetCell
+                        ? `${rp.nearestWetCell.distanceKm} km ${rp.nearestWetCell.bearingCompass}`
+                        : '> 120 km'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white/70 dark:bg-slate-950/60 border border-black/5 dark:border-white/10 p-2">
+                    <div className="text-[10px] opacity-75">Évolution ~20 min</div>
+                    <div className="font-black mt-0.5 truncate" title={rp.trendLabel}>
+                      {rp.trend === 'intensifying'
+                        ? 'En arrivée'
+                        : rp.trend === 'approaching'
+                        ? 'En approche'
+                        : rp.trend === 'clearing'
+                        ? 'En évacuation'
+                        : rp.trend === 'steady'
+                        ? 'Stationnaire'
+                        : 'Calme'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* 2. Reliable Multi-Model Cross-Check (24h) */}
           {multiModel24h && (() => {

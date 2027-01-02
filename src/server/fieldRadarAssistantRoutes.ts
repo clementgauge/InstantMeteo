@@ -4,6 +4,10 @@ import {
   classifyPrecipitationPhase,
   computeWetBulbTemp,
 } from '../utils/precipitationPhase';
+import {
+  analyzeLiveRadarPixels,
+  LiveRadarPixelAnalysis,
+} from './radarPixelAnalyzer';
 
 const FIELD_AI_MODEL = 'gemini-3.5-flash-lite';
 
@@ -16,6 +20,9 @@ const ensemble5dCache = new Map<string, { ts: number; data: Ensemble5dEvidence }
 const response24hCache = new Map<string, { ts: number; analysis: any; usedFallback: boolean }>();
 const response5dCache = new Map<string, { ts: number; analysis: any; usedFallback: boolean }>();
 const geocodeCache = new Map<string, { ts: number; data: { name: string; label: string; lat: number; lon: number; altitude?: number } | null }>();
+const inFlightEvidence300 = new Map<string, Promise<LiveFieldEvidence>>();
+const inFlightMultiModel24h = new Map<string, Promise<MultiModel24hConsensus | null>>();
+const inFlightEnsemble5d = new Map<string, Promise<Ensemble5dEvidence>>();
 
 const EVIDENCE_CACHE_MS = 5 * 60 * 1000;
 const MODEL_CACHE_MS = 10 * 60 * 1000;
@@ -23,7 +30,18 @@ const STALE_FALLBACK_MS = 60 * 60 * 1000;
 const RESPONSE_CACHE_MS = 3 * 60 * 1000;
 const GEO_CACHE_MS = 60 * 60 * 1000;
 const GEMINI_TIMEOUT_MS = 4800;
+const GEMINI_COOLDOWN_MS = 30_000;
 let omFieldCooldownUntil = 0;
+let geminiCooldownUntil = 0;
+
+function isRateLimitError(err: any): boolean {
+  const msg = String(err?.message || err || '');
+  const status = Number(err?.status || err?.statusCode || err?.code || 0);
+  return (
+    status === 429 ||
+    /429|rate\s*exceed|resource_exhausted|quota|too many requests/i.test(msg)
+  );
+}
 
 function setBoundedMap<T>(map: Map<string, T>, key: string, value: T, maxSize = 150): void {
   if (map.size >= maxSize) {
@@ -442,6 +460,10 @@ interface LiveFieldEvidence {
     zoom: number;
     approxSpanKm: number;
   };
+  radarPixelAnalysis: LiveRadarPixelAnalysis & {
+    radarVsForecastMismatch: boolean;
+    mismatchSummary: string | null;
+  };
 }
 
 const VERIFICATION_SCHEMA = {
@@ -578,6 +600,21 @@ async function collectLiveEvidence300km(
           : cachedEv.data.altitudeM,
     };
   }
+
+  const inflight = inFlightEvidence300.get(cKey);
+  if (inflight) {
+    const shared = await inflight;
+    return {
+      ...shared,
+      locationName,
+      altitudeM:
+        typeof providedAltitude === 'number' && Number.isFinite(providedAltitude)
+          ? Math.round(providedAltitude)
+          : shared.altitudeM,
+    };
+  }
+
+  const task = (async (): Promise<LiveFieldEvidence> => {
 
   let localRes: Response | null = null;
   let ringDataRaw: any = null;
@@ -1087,6 +1124,38 @@ async function collectLiveEvidence300km(
     }
   }
 
+  // Analyse RÉELLE des pixels PNG Doppler RainViewer (reconciliation radar vs prévision 24h)
+  const radarPixelRaw = await analyzeLiveRadarPixels(rvData, lat, lon);
+  const forecastShowsRainNowOrSoon =
+    curRain >= 0.05 ||
+    curSnow >= 0.05 ||
+    (curWmo >= 51 && curWmo <= 99) ||
+    (nextOnsetIdx !== null && nextOnsetIdx <= 2);
+
+  const radarVsForecastMismatch =
+    radarPixelRaw.available &&
+    ((radarPixelRaw.radarHasRainNow && (curRain < 0.05 && curSnow < 0.05 || precipHoursCount === 0)) ||
+      (radarPixelRaw.radarHasNearbyRain && !forecastShowsRainNowOrSoon));
+
+  let mismatchSummary: string | null = null;
+  if (radarVsForecastMismatch) {
+    if (radarPixelRaw.radarHasRainNow) {
+      mismatchSummary = `Écart détecté : le radar en direct voit déjà de la pluie (${radarPixelRaw.overStation.intensityLabel.toLowerCase()}, ~${radarPixelRaw.overStation.wetRatioPct}% de la zone immédiate) alors que la courbe 24h annonçait sec${precipHoursCount === 0 ? ' sur toute la journée' : ' à cette heure'}. L’analyse donne la priorité au radar.`;
+      if (precipHoursCount === 0) {
+        precipHoursCount = 1;
+      }
+    } else if (radarPixelRaw.radarHasNearbyRain && radarPixelRaw.nearestWetCell) {
+      mismatchSummary = `Écart détecté : une averse active apparaît à ${radarPixelRaw.nearestWetCell.distanceKm} km (${radarPixelRaw.nearestWetCell.bearingCompass}, ${radarPixelRaw.nearestWetCell.intensityLabel.toLowerCase()}) sur le radar alors que la prévision 24h restait sèche. À surveiller dans les 1 à 2 prochaines heures.`;
+    }
+  }
+
+  const effectivePrecipDurationLabel =
+    radarPixelRaw.radarHasRainNow && totalRainMm24h < 0.2
+      ? 'Écho radar actif (averse non modélisée)'
+      : precipHoursCount > 0
+      ? formatDurationMinutes(precipHoursCount * 60)
+      : '0 min (sec)';
+
   const result: LiveFieldEvidence = {
     radiusKm: 300,
     locationName,
@@ -1117,7 +1186,7 @@ async function collectLiveEvidence300km(
       capeJkg: curCape,
       phaseId: curPhase.id,
       phaseLabel: curPhase.label,
-      radarDbz: curPhase.radarDbz,
+      radarDbz: Math.max(curPhase.radarDbz, radarPixelRaw.overStation.maxDbzEstimate),
     },
     drizzleAnalysis: {
       dewPointSpreadC,
@@ -1132,12 +1201,20 @@ async function collectLiveEvidence300km(
     },
     forecastSummary24h: {
       precipHoursCount,
-      precipDurationLabel:
-        precipHoursCount > 0 ? formatDurationMinutes(precipHoursCount * 60) : '0 min (sec)',
+      precipDurationLabel: effectivePrecipDurationLabel,
       totalRainMm24h: Number(totalRainMm24h.toFixed(1)),
       totalSnowCm24h: Number(totalSnowCm24h.toFixed(1)),
-      nextOnsetTime: nextOnsetIdx !== null ? extractHourLabel(times[startIdx + nextOnsetIdx]) : null,
-      nextOnsetMinutesAway: nextOnsetIdx !== null ? nextOnsetIdx * 60 : null,
+      nextOnsetTime:
+        radarPixelRaw.radarHasRainNow
+          ? 'En cours au radar'
+          : nextOnsetIdx !== null
+          ? extractHourLabel(times[startIdx + nextOnsetIdx])
+          : null,
+      nextOnsetMinutesAway: radarPixelRaw.radarHasRainNow
+        ? 0
+        : nextOnsetIdx !== null
+        ? nextOnsetIdx * 60
+        : null,
       endTimeIfRaining,
       maxGust24hKmh: Math.round(maxGust24hKmh),
       maxCape24h: Math.round(maxCape24h),
@@ -1147,8 +1224,11 @@ async function collectLiveEvidence300km(
       hasVerglasRisk,
       hasSnowRisk,
       hasGresilRisk,
-      hasHailRisk,
-      dominantPhase24h,
+      hasHailRisk: hasHailRisk || radarPixelRaw.overStation.intensityLevel === 'severe',
+      dominantPhase24h:
+        radarPixelRaw.radarHasRainNow && dominantPhase24h === 'Sec'
+          ? radarPixelRaw.overStation.intensityLabel
+          : dominantPhase24h,
       sunshineHours24h,
       uvMax24h: Number(uvMax24h.toFixed(1)),
       bestSunWindow,
@@ -1177,9 +1257,22 @@ async function collectLiveEvidence300km(
       zoom,
       approxSpanKm: 300,
     },
+    radarPixelAnalysis: {
+      ...radarPixelRaw,
+      radarVsForecastMismatch,
+      mismatchSummary,
+    },
   };
-  evidence300Cache.set(cKey, { ts: Date.now(), data: result });
+  setBoundedMap(evidence300Cache, cKey, { ts: Date.now(), data: result });
   return result;
+  })();
+
+  inFlightEvidence300.set(cKey, task);
+  try {
+    return await task;
+  } finally {
+    inFlightEvidence300.delete(cKey);
+  }
 }
 
 // =========================================================================
@@ -2029,43 +2122,57 @@ async function collectMultiModel24hConsensus(lat: number, lon: number): Promise<
     return cachedMm.data;
   }
 
-  const fastModels = ENSEMBLE_MODELS.slice(0, 12);
-  const modelIds = fastModels.map((m) => m.id).join(',');
-  const ok: Array<{ label: string; tMin: number; tMax: number; rain: number; snow: number; gust: number; wmo: number }> = [];
-
-  // SINGLE batched HTTP request for all 12 models!
-  try {
-    const url =
-      `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
-      `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max,weather_code` +
-      `&forecast_days=1&timezone=auto&models=${modelIds}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
-    if (res.ok) {
-      const data: any = await res.json();
-      const d = data?.daily;
-      if (d) {
-        for (const spec of fastModels) {
-          const s = `_${spec.id}`;
-          const tMax = d[`temperature_2m_max${s}`]?.[0];
-          const tMin = d[`temperature_2m_min${s}`]?.[0];
-          if (typeof tMax !== 'number' || typeof tMin !== 'number') continue;
-          ok.push({
-            label: spec.label,
-            tMin,
-            tMax,
-            rain: Math.max(0, Number(d[`precipitation_sum${s}`]?.[0] ?? 0)),
-            snow: Math.max(0, Number(d[`snowfall_sum${s}`]?.[0] ?? 0)),
-            gust: Math.max(0, Number(d[`wind_gusts_10m_max${s}`]?.[0] ?? 0)),
-            wmo: Number(d[`weather_code${s}`]?.[0] ?? 0),
-          });
-        }
-      }
-    }
-  } catch {
-    // Graceful null return below
+  if (cachedMm && Date.now() < omFieldCooldownUntil && Date.now() - cachedMm.ts < STALE_FALLBACK_MS) {
+    return cachedMm.data;
   }
 
-  if (ok.length < 2) return null;
+  const inflightMm = inFlightMultiModel24h.get(cKey);
+  if (inflightMm) return inflightMm;
+
+  const taskMm = (async (): Promise<MultiModel24hConsensus | null> => {
+    const fastModels = ENSEMBLE_MODELS.slice(0, 12);
+    const modelIds = fastModels.map((m) => m.id).join(',');
+    const ok: Array<{ label: string; tMin: number; tMax: number; rain: number; snow: number; gust: number; wmo: number }> = [];
+
+    // SINGLE batched HTTP request for all 12 models!
+    try {
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}` +
+        `&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum,wind_gusts_10m_max,weather_code` +
+        `&forecast_days=1&timezone=auto&models=${modelIds}`;
+      const res = await fetch(url, { signal: AbortSignal.timeout(3500) });
+      if (res.status === 429) {
+        omFieldCooldownUntil = Date.now() + 45_000;
+        return cachedMm && Date.now() - cachedMm.ts < STALE_FALLBACK_MS ? cachedMm.data : null;
+      }
+      if (res.ok) {
+        const data: any = await res.json();
+        const d = data?.daily;
+        if (d) {
+          for (const spec of fastModels) {
+            const s = `_${spec.id}`;
+            const tMax = d[`temperature_2m_max${s}`]?.[0];
+            const tMin = d[`temperature_2m_min${s}`]?.[0];
+            if (typeof tMax !== 'number' || typeof tMin !== 'number') continue;
+            ok.push({
+              label: spec.label,
+              tMin,
+              tMax,
+              rain: Math.max(0, Number(d[`precipitation_sum${s}`]?.[0] ?? 0)),
+              snow: Math.max(0, Number(d[`snowfall_sum${s}`]?.[0] ?? 0)),
+              gust: Math.max(0, Number(d[`wind_gusts_10m_max${s}`]?.[0] ?? 0)),
+              wmo: Number(d[`weather_code${s}`]?.[0] ?? 0),
+            });
+          }
+        }
+      }
+    } catch {
+      return cachedMm && Date.now() - cachedMm.ts < STALE_FALLBACK_MS ? cachedMm.data : null;
+    }
+
+    if (ok.length < 2) {
+      return cachedMm && Date.now() - cachedMm.ts < STALE_FALLBACK_MS ? cachedMm.data : null;
+    }
 
   const rainRange = computeRobustRange(ok.map((o) => o.rain), 1, 1.5);
   const tMinRange = computeRobustRange(ok.map((o) => o.tMin), 1, 1.5);
@@ -2118,8 +2225,16 @@ async function collectMultiModel24hConsensus(lat: number, lon: number): Promise<
     gustRange,
     hailRiskModelsCount,
   };
-  multiModel24hCache.set(cKey, { ts: Date.now(), data: consensus });
+  setBoundedMap(multiModel24hCache, cKey, { ts: Date.now(), data: consensus });
   return consensus;
+  })();
+
+  inFlightMultiModel24h.set(cKey, taskMm);
+  try {
+    return await taskMm;
+  } finally {
+    inFlightMultiModel24h.delete(cKey);
+  }
 }
 
 function buildFallback24hAnalysis(
@@ -2129,9 +2244,17 @@ function buildFallback24hAnalysis(
 ) {
   const c = ev.current;
   const f = ev.forecastSummary24h;
+  const rp = ev.radarPixelAnalysis;
   const qNorm = normalizePlaceKey(question);
-  const isWetNow = c.rainMmH >= 0.05 || c.snowCmH >= 0.05;
-  const isRisky = f.stormHoursCount > 0 || f.hasVerglasRisk || f.hasHailRisk || f.maxGust24hKmh >= 70;
+  const isWetOnRadar = Boolean(rp?.available && rp.radarHasRainNow);
+  const isNearbyOnRadar = Boolean(rp?.available && rp.radarHasNearbyRain);
+  const isWetNow = c.rainMmH >= 0.05 || c.snowCmH >= 0.05 || isWetOnRadar;
+  const isRisky =
+    f.stormHoursCount > 0 ||
+    f.hasVerglasRisk ||
+    f.hasHailRisk ||
+    f.maxGust24hKmh >= 70 ||
+    rp?.overStation.intensityLevel === 'severe';
   const nearest = ev.approachingEchoes[0];
 
   const asksSun = /soleil|eclairc|ensoleil|uv|bronzer|beau temps/.test(qNorm);
@@ -2141,6 +2264,7 @@ function buildFallback24hAnalysis(
   const asksFrost = /gel|verglas|gliss|geler|froid/.test(qNorm);
   const asksLaundry = /linge|sech/.test(qNorm);
   const asksOuting = /sortir|balade|marche|sport|velo|courir|meilleur moment|creneau/.test(qNorm);
+  const asksRainOrRadar = /plui|pleuv|bruin|radar|averse|mouill|goutte/.test(qNorm);
 
   let verdictTitle = isRisky
     ? f.hasVerglasRisk
@@ -2150,16 +2274,29 @@ function buildFallback24hAnalysis(
       : f.stormHoursCount > 0
       ? 'Orages à surveiller aujourd’hui'
       : 'Coup de vent attendu aujourd’hui'
+    : isWetOnRadar && rp.radarVsForecastMismatch
+    ? `Pluie détectée au radar à ${ev.locationName}`
     : isWetNow
-    ? `${c.phaseLabel} en cours à ${ev.locationName}`
+    ? `${isWetOnRadar ? rp.overStation.intensityLabel : c.phaseLabel} en cours à ${ev.locationName}`
+    : isNearbyOnRadar && rp.nearestWetCell
+    ? `Averse proche au radar (${rp.nearestWetCell.distanceKm} km)`
     : nearest
     ? `Averses en approche (${nearest.distanceKm} km)`
     : f.precipHoursCount > 0
     ? `Quelques averses prévues d’ici 24h`
     : 'Temps globalement calme et sec';
 
-  let verdictTone: string = isRisky ? 'watch' : isWetNow || nearest ? 'possible' : 'calm';
-  let bestSlotBadge = f.bestOutingWindow
+  let verdictTone: string =
+    isRisky || (isWetOnRadar && rp.radarVsForecastMismatch)
+      ? 'watch'
+      : isWetNow || isNearbyOnRadar || nearest
+      ? 'possible'
+      : 'calm';
+  let bestSlotBadge = isWetOnRadar
+    ? `Radar direct : ${rp.overStation.intensityLabel.toLowerCase()} en cours`
+    : isNearbyOnRadar && rp.nearestWetCell
+    ? `Radar : pluie à ${rp.nearestWetCell.distanceKm} km (${rp.nearestWetCell.bearingCompass})`
+    : f.bestOutingWindow
     ? `Sortie idéale : ${f.bestOutingWindow}`
     : f.bestSunWindow
     ? `Soleil : ${f.bestSunWindow}`
@@ -2169,14 +2306,37 @@ function buildFallback24hAnalysis(
     ? ` Les ${mm.modelsCount} sources météo comparées s’accordent à ${mm.agreementPct}% (${mm.reliabilityLabel.toLowerCase()}) avec une pluie probable entre ${fmtBand(mm.rainRange.p25, mm.rainRange.p75, ' mm')} (médiane ${mm.rainRange.med} mm).`
     : '';
 
+  const radarNote =
+    rp?.available && rp.mismatchSummary
+      ? ` ⚠️ ${rp.mismatchSummary}`
+      : isWetOnRadar
+      ? ` Le radar en direct confirme bien ces précipitations (${rp.overStation.wetRatioPct}% de la zone immédiate touchée).`
+      : '';
+
   let directAnswer =
     `Actuellement à ${ev.locationName}, il fait ${c.tempC}°C (ressenti ${c.feelsLikeC}°C) avec un temps « ${c.weatherLabel} ».` +
-    (isWetNow
+    (isWetOnRadar
+      ? ` Le radar en direct détecte des précipitations au-dessus de votre secteur (${rp.overStation.intensityLabel.toLowerCase()}).`
+      : isWetNow
       ? ` On observe ${c.rainMmH} mm/h de ${c.phaseLabel.toLowerCase()}.`
+      : isNearbyOnRadar && rp.nearestWetCell
+      ? ` Une averse apparaît sur le radar à ${rp.nearestWetCell.distanceKm} km au ${rp.nearestWetCell.bearingCompass} (${rp.trendLabel.toLowerCase()}).`
       : f.nextOnsetTime
       ? ` Les prochaines gouttes ou flocons pourraient arriver vers ${f.nextOnsetTime}.`
-      : ` Pas de pluie notable annoncée dans les prochaines heures.`) +
+      : ` Pas de pluie notable annoncée sur le radar ni dans les prochaines heures.`) +
+    radarNote +
     mmNote;
+
+  if (asksRainOrRadar && (isWetOnRadar || isNearbyOnRadar)) {
+    verdictTone = rp.radarVsForecastMismatch ? 'watch' : 'possible';
+    directAnswer =
+      (isWetOnRadar
+        ? `Oui, il pleut bien actuellement sur le radar à ${ev.locationName} (${rp.overStation.intensityLabel.toLowerCase()}, ${rp.overStation.wetRatioPct}% de la zone immédiate sous écho).`
+        : `Une cellule active est visible juste à côté sur le radar (${rp.nearestWetCell?.distanceKm ?? '—'} km au ${rp.nearestWetCell?.bearingCompass ?? '—'}, ${rp.nearestWetCell?.intensityLabel.toLowerCase() ?? 'averse'}).`) +
+      ` Tendance 20 min : ${rp.trendLabel.toLowerCase()}.` +
+      (rp.mismatchSummary ? ` ${rp.mismatchSummary}` : '') +
+      mmNote;
+  }
 
   if (asksSun) {
     verdictTitle = f.bestSunWindow
@@ -2271,16 +2431,20 @@ function buildFallback24hAnalysis(
     directAnswer,
     movementSummary,
     drizzleAssessment: ev.drizzleAnalysis.explanation,
-    radarAnalysis: `${freezingTxt} Sur les 24 prochaines heures : ${f.totalRainMm24h} mm de pluie et ~${f.totalSnowCm24h} cm de neige attendus (dominant : ${f.dominantPhase24h}).`,
+    radarAnalysis: `${rp?.available ? `${rp.summaryText} ` : ''}${rp?.mismatchSummary ? `${rp.mismatchSummary} ` : ''}${freezingTxt} Sur les 24 prochaines heures : ${f.totalRainMm24h} mm de pluie et ~${f.totalSnowCm24h} cm de neige prévus (dominant : ${f.dominantPhase24h}).`,
     satelliteAnalysis: `Le ciel est couvert à ${c.cloudCoverPct}% (nuages bas ${c.cloudLowPct}%), soleil cumulé ~${f.sunshineHours24h.toFixed(1).replace('.', ',')} h, vent de ${c.windSpeedKmh} km/h (rafales ${c.windGustKmh} km/h) venant du ${c.windDirCompass}.`,
-    arrivalEstimate: isWetNow && f.endTimeIfRaining
+    arrivalEstimate: isWetOnRadar
+      ? `Averse active en ce moment au radar (${rp.trendLabel.toLowerCase()})`
+      : isWetNow && f.endTimeIfRaining
       ? `Précipitations jusqu’à environ ${f.endTimeIfRaining}`
+      : isNearbyOnRadar && rp.nearestWetCell
+      ? `Averse à ${rp.nearestWetCell.distanceKm} km (${rp.nearestWetCell.bearingCompass}) au radar`
       : f.nextOnsetTime
       ? `Premiers passages vers ${f.nextOnsetTime}`
       : 'Rien de marqué dans les prochaines heures',
     fieldAdvice: isRisky
       ? 'Privilégiez la prudence lors des déplacements et surveillez l’évolution du ciel et des alertes locales.'
-      : isWetNow || f.precipHoursCount > 0
+      : isWetNow || isNearbyOnRadar || f.precipHoursCount > 0
       ? 'Prévoyez une veste imperméable et des vêtements adaptés à l’humidité si vous sortez.'
       : 'Conditions agréables pour sortir, avec une petite couche selon le vent et la fraîcheur.',
     bestSlotBadge,
@@ -2475,6 +2639,14 @@ DONNÉES EN DIRECT (rayon 300 km) :
   * Vient vers vous (${evidence.approachingEchoes.length}) : ${evidence.approachingEchoes.length > 0 ? evidence.approachingEchoes.map(fmtCell).join(' ; ') : 'rien en approche directe'}
   * Passe à côté (${evidence.tangentialEchoes.length}) : ${evidence.tangentialEchoes.length > 0 ? evidence.tangentialEchoes.map(fmtCell).join(' ; ') : 'rien'}
   * S'éloigne (${evidence.recedingEchoes.length}) : ${evidence.recedingEchoes.length > 0 ? evidence.recedingEchoes.map(fmtCell).join(' ; ') : 'rien'}
+- ANALYSE RÉELLE DES PIXELS RADAR DOPPLER EN DIRECT :
+  * Disponibilité : ${evidence.radarPixelAnalysis.available ? `OUI (${evidence.radarPixelAnalysis.frameCountUsed} images comparées sur ~20 min)` : 'non'}
+  * Au-dessus de la ville (0–12 km) : ${evidence.radarPixelAnalysis.radarHasRainNow ? `PLUIE DÉTECTÉE (${evidence.radarPixelAnalysis.overStation.intensityLabel}, ${evidence.radarPixelAnalysis.overStation.wetRatioPct}% humide)` : `aucun écho (${evidence.radarPixelAnalysis.overStation.wetRatioPct}%)`}
+  * Proche (0–25 km) : ${evidence.radarPixelAnalysis.nearby25km.wetRatioPct}% humide (${evidence.radarPixelAnalysis.nearby25km.intensityLabel}) | 0–60 km : ${evidence.radarPixelAnalysis.ring60km.wetRatioPct}% | 0–120 km : ${evidence.radarPixelAnalysis.ring120km.wetRatioPct}%
+  * Cellule radar la plus proche : ${evidence.radarPixelAnalysis.nearestWetCell ? `${evidence.radarPixelAnalysis.nearestWetCell.distanceKm} km ${evidence.radarPixelAnalysis.nearestWetCell.bearingCompass} (${evidence.radarPixelAnalysis.nearestWetCell.intensityLabel})` : 'aucune dans 120 km'}
+  * Tendance 20 min : ${evidence.radarPixelAnalysis.trendLabel}
+  * Écart Radar vs Prévision 24h : ${evidence.radarPixelAnalysis.radarVsForecastMismatch ? `OUI ⚠️ ${evidence.radarPixelAnalysis.mismatchSummary}` : 'non (cohérent)'}
+  * RÈGLE IMPÉRATIVE : si le radar en direct voit de la pluie alors que la courbe 24h indique sec, donne TOUJOURS la priorité au radar en direct et explique l'écart dès la première phrase !
 - Captures radar/satellite : ${evidence.rainviewer.radarTimeIso ? 'radar actif' : 'radar indispo'}, ${evidence.rainviewer.satelliteTimeIso ? 'satellite actif' : 'satellite indispo'}${
         multiModel24h
           ? `\n- Croisement ${multiModel24h.modelsCount} modèles météo (24h, accord ${multiModel24h.agreementPct}% - ${multiModel24h.reliabilityLabel}${multiModel24h.outlierCount > 0 ? `, ${multiModel24h.outlierCount} extrême(s) écarté(s)` : ''}) : tranche fiable pluie ${fmtBand(multiModel24h.rainRange.p25, multiModel24h.rainRange.p75, ' mm')} (médiane ${multiModel24h.rainRange.med} mm, ${multiModel24h.rainModelsPct}% des sources voient de la pluie, extrêmes ${multiModel24h.rainRange.min}–${multiModel24h.rainRange.max} mm), neige tranche ${fmtBand(multiModel24h.snowRange.p25, multiModel24h.snowRange.p75, ' cm')} (max ${multiModel24h.snowRange.max} cm, ${multiModel24h.snowModelsPct}% des sources), Tmin fiable ${fmtBand(multiModel24h.tMinRange.p25, multiModel24h.tMinRange.p75, '°C')}, Tmax fiable ${fmtBand(multiModel24h.tMaxRange.p25, multiModel24h.tMaxRange.p75, '°C')}, rafales fiables ${fmtBand(multiModel24h.gustRange.p25, multiModel24h.gustRange.p75, ' km/h')} (extrême ${multiModel24h.gustRange.max} km/h), risque grêle signalé par ${multiModel24h.hailRiskModelsCount}/${multiModel24h.modelsCount} modèles. Appuie-toi en priorité sur la tranche fiable (cœur des modèles) plutôt que sur un scénario isolé.`
@@ -2483,28 +2655,33 @@ DONNÉES EN DIRECT (rayon 300 km) :
 
       let analysis: any = null;
       let usedFallback = false;
-      try {
-        const interaction = await withTimeout(
-          ai.interactions.create({
-            model: FIELD_AI_MODEL,
-            input: prompt,
-            system_instruction: systemInstruction,
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: VERIFICATION_SCHEMA,
-            },
-            store: false,
-          }),
-          GEMINI_TIMEOUT_MS,
-          'Gemini 24h'
-        );
-        const rawText = interaction.output_text?.trim();
-        if (rawText) {
-          analysis = parseJsonLoose(rawText);
+      if (Date.now() >= geminiCooldownUntil) {
+        try {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model: FIELD_AI_MODEL,
+              input: prompt,
+              system_instruction: systemInstruction,
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: VERIFICATION_SCHEMA,
+              },
+              store: false,
+            }),
+            GEMINI_TIMEOUT_MS,
+            'Gemini 24h'
+          );
+          const rawText = interaction.output_text?.trim();
+          if (rawText) {
+            analysis = parseJsonLoose(rawText);
+          }
+        } catch (aiErr: any) {
+          if (isRateLimitError(aiErr)) {
+            geminiCooldownUntil = Date.now() + GEMINI_COOLDOWN_MS;
+          }
+          // Instant deterministic fallback below built directly from live radar + model measurements
         }
-      } catch {
-        // Use instant deterministic analysis built directly from live measurements
       }
 
       if (!analysis) {
@@ -2646,28 +2823,33 @@ ${daysTable}`;
 
       let analysis: any = null;
       let usedFallback = false;
-      try {
-        const interaction = await withTimeout(
-          ai.interactions.create({
-            model: FIELD_AI_MODEL,
-            input: prompt,
-            system_instruction: systemInstruction,
-            response_format: {
-              type: 'text',
-              mime_type: 'application/json',
-              schema: ENSEMBLE_5D_SCHEMA,
-            },
-            store: false,
-          }),
-          GEMINI_TIMEOUT_MS,
-          'Gemini 5d'
-        );
-        const rawText = interaction.output_text?.trim();
-        if (rawText) {
-          analysis = parseJsonLoose(rawText);
+      if (Date.now() >= geminiCooldownUntil) {
+        try {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model: FIELD_AI_MODEL,
+              input: prompt,
+              system_instruction: systemInstruction,
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: ENSEMBLE_5D_SCHEMA,
+              },
+              store: false,
+            }),
+            GEMINI_TIMEOUT_MS,
+            'Gemini 5d'
+          );
+          const rawText = interaction.output_text?.trim();
+          if (rawText) {
+            analysis = parseJsonLoose(rawText);
+          }
+        } catch (aiErr: any) {
+          if (isRateLimitError(aiErr)) {
+            geminiCooldownUntil = Date.now() + GEMINI_COOLDOWN_MS;
+          }
+          // Instant deterministic fallback below built directly from live 13-model data
         }
-      } catch {
-        // Use instant deterministic analysis built directly from live 13-model data
       }
 
       if (!analysis) {

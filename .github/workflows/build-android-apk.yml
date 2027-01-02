@@ -1,4 +1,4 @@
-name: Build Native Android APK
+name: Build Native Android APK & AAB
 
 on:
   workflow_dispatch:
@@ -6,12 +6,13 @@ on:
     paths:
       - 'scripts/build_climafrance_apk.py'
       - 'scripts/compile_apk.sh'
+      - 'scripts/compile_aab.sh'
       - 'public/version.json'
       - 'public/icon-*.png'
       - '.github/workflows/build-android-apk.yml'
 
 jobs:
-  build-apk:
+  build-android:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -35,12 +36,12 @@ jobs:
           if [ -n "${KEYSTORE_B64:-}" ]; then
             mkdir -p android
             echo "$KEYSTORE_B64" | base64 -d > android/instantmeteo.keystore
-            echo "Restored persistent keystore for in-place updates."
+            echo "Restored persistent keystore for in-place APK & AAB updates."
           else
             echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set — generating a one-off CI keystore (set secrets to preserve in-place updates across builds)."
           fi
 
-      - name: Generate native WebView Android project & compile APK
+      - name: Generate native WebView Android project & compile APK + AAB
         env:
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/instantmeteo.keystore
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'instantmeteo' }}
@@ -54,10 +55,18 @@ jobs:
           fi
           python3 scripts/build_climafrance_apk.py
           bash scripts/compile_apk.sh
+          bash scripts/compile_aab.sh
 
       - name: Upload signed Instant-Meteo.apk
         uses: actions/upload-artifact@v7
         with:
           name: Instant-Meteo-native-apk
           path: public/Instant-Meteo.apk
+          retention-days: 90
+
+      - name: Upload signed Instant-Meteo.aab
+        uses: actions/upload-artifact@v7
+        with:
+          name: Instant-Meteo-native-aab
+          path: public/Instant-Meteo.aab
           retention-days: 90
