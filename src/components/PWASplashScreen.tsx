@@ -509,6 +509,11 @@ export const PWASplashScreen: React.FC<PWASplashScreenProps> = ({
         .splash-skip-btn:active {
           transform: scale(.96);
         }
+        @media (max-width: 767px) {
+          .splash-skip-btn {
+            display: none !important;
+          }
+        }
 
         @media (prefers-reduced-motion: reduce) {
           .go .splash-icon,

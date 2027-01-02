@@ -2282,24 +2282,28 @@ function WeatherApp() {
 }
 
 
+function shouldShowDesktopHomePage(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (isLaunchedFromAndroidApk()) return false;
+  if (window.matchMedia('(max-width: 767px)').matches) return false;
+  return window.location.hash === '#presentation' || window.location.hash === '#accueil';
+}
+
 export function App() {
-  const [showWeatherApp, setShowWeatherApp] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    if (isLaunchedFromAndroidApk()) return true;
-    return window.location.hash !== '#presentation' && window.location.hash !== '#accueil';
-  });
+  const [showWeatherApp, setShowWeatherApp] = useState<boolean>(() => !shouldShowDesktopHomePage());
 
   useEffect(() => {
     const syncRoute = () => {
-      setShowWeatherApp(
-        isLaunchedFromAndroidApk() ||
-          (window.location.hash !== '#presentation' && window.location.hash !== '#accueil')
-      );
+      setShowWeatherApp(!shouldShowDesktopHomePage());
       window.scrollTo({ top: 0, behavior: 'auto' });
     };
 
     window.addEventListener('hashchange', syncRoute);
-    return () => window.removeEventListener('hashchange', syncRoute);
+    window.addEventListener('resize', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('resize', syncRoute);
+    };
   }, []);
 
   if (!showWeatherApp) {

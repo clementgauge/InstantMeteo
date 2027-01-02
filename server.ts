@@ -3803,7 +3803,8 @@ const FILE_FEATURE_DESCRIPTIONS: Record<string, string> = {
   'FranceMapView.tsx': '🗺️ Carte de France & Synthèse régionale des températures et vigilances',
   'InstallAppModal.tsx': '📱 Installation de l’application PWA avec le logo officiel sur Téléphone (Android & iOS) et PC',
   'PWAInstallNotificationBanner.tsx': '💻 Notification d’installation PWA avec logo officiel et bouton OK mémorisé par version',
-  'Instant-Meteo.apk': '📦 Package APK Android natif signé v1 + v2 universel (sans erreur d’analyse du package)',
+  'InstantMétéo.apk': '📦 Package Android APK officiel (InstantMétéo.apk)',
+  'InstantMétéo.aab': '📦 Android App Bundle officiel (InstantMétéo.aab)',
   'UpdateNotificationPrompt.tsx': '⚡ Notification de mise à jour avec détail exact des nouveautés déployées',
   'appUpdateCheckerService.ts': '🔄 Détection temps réel des mises à jour et journal détaillé des modifications',
   'Header.tsx': '🧭 Barre de navigation supérieure, recherche rapide et sélecteur de station',
@@ -3945,30 +3946,41 @@ app.get(['/version.json', '/api/version'], (req, res) => {
   }
 });
 
-app.get(['/Instant-Meteo.apk', '/Instant-Meteo-France.apk', '/ClimaFrance-Precision.apk'], (req, res) => {
-  const downloadsApk = path.join(process.cwd(), 'downloads', 'Instant-Meteo.apk');
-  const publicApk = path.join(process.cwd(), 'public', 'Instant-Meteo.apk');
-  const targetApk = fs.existsSync(downloadsApk) ? downloadsApk : publicApk;
-  if (fs.existsSync(targetApk)) {
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="Instant-Meteo.apk"');
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
+app.get(
+  [
+    '/InstantM%C3%A9t%C3%A9o.apk',
+    '/InstantMétéo.apk',
+    '/Instant-Meteo.apk',
+    '/Instant-Meteo-France.apk',
+    '/ClimaFrance-Precision.apk',
+  ],
+  (_req, res) => {
+    const publicApk = path.join(process.cwd(), 'public', 'InstantMétéo.apk');
+    const rootApk = path.join(process.cwd(), 'InstantMétéo.apk');
+    const targetApk = fs.existsSync(publicApk) ? publicApk : rootApk;
+    if (fs.existsSync(targetApk)) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader(
+        'Content-Disposition',
+        "attachment; filename=\"InstantMeteo.apk\"; filename*=UTF-8''InstantM%C3%A9t%C3%A9o.apk"
+      );
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.sendFile(targetApk);
+    }
+    res.status(404);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-    return res.sendFile(targetApk);
-  }
-  res.status(404);
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('X-Robots-Tag', 'noindex, nofollow');
-  res.setHeader('Cache-Control', 'no-store');
-  return res.send(`<!DOCTYPE html>
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(`<!DOCTYPE html>
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>APK indisponible — Installer l'application Instant Météo (PWA)</title>
+  <title>APK indisponible — Instant Météo</title>
   <style>
     body{margin:0;min-height:100vh;font-family:sans-serif;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px}
     .card{max-width:460px;background:#0f172a;border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:28px 24px;text-align:center}
@@ -3979,12 +3991,66 @@ app.get(['/Instant-Meteo.apk', '/Instant-Meteo-France.apk', '/ClimaFrance-Precis
 <body>
   <main class="card">
     <h1>Fichier APK introuvable (404)</h1>
-    <p>Le paquet Android <strong>Instant-Meteo.apk</strong> est en cours de régénération sur ce serveur. Vous pouvez installer Instant Météo directement en application PWA officielle (sans APK) depuis la page d'accueil.</p>
-    <a class="btn" href="/?install=pwa">Installer l'application PWA</a>
+    <p>Le fichier <strong>InstantMétéo.apk</strong> est indisponible sur ce serveur.</p>
+    <a class="btn" href="/">Retour à Instant Météo</a>
   </main>
 </body>
 </html>`);
-});
+  }
+);
+
+app.get(
+  [
+    '/InstantM%C3%A9t%C3%A9o.aab',
+    '/InstantMétéo.aab',
+    '/Instant-Meteo.aab',
+    '/Instant-Meteo-France.aab',
+    '/ClimaFrance-Precision.aab',
+  ],
+  (_req, res) => {
+    const publicAab = path.join(process.cwd(), 'public', 'InstantMétéo.aab');
+    const rootAab = path.join(process.cwd(), 'InstantMétéo.aab');
+    const targetAab = fs.existsSync(publicAab) ? publicAab : rootAab;
+    if (fs.existsSync(targetAab)) {
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader(
+        'Content-Disposition',
+        "attachment; filename=\"InstantMeteo.aab\"; filename*=UTF-8''InstantM%C3%A9t%C3%A9o.aab"
+      );
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+      return res.sendFile(targetAab);
+    }
+    res.status(404);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(`<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>AAB indisponible — Instant Météo</title>
+  <style>
+    body{margin:0;min-height:100vh;font-family:sans-serif;background:#020617;color:#f8fafc;display:flex;align-items:center;justify-content:center;padding:20px}
+    .card{max-width:460px;background:#0f172a;border:1px solid rgba(56,189,248,.3);border-radius:20px;padding:28px 24px;text-align:center}
+    h1{margin:0 0 10px;font-size:20px}p{margin:0 0 20px;font-size:14px;line-height:1.55;color:#cbd5e1}
+    a.btn{display:inline-block;padding:12px 20px;border-radius:12px;background:#0284c7;color:#fff;font-weight:700;text-decoration:none;font-size:14px}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Fichier AAB introuvable (404)</h1>
+    <p>Le fichier <strong>InstantMétéo.aab</strong> est indisponible sur ce serveur.</p>
+    <a class="btn" href="/">Retour à Instant Météo</a>
+  </main>
+</body>
+</html>`);
+  }
+);
 
 app.get('/robots.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');

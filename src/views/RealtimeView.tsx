@@ -1256,14 +1256,24 @@ export const RealtimeView: React.FC<RealtimeViewProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
             <a
-              href="/Instant-Meteo.apk"
-              download="Instant-Meteo.apk"
+              href="/InstantMétéo.apk"
+              download="InstantMétéo.apk"
               onClick={() => markAndroidApkDownloaded()}
-              title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
+              title="Télécharger InstantMétéo.apk (Android)"
               className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
               <span>APK</span>
+            </a>
+
+            <a
+              href="/InstantMétéo.aab"
+              download="InstantMétéo.aab"
+              title="Télécharger InstantMétéo.aab (Android App Bundle)"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] transition shadow-sm active:scale-95 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>AAB</span>
             </a>
 
             <button

@@ -1,18 +1,16 @@
 {
-  "version": "2.6.0",
-  "buildId": "build-20270101-260",
-  "apkVersion": "2.6.0",
-  "apkVersionCode": 7,
-  "apkUrl": "/Instant-Meteo.apk",
-  "apkInPlaceUpdate": true,
-  "updatedAt": "2027-01-01T01:40:00.000Z",
-  "title": "Application Android WebView native & Mise à jour sans désinstaller",
-  "changelog": "Nouvelle notification de mise à jour sur place (sans désinstaller ni réinstaller), projet Android WebView plein écran avec installateur OTA intégré, IA Direct multi-modèles accélérée et bulletin 4 semaines France & Monde.",
+  "version": "2.6.1",
+  "buildId": "build-20270102-261",
+  "apkUrl": "/InstantMétéo.apk",
+  "aabUrl": "/InstantMétéo.aab",
+  "updatedAt": "2027-01-02T09:00:00.000Z",
+  "title": "PWA installable, Service Worker temps réel & paquets Android APK / AAB",
+  "changelog": "Manifeste web enrichi pour PWABuilder, service worker réseau en priorité (données météo, radar et vigilances toujours en direct avec message hors ligne clair), bouton Installer l'application et téléchargement direct InstantMétéo.apk / InstantMétéo.aab.",
   "changes": [
-    "Mise à jour sur place : nouvelle bannière dédiée permettant de mettre à jour sans désinstaller ni perdre vos réglages",
-    "Application Android native (WebView plein écran) : projet prêt avec installateur intégré et pont JavaScript InstantMeteoNative",
-    "IA Direct multi-modèles : réponses plus rapides, fenêtres 24h précises (soleil, neige, orages, grêle, vent, gel)",
-    "Bulletin 4 semaines : 13 régions françaises et 50 pays avec filtres par continent"
+    "Manifeste PWA mis à jour (icônes 192/512 + maskable, raccourcis Direct, Radar, Vigilances et Cartes)",
+    "Service worker strictement réseau en priorité pour la météo, le radar et les vigilances avec page hors ligne claire",
+    "Bouton Installer l'application affiché uniquement lorsque le navigateur le permet et que l'appli n'est pas déjà installée",
+    "Téléchargement direct des fichiers Android InstantMétéo.apk et InstantMétéo.aab"
   ],
   "history": [
     {

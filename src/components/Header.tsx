@@ -42,6 +42,7 @@ import { AtmosphereThemeConfig } from '../types/atmosphere';
 import { getActiveSiteLocale, getSiteBrandForLocale, SupportedLocaleCode } from '../i18n/siteTranslations';
 import { GoogleTranslateWidget } from './GoogleTranslateWidget';
 import { loginAdminPassword } from '../services/cloudflareD1Service';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   currentStation: LocationPoint;
@@ -525,6 +526,9 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </button>
         </div>
+
+        {/* Bouton conditionnel "Installer l'application" (affiché uniquement si installable et non installée) */}
+        <PWAInstallButton className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-3 py-2 shadow-sm transition active:scale-95 cursor-pointer" />
       </div>
 
       {/* ========================================================================= */}
@@ -732,6 +736,9 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center shrink-0">
             <GoogleTranslateWidget compact={true} borderless={true} />
           </div>
+
+          {/* Bouton conditionnel "Installer l'application" (affiché uniquement si installable et non installée) */}
+          <PWAInstallButton />
 
           {/* Notification Bell Logo (Alertes Push) */}
           {onOpenNotificationsModal && (

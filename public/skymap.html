@@ -292,7 +292,7 @@
 .chips{gap:6px;overflow:visible;flex-wrap:wrap;padding:2px 0 4px}.chips::-webkit-scrollbar{display:none}.chip{padding:0 11px;gap:6px;text-decoration:none;white-space:nowrap;flex:none;scroll-snap-align:start}.chip.weather-chip{flex:none}.chip .ic{width:17px;height:17px}.chip.route-chip{color:#dfe5ff}.chip.route-chip[aria-expanded=true]{background:#8d98e461;border-color:#c2c7ff}.search-box>#searchSubmit{padding:0;margin:0;border:0;background:none;color:#496378;display:grid;place-items:center}.search-box input{font-size:13px}#fabs{top:calc(env(safe-area-inset-top) + 200px);gap:10px}#fabs .mode-3d{font-size:12px;font-weight:800;letter-spacing:.1px}#fabs .mode-3d.active{background:linear-gradient(135deg,#d3d5ff,#a8b6ed);color:#283b70;border-color:#f5f2ff;box-shadow:0 0 0 3px #a7aaf326,0 5px 15px #132c4144}#fabs .fab.tracking{background:#b4e9eb;color:#147c93;border-color:#e6ffff}#fabs .fab[aria-busy=true] .ic{animation:gps-search 1.2s ease-in-out infinite}@keyframes gps-search{50%{opacity:.25}}
 #gpsStatus{position:absolute;top:calc(env(safe-area-inset-top) + 183px);left:16px;z-index:1150;display:flex;align-items:center;gap:7px;max-width:calc(100% - 86px);padding:7px 8px 7px 11px;background:#163b50ee;border:1px solid #addde44d;backdrop-filter:blur(15px);border-radius:12px;font-size:10px;line-height:1.45;color:#e2f5f9;box-shadow:0 5px 20px #052b4433}#gpsStatus button{border:0;background:transparent;padding:3px;color:#b6d3df;display:grid;place-items:center}#gpsStatus button .ic{width:13px;height:13px}#gpsStatus.error{border-color:#e0b18466;background:#3e3b39f0}#gpsStatus.error .status-dot{background:#efbc82;box-shadow:none}.gps-marker{width:22px;height:22px;pointer-events:none}.gps-dot{position:absolute;inset:3px;border-radius:50%;background:#258dff;border:3px solid white;box-shadow:0 0 0 7px #2c92ff33,0 2px 8px #18355177}.gps-heading{position:absolute;left:4px;top:-12px;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:14px solid #338dff;opacity:0}.gps-marker.has-heading .gps-heading{opacity:.85}.selection-marker{width:14px;height:14px;pointer-events:none}.selected-pin{display:block;width:14px;height:14px;border:3px solid #fff;border-radius:50%;background:#8d7cda;box-shadow:0 0 0 6px #9e89d533,0 2px 6px #0b223466}.selection-label{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);background:#163448da;border:1px solid #d1e5f355;border-radius:9px;padding:5px 9px;font-size:11px;color:#f3faff;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 9px #16334922}
 .zone-marker{pointer-events:auto}.zone-badge{display:flex;align-items:center;gap:7px;padding:7px 10px 7px 6px;background:linear-gradient(135deg,#f4f7fbf2,#d4e0eceb);border:1px solid #fff;border-radius:15px;box-shadow:0 4px 18px #1b334847,0 1px 3px #1b33482b;backdrop-filter:blur(14px);color:#274257;text-align:left}.zone-badge:hover{box-shadow:0 5px 23px #16384a66;background:#fff}.zone-badge .weather-art{width:34px;height:34px;filter:drop-shadow(0 2px 3px #1a39573b)}.zone-badge>.ic{color:#318ca4;width:27px;height:27px;margin:0 3px}.zone-badge b{display:block;font-weight:700;font-size:14px;line-height:1.1}.zone-badge small{display:block;font-size:9px;margin-top:4px;color:#597185;white-space:nowrap}#zoneStamp{font-size:8px;color:#b8cfd9;line-height:1.4;margin:6px 0 0}#mapctl{width:212px}#mapctl:has(#player:not(.hidden)) #zoneStamp{display:none}.view-controls{margin:15px 0 5px;padding:12px;border:1px solid #b6d2ef1f;background:#acc4f009;border-radius:13px}.view-controls .row{padding:0;margin-bottom:7px}.view-controls b{font-size:11px;color:#b7ceee}.view-controls>input{display:block;width:100%;height:4px;margin:9px 0 12px}.rotation-controls{display:flex;align-items:center;justify-content:space-between;gap:8px}.rotation-controls button{border:0;background:#d4e4ff13;color:#c7d6f0;border-radius:7px;font-size:9px;padding:6px}.rotation-controls span{font-size:8px;color:#819bb2;line-height:1.4;text-align:center;flex:1}
-.route-panel{position:absolute;left:15px;right:15px;top:calc(env(safe-area-inset-top) + 183px);max-height:calc(100dvh - 202px);z-index:1400;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b4cee644 transparent;border:1px solid #c4d6f13b;border-radius:24px;padding:20px;background:linear-gradient(130deg,#314c66eb,#192f48f5 50%,#33374ef5),#173047;backdrop-filter:blur(28px);color:#eff5ff;box-shadow:0 16px 55px #081e3c66}.route-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:10px}.route-heading h2{font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.6px;margin-top:7px}.route-heading .mini{align-self:flex-start;background:#bfd4ee12;flex:none;width:28px;height:28px;display:grid;place-items:center}.eyebrow{font-size:8px;font-weight:650;letter-spacing:1.5px;color:#8fcfdc}.route-field label{font-size:10px;display:flex;align-items:center;gap:7px;color:#bdcfe0;margin-bottom:7px}.waypoint-letter{width:18px;height:18px;border-radius:50%;background:#b3e4de;color:#1d5361;display:grid;place-items:center;font-size:9px;font-weight:750}.waypoint-letter.destination{background:#c0bcfc;color:#4c447d}.route-input{display:flex;align-items:center;background:rgba(234,243,252,.95);border:1px solid #e8f4ff;border-radius:12px;padding:0 7px 0 12px;height:45px;gap:5px}.route-input input{flex:1;min-width:0;border:0;outline:none;background:none;color:#1b3c55;font-size:12px}.route-input input::placeholder{color:#7c93a6}.route-input button{background:transparent;border:0;border-radius:8px;padding:6px;color:#46647c}.route-input button:hover{background:#8ba6d326}.route-input .ic{width:17px;height:17px}.route-between{display:flex;justify-content:space-between;align-items:center;margin:8px 0 12px}.route-between button{display:flex;gap:5px;align-items:center;padding:5px 0;background:none;border:0;color:#9bb7cb;font-size:10px}.route-between button.on{color:#8ee9e9}.route-between .ic{width:12px;height:12px}.route-help{color:#8ba9bf;font-size:9px;line-height:1.5;margin:11px 0}.route-primary{width:100%;height:43px;display:flex;align-items:center;justify-content:center;gap:9px;background:linear-gradient(120deg,#b6c4ff,#b0acee);color:#233653;font-weight:650;font-size:12px;border:1px solid #e9eaff80;border-radius:12px;box-shadow:0 4px 13px #090f3f22}.route-primary .ic{width:19px;height:19px}.route-primary:disabled{opacity:.65}.small-spinner{width:15px;height:15px;border-radius:50%;border:2px solid #30497933;border-top-color:#304979;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}#routeMessage{font-size:10px;line-height:1.5;color:#9fc7d6;margin:11px 0 0}#routeMessage:empty{display:none}#routeMessage.error{color:#ffc5b0}#routeSearchResults{border:1px solid #bdd8f333;border-radius:12px;overflow:auto;max-height:225px;margin-top:10px;background:#142d44}#routeSearchResults>p{padding:12px;font-size:11px;color:#abc2d5;line-height:1.5}.route-search-item{width:100%;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #b4cae019;background:none;text-align:left;padding:12px;color:#e5effb}.route-search-item:hover,.route-search-item:focus{background:#acc6fb19}.route-search-item .ic{width:17px;height:17px;color:#94bdd1}.route-search-item b{font-size:11px;display:block;font-weight:600}.route-search-item small{font-size:9px;display:block;color:#93aabf;line-height:1.4;margin-top:4px}.route-attribution{font-size:8px;color:#6f8fa7;text-align:center;margin-top:14px}.route-panel.has-route:not(.editing) .route-form{display:none}.route-panel.has-route:not(.editing){top:auto;bottom:16px;max-height:calc(100dvh - 205px)}.route-panel.has-route:not(.editing) .route-heading{margin-bottom:14px}.route-panel.has-route:not(.editing) .route-heading h2{font-size:17px}.route-summary{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.route-summary strong{font-size:32px;font-weight:550;letter-spacing:-1px;color:#d0f2e4;line-height:1}.route-summary #routeDistance{font-size:15px;color:#c0d3e8;margin-left:12px}.route-summary p{font-size:10px;color:#91b1c7;margin-top:8px}.route-summary button{width:37px;height:37px;border:1px solid #abc7e142;border-radius:12px;background:#abc7e114;display:grid;place-items:center;color:#bdcfed}.route-summary .ic{width:18px;height:18px}#routeAlternatives{display:flex;gap:7px}.route-alternative{flex:1;border:1px solid #b6d2ef25;border-radius:12px;background:#c0d4f10a;text-align:left;padding:9px 10px;color:#bccfe4;display:grid;grid-template-columns:1fr auto;gap:4px}.route-alternative.selected{border-color:#b3c1ff99;background:#b8bcff1b}.route-alternative b{font-size:12px;color:#ecf5ff}.route-alternative span{font-size:10px;align-self:center}.route-alternative small{grid-column:1/-1;font-size:8px;color:#a3bbd6}.route-alternative.selected small{color:#bdc7ff}#routeDisclaimer{font-size:9px;color:#819eb6;line-height:1.5;margin:11px 0}.route-result-actions{display:flex;gap:8px}.route-result-actions button{border:1px solid #b5cdeb26;background:#a8bce810;color:#bed1e7;border-radius:10px;flex:1;height:32px;font-size:10px}.route-result-actions button[aria-expanded=true]{border-color:#b9c2f894;background:#9dafe930}#clearRoute{color:#e3b8c9}#routeSteps{margin-top:12px;border-top:1px solid #b5cbe12b;padding-top:8px}#routeSteps ol{list-style:none;margin:0;padding:0}#routeSteps li+li{border-top:1px solid #bdd6e713}#routeSteps button{display:flex;align-items:flex-start;text-align:left;gap:10px;width:100%;background:none;border:0;padding:12px 0;color:#c4d9eb;font-size:11px;line-height:1.5}#routeSteps small{display:block;color:#789db8;font-size:9px;margin-top:3px}.step-number{flex:none;width:22px;height:22px;border-radius:50%;background:#a1bce71a;font-size:9px;text-align:center;line-height:22px;color:#a1bde5}.route-pin{min-width:27px;height:35px;background:#7897f3;border:2px solid #fff;border-radius:14px 14px 14px 3px;box-shadow:0 3px 12px #23396377;color:#fff;text-align:center;line-height:29px;font-weight:750;font-size:13px}.route-pin.start{background:#4bafa5}.route-pin.end{background:#8275d9}.active-trip{position:absolute;bottom:calc(var(--sheet-peek) + 25px);left:16px;z-index:1200;padding:12px 14px;border:1px solid #c4d5fd77;border-radius:15px;display:flex;align-items:center;gap:10px;background:#243f5cee;color:#e3edff;backdrop-filter:blur(18px);font-size:12px;box-shadow:0 5px 25px #09213e44}.active-trip>.ic{width:18px;height:18px}.active-trip>.ic:last-child{width:14px;height:14px}#pickHint{position:absolute;left:16px;right:70px;top:195px;z-index:1500;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#213c54f0;border:1px solid #adc5fa88;border-radius:14px;color:#e5f2ff;font-size:11px;line-height:1.5;box-shadow:0 5px 30px #081d3544}#pickHint button{border:0;background:#c2c5f422;color:#d8dfff;padding:6px 10px;border-radius:8px;font-size:10px}#app.route-open #bottom,#app.picking-route #bottom{display:none}#app.route-open #mapctl,#app.route-active #mapctl,#app.picking-route #mapctl{display:none}#app.route-open .maplibregl-ctrl-bottom-left,#app.picking-route .maplibregl-ctrl-bottom-left{bottom:20px}#app.route-open .maplibregl-ctrl-bottom-right,#app.picking-route .maplibregl-ctrl-bottom-right{bottom:3px}#app.route-open #gpsStatus{display:none}#app.picking-route #gpsStatus{display:none}
+.route-panel{position:absolute;left:15px;right:15px;top:calc(env(safe-area-inset-top) + 183px);max-height:calc(100dvh - 202px);z-index:1400;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#b4cee644 transparent;border:1px solid #c4d6f13b;border-radius:24px;padding:20px;background:linear-gradient(130deg,#314c66eb,#192f48f5 50%,#33374ef5),#173047;backdrop-filter:blur(28px);color:#eff5ff;box-shadow:0 16px 55px #081e3c66}.route-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:10px}.route-heading h2{font-size:21px;line-height:1.15;font-weight:600;letter-spacing:-.6px;margin-top:7px}.route-heading .mini{align-self:flex-start;background:#bfd4ee12;flex:none;width:28px;height:28px;display:grid;place-items:center}.eyebrow{font-size:8px;font-weight:650;letter-spacing:1.5px;color:#8fcfdc}.route-field label{font-size:10px;display:flex;align-items:center;gap:7px;color:#bdcfe0;margin-bottom:7px}.waypoint-letter{width:18px;height:18px;border-radius:50%;background:#b3e4de;color:#1d5361;display:grid;place-items:center;font-size:9px;font-weight:750}.waypoint-letter.destination{background:#c0bcfc;color:#4c447d}.route-input{display:flex;align-items:center;background:rgba(234,243,252,.95);border:1px solid #e8f4ff;border-radius:12px;padding:0 7px 0 12px;height:45px;gap:5px}.route-input input{flex:1;min-width:0;border:0;outline:none;background:none;color:#1b3c55;font-size:12px}.route-input input::placeholder{color:#7c93a6}.route-input button{background:transparent;border:0;border-radius:8px;padding:6px;color:#46647c}.route-input button:hover{background:#8ba6d326}.route-input .ic{width:17px;height:17px}.route-between{display:flex;justify-content:space-between;align-items:center;margin:8px 0 12px}.route-between button{display:flex;gap:5px;align-items:center;padding:5px 0;background:none;border:0;color:#9bb7cb;font-size:10px}.route-between button.on{color:#8ee9e9}.route-between .ic{width:12px;height:12px}.route-help{color:#8ba9bf;font-size:9px;line-height:1.5;margin:11px 0}.route-primary{width:100%;height:43px;display:flex;align-items:center;justify-content:center;gap:9px;background:linear-gradient(120deg,#b6c4ff,#b0acee);color:#233653;font-weight:650;font-size:12px;border:1px solid #e9eaff80;border-radius:12px;box-shadow:0 4px 13px #090f3f22}.route-primary .ic{width:19px;height:19px}.route-primary:disabled{opacity:.65}.small-spinner{width:15px;height:15px;border-radius:50%;border:2px solid #30497933;border-top-color:#304979;animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}#routeMessage{font-size:10px;line-height:1.5;color:#9fc7d6;margin:11px 0 0}#routeMessage:empty{display:none}#routeMessage.error{color:#ffc5b0}#routeSearchResults{border:1px solid #bdd8f333;border-radius:12px;overflow:auto;max-height:225px;margin-top:10px;background:#142d44}#routeSearchResults>p{padding:12px;font-size:11px;color:#abc2d5;line-height:1.5}.route-search-item{width:100%;display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid #b4cae019;background:none;text-align:left;padding:12px;color:#e5effb}.route-search-item:hover,.route-search-item:focus{background:#acc6fb19}.route-search-item .ic{width:17px;height:17px;color:#94bdd1}.route-search-item b{font-size:11px;display:block;font-weight:600}.route-search-item small{font-size:9px;display:block;color:#93aabf;line-height:1.4;margin-top:4px}.route-attribution{font-size:8px;color:#6f8fa7;text-align:center;margin-top:14px}.route-panel.has-route:not(.editing) .route-form{display:none}.route-panel.has-route:not(.editing){top:auto;bottom:16px;max-height:calc(100dvh - 205px)}.route-panel.has-route:not(.editing) .route-heading{margin-bottom:14px}.route-panel.has-route:not(.editing) .route-heading h2{font-size:17px}.route-summary{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.route-summary strong{font-size:32px;font-weight:550;letter-spacing:-1px;color:#d0f2e4;line-height:1}.route-summary #routeDistance{font-size:15px;color:#c0d3e8;margin-left:12px}.route-summary p{font-size:10px;color:#91b1c7;margin-top:8px}.route-summary button{width:37px;height:37px;border:1px solid #abc7e142;border-radius:12px;background:#abc7e114;display:grid;place-items:center;color:#bdcfed}.route-summary .ic{width:18px;height:18px}#routeAlternatives{display:flex;gap:7px}.route-alternative{flex:1;border:1px solid #b6d2ef25;border-radius:12px;background:#c0d4f10a;text-align:left;padding:9px 10px;color:#bccfe4;display:grid;grid-template-columns:1fr auto;gap:4px}.route-alternative.selected{border-color:#b3c1ff99;background:#b8bcff1b}.route-alternative b{font-size:12px;color:#ecf5ff}.route-alternative span{font-size:10px;align-self:center}.route-alternative small{grid-column:1/-1;font-size:8px;color:#a3bbd6}.route-alternative.selected small{color:#bdc7ff}#routeDisclaimer{font-size:9px;color:#819eb6;line-height:1.5;margin:11px 0}.route-result-actions{display:flex;gap:8px}.route-result-actions button{border:1px solid #b5cdeb26;background:#a8bce810;color:#bed1e7;border-radius:10px;flex:1;height:32px;font-size:10px}.route-result-actions button[aria-expanded=true]{border-color:#b9c2f894;background:#9dafe930}.route-result-actions .drive-preview{background:linear-gradient(135deg,rgba(14,165,233,0.28),rgba(20,184,166,0.24));border-color:rgba(125,211,252,0.52);color:#e0f2fe;font-weight:700}.route-result-actions .drive-preview:hover{background:linear-gradient(135deg,rgba(14,165,233,0.42),rgba(20,184,166,0.36));color:#fff}#clearRoute{color:#e3b8c9}#routeSteps{margin-top:12px;border-top:1px solid #b5cbe12b;padding-top:8px}#routeSteps ol{list-style:none;margin:0;padding:0}#routeSteps li+li{border-top:1px solid #bdd6e713}#routeSteps button{display:flex;align-items:flex-start;text-align:left;gap:10px;width:100%;background:none;border:0;padding:12px 0;color:#c4d9eb;font-size:11px;line-height:1.5}#routeSteps small{display:block;color:#789db8;font-size:9px;margin-top:3px}.step-number{flex:none;width:22px;height:22px;border-radius:50%;background:#a1bce71a;font-size:9px;text-align:center;line-height:22px;color:#a1bde5}.route-pin{min-width:27px;height:35px;background:#7897f3;border:2px solid #fff;border-radius:14px 14px 14px 3px;box-shadow:0 3px 12px #23396377;color:#fff;text-align:center;line-height:29px;font-weight:750;font-size:13px}.route-pin.start{background:#4bafa5}.route-pin.end{background:#8275d9}.active-trip{position:absolute;bottom:calc(var(--sheet-peek) + 25px);left:16px;z-index:1200;padding:12px 14px;border:1px solid #c4d5fd77;border-radius:15px;display:flex;align-items:center;gap:10px;background:#243f5cee;color:#e3edff;backdrop-filter:blur(18px);font-size:12px;box-shadow:0 5px 25px #09213e44}.active-trip>.ic{width:18px;height:18px}.active-trip>.ic:last-child{width:14px;height:14px}#pickHint{position:absolute;left:16px;right:70px;top:195px;z-index:1500;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;background:#213c54f0;border:1px solid #adc5fa88;border-radius:14px;color:#e5f2ff;font-size:11px;line-height:1.5;box-shadow:0 5px 30px #081d3544}#pickHint button{border:0;background:#c2c5f422;color:#d8dfff;padding:6px 10px;border-radius:8px;font-size:10px}#app.route-open #bottom,#app.picking-route #bottom{display:none}#app.route-open #mapctl,#app.route-active #mapctl,#app.picking-route #mapctl{display:none}#app.route-open .maplibregl-ctrl-bottom-left,#app.picking-route .maplibregl-ctrl-bottom-left{bottom:20px}#app.route-open .maplibregl-ctrl-bottom-right,#app.picking-route .maplibregl-ctrl-bottom-right{bottom:3px}#app.route-open #gpsStatus{display:none}#app.picking-route #gpsStatus{display:none}
 @media(min-width:900px){.chips{width:max-content;max-width:calc(100vw - 60px);flex-wrap:nowrap;overflow:visible;padding:2px 2px 4px;gap:8px}.chip{padding:0 13px}.chip .ic{width:18px;height:18px}#fabs{top:50%;gap:12px}#gpsStatus{top:76px;left:auto;right:26px;max-width:340px;font-size:11px;padding:8px 10px 8px 13px}#mapctl{width:265px}#zoneStamp{font-size:9px}.maplibregl-ctrl-bottom-right{bottom:0;right:0}.maplibregl-ctrl-bottom-left{left:478px;bottom:20px}.maplibregl-ctrl-scale{background:#e8f3f0cc}.zone-badge{padding:8px 13px 8px 8px;gap:9px}.zone-badge b{font-size:16px}.zone-badge small{font-size:10px}.zone-badge .weather-art{width:38px;height:38px}.route-panel{left:25px;right:auto;top:208px;width:440px;max-height:calc(100dvh - 235px);padding:22px;border-radius:25px}.route-panel.has-route:not(.editing){bottom:25px;max-height:calc(100dvh - 235px)}.route-heading h2{font-size:24px}.route-input{height:47px}.route-input input{font-size:13px}.route-field label{font-size:11px}.route-between button{font-size:11px}.route-help{font-size:10px}.route-primary{font-size:13px;height:45px}#routeMessage{font-size:11px}.route-summary strong{font-size:35px}.route-alternative b{font-size:13px}.route-alternative small{font-size:9px}.route-result-actions button{font-size:11px;height:35px}.route-attribution{font-size:9px}.active-trip{bottom:32px;left:auto;right:26px;padding:13px 18px;font-size:13px}#pickHint{left:25px;right:auto;width:440px;top:210px;font-size:12px}.rotation-controls span{font-size:9px}.rotation-controls button{font-size:10px}}
 @media(max-width:359px){.chip{padding:0 8px;font-size:10px}.chip .ic{width:15px;height:15px}.chip-check{width:14px;height:14px}.route-panel{padding:16px;left:10px;right:10px}.route-summary strong{font-size:27px}.route-alternative{padding:8px 7px;display:block}.route-alternative span,.route-alternative small{display:block;margin-top:4px}.route-heading h2{font-size:19px}.route-input input{font-size:11px}.route-input button{padding:5px}}
 @media(max-height:740px) and (max-width:899px){#fabs{top:176px;gap:8px}#fabs .fab{height:35px;width:35px}#fabs .mode-3d{font-size:11px}.route-panel{top:164px;max-height:calc(100dvh - 179px)}.route-panel.has-route:not(.editing){max-height:calc(100dvh - 179px);bottom:10px}.route-heading{margin-bottom:12px}.route-heading h2{font-size:19px}.route-field label{margin-bottom:5px}.route-input{height:40px}.route-between{margin:5px 0 8px}.route-help{margin:8px 0}.route-primary{height:38px}.route-attribution{margin-top:10px}#gpsStatus{top:164px;font-size:9px;max-width:calc(100% - 75px)}#pickHint{top:166px}.maplibregl-ctrl-bottom-left{display:none}.zone-badge{padding:5px 7px 5px 3px;border-radius:11px;gap:4px}.zone-badge .weather-art{width:25px;height:25px}.zone-badge b{font-size:12px}.zone-badge small{font-size:8px}}
@@ -394,7 +394,7 @@
 .car-dock button:hover{background:rgba(180,215,245,0.14)!important;color:#fff!important}
 .car-dock button.panel-open{background:rgba(173,218,248,0.2)!important;color:#ffffff!important;border-color:rgba(196,235,255,0.42)!important}
 .car-dock button.active{background:linear-gradient(135deg,#2dd4bf,#10b981)!important;color:#ffffff!important;box-shadow:0 6px 20px rgba(16,185,129,0.48);border-color:rgba(167,243,208,0.45)!important}
-.car-dock button svg{width:21px;height:21px}
+.car-dock button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
 
 /* Top-left Turn-by-Turn Emerald Card */
 .car-maneuver{position:absolute;top:calc(env(safe-area-inset-top) + 70px);left:84px;width:min(325px,calc(100vw - 108px));border-radius:20px;background:linear-gradient(135deg,rgba(15,134,116,0.9),rgba(9,82,92,0.88));border:1px solid rgba(130,242,226,0.42);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 16px 38px rgba(4,24,38,0.48);overflow:hidden;pointer-events:auto;z-index:8}
@@ -501,7 +501,7 @@
   #app.driving-mode #layerPanel{left:10px;right:10px;top:calc(env(safe-area-inset-top) + 114px);width:auto;max-height:calc(100dvh - 140px)}
   #app.driving-mode #routePanel{left:10px;right:10px;top:calc(env(safe-area-inset-top) + 12px);width:auto;max-height:calc(100dvh - 24px)}
   .route-result-actions{flex-wrap:wrap;gap:7px}
-  .route-result-actions .drive-start{flex:1 1 100%!important;height:42px;font-size:13px;border-radius:12px!important}
+  .route-result-actions .drive-start,.route-result-actions .drive-preview{flex:1 1 calc(50% - 4px)!important;height:42px;font-size:13px;border-radius:12px!important;font-weight:700}
   .route-result-actions button:not(.drive-start){height:34px;font-size:11px}
 
   /* Compact top search overlay (hidden until tapped) */
@@ -1010,8 +1010,8 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 -->
-</head>
-<body><svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true"><defs><linearGradient id="brandGrad" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#55f4d1"/><stop offset=".45" stop-color="#60b0ff"/><stop offset="1" stop-color="#db7be9"/></linearGradient><linearGradient id="cloudGrad" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#c6e6ff"/><stop offset="1" stop-color="#5596df"/></linearGradient><linearGradient id="rainGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a8f3ff"/><stop offset="1" stop-color="#36b4f8"/></linearGradient><radialGradient id="sunGrad"><stop stop-color="#ffeb9a"/><stop offset="1" stop-color="#ffbe32"/></radialGradient></defs><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3V5Zm6-3v17m6-14v17"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8l10-6Zm-10 11 10 6 10-6M2 18l10 6 10-6"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><path d="m21 3-6 18-4-8-8-4L21 3Z" fill="currentColor" stroke-linejoin="round"/></symbol><symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M4 16h5a3 3 0 1 1-3 3"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2C10 6 4 11 4 16a8 8 0 0 0 16 0c0-5-6-10-8-14Z"/><path d="M8 15c0 3 1 4 4 4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1m0-15.6-2.1 2.1M6.3 17.7l-2.1 2.1"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="5" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="19" cy="5" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="19" r="1"/><circle cx="12" cy="19" r="1"/><circle cx="19" cy="19" r="1"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1 3-6Z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V2m-5 5 5-5 5 5M6 10H4v12h16V10h-2"/></symbol><symbol id="i-rain" viewBox="0 0 24 24"><path d="M6 16a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 1 1 0 7H6ZM8 19l-1 3m6-3-1 3m6-3-1 3"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="m10.3 3.6-8 14a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 8v5m0 3v1"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7A9 9 0 1 0 21 15M20 2v6h-6"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 19a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 1 1 0 7H6Z"/></symbol><symbol id="i-thermo" viewBox="0 0 24 24"><path d="M9 15V5a3 3 0 0 1 6 0v10a5 5 0 1 1-6 0Zm3-9v12"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 8-2 5-5 2 2-5 5-2Z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z" fill="currentColor" stroke="none"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol><symbol id="weather-cloud" viewBox="0 0 100 90"><path d="M24 64C3 65 3 34 25 34C28 11 62 9 70 32C94 26 104 63 78 64Z" fill="url(#cloudGrad)" stroke="#e7f6ff" stroke-width="1.4"/></symbol>
+<link rel="manifest" href="/manifest.webmanifest" /><meta name="theme-color" content="#020617" /><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" /></head>
+<body><svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true"><defs><linearGradient id="brandGrad" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#55f4d1"/><stop offset=".45" stop-color="#60b0ff"/><stop offset="1" stop-color="#db7be9"/></linearGradient><linearGradient id="cloudGrad" x1="0" y1="0" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#c6e6ff"/><stop offset="1" stop-color="#5596df"/></linearGradient><linearGradient id="rainGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a8f3ff"/><stop offset="1" stop-color="#36b4f8"/></linearGradient><radialGradient id="sunGrad"><stop stop-color="#ffeb9a"/><stop offset="1" stop-color="#ffbe32"/></radialGradient></defs><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></symbol><symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3V5Zm6-3v17m6-14v17"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 6-10 6L2 8l10-6Zm-10 11 10 6 10-6M2 18l10 6 10-6"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><path d="m21 3-6 18-4-8-8-4L21 3Z" fill="currentColor" stroke-linejoin="round"/></symbol><symbol id="i-wind" viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-3-3M2 12h17a3 3 0 1 1-3 3M4 16h5a3 3 0 1 1-3 3"/></symbol><symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2C10 6 4 11 4 16a8 8 0 0 0 16 0c0-5-6-10-8-14Z"/><path d="M8 15c0 3 1 4 4 4"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4.2 4.2l2.1 2.1m11.4 11.4 2.1 2.1m0-15.6-2.1 2.1M6.3 17.7l-2.1 2.1"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="5" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="19" cy="5" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="19" r="1"/><circle cx="12" cy="19" r="1"/><circle cx="19" cy="19" r="1"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol><symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 8-6-4-6 4 1-8-5-5 7-1 3-6Z"/></symbol><symbol id="i-share" viewBox="0 0 24 24"><path d="M12 16V2m-5 5 5-5 5 5M6 10H4v12h16V10h-2"/></symbol><symbol id="i-rain" viewBox="0 0 24 24"><path d="M6 16a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 1 1 0 7H6ZM8 19l-1 3m6-3-1 3m6-3-1 3"/></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="m10.3 3.6-8 14a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 8v5m0 3v1"/></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7A9 9 0 1 0 21 15M20 2v6h-6"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M6 19a5 5 0 1 1 1-10 6 6 0 0 1 11 3 3.5 3.5 0 1 1 0 7H6Z"/></symbol><symbol id="i-cloud-sun" viewBox="0 0 24 24"><path d="M12 3v1.5M18.36 5.64l-1.06 1.06M21 12h-1.5M5.64 5.64l1.06 1.06"/><path d="M15.65 11.4A4 4 0 0 0 9.6 7.5"/><path d="M6.5 19a4 4 0 1 1 .8-7.92A5 5 0 0 1 17 12a3 3 0 1 1 0 6H6.5Z"/></symbol><symbol id="i-radar" viewBox="0 0 24 24"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6h.01M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><circle cx="12" cy="12" r="2"/><path d="m13.41 10.59 5.66-5.66"/></symbol><symbol id="i-thermo" viewBox="0 0 24 24"><path d="M9 15V5a3 3 0 0 1 6 0v10a5 5 0 1 1-6 0Zm3-9v12"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 8-2 5-5 2 2-5 5-2Z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8V4Z" fill="currentColor" stroke="none"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></symbol><symbol id="weather-cloud" viewBox="0 0 100 90"><path d="M24 64C3 65 3 34 25 34C28 11 62 9 70 32C94 26 104 63 78 64Z" fill="url(#cloudGrad)" stroke="#e7f6ff" stroke-width="1.4"/></symbol>
 <symbol id="weather-rain" viewBox="0 0 100 100"><use href="#weather-cloud" width="100" height="88"/><g stroke="url(#rainGrad)" stroke-width="6" stroke-linecap="round"><path d="m30 70-6 12m24-12-6 12m24-12-6 12m24-12-6 12"/></g></symbol>
 <symbol id="weather-sun" viewBox="0 0 100 100"><g stroke="#ffcc51" stroke-width="3.5" stroke-linecap="round"><path d="M50 6v9m0 70v9M6 50h9m70 0h9M19 19l7 7m48 48 7 7m0-62-7 7M26 74l-7 7"/></g><circle cx="50" cy="50" r="26" fill="url(#sunGrad)" stroke="#ffda69" stroke-width="2"/></symbol>
 <symbol id="weather-partly" viewBox="0 0 100 100"><use href="#weather-sun" x="32" width="67" height="67"/><use href="#weather-cloud" y="19" width="90" height="80"/></symbol>
@@ -1141,7 +1141,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <p id="routeWeather" role="status">Météo du trajet : analyse en attente.</p>
       <div id="routeHazardsStrip" class="route-hazards-strip" hidden></div>
       <p id="routeDisclaimer"></p>
-      <div class="route-result-actions"><button id="startDriving" class="drive-start">▶ Démarrer</button><button id="routeEdit">Modifier</button><button id="routeStepsBtn" aria-expanded="false" aria-controls="routeSteps">Étapes</button><button id="routeStepWeatherBtn" class="step-weather-btn" type="button" aria-expanded="false" aria-controls="routeStepWeather"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span>Météo étape par étape</span></button><button id="routeShareBtn" type="button" title="Partager ce trajet et l’heure d’arrivée"><svg class="ic" style="width:13px;height:13px" aria-hidden="true"><use href="#i-share"/></svg><span>Partager</span></button><button id="clearRoute">Effacer</button></div>
+      <div class="route-result-actions"><button id="startDriving" class="drive-start">▶ Démarrer</button><button id="startPreview" class="drive-preview" type="button" title="Lancer l’aperçu simulé du trajet">▶ Aperçu</button><button id="routeEdit">Modifier</button><button id="routeStepsBtn" aria-expanded="false" aria-controls="routeSteps">Étapes</button><button id="routeStepWeatherBtn" class="step-weather-btn" type="button" aria-expanded="false" aria-controls="routeStepWeather"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span>Météo étape par étape</span></button><button id="routeShareBtn" type="button" title="Partager ce trajet et l’heure d’arrivée"><svg class="ic" style="width:13px;height:13px" aria-hidden="true"><use href="#i-share"/></svg><span>Partager</span></button><button id="clearRoute">Effacer</button></div>
       <div id="routeSteps" hidden></div>
       <div id="routeStepWeather" hidden></div>
     </div>
@@ -1186,16 +1186,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     </button>
 
     <nav class="car-dock car-cockpit-glass" aria-label="Raccourcis vue voiture">
-      <button id="carMobileSearchBtn" class="car-mobile-only" type="button" aria-label="Rechercher une destination" title="Rechercher"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
-      <button id="carDockNav" class="active" type="button" aria-label="Navigation et recentrage GPS" title="Navigation / Recentrer"><svg aria-hidden="true"><use href="#i-locate"/></svg></button>
-      <button id="carDockMap" type="button" aria-label="Cartes et couches 3D" title="Carte et couches"><svg aria-hidden="true"><use href="#i-map"/></svg></button>
-      <button id="carDockWeather" type="button" aria-label="Ouvrir ou fermer le panneau météo" title="Panneau météo"><svg aria-hidden="true"><use href="#i-cloud"/></svg></button>
-      <button id="carDockWxMap" class="active" type="button" aria-label="Afficher ou masquer la météo sur la carte (nuages, pluie, éclairs)" aria-pressed="true" title="Météo sur la carte (nuages, pluie, éclairs)"><svg aria-hidden="true"><use href="#i-sun"/></svg></button>
-      <button id="carDockRadar" class="active" type="button" aria-label="Afficher ou masquer le radar pluie" aria-pressed="true" title="Radar pluie"><svg aria-hidden="true"><use href="#i-rain"/></svg></button>
-      <button id="carDockFav" type="button" aria-label="Mes lieux favoris" title="Mes lieux favoris"><svg aria-hidden="true"><use href="#i-star"/></svg></button>
-      <button id="carDockIncident" type="button" aria-label="Signaler un incident routier" title="Signaler un incident"><svg aria-hidden="true"><use href="#i-alert"/></svg></button>
-      <button id="carDockBattery" type="button" aria-label="Mode économie de batterie" aria-pressed="false" title="Mode économie de batterie"><svg aria-hidden="true"><use href="#i-battery"/></svg></button>
-      <button id="carDockShare" type="button" aria-label="Partager le trajet ou la position" title="Partager trajet / position"><svg aria-hidden="true"><use href="#i-share"/></svg></button>
+      <button id="carMobileSearchBtn" class="car-mobile-only" type="button" aria-label="Rechercher une destination" title="Rechercher"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button id="carDockNav" class="active" type="button" aria-label="Navigation et recentrage GPS" title="Navigation / Recentrer"><svg class="ic" aria-hidden="true"><use href="#i-locate"/></svg></button>
+      <button id="carDockMap" type="button" aria-label="Cartes et couches 3D" title="Carte et couches"><svg class="ic" aria-hidden="true"><use href="#i-layers"/></svg></button>
+      <button id="carDockWeather" type="button" aria-label="Ouvrir ou fermer le panneau météo" title="Panneau météo"><svg class="ic" aria-hidden="true"><use href="#i-cloud-sun"/></svg></button>
+      <button id="carDockWxMap" class="active" type="button" aria-label="Afficher ou masquer la météo sur la carte (nuages, pluie, éclairs)" aria-pressed="true" title="Météo sur la carte (nuages, pluie, éclairs)"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button id="carDockRadar" class="active" type="button" aria-label="Afficher ou masquer le radar pluie" aria-pressed="true" title="Radar pluie"><svg class="ic" aria-hidden="true"><use href="#i-radar"/></svg></button>
+      <button id="carDockFav" type="button" aria-label="Mes lieux favoris" title="Mes lieux favoris"><svg class="ic" aria-hidden="true"><use href="#i-star"/></svg></button>
+      <button id="carDockIncident" type="button" aria-label="Signaler un incident routier" title="Signaler un incident"><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg></button>
+      <button id="carDockBattery" type="button" aria-label="Mode économie de batterie" aria-pressed="false" title="Mode économie de batterie"><svg class="ic" aria-hidden="true"><use href="#i-battery"/></svg></button>
+      <button id="carDockShare" type="button" aria-label="Partager le trajet ou la position" title="Partager trajet / position"><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg></button>
       <button id="carDockSettings" type="button" aria-label="Réglages" title="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.82 1 1.48 1.04H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51.96Z"/></svg></button>
     </nav>
     <div id="carIncidentPicker" class="car-incident-picker car-cockpit-glass" hidden role="dialog" aria-label="Signaler un incident">
@@ -1206,18 +1206,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
       <button type="button" class="cip-btn" data-inc-type="closure">⛔ Route fermée</button>
       <button type="button" class="cip-btn" data-inc-type="weather">🌧️ Danger chaussée</button>
     </div>
-    <div id="carVehiclePicker" class="car-vehicle-picker" hidden role="dialog" aria-label="Choisir le véhicule 3D">
-      <div class="cvp-head">
-        <div class="cvp-title">
-          <strong>Choisir votre modèle 3D</strong>
-          <small>Cliquez sur le véhicule à tout moment pour changer</small>
-        </div>
-        <button type="button" id="carCloseVehiclePicker" class="car-mode-prompt-close" aria-label="Fermer">✕</button>
-      </div>
-      <div id="carVehicleGrid" class="cvp-grid"></div>
-      <div id="carVehicleStatus" class="cvp-status" hidden>Chargement du modèle 3D…</div>
-    </div>
-
     <div id="carSpeedWidget" class="car-speed-widget car-cockpit-glass" hidden aria-label="Vitesse et limitation">
       <div class="car-speed-limit" id="carSpeedLimit" title="Limitation de vitesse estimée">--</div>
       <div class="car-speed-live"><strong id="carSpeedVal">0</strong><small>km/h</small></div>
@@ -1305,7 +1293,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         <span id="carTripTollBadge" class="toll-badge car-trip-toll" hidden><svg class="ic" aria-hidden="true"><use href="#i-toll"/></svg>Péages</span>
         <div class="car-trip-wx" id="carTripWeather"><svg class="weather-art" aria-hidden="true"><use href="#weather-cloud"/></svg><span>Météo locale en direct</span></div>
         <div class="car-trip-actions">
-          <button id="carSimBtn" type="button" hidden title="Aperçu animé du trajet"><span>▶</span><span class="sim-lbl"> Aperçu</span></button>
           <button id="driveStop" class="stop-btn" type="button" aria-label="Quitter la vue voiture">Terminer</button>
         </div>
       </div>
@@ -1563,7 +1550,7 @@ function toast(msg, ms){ const t=$('toast'); t.textContent=msg; t.style.display=
 /* =====================  RÉGLAGES  ===================== */
 const cfg = Object.assign({ temp:'C', wind:'kmh', theme:'dark', notif:false, base:0, layer:'cloud', pills:true, opacity:65, mode3d:true, wxFx:true, showMapWeather:true, showTraffic:true, reduceAnim:false, batterySaver:false, travelMode:'car', carModel:'car-3d', avoidTolls:false, schema:0 }, store.get('cfg', {}));
 if(!['car','bike','foot'].includes(cfg.travelMode))cfg.travelMode='car';
-if(typeof cfg.carModel!=='string'||!cfg.carModel)cfg.carModel='car-3d';
+cfg.carModel='car-3d';
 if(typeof cfg.wxFx!=='boolean')cfg.wxFx=true;
 if(typeof cfg.showMapWeather!=='boolean')cfg.showMapWeather=true;
 if(typeof cfg.showTraffic!=='boolean')cfg.showTraffic=true;
@@ -2849,11 +2836,7 @@ const VEH_ANIM=(function(){
   return {setTarget,clear,current:()=>cur};
 })();
 const CAR3D=(function(){
-  const CAR_MODELS=[
-    {id:'car-3d',file:'car-3d.glb',name:'Berline SkyMap',sub:'Modèle standard',tag:'Classique',yawOffset:0,targetLen:4.5,beamHalfX:0.72,beamZ:-7.6,haloZ:-2.28,singleBeam:false},
-    {id:'mario-kart',file:'mario_kart.glb',name:'Mario Kart',sub:'Kart arcade',tag:'Arcade',yawOffset:Math.PI,targetLen:3.9,beamHalfX:0.54,beamZ:-6.9,haloZ:-1.95,singleBeam:false},
-    {id:'tron-moto',file:'tron_moto_lowpoly.glb',name:'Moto Tron',sub:'Moto futuriste',tag:'Moto',yawOffset:Math.PI,targetLen:4.3,beamHalfX:0,beamZ:-7.5,haloZ:-2.15,singleBeam:true}
-  ];
+  const CAR_MODELS=[{id:'car-3d',file:'car-3d.glb',name:'Berline SkyMap',sub:'Modèle standard',tag:'Classique',yawOffset:0,targetLen:4.5,beamHalfX:0.72,beamZ:-7.6,haloZ:-2.28,singleBeam:false}];
   const getSpec=id=>CAR_MODELS.find(m=>m.id===id)||CAR_MODELS[0];
   let activeId=getSpec(cfg.carModel).id;
   if(cfg.carModel!==activeId){cfg.carModel=activeId;saveCfg();}
@@ -3001,7 +2984,7 @@ const CAR3D=(function(){
       }
     }
     if(shadowMesh){
-      shadowMesh.scale.set(spec.id==='tron-moto'?0.65:1,1,1);
+      shadowMesh.scale.set(1,1,1);
     }
   }
   function prepareModelEntry(THREE,spec,gltf){
@@ -3044,7 +3027,7 @@ const CAR3D=(function(){
           m.opacity=0.42;
           m.needsUpdate=true;
         }
-        if(/^Body|paint|car_paint|chassis|bodywork/i.test(nm)||(spec.id==='tron-moto'&&/Object_4/i.test(nm))){
+        if(/^Body|paint|car_paint|chassis|bodywork/i.test(nm)){
           bMats.push(m);
         }else if(/^Glass|window_material|windshield/i.test(nm)){
           gMats.push(m);
@@ -3052,9 +3035,6 @@ const CAR3D=(function(){
           hMats.push(m);
         }else if(/^Taillight|LIGHT_BRAKE/i.test(nm)){
           tMats.push(m);
-        }else if(spec.id==='tron-moto'&&/Object_8/i.test(nm)){
-          if(m.emissive){m.emissive.setHex(0x06e7fa);m.emissiveIntensity=2.2;}
-          hMats.push(m);
         }
       }
     });
@@ -5284,7 +5264,7 @@ function renderCarCockpit(){
   syncCarRadarBtn();
   const hasRoute=TR.routes.length>0;
   hud.classList.toggle('has-route',hasRoute);
-  $('carSimBtn').hidden=!hasRoute;
+  if($('carSimBtn'))$('carSimBtn').hidden=!hasRoute;
   if(!hasRoute){
     $('carStepDist').textContent=GPS.fix?'GPS Actif':'Recherche GPS';
     $('driveInstruction').textContent=GPS.street||sel.name||'Carte 3D prête';
@@ -6263,7 +6243,7 @@ async function driveToPoint(point){
     if(GPS.fix)centerDriving(GPS.fix,true);else fitRoute();
   }
 }
-async function startDriving(freeRoam=false){
+async function startDriving(freeRoam=false,autoPreview=false){
   if(!freeRoam&&!TR.routes.length)return;
   DRIVE.active=true;DRIVE.radar=true;DRIVE.rerouteId++;DRIVE.offCount=0;DRIVE.lastReroute=0;DRIVE.rerouting=false;DRIVE.routeStarted=Date.now();DRIVE.userZoomed=false;DRIVE.followPausedUntil=0;DRIVE.draggingNow=false;DRIVE.camBearing=null;DRIVE.fastSpeedCount=0;GPS.follow=true;GPS.zoomPending=true;GPS.zoomedAccurate=false;
   resetDriveMatching();
@@ -6289,7 +6269,7 @@ async function startDriving(freeRoam=false){
   if(map)map.resize();
   if(typeof WXFX!=='undefined'){WXFX.resize();WXFX.sync();}
   let focusPt=GPS.fix&&!GPS.fix.isIp?GPS.fix:null;
-  if(!focusPt&&TR.fromGPS){
+  if(!autoPreview&&!focusPt&&TR.fromGPS){
     $('carStepDist').textContent='Localisation…';
     $('driveInstruction').textContent='Recherche de votre position GPS…';
     try{
@@ -6312,9 +6292,7 @@ async function startDriving(freeRoam=false){
     updateDriving(focusPt,null);drawGPS();centerDriving(focusPt,true);
   }
   else if(map){map.easeTo({pitch:isBatterySaver()?25:(isDesk()?mCfg.pitchDesk:mCfg.pitchMob),zoom:mCfg.zoomCity,duration:isReducedAnim()?0:600,essential:true});}
-  if(typeof WXFX!=='undefined')WXFX.sync();
-  startGPS(true,!focusPt);
-}
+  if(typeof WXFX!=='undefined')WXFX.sync();if(autoPreview){toggleCarSim();}else{startGPS(true,!focusPt);}}
 function stopDriving(){
   if(!DRIVE.active)return;
   stopCarSim();
@@ -6326,7 +6304,7 @@ function stopDriving(){
   DRIVE.active=false;DRIVE.radar=false;DRIVE.rerouteId++;DRIVE.rerouting=false;DRIVE.offCount=0;DRIVE.heading=null;DRIVE.userZoomed=false;DRIVE.followPausedUntil=0;DRIVE.draggingNow=false;DRIVE.camBearing=null;
   TRAFFIC_STATE.rerouteOffer=null;TRAFFIC_STATE.dynBusy=false;
   if($('carIncidentPicker'))$('carIncidentPicker').hidden=true;
-  if($('carVehiclePicker'))$('carVehiclePicker').hidden=true;
+  
   if(map)try{map.getCanvas().style.cursor='';}catch(_){}
   if($('carRerouteOffer'))$('carRerouteOffer').hidden=true;
   if($('carSpeedWidget'))$('carSpeedWidget').hidden=true;
@@ -7570,7 +7548,7 @@ function setupTravel(){
   $('routeSearchResults').addEventListener('keydown',e=>{if(!['ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const a=[...$('routeSearchResults').querySelectorAll('button')],i=a.indexOf(document.activeElement);a[clamp(i+(e.key==='ArrowDown'?1:-1),0,a.length-1)]?.focus();});
   $('swapRoute').onclick=()=>{if(TR.fromGPS&&!GPS.fix){routeMessage('Localisez-vous avant d’inverser le trajet.',true);return;}invalidateRoute();const from=TR.fromGPS?{...GPS.fix,name:'Ma position'}:TR.from;TR.from=TR.to;TR.to=from;TR.fromGPS=false;syncRouteFields();};
   $('routeCalculate').onclick=calculateRoute;$('cancelPick').onclick=cancelPick;
-  $('startDriving').onclick=()=>startDriving(false);$('driveStop').onclick=stopDriving;
+  $('startDriving').onclick=()=>startDriving(false,false);if($('startPreview'))$('startPreview').onclick=()=>startDriving(false,true);$('driveStop').onclick=stopDriving;
   $('driveRecenter').onclick=()=>{
     if(DRIVE.resumeTimer){clearTimeout(DRIVE.resumeTimer);DRIVE.resumeTimer=null;}
     DRIVE.followPausedUntil=0;DRIVE.userZoomed=false;GPS.follow=true;DRIVE.lastCamera=0;
@@ -7579,7 +7557,7 @@ function setupTravel(){
   };
   if($('carZoomIn'))$('carZoomIn').onclick=()=>{if(!map)return;DRIVE.userZoomed=true;pauseDrivingFollow('zoom');map.zoomIn({duration:reducedMotion?0:240});renderCarCockpit();};
   if($('carZoomOut'))$('carZoomOut').onclick=()=>{if(!map)return;DRIVE.userZoomed=true;pauseDrivingFollow('zoom');map.zoomOut({duration:reducedMotion?0:240});renderCarCockpit();};
-  $('carSimBtn').onclick=toggleCarSim;
+  if($('carSimBtn'))$('carSimBtn').onclick=toggleCarSim;
   $('carLayersBtn').onclick=$('carDockMap').onclick=toggleLayers;
   $('carDockNav').onclick=()=>{
     if(DRIVE.resumeTimer){clearTimeout(DRIVE.resumeTimer);DRIVE.resumeTimer=null;}
@@ -7607,40 +7585,6 @@ function setupTravel(){
     const pt=TR.routes.length?sampleAheadOnRoute(2500):(GPS.fix||sel);
     await reportTrafficIncident(b.dataset.incType,pt);
   };
-  function renderVehiclePicker(){
-    const grid=$('carVehicleGrid'),status=$('carVehicleStatus');
-    if(!grid||typeof CAR3D==='undefined')return;
-    const curId=CAR3D.getModelId(),models=CAR3D.getModels();
-    grid.innerHTML=models.map(m=>{
-      const on=m.id===curId;
-      return '<button type="button" class="cvp-card'+(on?' active':'')+'" data-car-model="'+esc(m.id)+'" aria-pressed="'+on+'">'+
-        '<div class="cvp-card-top"><span class="cvp-ico"><svg class="ic" aria-hidden="true"><use href="#i-'+(m.id==='tron-moto'?'bike':'car')+'"/></svg></span><span class="cvp-badge">'+(on?'Actif':esc(m.tag))+'</span></div>'+
-        '<b>'+esc(m.name)+'</b><span>'+esc(m.sub)+'</span></button>';
-    }).join('');
-    if(status)status.hidden=!CAR3D.isLoadingModel();
-  }
-  function openVehiclePicker(){
-    const p=$('carVehiclePicker');if(!p)return;
-    if($('carIncidentPicker'))$('carIncidentPicker').hidden=true;
-    renderVehiclePicker();
-    p.hidden=false;
-  }
-  function closeVehiclePicker(){
-    const p=$('carVehiclePicker');
-    if(p)p.hidden=true;
-  }
-  if(typeof CAR3D!=='undefined')CAR3D.onChange(renderVehiclePicker);
-  window._openVehiclePicker=openVehiclePicker;
-  window._closeVehiclePicker=closeVehiclePicker;
-  if($('carCloseVehiclePicker'))$('carCloseVehiclePicker').onclick=closeVehiclePicker;
-  if($('carVehicleGrid'))$('carVehicleGrid').onclick=e=>{
-    const card=e.target.closest('[data-car-model]');
-    if(!card||typeof CAR3D==='undefined')return;
-    const spec=CAR3D.setModel(card.dataset.carModel);
-    renderVehiclePicker();
-    toast('Véhicule : '+spec.name,2000);
-  };
-  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeVehiclePicker();});
   if($('carRerouteAccept'))$('carRerouteAccept').onclick=acceptDynamicReroute;
   if($('carRerouteSkip'))$('carRerouteSkip').onclick=dismissDynamicReroute;
   $('carFullscreenBtn').onclick=()=>{try{if(!document.fullscreenElement)document.documentElement.requestFullscreen();else document.exitFullscreen();}catch(_){}};
@@ -8046,24 +7990,13 @@ if(map){
   });
   map.on('click',async e=>{
     if($('layerPanel').classList.contains('on')){closeLayers();return;}
-    if(DRIVE.active&&!TR.pick&&typeof CAR3D!=='undefined'&&CAR3D.hitTestPoint(e.point.x,e.point.y)){
-      const vp=$('carVehiclePicker');
-      if(vp&&!vp.hidden){window._closeVehiclePicker?.();}
-      else{window._openVehiclePicker?.();}
-      return;
-    }
-    if($('carVehiclePicker')&&!$('carVehiclePicker').hidden){window._closeVehiclePicker?.();return;}
     const lat=e.lngLat.lat,lon=((e.lngLat.lng+540)%360)-180;
     if(TR.pick){acceptPickedPoint(lat,lon);return;}
     if($('app').classList.contains('route-open'))return;
     pauseFollow();select(lat,lon,'Lieu sélectionné');const token=S.req,name=await reverseName(lat,lon);
     if(token===S.req&&Math.abs(sel.lat-lat)<1e-6&&Math.abs(sel.lon-lon)<1e-6){sel.name=name;store.set('sel',sel);setSelMarker();$('wPlace').textContent=name;updateHash();}
   });
-  map.on('mousemove',e=>{
-    if(!DRIVE.active||TR.pick||typeof CAR3D==='undefined')return;
-    const hit=CAR3D.hitTestPoint(e.point.x,e.point.y);
-    map.getCanvas().style.cursor=hit?'pointer':'';
-  });
+  
   const cc=map.getCanvasContainer();
   let dragTrack=null;
   cc.addEventListener('pointerdown',e=>{if(e.button===0||e.pointerType!=='mouse'){dragTrack={x:e.clientX,y:e.clientY,moved:false};}},{passive:true});
@@ -8905,5 +8838,5 @@ try{
 })();
 
 </script>
-</body>
+<script>if("serviceWorker" in navigator){navigator.serviceWorker.register("/service-worker.js",{scope:"/",updateViaCache:"none"}).catch(function(){});}</script></body>
 </html>

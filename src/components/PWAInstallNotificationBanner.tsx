@@ -270,14 +270,23 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                     <span>{downloadTriggered ? 'Ajouté' : 'PWA'}</span>
                   </button>
                   <a
-                    href="/Instant-Meteo.apk"
-                    download="Instant-Meteo.apk"
+                    href="/InstantMétéo.apk"
+                    download="InstantMétéo.apk"
                     onClick={handleApkClick}
                     className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
-                    title="Télécharger le fichier APK Android"
+                    title="Télécharger InstantMétéo.apk"
                   >
                     <Download className="w-3 h-3" />
                     <span>APK</span>
+                  </a>
+                  <a
+                    href="/InstantMétéo.aab"
+                    download="InstantMétéo.aab"
+                    className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2 py-1 text-[10px] font-black text-white shadow cursor-pointer active:scale-95"
+                    title="Télécharger InstantMétéo.aab"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>AAB</span>
                   </a>
                   {onOpenInstallModal && (
                     <button
@@ -315,14 +324,24 @@ export const PWAInstallNotificationBanner: React.FC<PWAInstallNotificationBanner
                 </button>
 
                 <a
-                  href="/Instant-Meteo.apk"
-                  download="Instant-Meteo.apk"
+                  href="/InstantMétéo.apk"
+                  download="InstantMétéo.apk"
                   onClick={handleApkClick}
                   className="inline-flex items-center justify-center gap-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1.5 text-xs font-black text-white shadow-md shadow-emerald-600/25 transition active:scale-95 cursor-pointer shrink-0"
-                  title="Télécharger l'APK Android (Samsung, Xiaomi, Pixel...)"
+                  title="Télécharger InstantMétéo.apk"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>APK</span>
+                </a>
+
+                <a
+                  href="/InstantMétéo.aab"
+                  download="InstantMétéo.aab"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-2.5 py-1.5 text-xs font-black text-white shadow-md shadow-indigo-600/25 transition active:scale-95 cursor-pointer shrink-0"
+                  title="Télécharger InstantMétéo.aab"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>AAB</span>
                 </a>
 
                 {onOpenInstallModal && (

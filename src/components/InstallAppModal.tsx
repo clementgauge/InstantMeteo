@@ -20,12 +20,19 @@ import { detectBrowserAndDevice, triggerPwaInstallPrompt } from '../hooks/usePWA
 import { markAndroidApkDownloaded } from '../utils/apkDetection';
 
 const APK_METADATA = {
-  fileName: 'Instant-Meteo.apk',
-  sizeLabel: '85 Ko (86 827 octets)',
-  version: '2.6.0',
+  fileName: 'InstantMétéo.apk',
+  url: '/InstantMétéo.apk',
+  sizeLabel: '2,4 Mo (2 522 254 octets)',
+  version: '2.6.1',
   packageName: 'com.climafrance.precision',
-  certSubject: 'CN=InstantMeteoFrance (valide jusqu’en 2054)',
-  sha256: '81:7F:0D:A7:85:F3:2C:5D:DC:1C:80:B6:44:22:5E:32:53:7F:B4:BD:9A:21:8F:78:36:9D:20:56:A6:D2:4F:12',
+  sha256: 'd15652c1cde1ca8d2165c082193e6a74b1f40f7c2eb9d645c112b59911d706a5',
+};
+
+const AAB_METADATA = {
+  fileName: 'InstantMétéo.aab',
+  url: '/InstantMétéo.aab',
+  sizeLabel: '2,5 Mo (2 596 295 octets)',
+  sha256: '7f6575d98cd53f09357ab5d1175de3a5da2870311e73ac3c2cace5922b287276',
 };
 
 interface InstallAppModalProps {
@@ -50,6 +57,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     return 'pc';
   });
   const [apkDownloaded, setApkDownloaded] = useState(false);
+  const [aabDownloaded, setAabDownloaded] = useState(false);
   const [copiedSha, setCopiedSha] = useState(false);
 
   useEffect(() => {
@@ -87,26 +95,50 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
     markAndroidApkDownloaded();
     setApkDownloaded(true);
     try {
-      const res = await fetch('/Instant-Meteo.apk', { cache: 'no-store' });
+      const res = await fetch(APK_METADATA.url, { cache: 'no-store' });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && !contentType.includes('text/html')) {
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = blobUrl;
-        link.download = 'Instant-Meteo.apk';
+        link.download = APK_METADATA.fileName;
         document.body.appendChild(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
       } else {
-        // Fallback vers la route de téléchargement directe du serveur
-        window.location.href = '/Instant-Meteo.apk';
+        window.location.href = APK_METADATA.url;
       }
     } catch {
-      window.location.href = '/Instant-Meteo.apk';
+      window.location.href = APK_METADATA.url;
     }
     setTimeout(() => setApkDownloaded(false), 5000);
+  };
+
+  const handleAabDownloadClick = async (e?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e) e.preventDefault();
+    setAabDownloaded(true);
+    try {
+      const res = await fetch(AAB_METADATA.url, { cache: 'no-store' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && !contentType.includes('text/html')) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = AAB_METADATA.fileName;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+      } else {
+        window.location.href = AAB_METADATA.url;
+      }
+    } catch {
+      window.location.href = AAB_METADATA.url;
+    }
+    setTimeout(() => setAabDownloaded(false), 5000);
   };
 
   const handleCopySha = async () => {
@@ -156,22 +188,32 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         {/* Universal Quick-Action Bar (Always visible on Mobile & PC) */}
         <div className="bg-slate-950/80 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
           <a
-            href="/Instant-Meteo.apk"
-            download="Instant-Meteo.apk"
+            href={APK_METADATA.url}
+            download={APK_METADATA.fileName}
             onClick={handleApkDownloadClick}
-            className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition active:scale-95 cursor-pointer"
+            className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs shadow-lg shadow-emerald-600/25 transition active:scale-95 cursor-pointer"
           >
             <Download className="h-4 w-4 shrink-0" />
-            <span>{apkDownloaded ? 'APK téléchargé !' : 'Télécharger APK (.apk)'}</span>
+            <span>{apkDownloaded ? 'APK téléchargé !' : 'Installer APK'}</span>
+          </a>
+
+          <a
+            href={AAB_METADATA.url}
+            download={AAB_METADATA.fileName}
+            onClick={handleAabDownloadClick}
+            className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-500 hover:from-indigo-500 hover:to-violet-400 text-white font-black text-xs shadow-lg shadow-indigo-600/25 transition active:scale-95 cursor-pointer"
+          >
+            <Download className="h-4 w-4 shrink-0" />
+            <span>{aabDownloaded ? 'AAB téléchargé !' : 'Installer AAB'}</span>
           </a>
 
           <button
             type="button"
             onClick={handleInstallPWA}
-            className="flex-1 min-w-[170px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white font-black text-xs shadow-lg shadow-blue-600/25 transition active:scale-95 cursor-pointer"
+            className="flex-1 min-w-[160px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white font-black text-xs shadow-lg shadow-blue-600/25 transition active:scale-95 cursor-pointer"
           >
             <img src="/icon-32.png" alt="" className="h-4 w-4 rounded-sm object-cover" />
-            <span>Installer en PWA (1 clic)</span>
+            <span>Installer en PWA</span>
           </button>
 
           <button
@@ -269,13 +311,23 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 
                 <div className="flex flex-wrap gap-2.5">
                   <a
-                    href="/Instant-Meteo.apk"
-                    download="Instant-Meteo.apk"
+                    href={APK_METADATA.url}
+                    download={APK_METADATA.fileName}
                     onClick={handleApkDownloadClick}
-                    className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 transition active:scale-95 cursor-pointer"
+                    className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg shadow-emerald-600/30 transition active:scale-95 cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
-                    <span>Télécharger Instant-Meteo.apk</span>
+                    <span>Télécharger {APK_METADATA.fileName}</span>
+                  </a>
+
+                  <a
+                    href={AAB_METADATA.url}
+                    download={AAB_METADATA.fileName}
+                    onClick={handleAabDownloadClick}
+                    className="flex-1 min-w-[180px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs shadow-lg shadow-indigo-600/30 transition active:scale-95 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Télécharger {AAB_METADATA.fileName}</span>
                   </a>
 
                   <button
@@ -291,7 +343,14 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 {apkDownloaded && (
                   <div className="flex items-center gap-2 rounded-xl bg-emerald-950/80 border border-emerald-500/40 px-3 py-2 text-xs font-semibold text-emerald-200">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-                    <span>Téléchargement de Instant-Meteo.apk lancé ! Ouvrez le fichier depuis vos notifications ou « Mes fichiers ».</span>
+                    <span>Téléchargement de {APK_METADATA.fileName} lancé ! Ouvrez le fichier depuis vos notifications ou « Mes fichiers ».</span>
+                  </div>
+                )}
+
+                {aabDownloaded && (
+                  <div className="flex items-center gap-2 rounded-xl bg-indigo-950/80 border border-indigo-500/40 px-3 py-2 text-xs font-semibold text-indigo-200">
+                    <CheckCircle2 className="h-4 w-4 text-indigo-400 shrink-0" />
+                    <span>Téléchargement de {AAB_METADATA.fileName} lancé !</span>
                   </div>
                 )}
 
@@ -316,7 +375,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
                         <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                        <span>Empreinte SHA-256 du certificat ({APK_METADATA.certSubject})</span>
+                        <span>Empreinte SHA-256 du fichier {APK_METADATA.fileName}</span>
                       </span>
                       <button
                         type="button"
@@ -331,7 +390,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                       {APK_METADATA.sha256}
                     </div>
                     <p className="text-[10px] text-slate-400 leading-relaxed">
-                      Hors Google Play, Android affiche un avertissement « Source inconnue ». Comparez cette empreinte SHA-256 pour vérifier l&apos;authenticité du fichier.
+                      Fichier AAB ({AAB_METADATA.sizeLabel}) — SHA-256 : <code className="text-indigo-300 break-all">{AAB_METADATA.sha256}</code>
                     </p>
                   </div>
                 </div>
@@ -346,7 +405,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                   <li>Ouvrez les <strong>Paramètres</strong> de votre téléphone puis <strong>Applications</strong> (ou <em>Sécurité et confidentialité</em>).</li>
                   <li>Touchez <strong>Accès spéciaux</strong> → <strong>Installer des applications inconnues</strong>.</li>
                   <li>Sélectionnez votre navigateur (<strong>Chrome</strong>, <strong>Samsung Internet</strong>…) ou <strong>Mes fichiers</strong> et activez <strong>Autoriser depuis cette source</strong>.</li>
-                  <li>Revenez sur <strong>Instant-Meteo.apk</strong> dans vos téléchargements et appuyez sur <strong>Installer</strong>.</li>
+                  <li>Revenez sur <strong>InstantMétéo.apk</strong> dans vos téléchargements et appuyez sur <strong>Installer</strong>.</li>
                 </ol>
               </div>
 
@@ -355,7 +414,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-1.5">
                   <h4 className="text-xs font-black text-sky-300">📱 Samsung Galaxy (One UI)</h4>
                   <ol className="text-[11px] text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
-                    <li>Téléchargez <strong>Instant-Meteo.apk</strong> ou ouvrez Chrome / Samsung Internet.</li>
+                    <li>Téléchargez <strong>InstantMétéo.apk</strong> ou ouvrez Chrome / Samsung Internet.</li>
                     <li>Dans <em>Mes fichiers → Téléchargements</em>, touchez le fichier <code>.apk</code>.</li>
                     <li>Si demandé, activez <em>« Autoriser à partir de cette source »</em> puis touchez <strong>Installer</strong>.</li>
                   </ol>
@@ -364,7 +423,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                 <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3.5 space-y-1.5">
                   <h4 className="text-xs font-black text-amber-300">📲 Xiaomi / Redmi / POCO (HyperOS / MIUI)</h4>
                   <ol className="text-[11px] text-slate-300 space-y-1 list-decimal list-inside leading-relaxed">
-                    <li>Téléchargez <strong>Instant-Meteo.apk</strong> depuis Chrome ou Mi Browser.</li>
+                    <li>Téléchargez <strong>InstantMétéo.apk</strong> depuis Chrome ou Mi Browser.</li>
                     <li>Ouvrez le gestionnaire de fichiers Xiaomi → dossier <em>Download</em>.</li>
                     <li>Autorisez l&apos;installation de sources inconnues pour votre navigateur puis validez <strong>Installer</strong>.</li>
                   </ol>
@@ -416,13 +475,23 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                   </button>
 
                   <a
-                    href="/Instant-Meteo.apk"
-                    download="Instant-Meteo.apk"
+                    href={APK_METADATA.url}
+                    download={APK_METADATA.fileName}
                     onClick={handleApkDownloadClick}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 font-bold text-xs transition cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
-                    <span>APK pour Android</span>
+                    <span>APK Android</span>
+                  </a>
+
+                  <a
+                    href={AAB_METADATA.url}
+                    download={AAB_METADATA.fileName}
+                    onClick={handleAabDownloadClick}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 font-bold text-xs transition cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>AAB Android</span>
                   </a>
                 </div>
               </div>
@@ -469,13 +538,23 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
                   </button>
 
                   <a
-                    href="/Instant-Meteo.apk"
-                    download="Instant-Meteo.apk"
+                    href={APK_METADATA.url}
+                    download={APK_METADATA.fileName}
                     onClick={handleApkDownloadClick}
                     className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20 active:scale-95 cursor-pointer"
                   >
                     <Download className="h-4 w-4" />
-                    <span>Télécharger l&apos;APK</span>
+                    <span>Installer APK</span>
+                  </a>
+
+                  <a
+                    href={AAB_METADATA.url}
+                    download={AAB_METADATA.fileName}
+                    onClick={handleAabDownloadClick}
+                    className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-indigo-600/90 hover:bg-indigo-500 text-white font-black text-xs transition shadow-lg shadow-indigo-600/20 active:scale-95 cursor-pointer"
+                  >
+                    <Download className="h-4 w-4" />
+                    <span>Installer AAB</span>
                   </a>
 
                   <button
