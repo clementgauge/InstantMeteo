@@ -34,6 +34,8 @@ export const LegalAndPrivacyModal: React.FC<LegalAndPrivacyModalProps> = ({
   const [contactMessage, setContactMessage] = useState('');
   const [contactSubject, setContactSubject] = useState('Question générale');
   const [contactSent, setContactSent] = useState(false);
+  const [contactSending, setContactSending] = useState(false);
+  const [contactError, setContactError] = useState('');
 
   React.useEffect(() => {
     if (isOpen && initialTab) {
@@ -520,10 +522,38 @@ export const LegalAndPrivacyModal: React.FC<LegalAndPrivacyModalProps> = ({
                 </div>
               ) : (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!contactEmail || !contactMessage) return;
-                    setContactSent(true);
+                    if (!contactEmail.trim() || !contactMessage.trim() || contactSending) return;
+                    setContactError('');
+                    setContactSending(true);
+                    try {
+                      const res = await fetch('/api/contact', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          name: contactName.trim(),
+                          email: contactEmail.trim(),
+                          subject: contactSubject,
+                          message: contactMessage.trim(),
+                        }),
+                      });
+                      const data = await res.json().catch(() => null);
+                      if (res.ok && data?.success) {
+                        setContactSent(true);
+                      } else {
+                        setContactError(
+                          data?.error ||
+                            "L'envoi n'a pas pu aboutir. Vous pouvez nous écrire directement à instantmeteofr@gmail.com."
+                        );
+                      }
+                    } catch {
+                      setContactError(
+                        "Impossible de joindre le serveur pour le moment. Réessayez ou écrivez à instantmeteofr@gmail.com."
+                      );
+                    } finally {
+                      setContactSending(false);
+                    }
                   }}
                   className="space-y-4"
                 >
@@ -586,6 +616,13 @@ export const LegalAndPrivacyModal: React.FC<LegalAndPrivacyModalProps> = ({
                     />
                   </div>
 
+                  {contactError && (
+                    <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                      <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+                      <span>{contactError}</span>
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
                     <p className="text-[11px] text-slate-400">
                       Email direct :{' '}
@@ -595,10 +632,11 @@ export const LegalAndPrivacyModal: React.FC<LegalAndPrivacyModalProps> = ({
                     </p>
                     <button
                       type="submit"
-                      className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2"
+                      disabled={contactSending}
+                      className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Mail className="h-4 w-4" />
-                      <span>Envoyer mon message</span>
+                      <span>{contactSending ? 'Envoi en cours...' : 'Envoyer mon message'}</span>
                     </button>
                   </div>
                 </form>

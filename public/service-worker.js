@@ -1,5 +1,5 @@
 // Service Worker for Instant Météo (PWA — réseau en priorité, aucune donnée ancienne présentée comme en direct)
-const CACHE_NAME = 'instant-meteo-v43';
+const CACHE_NAME = 'instant-meteo-v45';
 
 const STATIC_ASSETS = [
   '/offline.html',

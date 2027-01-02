@@ -233,38 +233,46 @@ async function fetchAndDecodeTile(url: string): Promise<DecodedPng | null> {
  * - magenta / rose / blanc => 56–65+ dBZ (orage violent / grêle possible)
  */
 function estimateDbzFromUniversalBluePixel(r: number, g: number, b: number, a: number): number {
-  if (a < 35) return 0;
-  // Ignore dark near-black borders/backgrounds if any
-  if (r + g + b < 28) return 0;
+  if (a < 28) return 0;
+  if (r + g + b < 30) return 0;
 
   // Purple/magenta/pink extreme cores (hail / severe thunderstorm)
-  if (r >= 150 && b >= 110 && g <= 130) return 58;
+  if (r >= 150 && b >= 110 && g <= 125 && a >= 180) return 57;
   // Pure white / bright lavender hail core
-  if (r >= 225 && g >= 210 && b >= 225 && a >= 180) return 62;
+  if (r >= 225 && g >= 210 && b >= 225 && a >= 200) return 61;
   // Strong red convective core
-  if (r >= 195 && g < 110 && b < 100) return 52;
+  if (r >= 195 && g < 110 && b < 95 && a >= 200) return 51;
   // Orange / amber heavy rain
-  if (r >= 200 && g >= 110 && g < 195 && b < 90) return 45;
-  // Yellow moderate-to-heavy rain
-  if (r >= 195 && g >= 185 && b < 115) return 40;
-  // Greenish / cyan-yellow transitions
-  if (g >= 170 && r >= 90 && b < 150) return 34;
-  // Bright blue / cyan (moderate rain)
-  if (b >= 180 && g >= 145 && r < 140) return 29;
-  // Deep / medium blue (light rain)
-  if (b >= 135 && r < 155) {
-    return a >= 120 ? 23 : 18;
+  if (r >= 210 && g >= 105 && g < 185 && b < 95 && a >= 200) return 45;
+  // Saturated yellow heavy rain
+  if (r >= 215 && g >= 190 && b < 100 && a >= 210) return 41;
+  // Bright green moderate-to-heavy rain
+  if (g >= 165 && r >= 70 && r < 210 && b < 115 && a >= 200) return 35;
+  // Opaque bright blue / cyan (Universal Blue moderate rain: b > g > r)
+  if (b >= 185 && g >= 135 && r < 145 && a >= 200) {
+    if (r >= 65) return 33;
+    if (r >= 20) return 30;
+    return 27;
   }
-  // Lightest blue/slate echoes (drizzle / very light precip)
-  if (b >= 90 && a >= 50) return 16;
-  return a >= 90 ? 15 : 0;
+  // Deep blue (light-to-moderate rain)
+  if (b >= 120 && r < 115 && b >= r + 35 && a >= 120) {
+    return a >= 200 ? 24 : 20;
+  }
+  // Verified RainViewer low-reflectivity beige/sand ramp (drizzle / light rain)
+  if (r >= g - 10 && g >= b && b >= 75 && a >= 30 && a <= 220) {
+    if (a >= 165 && r >= 200) return 22;
+    if (a >= 125) return 19;
+    if (a >= 75) return 16;
+    return 13;
+  }
+  return a >= 120 ? 15 : 0;
 }
 
 function classifyDbz(dbz: number): { level: RadarIntensityLevel; label: string } {
-  if (dbz >= 52) return { level: 'severe', label: 'Averse intense / grêle possible' };
-  if (dbz >= 43) return { level: 'heavy', label: 'Pluie forte' };
-  if (dbz >= 30) return { level: 'moderate', label: 'Pluie modérée' };
-  if (dbz >= 15) return { level: 'light', label: 'Pluie faible / bruine' };
+  if (dbz >= 50) return { level: 'severe', label: 'Averse intense / grêle possible' };
+  if (dbz >= 40) return { level: 'heavy', label: 'Pluie forte' };
+  if (dbz >= 27) return { level: 'moderate', label: 'Pluie modérée' };
+  if (dbz >= 13) return { level: 'light', label: 'Pluie faible / bruine' };
   return { level: 'none', label: 'Aucun écho' };
 }
 

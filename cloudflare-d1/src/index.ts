@@ -18,6 +18,8 @@ import {
   UNIFIED_ROBOTS_DIRECTIVE,
 } from '../../src/seo/pagesSeoData';
 import { handleMountainRoutes } from './mountain';
+import { handleFieldAssistantRoutes } from './fieldAssistant';
+import { handleAiAndDiscussionRoutes } from './aiAndDiscussion';
 
 export interface Env {
   DB: D1Database;
@@ -143,7 +145,9 @@ function checkWorkerRateLimit(request: Request, path: string): boolean {
     path.startsWith('/api/admin/') ||
     path.startsWith('/api/player/') ||
     (request.method !== 'GET' && path.startsWith('/api/reports')) ||
-    (request.method !== 'GET' && path === '/api/mountain/lift-waits');
+    (request.method !== 'GET' && path === '/api/mountain/lift-waits') ||
+    (request.method !== 'GET' && path === '/api/contact') ||
+    (request.method !== 'GET' && path.startsWith('/api/discussion/messages'));
   if (isStrict && request.method !== 'OPTIONS') {
     const strict = workerStrictCounts.get(ip);
     if (!strict || now > strict.resetTime) {
@@ -1432,6 +1436,35 @@ export default {
       ) {
         const mountainRes = await handleMountainRoutes(request, url, env, buildCorsHeaders);
         if (mountainRes) return mountainRes;
+      }
+
+      if (
+        path === '/api/field-resolve-location' ||
+        path === '/api/field-radar-verify' ||
+        path === '/api/field-ensemble-5d'
+      ) {
+        const assistantRes = await handleFieldAssistantRoutes(request, url, env, buildCorsHeaders);
+        if (assistantRes) return assistantRes;
+      }
+
+      if (
+        path === '/api/diagnose' ||
+        path === '/api/ask-climatologist' ||
+        path === '/api/contact' ||
+        path.startsWith('/api/discussion/messages') ||
+        /^\/api\/reports\/[^/]+\/moderate$/.test(path)
+      ) {
+        const aiRes = await handleAiAndDiscussionRoutes(
+          request,
+          url,
+          {
+            db: env.DB,
+            isAdmin: (req) => isVerifiedWorkerAdmin(req, env),
+            getPlayerToken: (req) => getVerifiedWorkerPlayerToken(req, env),
+          },
+          buildCorsHeaders
+        );
+        if (aiRes) return aiRes;
       }
 
       // =========================================================================

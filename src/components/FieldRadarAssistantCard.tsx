@@ -35,6 +35,10 @@ import {
   Scale,
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather } from '../types/weather';
+import {
+  runLiveFieldRadarVerify,
+  runLiveFieldEnsemble5d,
+} from '../services/fieldAssistantEngine';
 
 interface RobustRange {
   min: number;
@@ -707,82 +711,116 @@ export const FieldRadarAssistantCard: React.FC<FieldRadarAssistantCardProps> = (
       };
 
       const controller = new AbortController();
-      const abortTimer = window.setTimeout(() => controller.abort(), 14000);
+      const abortTimer = window.setTimeout(() => controller.abort(), 5000);
+      const effectiveQuestion =
+        q ||
+        'Résume-moi simplement les 5 prochains jours : pluie, bruine, neige, verglas, chaleur, soleil, vent et meilleur jour pour sortir.';
 
       try {
         if (targetMode === '24h') {
           setAnalysis(null);
           setEvidence(null);
           setMultiModel24h(null);
-          const res = await fetch('/api/field-radar-verify', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
+
+          let serverOk = false;
+          try {
+            const res = await fetch('/api/field-radar-verify', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                question: q,
+                lat: initialLoc.lat,
+                lon: initialLoc.lon,
+                locationName: initialLoc.name,
+                altitude: initialLoc.altitude,
+                skipAutoDetect: Boolean(overrideLoc),
+                forecastClaim:
+                  !overrideLoc && !customLoc
+                    ? `${weather.weatherDescription}, ${weather.temperature}°C, ${weather.precipitation} mm/h`
+                    : undefined,
+              }),
+            });
+            const data: any = await res.json().catch(() => null);
+            if (reqId !== requestSeqRef.current) return;
+            if (res.ok && data?.success && data?.analysis) {
+              if (data.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
+              if (data.evidence) setEvidence(data.evidence);
+              if (data.multiModel24h) setMultiModel24h(data.multiModel24h);
+              setAnalysis(data.analysis);
+              serverOk = true;
+            }
+          } catch {
+            // Backend unreachable, 404 or timeout -> instant live Open-Meteo fallback below
+          }
+
+          if (!serverOk && reqId === requestSeqRef.current) {
+            const fallbackRes = await runLiveFieldRadarVerify({
               question: q,
               lat: initialLoc.lat,
               lon: initialLoc.lon,
               locationName: initialLoc.name,
               altitude: initialLoc.altitude,
               skipAutoDetect: Boolean(overrideLoc),
-              forecastClaim:
-                !overrideLoc && !customLoc
-                  ? `${weather.weatherDescription}, ${weather.temperature}°C, ${weather.precipitation} mm/h`
-                  : undefined,
-            }),
-          });
-          const data: any = await res.json().catch(() => null);
-          if (reqId !== requestSeqRef.current) return;
-          if (data?.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
-          if (data?.evidence) setEvidence(data.evidence);
-          if (data?.multiModel24h) setMultiModel24h(data.multiModel24h);
-          if (!res.ok || !data?.success) {
-            throw new Error(
-              data?.error ||
-                (res.status >= 500
-                  ? 'Le serveur météo met trop de temps à répondre. Réessayez dans un instant.'
-                  : 'Impossible d’analyser la situation en direct.')
-            );
+            });
+            if (reqId !== requestSeqRef.current) return;
+            if (fallbackRes.resolvedLocation) applyResolvedLocation(fallbackRes.resolvedLocation);
+            setEvidence(fallbackRes.evidence as VerificationEvidence);
+            setMultiModel24h(fallbackRes.multiModel24h);
+            setAnalysis(fallbackRes.analysis as VerificationAnalysis);
           }
-          setAnalysis(data.analysis);
         } else {
           setEnsembleAnalysis(null);
           setEnsembleEvidence(null);
-          const res = await fetch('/api/field-ensemble-5d', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              question:
-                q ||
-                'Résume-moi simplement les 5 prochains jours : pluie, bruine, neige, verglas, chaleur, soleil, vent et meilleur jour pour sortir.',
+
+          let serverOk = false;
+          try {
+            const res = await fetch('/api/field-ensemble-5d', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                question: effectiveQuestion,
+                lat: initialLoc.lat,
+                lon: initialLoc.lon,
+                locationName: initialLoc.name,
+                altitude: initialLoc.altitude,
+                skipAutoDetect: Boolean(overrideLoc),
+              }),
+            });
+            const data: any = await res.json().catch(() => null);
+            if (reqId !== requestSeqRef.current) return;
+            if (res.ok && data?.success && data?.analysis) {
+              if (data.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
+              if (data.evidence) setEnsembleEvidence(data.evidence);
+              setEnsembleAnalysis(data.analysis);
+              serverOk = true;
+            }
+          } catch {
+            // Backend unreachable, 404 or timeout -> instant live Open-Meteo fallback below
+          }
+
+          if (!serverOk && reqId === requestSeqRef.current) {
+            const fallbackRes = await runLiveFieldEnsemble5d({
+              question: effectiveQuestion,
               lat: initialLoc.lat,
               lon: initialLoc.lon,
               locationName: initialLoc.name,
               altitude: initialLoc.altitude,
               skipAutoDetect: Boolean(overrideLoc),
-            }),
-          });
-          const data: any = await res.json().catch(() => null);
-          if (reqId !== requestSeqRef.current) return;
-          if (data?.resolvedLocation) applyResolvedLocation(data.resolvedLocation);
-          if (data?.evidence) setEnsembleEvidence(data.evidence);
-          if (!res.ok || !data?.success) {
-            throw new Error(
-              data?.error ||
-                (res.status >= 500
-                  ? 'Le serveur météo met trop de temps à répondre. Réessayez dans un instant.'
-                  : 'Impossible d’obtenir le résumé des 5 prochains jours.')
-            );
+            });
+            if (reqId !== requestSeqRef.current) return;
+            if (fallbackRes.resolvedLocation) applyResolvedLocation(fallbackRes.resolvedLocation);
+            setEnsembleEvidence(fallbackRes.evidence as Ensemble5dEvidence);
+            setEnsembleAnalysis(fallbackRes.analysis as Ensemble5dAnalysis);
           }
-          setEnsembleAnalysis(data.analysis);
         }
       } catch (err: any) {
         if (reqId !== requestSeqRef.current) return;
         const msg =
           err?.name === 'AbortError'
-            ? 'La réponse a pris trop de temps. Réessayez : la deuxième demande sera quasi instantanée.'
-            : err?.message || 'Erreur réseau. Veuillez réessayer.';
+            ? 'La réponse a pris trop de temps. Réessayez dans un instant.'
+            : 'Les données météo en direct sont temporairement inaccessibles. Réessayez dans un instant.';
         setErrorMsg(msg);
       } finally {
         window.clearTimeout(abortTimer);

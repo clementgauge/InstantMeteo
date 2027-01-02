@@ -12,6 +12,7 @@ import {
   Clock
 } from 'lucide-react';
 import { LocationPoint, CurrentWeather, ClimateAnomaly, AiDiagnostic } from '../types/weather';
+import { answerWeatherQuestionLocally } from '../services/localWeatherQa';
 
 interface AiDiagnosticViewProps {
   station: LocationPoint;
@@ -46,7 +47,7 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
     setIsAsking(true);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 9000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 7000);
     try {
       const res = await fetch('/api/ask-climatologist', {
         method: 'POST',
@@ -59,30 +60,16 @@ export const AiDiagnosticView: React.FC<AiDiagnosticViewProps> = ({
         })
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        setChatLog(prev => [
-          ...prev,
-          { 
-            sender: 'ai', 
-            text: data.answer || `Pour la station de ${station.name} (${weather.temperature}°C actuels), nos modèles indiquent des conditions stables. Pensez à aérer en matinée et à bien vous hydrater.` 
-          }
-        ]);
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && typeof data.answer === 'string' && data.answer.trim()) {
+        setChatLog(prev => [...prev, { sender: 'ai', text: data.answer.trim() }]);
       } else {
-        setChatLog(prev => [
-          ...prev,
-          { 
-            sender: 'ai', 
-            text: `Pour la station de ${station.name} (${weather.temperature}°C actuels), nos relevés indiquent des conditions favorables. Restez bien hydraté et profitez des heures tempérées.` 
-          }
-        ]);
+        const localAnswer = answerWeatherQuestionLocally(station, weather, userQ);
+        setChatLog(prev => [...prev, { sender: 'ai', text: localAnswer }]);
       }
-    } catch (err) {
-      console.warn("AI chat error", err);
-      setChatLog(prev => [
-        ...prev,
-        { sender: 'ai', text: `Concernant ${station.name}, les conditions météo actuelles restent stables. Prenez soin de vous !` }
-      ]);
+    } catch {
+      const localAnswer = answerWeatherQuestionLocally(station, weather, userQ);
+      setChatLog(prev => [...prev, { sender: 'ai', text: localAnswer }]);
     } finally {
       window.clearTimeout(timeoutId);
       setIsAsking(false);

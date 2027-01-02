@@ -107,3 +107,34 @@ CREATE TABLE IF NOT EXISTS lift_wait_reports (
 );
 
 CREATE INDEX IF NOT EXISTS idx_lift_waits_resort_time ON lift_wait_reports(resort_id, reported_at DESC);
+
+-- 6. Table des messages du salon de discussion citoyen
+CREATE TABLE IF NOT EXISTS discussion_messages (
+  id TEXT PRIMARY KEY,
+  channel_id TEXT NOT NULL DEFAULT 'general',
+  author TEXT NOT NULL,
+  author_badge TEXT NOT NULL DEFAULT 'Observateur Citoyen',
+  is_admin INTEGER NOT NULL DEFAULT 0,
+  timestamp_label TEXT NOT NULL,
+  content TEXT NOT NULL,
+  location_tag TEXT DEFAULT '',
+  weather_tag TEXT DEFAULT '',
+  reactions_json TEXT NOT NULL DEFAULT '{"thumbsUp":0,"storm":0,"fire":0,"rain":0,"snow":0}',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_discussion_channel_time ON discussion_messages(channel_id, created_at DESC);
+
+-- 7. Table des messages de contact et signalements d'anomalies/bugs
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id TEXT PRIMARY KEY,
+  name TEXT DEFAULT '',
+  email TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  message TEXT NOT NULL,
+  station_name TEXT DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_contact_messages_created ON contact_messages(created_at DESC);
+

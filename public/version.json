@@ -1,16 +1,16 @@
 {
-  "version": "2.6.1",
-  "buildId": "build-20270102-261",
+  "version": "2.6.3",
+  "buildId": "build-20270102-263",
   "apkUrl": "/InstantMétéo.apk",
   "aabUrl": "/InstantMétéo.aab",
-  "updatedAt": "2027-01-02T09:00:00.000Z",
-  "title": "PWA installable, Service Worker temps réel & paquets Android APK / AAB",
-  "changelog": "Manifeste web enrichi pour PWABuilder, service worker réseau en priorité (données météo, radar et vigilances toujours en direct avec message hors ligne clair), bouton Installer l'application et téléchargement direct InstantMétéo.apk / InstantMétéo.aab.",
+  "updatedAt": "2027-01-02T12:00:00.000Z",
+  "title": "Assistant météo, questions IA, discussion & signalements fonctionnels sur Worker D1",
+  "changelog": "Ajout natif des routes IA (diagnostic, questions météo), du salon de discussion, de la modération et du formulaire de contact/signalement d'anomalie sur Cloudflare Worker D1, avec réponses locales fondées sur les vraies données radar et station.",
   "changes": [
-    "Manifeste PWA mis à jour (icônes 192/512 + maskable, raccourcis Direct, Radar, Vigilances et Cartes)",
-    "Service worker strictement réseau en priorité pour la météo, le radar et les vigilances avec page hors ligne claire",
-    "Bouton Installer l'application affiché uniquement lorsque le navigateur le permet et que l'appli n'est pas déjà installée",
-    "Téléchargement direct des fichiers Android InstantMétéo.apk et InstantMétéo.aab"
+    "Questions météo & diagnostic IA disponibles nativement sur Worker D1 avec réponses fondées sur le radar et les relevés en direct",
+    "Calibrage temps réel du 0–3h et des premières heures du 24h sur les pixels du radar Doppler RainViewer",
+    "Salon de discussion citoyen, modération admin et enregistrement réel des signalements d'anomalies/bugs sur Worker D1 et Express",
+    "Bascule automatique en cas d'indisponibilité backend : plus aucun message « Route non trouvée sur le Worker D1 »"
   ],
   "history": [
     {

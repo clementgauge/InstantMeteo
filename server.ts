@@ -31,6 +31,10 @@ import { registerWorldWebcamsRoutes } from './src/server/worldWebcamsRoutes';
 import { registerFieldRadarAssistantRoutes } from './src/server/fieldRadarAssistantRoutes';
 import { registerFourWeekBulletinRoute } from './src/server/fourWeekBulletinRoute';
 import { registerPrefectureBulletinsRoute } from './src/server/prefectureBulletinsRoute';
+import {
+  answerWeatherQuestionLocally,
+  buildStructuredDiagnosticLocally,
+} from './src/services/localWeatherQa';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
@@ -728,7 +732,8 @@ app.post('/api/diagnose', async (req, res) => {
 
     const ai = getGeminiClient();
     if (!ai) {
-      res.json({ success: false, fallback: true, message: 'Clé API non configurée sur le serveur' });
+      const diagnostic = buildStructuredDiagnosticLocally(station, weather, anomaly);
+      res.json({ success: true, diagnostic, fallback: true });
       return;
     }
 
@@ -772,6 +777,12 @@ Remplis :
     res.json({ success: true, diagnostic });
   } catch (err: any) {
     console.warn('Fallback /api/diagnose:', err?.message || err);
+    const { station, weather, anomaly } = req.body || {};
+    if (station && weather) {
+      const diagnostic = buildStructuredDiagnosticLocally(station, weather, anomaly);
+      res.json({ success: true, diagnostic, fallback: true });
+      return;
+    }
     res.json({ success: false, fallback: true, message: 'Service de diagnostic temporairement indisponible' });
   }
 });
@@ -795,11 +806,8 @@ app.post('/api/ask-climatologist', async (req, res) => {
 
     const ai = getGeminiClient();
     if (!ai) {
-      res.json({
-        success: false,
-        fallback: true,
-        answer: `Pour la station de ${station.name} (${weather.temperature}°C actuels), il est recommandé de suivre les consignes habituelles : bien s'hydrater, aérer en matinée et profiter des moments doux de la journée.`,
-      });
+      const answer = answerWeatherQuestionLocally(station, weather, cleanQ);
+      res.json({ success: true, answer, fallback: true });
       return;
     }
 
@@ -825,12 +833,58 @@ Question : "${cleanQ}"`;
     res.json({ success: true, answer });
   } catch (err: any) {
     console.warn('Fallback /api/ask-climatologist:', err?.message || err);
-    const { station, weather } = req.body || {};
-    res.json({
-      success: false,
-      fallback: true,
-      answer: `Pour la station de ${station?.name || 'votre commune'} (${weather?.temperature ?? '—'}°C actuels), il est recommandé de suivre les consignes habituelles : aérer en matinée, adapter sa tenue et profiter des moments doux de la journée.`,
-    });
+    const { station, weather, question } = req.body || {};
+    const answer = answerWeatherQuestionLocally(
+      station || { name: 'votre commune' },
+      weather || {},
+      String(question || '')
+    );
+    res.json({ success: true, answer, fallback: true });
+  }
+});
+
+// 1b. Enregistrement des messages de contact et signalements d'anomalies / bugs météo
+app.post('/api/contact', (req, res) => {
+  try {
+    const body = req.body || {};
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '';
+    const email = typeof body.email === 'string' ? body.email.trim().slice(0, 160) : '';
+    const subject =
+      typeof body.subject === 'string' && body.subject.trim()
+        ? body.subject.trim().slice(0, 120)
+        : 'Question générale';
+    const message = typeof body.message === 'string' ? body.message.trim().slice(0, 2000) : '';
+    const stationName =
+      typeof body.stationName === 'string' ? body.stationName.trim().slice(0, 100) : '';
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Adresse e-mail invalide' });
+      return;
+    }
+    if (!message || message.length < 3) {
+      res.status(400).json({ error: 'Message trop court' });
+      return;
+    }
+
+    const db = loadDatabase();
+    const id = `cnt-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const entry = {
+      id,
+      name,
+      email,
+      subject,
+      message,
+      stationName,
+      createdAt: new Date().toISOString(),
+    };
+    const existing = Array.isArray((db as any).contactMessages) ? (db as any).contactMessages : [];
+    (db as any).contactMessages = [entry, ...existing].slice(0, 300);
+    saveDatabase(db);
+
+    res.json({ success: true, id, message: 'Votre message a bien été enregistré.' });
+  } catch (err: any) {
+    console.warn('Error /api/contact:', err?.message || err);
+    res.status(500).json({ error: "Impossible d'enregistrer votre message pour le moment." });
   }
 });
 

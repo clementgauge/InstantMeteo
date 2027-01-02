@@ -90,6 +90,11 @@ import {
   computeHtmlModelRawWeight,
   TerrainMeta
 } from '../utils/unifiedWeatherEngine';
+import {
+  analyzeLiveRadarPixelsWeb,
+  computeRadarCalibrationFor24h,
+  LiveRadarPixelResult
+} from './liveRadarPixels';
 
 export function getWeatherDescription(code: number, isDay: boolean = true): { label: string; icon: string; emoji: string; shortLabel: string } {
   const info = getRichWeatherInfo(code, isDay);
@@ -1787,13 +1792,14 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     const multiModelUpperUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=surface_pressure,temperature_2m,relative_humidity_2m,freezing_level_height,${fullSoundingQuery}&models=${mmUpperModels}&forecast_days=1&timezone=auto`;
     const neighborValleysUrl = `https://api.open-meteo.com/v1/forecast?latitude=${neighborSpecs.map((n) => n.lat.toFixed(4)).join(',')}&longitude=${neighborSpecs.map((n) => n.lon.toFixed(4)).join(',')}&hourly=freezing_level_height,temperature_2m,relative_humidity_2m,precipitation,surface_pressure,temperature_925hPa,geopotential_height_925hPa,temperature_850hPa,geopotential_height_850hPa,temperature_700hPa,geopotential_height_700hPa,temperature_600hPa,geopotential_height_600hPa&forecast_days=1&timezone=auto`;
 
-    const [weatherData, aqiRes, multiModelLiveRes, multiModelUpperRes, multiConsensus, neighborValleysRes] = await Promise.all([
+    const [weatherData, aqiRes, multiModelLiveRes, multiModelUpperRes, multiConsensus, neighborValleysRes, liveRadarPixels] = await Promise.all([
       fetchPrimaryOpenMeteoWeather(lat, lon, alt),
       fetch(aqiUrl).catch(() => null),
       fetch(multiModelLiveUrl).catch(() => null),
       fetch(multiModelUpperUrl).catch(() => null),
       fetchMultiModelConsensusForStation({ ...station, altitude: alt }).catch(() => null),
       fetch(neighborValleysUrl).catch(() => null),
+      analyzeLiveRadarPixelsWeb(lat, lon).catch((): LiveRadarPixelResult | null => null),
     ]);
     
     // Parse Air Quality & CAMS Pollen
@@ -2794,16 +2800,22 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
     }
 
     const curInstantPrecip = cur.precipitation || 0;
-    const effectivePrecipRate = Math.max(curInstantPrecip, immediateMin15PrecipRate);
+    const modelEffectivePrecipRate = Math.max(curInstantPrecip, immediateMin15PrecipRate);
+    const radarCalib = computeRadarCalibrationFor24h(liveRadarPixels, modelEffectivePrecipRate);
+    const radarInstantMmH =
+      liveRadarPixels?.available && liveRadarPixels.radarHasRainNow
+        ? liveRadarPixels.overStation.estimatedMmH
+        : 0;
+    const effectivePrecipRate = Number(Math.max(modelEffectivePrecipRate, radarInstantMmH).toFixed(1));
     let isRadarReconciled = false;
     let radarReconciliationNotice: string | undefined;
 
     if (effectivePrecipRate >= 0.02) {
-      // Précipitations détectées par le radar ou les capteurs au sol (incl. bruine fine >= 0.02 mm/h)
-      // Si le code WMO brut est un ciel sec / nuageux (ex: 0, 1, 2, 3 Couvert, 45 Brouillard)
-      if (calibratedWeatherCode <= 3 || calibratedWeatherCode === 45 || calibratedWeatherCode === 48) {
+      // Précipitations détectées par le radar Doppler RainViewer en direct ou les capteurs au sol
+      const radarStrongerThanModel = radarInstantMmH >= Math.max(0.4, modelEffectivePrecipRate * 1.4 + 0.3);
+      if (calibratedWeatherCode <= 3 || calibratedWeatherCode === 45 || calibratedWeatherCode === 48 || radarStrongerThanModel) {
         const isSnow = alt >= isoDiag.snowRainLimitMeters || cur.temperature_2m <= 1.0;
-        const isStorm = curCape >= 600 || curLiftedIndex <= -1.5;
+        const isStorm = curCape >= 600 || curLiftedIndex <= -1.5 || (liveRadarPixels?.overStation.maxDbzEstimate ?? 0) >= 50;
 
         if (isStorm) {
           calibratedWeatherCode = effectivePrecipRate >= 4.0 ? 96 : 95; // Averses orageuses
@@ -2822,7 +2834,10 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
           }
         }
         isRadarReconciled = true;
-        radarReconciliationNotice = `Écho radar Doppler ARAMIS / Météo-France actif : précipitations détectées (${effectivePrecipRate} mm/h) — réactualisation temps réel appliquée (remplace l'état statique 'Couvert').`;
+        radarReconciliationNotice =
+          radarInstantMmH > 0 && liveRadarPixels?.available
+            ? `Radar Doppler en direct : ${liveRadarPixels.overStation.intensityLabel.toLowerCase()} (~${radarInstantMmH} mm/h, ${liveRadarPixels.overStation.wetRatioPct}% de la zone sous pluie) — temps actuel et prévisions 24h recalibrés sur le radar.`
+            : `Écho radar actif : précipitations détectées (${effectivePrecipRate} mm/h) — réactualisation temps réel appliquée.`;
       }
     } else if (curInstantPrecip < 0.2) {
       if (calibratedWeatherCode <= 1) {
@@ -2995,6 +3010,70 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       snowRainLimit,
       realMultiModelPrecip3h
     );
+
+    // Recalibrer le nowcasting 0–3h lorsque le radar Doppler en direct détecte de la pluie au-dessus de la station
+    if (liveRadarPixels?.available && liveRadarPixels.radarHasRainNow && radarCalib?.applyNow) {
+      const obsMmH = liveRadarPixels.overStation.estimatedMmH;
+      const obsDbz = liveRadarPixels.overStation.p90DbzEstimate || liveRadarPixels.overStation.maxDbzEstimate;
+      const isHeavyObs = obsMmH >= 4.0;
+      const isModObs = obsMmH >= 1.0;
+      const trendDecayPerHour =
+        liveRadarPixels.trend === 'intensifying'
+          ? 0.9
+          : liveRadarPixels.trend === 'steady'
+          ? 0.65
+          : 0.35;
+
+      nowcasting3h.isRainingNow = true;
+      nowcasting3h.hasPrecipitationIn3h = true;
+      nowcasting3h.currentIntensityMmH = Math.max(nowcasting3h.currentIntensityMmH, obsMmH);
+      nowcasting3h.currentRadarDbz = Math.max(nowcasting3h.currentRadarDbz, obsDbz);
+      nowcasting3h.peakIntensityMmH = Math.max(nowcasting3h.peakIntensityMmH, obsMmH);
+      nowcasting3h.peakRadarDbz = Math.max(nowcasting3h.peakRadarDbz, obsDbz);
+      nowcasting3h.maxProbability3hPct = Math.max(nowcasting3h.maxProbability3hPct ?? 0, radarCalib.h0ProbPct);
+      nowcasting3h.statusHeadline = `${liveRadarPixels.overStation.intensityLabel} en cours sur le radar (~${obsMmH} mm/h)`;
+      nowcasting3h.statusSubtext = `${liveRadarPixels.overStation.wetRatioPct}% de la zone immédiate touchée · ${liveRadarPixels.trendLabel}.`;
+
+      nowcasting3h.slots = nowcasting3h.slots.map((slot) => {
+        if (slot.minutes > 120) return slot;
+        const hrsAhead = slot.minutes / 60;
+        const radarProjectedMmH = Number((obsMmH * Math.pow(trendDecayPerHour, hrsAhead)).toFixed(1));
+        if (radarProjectedMmH <= slot.rainRateMmH) return slot;
+        const stepHours = slot.minutes <= 60 ? 5 / 60 : 15 / 60;
+        const slotProb = Math.max(slot.probabilityPct, Math.round(radarCalib.h0ProbPct - hrsAhead * 18));
+        const slotDbz = Math.max(slot.radarDbz, Math.round(obsDbz - hrsAhead * 4));
+        const cat =
+          radarProjectedMmH >= 8
+            ? 'AVERSE_VIOLENTE'
+            : radarProjectedMmH >= 4
+            ? 'PLUIE_FORTE'
+            : radarProjectedMmH >= 1
+            ? 'PLUIE_MODEREE'
+            : 'PLUIE_FAIBLE';
+        const lbl = isHeavyObs && hrsAhead < 0.7
+          ? 'Pluie forte (radar)'
+          : isModObs && hrsAhead < 1.0
+          ? 'Pluie modérée (radar)'
+          : 'Pluie (radar)';
+        return {
+          ...slot,
+          rainRateMmH: radarProjectedMmH,
+          accumulatedMm: Number(Math.max(slot.accumulatedMm, radarProjectedMmH * stepHours).toFixed(2)),
+          probabilityPct: Math.min(100, Math.max(0, slotProb)),
+          radarDbz: Math.min(65, Math.max(0, slotDbz)),
+          intensityCategory: cat,
+          intensityLabel: lbl,
+          microphysicsPhase: slot.microphysicsPhase === 'Sec' || slot.microphysicsPhase === 'Bruine' ? 'Pluie' : slot.microphysicsPhase,
+          radarSummary: `Écho radar Doppler en direct (${obsMmH} mm/h).`,
+        };
+      });
+      nowcasting3h.totalAccumulation3hMm = Number(
+        Math.max(
+          nowcasting3h.totalAccumulation3hMm,
+          nowcasting3h.slots.reduce((s, sl) => s + sl.accumulatedMm, 0)
+        ).toFixed(1)
+      );
+    }
 
     const current: CurrentWeather = {
       ...currentPartial,
@@ -3249,6 +3328,60 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         wetModelsCount: mmWetInfo?.wet,
         modelsWithRainCount: mmWetInfo?.total,
       });
+    }
+
+    // Recalibrer les 3 premières heures (H+0, H+1, H+2) de la prévision 24h sur les vrais pixels Doppler RainViewer
+    if (radarCalib) {
+      const targets: Array<{ idx: number; mm: number; prob: number }> = [
+        { idx: 0, mm: radarCalib.h0MmH, prob: radarCalib.h0ProbPct },
+        { idx: 1, mm: radarCalib.h1MmH, prob: radarCalib.h1ProbPct },
+        { idx: 2, mm: radarCalib.h2MmH, prob: radarCalib.h2ProbPct },
+      ];
+      for (const t of targets) {
+        const h = hourly[t.idx];
+        if (!h || t.mm <= 0 || t.prob <= 0) continue;
+        if (t.mm <= h.rainMm && t.prob <= h.precipitationProbability) continue;
+        const newRainMm = Number(Math.max(h.rainMm, t.mm).toFixed(1));
+        const newProb = Math.max(h.precipitationProbability, t.prob);
+        const isColdSnow = h.temperature <= 1.0 && alt >= (h.snowRainLimitMeters ?? snowRainLimit);
+        let newCode = h.weatherCode;
+        if (newRainMm > h.rainMm + 0.25 || newCode <= 3 || newCode === 45 || newCode === 48) {
+          if (isColdSnow) {
+            newCode = newRainMm >= 2.0 ? 75 : newRainMm >= 0.8 ? 73 : 71;
+          } else if ((h.convectiveCape ?? 0) >= 800 || (t.idx === 0 && (liveRadarPixels?.overStation.maxDbzEstimate ?? 0) >= 50)) {
+            newCode = newRainMm >= 4.0 ? 96 : 95;
+          } else if (newRainMm >= 4.0) {
+            newCode = 65;
+          } else if (newRainMm >= 1.0) {
+            newCode = 63;
+          } else if (newRainMm >= 0.25) {
+            newCode = 61;
+          } else {
+            newCode = 51;
+          }
+        }
+        const newDesc = getWeatherDescription(newCode, h.isDay).label;
+        const newDur = newRainMm >= 5 ? 55 : newRainMm >= 2 ? 45 : newRainMm >= 0.8 ? 35 : newRainMm >= 0.25 ? 25 : 15;
+        h.rainMm = newRainMm;
+        h.precipitationMm = newRainMm;
+        h.precipVolumeLitersM2 = newRainMm;
+        h.precipitationProbability = newProb;
+        h.weatherCode = newCode;
+        h.weatherDescription = newDesc;
+        h.rainDurationMinutes = Math.max(h.rainDurationMinutes ?? 0, newDur);
+        h.rainIntensityLabel =
+          newRainMm >= 4.0
+            ? 'Pluie forte (calibrée radar)'
+            : newRainMm >= 1.0
+            ? 'Pluie modérée (calibrée radar)'
+            : 'Pluie faible (calibrée radar)';
+        if (!isColdSnow) {
+          h.snowfallCm = 0;
+          h.precipPhaseId = newCode >= 95 ? 'ORAGE' : newRainMm >= 0.25 ? 'PLUIE' : 'BRUINE';
+          h.precipPhaseLabel = newCode >= 95 ? 'Averse orageuse' : newRainMm >= 4.0 ? 'Pluie forte' : newRainMm >= 1.0 ? 'Pluie modérée' : 'Pluie faible';
+        }
+        h.rainRiskSummary = `Radar direct : ${radarCalib.intensityLabel.toLowerCase()} (~${newRainMm} mm/h)`;
+      }
     }
 
     // Compute hourly micro-trends for all hours in sequence
