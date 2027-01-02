@@ -156,9 +156,19 @@ function resolveDayPrecipSummary(
   let dominantPhase: PrecipPhaseInfo | null = null;
   const presentPhases = new Set<PrecipPhaseId>();
 
+  let hasColdWetHour = false;
   for (const h of hrs) {
     const p = resolveHourPhaseInfo(h, stationAltitude);
+    const rainH = getRainMm(h);
     snowFromHours += p.estimatedSnowCm;
+    if (
+      p.id === 'NEIGE' ||
+      p.id === 'PLUIE_NEIGE' ||
+      p.id === 'GRESIL' ||
+      ((rainH >= 0.02 || p.estimatedSnowCm >= 0.05) && h.temperature <= 2.2)
+    ) {
+      hasColdWetHour = true;
+    }
     if (p.id !== 'SEC') {
       presentPhases.add(p.id);
       if (!dominantPhase || PHASE_PRIORITY[p.id] > PHASE_PRIORITY[dominantPhase.id]) {
@@ -167,9 +177,11 @@ function resolveDayPrecipSummary(
     }
   }
 
-  const rawSnow = Math.max(Number(d.snowfallCm ?? 0), snowFromHours);
+  const rawSnow = hrs.length > 0 ? snowFromHours : Number(d.snowfallCm ?? 0);
   const isSubZeroDayWithPrecip =
-    rainMm >= 0.1 && (d.tempMax <= 0.5 || (d.tempMin <= -1 && d.tempMax <= 2.2));
+    hrs.length === 0 &&
+    rainMm >= 0.1 &&
+    (d.tempMax <= 0.5 || (d.tempMin <= -1 && d.tempMax <= 2.2));
   const fallbackSnow =
     rawSnow < 0.1 && isSubZeroDayWithPrecip
       ? estimateSnowCm(rainMm, (d.tempMin + d.tempMax) / 2, d.tempMax <= 0.5 ? 'NEIGE' : 'PLUIE_NEIGE')
@@ -189,7 +201,7 @@ function resolveDayPrecipSummary(
     if (dominantPhase.id !== 'SEC') presentPhases.add(dominantPhase.id);
   }
 
-  if (snowCm >= 0.1 && dominantPhase.id === 'PLUIE') {
+  if (snowCm >= 0.1 && dominantPhase.id === 'PLUIE' && (hasColdWetHour || hrs.length === 0)) {
     dominantPhase = classifyPrecipitationPhase({
       rainMm,
       snowfallCm: snowCm,
@@ -1684,70 +1696,125 @@ export const GrandDayAndWeekDetailedForecastCard: React.FC<GrandDayAndWeekDetail
               );
             })()}
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70">
-              <table className="w-full min-w-[640px] text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60">
-                    <th className="py-2 pl-3 pr-2 font-medium">Heure</th>
-                    <th className="py-2 px-2 font-medium">Ciel</th>
-                    <th className="py-2 px-2 font-medium text-right">Temp.</th>
-                    <th className="py-2 px-2.5 font-medium">Précip. &amp; qté</th>
-                    <th className="py-2 px-2.5 font-medium">Risque</th>
-                    <th className="py-2 px-2 font-medium">Vent</th>
-                    <th className="py-2 pl-2 pr-3 font-medium text-right">Nuages</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono tabular-nums">
-                  {selectedDayHours.map((h, hIdx) => {
-                    const rainMm = getRainMm(h);
-                    const phase = resolveHourPhaseInfo(h, station.altitude);
-                    const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
-                    const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
-                    const qty = formatPrecipQuantity(phase, rainMm);
-                    const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
-                    const isActive = phase.id !== 'SEC';
-                    return (
-                      <tr key={hIdx} className="hover:bg-slate-50 dark:hover:bg-slate-900/60">
-                        <td className="py-1.5 pl-3 pr-2 font-semibold text-slate-900 dark:text-white">{h.hourLabel}</td>
-                        <td className="py-1.5 px-2 font-sans">
-                          <div className="flex items-center gap-1.5">
-                            <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
-                            <span className="text-slate-700 dark:text-slate-300 truncate max-w-[130px]">{rich.shortLabel}</span>
-                          </div>
-                        </td>
-                        <td className="py-1.5 px-2 text-right font-semibold text-slate-900 dark:text-white">{formatTemp(h.temperature)}</td>
-                        <td className="py-1.5 px-2.5 whitespace-nowrap">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/70 overflow-hidden">
+              {/* Mobile compact list — zero horizontal clipping */}
+              <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/70">
+                {selectedDayHours.map((h, hIdx) => {
+                  const rainMm = getRainMm(h);
+                  const phase = resolveHourPhaseInfo(h, station.altitude);
+                  const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
+                  const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
+                  const qty = formatPrecipQuantity(phase, rainMm);
+                  const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
+                  const isActive = phase.id !== 'SEC';
+                  return (
+                    <div key={`m-hr-${hIdx}`} className="px-3 py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-8 shrink-0 text-xs font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                            {h.hourLabel}
+                          </span>
+                          <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
+                          <span className="text-xs text-slate-700 dark:text-slate-200 truncate">
+                            {rich.shortLabel}
+                          </span>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold font-mono tabular-nums text-slate-900 dark:text-white">
+                          {formatTemp(h.temperature)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pl-10 text-[10.5px]">
+                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                           {isActive ? (
-                            <div className="flex flex-col gap-0.5">
-                              <span className={`inline-flex items-center gap-1.5 w-fit rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
-                                <span>{phase.shortLabel}</span>
-                                <span className="font-mono">{qty.primary}</span>
-                              </span>
-                              {qty.secondary && (
-                                <span className="text-[9.5px] text-slate-500 dark:text-slate-400 pl-0.5 font-sans">
-                                  {qty.secondary}
-                                </span>
-                              )}
-                            </div>
+                            <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                              <span>{phase.shortLabel}</span>
+                              <span className="font-mono">{qty.primary}</span>
+                            </span>
                           ) : (
-                            <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Sec · 0 mm</span>
+                            <span className="text-slate-500 dark:text-slate-400">Sec · 0 mm</span>
                           )}
-                        </td>
-                        <td className="py-1.5 px-2.5 whitespace-nowrap font-sans">
-                          <div className="flex flex-col leading-tight">
-                            <span className={`text-[10.5px] ${risk.toneCls}`}>{risk.riskLabel}</span>
-                            <span className="text-[9.5px] text-slate-500 dark:text-slate-400">{risk.tierLabel}</span>
-                          </div>
-                        </td>
-                        <td className="py-1.5 px-2 text-slate-600 dark:text-slate-300">
-                          {Math.round(h.windSpeed)} km/h {h.windDirectionCompass || ''}
-                        </td>
-                        <td className="py-1.5 pl-2 pr-3 text-right text-slate-500 dark:text-slate-400">{Math.round(h.cloudCover ?? 0)}%</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <span className={`${risk.toneCls} leading-tight`}>
+                            {risk.riskLabel}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            · {risk.tierLabel}
+                          </span>
+                        </div>
+                        <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
+                          {Math.round(h.windSpeed)} km/h {h.windDirectionCompass || ''} · {Math.round(h.cloudCover ?? 0)}%
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop / tablet full table */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60">
+                      <th className="py-2 pl-3 pr-2 font-medium">Heure</th>
+                      <th className="py-2 px-2 font-medium">Ciel</th>
+                      <th className="py-2 px-2 font-medium text-right">Temp.</th>
+                      <th className="py-2 px-2.5 font-medium">Précip. &amp; qté</th>
+                      <th className="py-2 px-2.5 font-medium">Risque</th>
+                      <th className="py-2 px-2 font-medium">Vent</th>
+                      <th className="py-2 pl-2 pr-3 font-medium text-right">Nuages</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono tabular-nums">
+                    {selectedDayHours.map((h, hIdx) => {
+                      const rainMm = getRainMm(h);
+                      const phase = resolveHourPhaseInfo(h, station.altitude);
+                      const visualCode = resolveVisualWeatherCodeForPhase(h.weatherCode, phase, rainMm);
+                      const rich = getRichWeatherInfo(visualCode, h.isDay, rainMm, h.windGust);
+                      const qty = formatPrecipQuantity(phase, rainMm);
+                      const risk = resolveCoherentPrecipRisk(h.precipitationProbability, phase, rainMm);
+                      const isActive = phase.id !== 'SEC';
+                      return (
+                        <tr key={hIdx} className="hover:bg-slate-50 dark:hover:bg-slate-900/60">
+                          <td className="py-1.5 pl-3 pr-2 font-semibold text-slate-900 dark:text-white">{h.hourLabel}</td>
+                          <td className="py-1.5 px-2 font-sans">
+                            <div className="flex items-center gap-1.5">
+                              <DynamicSkyHeroArt weatherCode={visualCode} isDay={h.isDay ?? true} size="xs" />
+                              <span className="text-slate-700 dark:text-slate-300 truncate max-w-[130px]">{rich.shortLabel}</span>
+                            </div>
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-semibold text-slate-900 dark:text-white">{formatTemp(h.temperature)}</td>
+                          <td className="py-1.5 px-2.5 whitespace-nowrap">
+                            {isActive ? (
+                              <div className="flex flex-col gap-0.5">
+                                <span className={`inline-flex items-center gap-1.5 w-fit rounded border px-1.5 py-0.5 text-[10px] font-semibold font-sans ${getPhaseCellBadgeClasses(phase.id)}`}>
+                                  <span>{phase.shortLabel}</span>
+                                  <span className="font-mono">{qty.primary}</span>
+                                </span>
+                                {qty.secondary && (
+                                  <span className="text-[9.5px] text-slate-500 dark:text-slate-400 pl-0.5 font-sans">
+                                    {qty.secondary}
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">Sec · 0 mm</span>
+                            )}
+                          </td>
+                          <td className="py-1.5 px-2.5 whitespace-nowrap font-sans">
+                            <div className="flex flex-col leading-tight">
+                              <span className={`text-[10.5px] ${risk.toneCls}`}>{risk.riskLabel}</span>
+                              <span className="text-[9.5px] text-slate-500 dark:text-slate-400">{risk.tierLabel}</span>
+                            </div>
+                          </td>
+                          <td className="py-1.5 px-2 text-slate-600 dark:text-slate-300">
+                            {Math.round(h.windSpeed)} km/h {h.windDirectionCompass || ''}
+                          </td>
+                          <td className="py-1.5 pl-2 pr-3 text-right text-slate-500 dark:text-slate-400">{Math.round(h.cloudCover ?? 0)}%</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

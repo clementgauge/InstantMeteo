@@ -73,13 +73,6 @@
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Bus & Trains 3D",
-      "short_name": "Bus & Trains",
-      "description": "Bus, trains, métro et RER en temps réel",
-      "url": "/transports-3d",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-    },
-    {
       "name": "Vigilances & Alertes",
       "short_name": "Vigilance",
       "description": "Carte de vigilance Météo-France",

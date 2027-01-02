@@ -19,9 +19,7 @@ const STATIC_ASSETS = [
   '/apple-touch-icon.png',
   '/skymap',
   '/skymap.html',
-  '/transports-3d.html',
   '/assets/three-car.min.js',
-  '/assets/three-transit.min.js',
   '/assets/models-config.js',
   '/data/france-departements.geojson'
 ];
@@ -192,13 +190,6 @@ self.addEventListener('fetch', (event) => {
             (await caches.match(event.request));
           if (cachedSky) return cachedSky;
         }
-        if (url.pathname.includes('transports')) {
-          const cachedTransports =
-            (await caches.match('/transports-3d.html')) ||
-            (await caches.match('/transports-3d')) ||
-            (await caches.match(event.request));
-          if (cachedTransports) return cachedTransports;
-        }
         const matched = await caches.match(event.request);
         if (matched) return matched;
         if (
@@ -234,9 +225,6 @@ self.addEventListener('fetch', (event) => {
     url.origin !== self.location.origin ||
     url.pathname.startsWith('/assets/aistudio/') ||
     url.pathname.includes('tendances-14-jours') ||
-    url.pathname.includes('transports-3d') ||
-    url.pathname === '/transports' ||
-    url.pathname === '/en/transports' ||
     url.pathname.includes('carte-catastrophes') ||
     url.pathname.startsWith('/api/world-altitudes') ||
     url.pathname.endsWith('.apk')
@@ -318,8 +306,7 @@ self.addEventListener('fetch', (event) => {
   // 4. Stratégie Réseau avec repli Cache pour les ressources statiques de l'application (JS, CSS, images)
   const isUnversionedDoc =
     url.pathname.endsWith('.html') ||
-    url.pathname === '/skymap' ||
-    url.pathname === '/transports-3d';
+    url.pathname === '/skymap';
   event.respondWith(
     fetch(event.request, isUnversionedDoc ? { cache: 'no-store' } : undefined)
       .then((response) => {

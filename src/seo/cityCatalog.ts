@@ -294,7 +294,6 @@ export const RESERVED_ROUTE_SLUGS = new Set<string>([
   'skymap',
   'skymap3d',
   'transports',
-  'transports-3d',
   'carte-3d',
   'ciel-3d',
   'api',

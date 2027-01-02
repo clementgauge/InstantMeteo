@@ -218,19 +218,6 @@ export const DesktopLeftSidebar: React.FC<DesktopLeftSidebarProps> = ({
       },
     },
     {
-      id: 'transports3d',
-      tabId: 'transports3d',
-      title: 'Bus & Trains 3D',
-      subtitle: 'Bus, trains, métro & RER',
-      icon: TrainFront,
-      iconColorClass: 'text-amber-400',
-      visibleCheckId: 'transports3d',
-      action: () => {
-        const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
-        window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
-      },
-    },
-    {
       id: 'scenarios14d',
       tabId: 'scenarios14d',
       title: '14 Jours',

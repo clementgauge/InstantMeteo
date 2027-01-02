@@ -42,15 +42,6 @@ export const ALL_PAGE_DEFINITIONS: PageDefinition[] = [
     ]
   },
   {
-    id: 'transports3d',
-    number: 3,
-    label: '3. Bus & Trains 3D — Transports en Direct',
-    description: 'Carte 3D en temps réel des bus, trains, RER, métros et tramways',
-    blocks: [
-      { id: 'transit_3d_map', label: 'Carte 3D Bus & Trains', description: 'Véhicules en direct, arrêts 3D et prochains passages' }
-    ]
-  },
-  {
     id: 'cloudNephology',
     number: 2,
     label: '2. Nuages & Observatoire Néphologique 48h',

@@ -206,43 +206,6 @@ export const SEO_PAGES_MAP_EN: Record<string, PageSeoMetadata> = {
     ],
   },
 
-  '/transports-3d': {
-    slug: 'transports-3d',
-    path: '/transports-3d',
-    canonicalUrl: `${BASE_SITE_URL}/en/transports-3d`,
-    ogImage: 'og-skymap.png',
-    title: '3D Buses & Trains — Live Transit Map (Metro, RER, Tram) | Instant Weather',
-    description:
-      'Real-time 3D map of buses, trains, RER, metro and tram lines across France with 3D stops, live departures and GPS tracking.',
-    h1: '3D Buses & Trains — Live Rail & Bus Tracking Map',
-    sectionTitle: '3D Bus & Train Tracking, Aligned Stops and Real-Time Departures',
-    breadcrumbName: '3D Buses & Trains',
-    tabId: 'skymap',
-    introParagraph:
-      'Track buses, SNCF trains, RER, Transilien, metro and tram lines live on an interactive 3D map across France, complete with road- and rail-aligned 3D stops, live departure boards and GPS positioning.',
-    sections: [
-      {
-        heading: 'Live 3D Vehicles and Aligned Stops',
-        body: 'Watch buses, metros, trams and trains move along their real paths alongside 3D bus shelters and train stations.',
-      },
-      {
-        heading: 'Live Departures and Traffic Status',
-        body: 'Click any 3D stop or search a line to view real-time departures (PRIM Île-de-France Mobilités and PAN France) and traffic alerts.',
-      },
-    ],
-    faq: [
-      {
-        question: 'Which transit networks are covered on 3D Transit Map?',
-        answer:
-          'The map covers Île-de-France buses, metros, trams, RER and Transilien trains (PRIM / IDFM) as well as French rail and urban transit stops nationwide (PAN / GTFS-RT).',
-      },
-      {
-        question: 'How do I check upcoming departures for a station?',
-        answer:
-          'Click any 3D stop or search for a station or line to inspect real-time departure times and service alerts.',
-      },
-    ],
-  },
 
   '/radar': {
     slug: 'radar',
@@ -1204,7 +1167,6 @@ const FR_TO_EN_EXACT: Record<string, string> = {
   'Cours d’Eau & Crues': 'Rivers & Floods',
   'Météo Sport & Itinéraire': 'Sports & Route Weather',
   'Météo Route & Sports': 'Road & Sports Weather',
-  'Bus & Trains 3D': '3D Buses & Trains',
   'Bulletins & 4 Semaines': 'Bulletins & 4 Weeks',
   'Bulletins Prévisions': 'Forecast Bulletins',
   'Archives Journalières': 'Daily Archives',

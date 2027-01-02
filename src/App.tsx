@@ -208,20 +208,7 @@ class ViewErrorBoundary extends React.Component<ViewErrorBoundaryProps, ViewErro
   }
 }
 
-function isStandaloneAppHtmlPath(rawPathname: string): boolean {
-  const lower = (rawPathname || '').toLowerCase().split('?')[0].split('#')[0];
-  return (
-    lower === '/transports-3d.html' ||
-    lower === '/transports-3d' ||
-    lower === '/transports' ||
-    lower === '/en/transports-3d.html' ||
-    lower === '/en/transports-3d' ||
-    lower === '/en/transports'
-  );
-}
-
 function checkIs404Path(rawPathname: string): boolean {
-  if (isStandaloneAppHtmlPath(rawPathname)) return false;
   const lower = (rawPathname || '').toLowerCase().split('?')[0].split('#')[0];
   if (lower === '/tendances-14-jours.html' || lower === '/tendances-14-jours') return false;
   const { path } = stripLocalePrefix(rawPathname || '/');
@@ -236,10 +223,6 @@ function WeatherApp() {
       const lower = window.location.pathname.toLowerCase();
       if (lower === '/tendances-14-jours.html' || lower === '/tendances-14-jours') {
         window.location.replace('/14-jours' + window.location.search + window.location.hash);
-        return;
-      }
-      if (isStandaloneAppHtmlPath(window.location.pathname)) {
-        window.location.replace('/transports-3d.html' + window.location.search + window.location.hash);
         return;
       }
       const { locale, path } = stripLocalePrefix(window.location.pathname);
@@ -372,10 +355,6 @@ function WeatherApp() {
     setNotFoundRoute(false);
     if (tab === 'skymap') {
       window.location.href = buildLocalizedPath('/skymap', getActiveSiteLocale());
-      return;
-    }
-    if (tab === 'transports3d') {
-      window.location.href = buildLocalizedPath('/transports-3d', getActiveSiteLocale());
       return;
     }
     if (tab === 'mountain' || tab === 'beaches' || tab === 'droughtFire' || tab === 'watercourses') {
@@ -1212,10 +1191,6 @@ function WeatherApp() {
                   window.location.href = buildLocalizedPath('/skymap', getActiveSiteLocale());
                   return;
                 }
-                if (tab === 'transports3d') {
-                  window.location.href = buildLocalizedPath('/transports-3d', getActiveSiteLocale());
-                  return;
-                }
                 setActiveTab(tab);
               }}
               currentStation={currentStation}
@@ -1289,10 +1264,6 @@ function WeatherApp() {
             setNotFoundRoute(false);
             if (tabId === 'skymap') {
               window.location.href = buildLocalizedPath('/skymap', getActiveSiteLocale());
-              return;
-            }
-            if (tabId === 'transports3d') {
-              window.location.href = buildLocalizedPath('/transports-3d', getActiveSiteLocale());
               return;
             }
             setActiveTab(tabId);
@@ -1857,7 +1828,6 @@ function WeatherApp() {
                   { basePath: '/14-jours', tabId: 'scenarios14d', labelFr: 'Tendances 14 Jours', labelEn: '14-Day Trends', colorClass: 'text-blue-400 hover:text-blue-300' },
                   { basePath: '/cartes-thematiques', tabId: 'radar', labelFr: 'Cartes Thématiques (OSM)', labelEn: 'Thematic Maps', colorClass: 'text-emerald-400 hover:text-emerald-300' },
                   { basePath: '/skymap', tabId: 'skymap', labelFr: 'SkyMap 3D', labelEn: 'SkyMap 3D', colorClass: 'text-cyan-400 hover:text-cyan-300', external: true },
-                  { basePath: '/transports-3d', tabId: 'transports3d', labelFr: 'Bus & Trains 3D', labelEn: '3D Buses & Trains', colorClass: 'text-amber-300 hover:text-amber-200', external: true },
                   { basePath: '/climat', tabId: 'eightMonths', labelFr: 'Tendances 8 Mois & Climat', labelEn: '8-Month Climate', colorClass: 'text-indigo-400 hover:text-indigo-300' },
                   { basePath: '/montagne-plages-nature', tabId: 'natureTerritories', labelFr: "Montagne, Neige, Plage, Mer, Sécheresse & Feux, Cours d'eau", labelEn: 'Mountain, Beaches, Fire & Rivers', colorClass: 'text-sky-300 hover:text-sky-200' },
                   { basePath: '/webcams', tabId: 'webcams', labelFr: 'Webcams Monde', labelEn: 'World Webcams', colorClass: 'text-cyan-300 hover:text-cyan-200' },
@@ -2071,10 +2041,6 @@ function WeatherApp() {
                 window.location.href = buildLocalizedPath('/skymap', getActiveSiteLocale());
                 return;
               }
-              if (tab === 'transports3d') {
-                window.location.href = buildLocalizedPath('/transports-3d', getActiveSiteLocale());
-                return;
-              }
               setActiveTab(tab);
             }}
             onOpenAtmosphereModal={() => setIsAtmosphereModalOpen(true)}
@@ -2233,7 +2199,7 @@ function WeatherApp() {
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent('instant_meteo_test_nye'))}
             title="Lancer le décompte de 10 s et les feux d'artifices du Nouvel An"
-            className="fixed bottom-4 left-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500/90 to-rose-500/90 hover:from-amber-400 hover:to-rose-400 border border-amber-200/60 px-3 py-1.5 text-[11px] font-black text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-95 cursor-pointer backdrop-blur"
+            className="fixed bottom-[84px] left-3 mb-[env(safe-area-inset-bottom)] sm:bottom-4 sm:left-4 sm:mb-0 z-30 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-amber-500/90 to-rose-500/90 hover:from-amber-400 hover:to-rose-400 border border-amber-200/60 px-3 py-1.5 text-[11px] font-black text-slate-950 shadow-lg shadow-amber-500/25 transition active:scale-95 cursor-pointer backdrop-blur"
           >
             <span>🎆</span>
             <span className="hidden sm:inline">Décompte 10 s</span>

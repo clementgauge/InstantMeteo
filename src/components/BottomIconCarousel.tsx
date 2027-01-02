@@ -40,24 +40,6 @@ export const BottomIconCarousel: React.FC<BottomIconCarouselProps> = ({
       },
     },
     {
-      id: 'transports-3d',
-      name: 'Bus & Trains 3D',
-      subtitle: 'Bus, trains, métro & RER',
-      icon: (
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-amber-500 to-orange-500 p-0.5 shadow-md shadow-amber-500/20 flex items-center justify-center">
-          <div className="w-full h-full bg-slate-950/40 rounded-[14px] flex items-center justify-center">
-            <TrainFront className="h-5 w-5 text-amber-300" />
-          </div>
-        </div>
-      ),
-      badge: 'TEMPS RÉEL',
-      badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-      action: () => {
-        const isEn = window.location.pathname === '/en' || window.location.pathname.startsWith('/en/');
-        window.location.href = isEn ? '/en/transports-3d' : '/transports-3d';
-      },
-    },
-    {
       id: 'scenarios14d',
       name: 'Tendances 14 Jours',
       subtitle: 'P10/P50/P90 & confiance',

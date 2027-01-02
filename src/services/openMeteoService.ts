@@ -3823,10 +3823,15 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 
       // 1. Analyse thermique scientifique pour la neige au sol
       // Règle physique stricte : pas de neige si T > 2.5°C ou si le bulbe humide Tw > 0.8°C ou si alt << LPN
-      const minTempDuringRain = dayHourlyList.filter(h => h.rainMm > 0.05).map(h => h.temperature);
+      const wetHourlyList = dayHourlyList.filter(h => (h.rainMm || 0) > 0.05 || (h.snowfallCm || 0) > 0.02);
+      const minTempDuringRain = wetHourlyList.map(h => h.temperature);
       const minRainTemp = minTempDuringRain.length > 0 ? Math.min(...minTempDuringRain) : tMin;
+      const hasColdWetHour = wetHourlyList.some(
+        h => h.temperature <= 2.2 || (h.snowfallCm || 0) >= 0.05 || [71, 73, 75, 77, 85, 86, 68, 69].includes(h.weatherCode)
+      );
       const isScientificallyColdEnoughForSnow = (
         rainSum > 0 &&
+        (dayHourlyList.length === 0 || hasColdWetHour) &&
         (
           (tMax <= 2.2 && minRainTemp <= 1.2) ||
           (alt >= (snowLimitDay - 100) && minRainTemp <= 1.8) ||
@@ -3836,13 +3841,19 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
 
       // Si les températures sont trop douces (ex: 4°C, 7°C, 10°C), AUCUN indicateur neige n'est toléré (honnêteté scientifique garantie)
       let totalDaySnowfallCm = 0;
+      const snowHours = dayHourlyList.filter(
+        h => (h.snowfallCm || 0) >= 0.05 || [71, 73, 75, 77, 85, 86, 68, 69].includes(h.weatherCode)
+      );
       if (isScientificallyColdEnoughForSnow) {
-        totalDaySnowfallCm = Number(dayHourlyList.reduce((acc, h) => acc + (h.snowfallCm || 0), 0).toFixed(1));
-        if (consensusDay?.consensusSnowCm && consensusDay.consensusSnowCm > totalDaySnowfallCm) {
-          totalDaySnowfallCm = consensusDay.consensusSnowCm;
-        }
-        if (totalDaySnowfallCm === 0 && rainSum > 0) {
-          totalDaySnowfallCm = Number((rainSum * (minRainTemp <= -2 ? 1.3 : 0.9)).toFixed(1));
+        if (dayHourlyList.length > 0) {
+          // Strictement la somme réelle des chutes de neige horaires (aucun gonflement sur les heures de bruine/pluie douces)
+          totalDaySnowfallCm = Number(dayHourlyList.reduce((acc, h) => acc + (h.snowfallCm || 0), 0).toFixed(1));
+        } else {
+          if (consensusDay?.consensusSnowCm && consensusDay.consensusSnowCm > 0) {
+            totalDaySnowfallCm = consensusDay.consensusSnowCm;
+          } else if (rainSum > 0) {
+            totalDaySnowfallCm = Number((rainSum * (minRainTemp <= -2 ? 1.3 : 0.9)).toFixed(1));
+          }
         }
       }
 
@@ -3851,11 +3862,14 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
       const stormHours = dayHourlyList.filter(h => [95, 96, 99].includes(h.weatherCode) || (h.thunderstormProbability || 0) >= 50);
       const rainHours = dayHourlyList.filter(h => h.rainMm >= 0.02 || [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(h.weatherCode));
       const maxHourlyRainMm = dayHourlyList.reduce((max, h) => Math.max(max, h.rainMm || 0), 0);
+      const hasMeaningfulSnow =
+        totalDaySnowfallCm >= 0.3 &&
+        (dayHourlyList.length === 0 || snowHours.length >= 2 || snowHours.length >= Math.ceil(wetHourlyList.length / 2));
 
       if (stormHours.length > 0 || (dailyWCode >= 95 && dailyWCode <= 99)) {
         // Orages avérés
         dailyWCode = stormHours.some(h => h.weatherCode === 99) || maxHourlyRainMm >= 10 ? 99 : 95;
-      } else if (isScientificallyColdEnoughForSnow && totalDaySnowfallCm > 0) {
+      } else if (isScientificallyColdEnoughForSnow && hasMeaningfulSnow) {
         // Vraie neige vérifiée par conditions froides
         dailyWCode = totalDaySnowfallCm >= 10 ? 75 : totalDaySnowfallCm >= 3 ? 73 : 71;
       } else if (rainSum >= 0.8 || rainHours.length >= 3) {
@@ -3926,7 +3940,7 @@ export async function fetchWeatherData(station: LocationPoint): Promise<{
         tempMean: tMean,
         weatherCode: dailyWCode,
         weatherDescription: getWeatherDescription(dailyWCode).label,
-        snowfallCm: totalDaySnowfallCm > 0 ? totalDaySnowfallCm : (tMean <= 1.5 && rainSum > 0 ? Number((rainSum * 0.9).toFixed(1)) : 0),
+        snowfallCm: totalDaySnowfallCm,
         precipitationProbability: probaMax,
         rainMm: rainSum,
         precipitationSumMm: rainSum,
